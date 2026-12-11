@@ -142,18 +142,12 @@ class ICanaryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Canary.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Canary.'''
 
     @builtins.property
     @jsii.member(jsii_name="canaryRef")
     def canary_ref(self) -> "CanaryReference":
-        '''(experimental) A reference to a Canary resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Canary resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _ICanaryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Canary.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Canary.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_synthetics.ICanaryRef"
 
     @builtins.property
     @jsii.member(jsii_name="canaryRef")
     def canary_ref(self) -> "CanaryReference":
-        '''(experimental) A reference to a Canary resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Canary resource.'''
         return typing.cast("CanaryReference", jsii.get(self, "canaryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Group.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Group.'''
 
     @builtins.property
     @jsii.member(jsii_name="groupRef")
     def group_ref(self) -> "GroupReference":
-        '''(experimental) A reference to a Group resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Group resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Group.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Group.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_synthetics.IGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="groupRef")
     def group_ref(self) -> "GroupReference":
-        '''(experimental) A reference to a Group resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Group resource.'''
         return typing.cast("GroupReference", jsii.get(self, "groupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -210,18 +210,12 @@ class IChannelGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ChannelGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ChannelGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="channelGroupRef")
     def channel_group_ref(self) -> "ChannelGroupReference":
-        '''(experimental) A reference to a ChannelGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ChannelGroup resource.'''
         ...
 
 
@@ -229,20 +223,14 @@ class _IChannelGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ChannelGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ChannelGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediapackagev2.IChannelGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="channelGroupRef")
     def channel_group_ref(self) -> "ChannelGroupReference":
-        '''(experimental) A reference to a ChannelGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ChannelGroup resource.'''
         return typing.cast("ChannelGroupReference", jsii.get(self, "channelGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -257,18 +245,12 @@ class IChannelPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ChannelPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ChannelPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="channelPolicyRef")
     def channel_policy_ref(self) -> "ChannelPolicyReference":
-        '''(experimental) A reference to a ChannelPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ChannelPolicy resource.'''
         ...
 
 
@@ -276,20 +258,14 @@ class _IChannelPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ChannelPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ChannelPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediapackagev2.IChannelPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="channelPolicyRef")
     def channel_policy_ref(self) -> "ChannelPolicyReference":
-        '''(experimental) A reference to a ChannelPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ChannelPolicy resource.'''
         return typing.cast("ChannelPolicyReference", jsii.get(self, "channelPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -302,18 +278,12 @@ class IChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         ...
 
 
@@ -321,20 +291,14 @@ class _IChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediapackagev2.IChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         return typing.cast("ChannelReference", jsii.get(self, "channelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -349,18 +313,12 @@ class IOriginEndpointPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OriginEndpointPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OriginEndpointPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="originEndpointPolicyRef")
     def origin_endpoint_policy_ref(self) -> "OriginEndpointPolicyReference":
-        '''(experimental) A reference to a OriginEndpointPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OriginEndpointPolicy resource.'''
         ...
 
 
@@ -368,20 +326,14 @@ class _IOriginEndpointPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OriginEndpointPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OriginEndpointPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediapackagev2.IOriginEndpointPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="originEndpointPolicyRef")
     def origin_endpoint_policy_ref(self) -> "OriginEndpointPolicyReference":
-        '''(experimental) A reference to a OriginEndpointPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OriginEndpointPolicy resource.'''
         return typing.cast("OriginEndpointPolicyReference", jsii.get(self, "originEndpointPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -396,18 +348,12 @@ class IOriginEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OriginEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OriginEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="originEndpointRef")
     def origin_endpoint_ref(self) -> "OriginEndpointReference":
-        '''(experimental) A reference to a OriginEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OriginEndpoint resource.'''
         ...
 
 
@@ -415,20 +361,14 @@ class _IOriginEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OriginEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OriginEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediapackagev2.IOriginEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="originEndpointRef")
     def origin_endpoint_ref(self) -> "OriginEndpointReference":
-        '''(experimental) A reference to a OriginEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OriginEndpoint resource.'''
         return typing.cast("OriginEndpointReference", jsii.get(self, "originEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

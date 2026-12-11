@@ -294,18 +294,12 @@ class IApplicationAssignmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationAssignment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationAssignment.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationAssignmentRef")
     def application_assignment_ref(self) -> "ApplicationAssignmentReference":
-        '''(experimental) A reference to a ApplicationAssignment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationAssignment resource.'''
         ...
 
 
@@ -313,20 +307,14 @@ class _IApplicationAssignmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationAssignment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationAssignment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sso.IApplicationAssignmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationAssignmentRef")
     def application_assignment_ref(self) -> "ApplicationAssignmentReference":
-        '''(experimental) A reference to a ApplicationAssignment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationAssignment resource.'''
         return typing.cast("ApplicationAssignmentReference", jsii.get(self, "applicationAssignmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -339,18 +327,12 @@ class IApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         ...
 
 
@@ -358,20 +340,14 @@ class _IApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sso.IApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         return typing.cast("ApplicationReference", jsii.get(self, "applicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -384,18 +360,12 @@ class IAssignmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Assignment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Assignment.'''
 
     @builtins.property
     @jsii.member(jsii_name="assignmentRef")
     def assignment_ref(self) -> "AssignmentReference":
-        '''(experimental) A reference to a Assignment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Assignment resource.'''
         ...
 
 
@@ -403,20 +373,14 @@ class _IAssignmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Assignment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Assignment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sso.IAssignmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="assignmentRef")
     def assignment_ref(self) -> "AssignmentReference":
-        '''(experimental) A reference to a Assignment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Assignment resource.'''
         return typing.cast("AssignmentReference", jsii.get(self, "assignmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -431,20 +395,14 @@ class IInstanceAccessControlAttributeConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InstanceAccessControlAttributeConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InstanceAccessControlAttributeConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="instanceAccessControlAttributeConfigurationRef")
     def instance_access_control_attribute_configuration_ref(
         self,
     ) -> "InstanceAccessControlAttributeConfigurationReference":
-        '''(experimental) A reference to a InstanceAccessControlAttributeConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InstanceAccessControlAttributeConfiguration resource.'''
         ...
 
 
@@ -452,10 +410,7 @@ class _IInstanceAccessControlAttributeConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InstanceAccessControlAttributeConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InstanceAccessControlAttributeConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sso.IInstanceAccessControlAttributeConfigurationRef"
 
@@ -464,10 +419,7 @@ class _IInstanceAccessControlAttributeConfigurationRefProxy(
     def instance_access_control_attribute_configuration_ref(
         self,
     ) -> "InstanceAccessControlAttributeConfigurationReference":
-        '''(experimental) A reference to a InstanceAccessControlAttributeConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InstanceAccessControlAttributeConfiguration resource.'''
         return typing.cast("InstanceAccessControlAttributeConfigurationReference", jsii.get(self, "instanceAccessControlAttributeConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -480,18 +432,12 @@ class IInstanceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Instance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Instance.'''
 
     @builtins.property
     @jsii.member(jsii_name="instanceRef")
     def instance_ref(self) -> "InstanceReference":
-        '''(experimental) A reference to a Instance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Instance resource.'''
         ...
 
 
@@ -499,20 +445,14 @@ class _IInstanceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Instance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Instance.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sso.IInstanceRef"
 
     @builtins.property
     @jsii.member(jsii_name="instanceRef")
     def instance_ref(self) -> "InstanceReference":
-        '''(experimental) A reference to a Instance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Instance resource.'''
         return typing.cast("InstanceReference", jsii.get(self, "instanceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -525,18 +465,12 @@ class IPermissionSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PermissionSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PermissionSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="permissionSetRef")
     def permission_set_ref(self) -> "PermissionSetReference":
-        '''(experimental) A reference to a PermissionSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PermissionSet resource.'''
         ...
 
 
@@ -544,20 +478,14 @@ class _IPermissionSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PermissionSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PermissionSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sso.IPermissionSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="permissionSetRef")
     def permission_set_ref(self) -> "PermissionSetReference":
-        '''(experimental) A reference to a PermissionSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PermissionSet resource.'''
         return typing.cast("PermissionSetReference", jsii.get(self, "permissionSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -570,18 +498,12 @@ class ITrustedTokenIssuerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrustedTokenIssuer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrustedTokenIssuer.'''
 
     @builtins.property
     @jsii.member(jsii_name="trustedTokenIssuerRef")
     def trusted_token_issuer_ref(self) -> "TrustedTokenIssuerReference":
-        '''(experimental) A reference to a TrustedTokenIssuer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrustedTokenIssuer resource.'''
         ...
 
 
@@ -589,20 +511,14 @@ class _ITrustedTokenIssuerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrustedTokenIssuer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrustedTokenIssuer.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sso.ITrustedTokenIssuerRef"
 
     @builtins.property
     @jsii.member(jsii_name="trustedTokenIssuerRef")
     def trusted_token_issuer_ref(self) -> "TrustedTokenIssuerReference":
-        '''(experimental) A reference to a TrustedTokenIssuer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrustedTokenIssuer resource.'''
         return typing.cast("TrustedTokenIssuerReference", jsii.get(self, "trustedTokenIssuerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

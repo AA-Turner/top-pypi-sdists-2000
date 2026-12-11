@@ -93,18 +93,12 @@ class IActivityRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Activity.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Activity.'''
 
     @builtins.property
     @jsii.member(jsii_name="activityRef")
     def activity_ref(self) -> "ActivityReference":
-        '''(experimental) A reference to a Activity resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Activity resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IActivityRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Activity.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Activity.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_stepfunctions.IActivityRef"
 
     @builtins.property
     @jsii.member(jsii_name="activityRef")
     def activity_ref(self) -> "ActivityReference":
-        '''(experimental) A reference to a Activity resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Activity resource.'''
         return typing.cast("ActivityReference", jsii.get(self, "activityRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -140,18 +128,12 @@ class IStateMachineAliasRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StateMachineAlias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StateMachineAlias.'''
 
     @builtins.property
     @jsii.member(jsii_name="stateMachineAliasRef")
     def state_machine_alias_ref(self) -> "StateMachineAliasReference":
-        '''(experimental) A reference to a StateMachineAlias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StateMachineAlias resource.'''
         ...
 
 
@@ -159,20 +141,14 @@ class _IStateMachineAliasRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StateMachineAlias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StateMachineAlias.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_stepfunctions.IStateMachineAliasRef"
 
     @builtins.property
     @jsii.member(jsii_name="stateMachineAliasRef")
     def state_machine_alias_ref(self) -> "StateMachineAliasReference":
-        '''(experimental) A reference to a StateMachineAlias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StateMachineAlias resource.'''
         return typing.cast("StateMachineAliasReference", jsii.get(self, "stateMachineAliasRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -185,18 +161,12 @@ class IStateMachineRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StateMachine.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StateMachine.'''
 
     @builtins.property
     @jsii.member(jsii_name="stateMachineRef")
     def state_machine_ref(self) -> "StateMachineReference":
-        '''(experimental) A reference to a StateMachine resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StateMachine resource.'''
         ...
 
 
@@ -204,20 +174,14 @@ class _IStateMachineRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StateMachine.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StateMachine.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_stepfunctions.IStateMachineRef"
 
     @builtins.property
     @jsii.member(jsii_name="stateMachineRef")
     def state_machine_ref(self) -> "StateMachineReference":
-        '''(experimental) A reference to a StateMachine resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StateMachine resource.'''
         return typing.cast("StateMachineReference", jsii.get(self, "stateMachineRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -232,18 +196,12 @@ class IStateMachineVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StateMachineVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StateMachineVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="stateMachineVersionRef")
     def state_machine_version_ref(self) -> "StateMachineVersionReference":
-        '''(experimental) A reference to a StateMachineVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StateMachineVersion resource.'''
         ...
 
 
@@ -251,20 +209,14 @@ class _IStateMachineVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StateMachineVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StateMachineVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_stepfunctions.IStateMachineVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="stateMachineVersionRef")
     def state_machine_version_ref(self) -> "StateMachineVersionReference":
-        '''(experimental) A reference to a StateMachineVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StateMachineVersion resource.'''
         return typing.cast("StateMachineVersionReference", jsii.get(self, "stateMachineVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

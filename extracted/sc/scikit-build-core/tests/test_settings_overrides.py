@@ -121,6 +121,67 @@ def test_override_only_allowed_dynamically(
     assert not [r for r in caplog.records if "hard-coded" in str(r.msg)]
 
 
+@pytest.mark.parametrize(
+    ("key", "config_settings", "env"),
+    [
+        ("generate", {"generate": "x"}, {}),
+        ("generate", {}, {"SKBUILD_GENERATE": "x"}),
+        ("metadata", {"metadata.version.provider": "x"}, {}),
+    ],
+    ids=["generate-config-settings", "generate-env", "metadata-config-settings"],
+)
+def test_static_disallows_dynamic(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    key: str,
+    config_settings: dict[str, str],
+    env: dict[str, str],
+):
+    msg = f"{key} can only be set in configuration files"
+    caplog.set_level(logging.WARNING)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    pyproject_toml = tmp_path / "pyproject.toml"
+    pyproject_toml.write_text("[tool.scikit-build]\nstrict-config = false\n")
+
+    reader = SettingsReader.from_file(pyproject_toml, config_settings)
+    reader.validate_may_exit()
+    assert [r for r in caplog.records if msg in str(r.msg)]
+    assert not getattr(reader.settings, key)
+
+    pyproject_toml.write_text("[tool.scikit-build]\nstrict-config = true\n")
+    capsys.readouterr()
+    reader = SettingsReader.from_file(pyproject_toml, config_settings)
+    with pytest.raises(SystemExit) as exc:
+        reader.validate_may_exit()
+    assert exc.value.code == 7
+    assert msg in capsys.readouterr().out
+
+
+def test_static_allows_toml(tmp_path: Path, caplog: pytest.LogCaptureFixture):
+    caplog.set_level(logging.WARNING)
+    pyproject_toml = tmp_path / "pyproject.toml"
+    pyproject_toml.write_text(
+        dedent(
+            """\
+            [tool.scikit-build]
+            strict-config = true
+            generate = [{path = "a.py", template = "a"}]
+
+            [[tool.scikit-build.overrides]]
+            if.state = "wheel"
+            generate = [{path = "b.py", template = "b"}]
+            """
+        )
+    )
+    reader = SettingsReader.from_file(pyproject_toml, {}, state="wheel")
+    reader.validate_may_exit()
+    assert [g.template for g in reader.settings.generate] == ["b"]
+    assert not caplog.records
+
+
 @pytest.mark.parametrize("python_version", ["3.9", "3.10"])
 def test_skbuild_overrides_pyver(
     python_version: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -418,6 +479,36 @@ def test_skbuild_overrides_not_mixed(
         assert not settings_reader.overridden_items
 
 
+def test_skbuild_overrides_not_config_setting(tmp_path: Path):
+    # if.not must resolve if.config-setting against the same declared
+    # config-settings that if and if.any see; otherwise every declared key
+    # looks undeclared and the override raises instead of matching.
+    pyproject_toml = tmp_path / "pyproject.toml"
+    pyproject_toml.write_text(
+        dedent(
+            """\
+            [tool.scikit-build.config-setting."zmq.debug"]
+            type = "bool"
+            default = false
+
+            [[tool.scikit-build.overrides]]
+            if.not.config-setting = {"zmq.debug" = true}
+            install.components = ["headers"]
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    # The condition matches, so if.not rejects the override.
+    settings_reader = SettingsReader.from_file(pyproject_toml, {"zmq.debug": "true"})
+    assert not settings_reader.settings.install.components
+    assert not settings_reader.overridden_items
+
+    # The condition does not match, so if.not applies it.
+    settings_reader = SettingsReader.from_file(pyproject_toml, {"zmq.debug": "false"})
+    assert settings_reader.settings.install.components == ["headers"]
+
+
 def test_skbuild_overrides_not_unknown(tmp_path: Path):
     pyproject_toml = tmp_path / "pyproject.toml"
     pyproject_toml.write_text(
@@ -530,6 +621,148 @@ def test_skbuild_overrides_no_if(
         SettingsReader.from_file(pyproject_toml)
 
 
+@pytest.mark.parametrize(
+    ("toml", "match"),
+    [
+        (
+            '[tool.scikit-build.overrides]\nif.platform-system = "darwin"\n',
+            r"'overrides' must be an array of tables",
+        ),
+        (
+            '[[tool.scikit-build.overrides]]\nif = "darwin"\n',
+            r"'if' override must be a table",
+        ),
+    ],
+    ids=["table", "if-string"],
+)
+def test_skbuild_overrides_wrong_shape(tmp_path: Path, toml: str, match: str):
+    pyproject_toml = tmp_path / "pyproject.toml"
+    pyproject_toml.write_text(toml + 'build-dir = "build-mac"\n', encoding="utf-8")
+
+    with pytest.raises(TypeError, match=match):
+        SettingsReader.from_file(pyproject_toml)
+
+
+@pytest.mark.parametrize(
+    ("condition", "match"),
+    [
+        (
+            'python-version = "3.12"',
+            r"'overrides\[0\]\.if\.python-version' override must be a version specifier like '>=3\.12', not '3\.12'",
+        ),
+        (
+            "python-version = 3.12",
+            r"'overrides\[0\]\.if\.python-version' override must be a version specifier like '>=3\.12', not 3\.12",
+        ),
+        (
+            'system-cmake = "3.15"',
+            r"'overrides\[0\]\.if\.system-cmake' override must be a version specifier",
+        ),
+        (
+            'platform-system = "*linux*"',
+            r"'overrides\[0\]\.if\.platform-system' override is not a valid regex: '\*linux\*'",
+        ),
+        (
+            'platform-system = ["linux", "darwin"]',
+            r"'overrides\[0\]\.if\.platform-system' override must be a regex string, not \['linux', 'darwin'\]",
+        ),
+        (
+            "env.SKB_TEST_VAR = 3",
+            r"'overrides\[0\]\.if\.env\.SKB_TEST_VAR' override must be a regex string, not 3",
+        ),
+        (
+            'env.SKB_TEST_VAR = "*"',
+            r"'overrides\[0\]\.if\.env\.SKB_TEST_VAR' override is not a valid regex",
+        ),
+        (
+            'any.platform-system = "*linux*"',
+            r"'overrides\[0\]\.if\.any\.platform-system' override is not a valid regex",
+        ),
+        (
+            'not.platform-system = "*linux*"',
+            r"'overrides\[0\]\.if\.not\.platform-system' override is not a valid regex",
+        ),
+    ],
+    ids=[
+        "bare-version",
+        "float",
+        "system-cmake",
+        "glob",
+        "list",
+        "env-int",
+        "env-glob",
+        "any",
+        "not",
+    ],
+)
+@pytest.mark.parametrize("env_set", [True, False], ids=["env-set", "env-unset"])
+def test_skbuild_overrides_bad_condition(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    condition: str,
+    match: str,
+    env_set: bool,
+):
+    if env_set:
+        monkeypatch.setenv("SKB_TEST_VAR", "1")
+    else:
+        monkeypatch.delenv("SKB_TEST_VAR", raising=False)
+    pyproject_toml = tmp_path / "pyproject.toml"
+    pyproject_toml.write_text(
+        f'[[tool.scikit-build.overrides]]\nif.{condition}\nbuild-dir = "build"\n',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(TypeError, match=match):
+        SettingsReader.from_file(pyproject_toml)
+
+
+def test_skbuild_overrides_bad_condition_index(tmp_path: Path):
+    pyproject_toml = tmp_path / "pyproject.toml"
+    pyproject_toml.write_text(
+        dedent(
+            """\
+            [[tool.scikit-build.overrides]]
+            if.platform-system = ".*"
+            build-dir = "build"
+
+            [[tool.scikit-build.overrides]]
+            if.any.platform-system = "*linux*"
+            build-dir = "build2"
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(TypeError, match=r"'overrides\[1\]\.if\.any\.platform-system'"):
+        SettingsReader.from_file(pyproject_toml)
+
+
+@pytest.mark.parametrize("value", [None, "bundled"], ids=["unset", "set"])
+def test_skbuild_overrides_bad_config_setting_regex(tmp_path: Path, value: str | None):
+    pyproject_toml = tmp_path / "pyproject.toml"
+    pyproject_toml.write_text(
+        dedent(
+            """\
+            [tool.scikit-build.config-setting."zmq.prefix"]
+            help = "Prefix"
+
+            [[tool.scikit-build.overrides]]
+            if.config-setting."zmq.prefix" = "*opt*"
+            build-dir = "build"
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    config_settings = {} if value is None else {"zmq.prefix": value}
+    with pytest.raises(
+        TypeError,
+        match=r"'overrides\[0\]\.if\.config-setting\.zmq\.prefix' override is not a valid regex",
+    ):
+        SettingsReader.from_file(pyproject_toml, config_settings)
+
+
 def test_skbuild_overrides_empty_if(
     tmp_path: Path,
 ):
@@ -571,12 +804,12 @@ def test_skbuild_overrides_invalid_key(
 
 @pytest.mark.parametrize("regex", ["is", "this", "^this", "string$"])
 def test_regex_match(regex: str):
-    assert regex_match("this_is_a_string", regex)
+    assert regex_match("this_is_a_string", regex, "if.state")
 
 
 @pytest.mark.parametrize("regex", ["^string", "this$", "other"])
 def test_not_regex_match(regex: str):
-    assert not regex_match("this_is_a_string", regex)
+    assert not regex_match("this_is_a_string", regex, "if.state")
 
 
 @pytest.mark.parametrize("envvar", ["BAR", "", None])

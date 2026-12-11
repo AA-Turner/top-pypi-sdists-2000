@@ -630,7 +630,7 @@ class BundlingOptions(_aws_cdk_0cae9daa.DockerRunOptions):
         command_hooks: typing.Optional["ICommandHooks"] = None,
         define: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
         docker_image: typing.Optional["_aws_cdk_0cae9daa.DockerImage"] = None,
-        esbuild_args: typing.Optional[typing.Mapping[builtins.str, typing.Union[builtins.str, builtins.bool, typing.Sequence[builtins.str]]]] = None,
+        esbuild_args: typing.Optional[typing.Mapping[builtins.str, typing.Union[builtins.bool, builtins.str, typing.Sequence[builtins.str]]]] = None,
         esbuild_version: typing.Optional[builtins.str] = None,
         external_modules: typing.Optional[typing.Sequence[builtins.str]] = None,
         footer: typing.Optional[builtins.str] = None,
@@ -673,7 +673,7 @@ class BundlingOptions(_aws_cdk_0cae9daa.DockerRunOptions):
         :param define: Replace global identifiers with constant expressions. For example, ``{ 'process.env.DEBUG': 'true' }``. Another example, ``{ 'process.env.API_KEY': JSON.stringify('xxx-xxxx-xxx') }``. Default: - no replacements are made
         :param docker_image: A custom bundling Docker image. This image should have esbuild installed globally. If you plan to use ``nodeModules`` it should also have ``npm``, ``yarn``, ``bun`` or ``pnpm`` depending on the lock file you're using. See https://github.com/aws/aws-cdk/blob/main/packages/aws-cdk-lib/aws-lambda-nodejs/lib/Dockerfile for the default image provided by aws-cdk-lib/aws-lambda-nodejs. Default: - use the Docker image provided by aws-cdk-lib/aws-lambda-nodejs
         :param esbuild_args: Build arguments to pass into esbuild. Use an array of strings for options that esbuild supports repeating, for example ``{ "--alias": ["first=./first", "second=./second"] }``. Each array item uses ``--flag:value`` syntax. An empty array omits the option. Single-value options must use a string or boolean instead. For example, to add the `--log-limit <https://esbuild.github.io/api/#log-limit>`_ flag:: new NodejsFunction(scope, id, { ... bundling: { esbuildArgs: { "--log-limit": "0", } } }); Default: - no additional esbuild arguments are passed
-        :param esbuild_version: The version of esbuild to use when running in a Docker container. Default: - latest v0
+        :param esbuild_version: The version of esbuild to use when running in a Docker container. An npm version, version range or dist-tag of ``esbuild``, such as ``0.21.5``, ``^0.21``, ``>=0.21.0 <0.22.0`` or ``latest``, without build metadata (``+...``). ``npm:esbuild@<version>`` and esbuild's registry tarball URL are read as the version they name. To install esbuild another way, use a custom ``dockerImage``, which ignores this option. Default: '0.21'
         :param external_modules: A list of modules that should be considered as externals (already available in the runtime). Default: - no replacements are made
         :param footer: Use this to insert an arbitrary string at the end of generated JavaScript files. This is similar to banner which inserts at the beginning instead of the end. This is commonly used to insert comments Default: - no comments are passed
         :param force_docker_bundling: Force bundling in a Docker container even if local bundling is possible. This is useful if your function relies on node modules that should be installed (``nodeModules``) in a Lambda compatible environment. Default: false
@@ -1046,7 +1046,7 @@ class BundlingOptions(_aws_cdk_0cae9daa.DockerRunOptions):
     @builtins.property
     def esbuild_args(
         self,
-    ) -> typing.Optional[typing.Mapping[builtins.str, typing.Union[builtins.str, builtins.bool, typing.List[builtins.str]]]]:
+    ) -> typing.Optional[typing.Mapping[builtins.str, typing.Union[builtins.bool, builtins.str, typing.List[builtins.str]]]]:
         '''Build arguments to pass into esbuild.
 
         Use an array of strings for options that esbuild supports repeating, for example
@@ -1068,13 +1068,19 @@ class BundlingOptions(_aws_cdk_0cae9daa.DockerRunOptions):
         :default: - no additional esbuild arguments are passed
         '''
         result = self._values.get("esbuild_args")
-        return typing.cast(typing.Optional[typing.Mapping[builtins.str, typing.Union[builtins.str, builtins.bool, typing.List[builtins.str]]]], result)
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, typing.Union[builtins.bool, builtins.str, typing.List[builtins.str]]]], result)
 
     @builtins.property
     def esbuild_version(self) -> typing.Optional[builtins.str]:
         '''The version of esbuild to use when running in a Docker container.
 
-        :default: - latest v0
+        An npm version, version range or dist-tag of ``esbuild``, such as ``0.21.5``,
+        ``^0.21``, ``>=0.21.0 <0.22.0`` or ``latest``, without build metadata (``+...``).
+        ``npm:esbuild@<version>`` and esbuild's registry tarball URL are read as the
+        version they name. To install esbuild another way, use a custom
+        ``dockerImage``, which ignores this option.
+
+        :default: '0.21'
         '''
         result = self._values.get("esbuild_version")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -3177,7 +3183,7 @@ def _typecheckingstub__8049cd6c8eb3542b1c20a2677da2bd64b4125320c114432030729ac28
     command_hooks: typing.Optional[ICommandHooks] = None,
     define: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
     docker_image: typing.Optional[_aws_cdk_0cae9daa.DockerImage] = None,
-    esbuild_args: typing.Optional[typing.Mapping[builtins.str, typing.Union[builtins.str, builtins.bool, typing.Sequence[builtins.str]]]] = None,
+    esbuild_args: typing.Optional[typing.Mapping[builtins.str, typing.Union[builtins.bool, builtins.str, typing.Sequence[builtins.str]]]] = None,
     esbuild_version: typing.Optional[builtins.str] = None,
     external_modules: typing.Optional[typing.Sequence[builtins.str]] = None,
     footer: typing.Optional[builtins.str] = None,

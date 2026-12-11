@@ -12,9 +12,9 @@ from scikit_build_core.build import build_wheel
 DIR = Path(__file__).parent.resolve()
 ABI_PKG = DIR / "packages/abi3_pyproject_ext"
 SYSCONFIGPLAT = sysconfig.get_platform()
-# CPython 3.15rc1+ appends the platform triplet to the abi3 suffix
-# (e.g. "abi3-x86_64-linux-gnu.so" instead of "abi3.so").
-ABI3_SO_RE = re.compile(r"abi3_example\.abi3(-[\w.-]+)?\.so")
+# The wheel targets 3.10, so the module needs the bare suffix that CPython
+# 3.10-3.14 import, even when CPython 3.15+ offers abi3t or a platform tag.
+ABI3_SO_RE = re.compile(r"abi3_example\.abi3\.so")
 
 
 @pytest.mark.compile
@@ -41,9 +41,9 @@ def test_abi3_wheel(tmp_path, monkeypatch, virtualenv, capsys):
     )
 
     if abi3:
-        assert "-cp39-abi3-" in out
+        assert "-cp310-abi3-" in out
     else:
-        assert "-cp39-abi3-" not in out
+        assert "-cp310-abi3-" not in out
 
     with zipfile.ZipFile(wheel) as zf:
         file_names = {Path(n).parts[0] for n in zf.namelist()}

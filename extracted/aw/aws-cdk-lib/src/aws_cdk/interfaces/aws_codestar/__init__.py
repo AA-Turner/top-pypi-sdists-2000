@@ -93,18 +93,12 @@ class IGitHubRepositoryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GitHubRepository.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GitHubRepository.'''
 
     @builtins.property
     @jsii.member(jsii_name="gitHubRepositoryRef")
     def git_hub_repository_ref(self) -> "GitHubRepositoryReference":
-        '''(experimental) A reference to a GitHubRepository resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GitHubRepository resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IGitHubRepositoryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GitHubRepository.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GitHubRepository.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codestar.IGitHubRepositoryRef"
 
     @builtins.property
     @jsii.member(jsii_name="gitHubRepositoryRef")
     def git_hub_repository_ref(self) -> "GitHubRepositoryReference":
-        '''(experimental) A reference to a GitHubRepository resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GitHubRepository resource.'''
         return typing.cast("GitHubRepositoryReference", jsii.get(self, "gitHubRepositoryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

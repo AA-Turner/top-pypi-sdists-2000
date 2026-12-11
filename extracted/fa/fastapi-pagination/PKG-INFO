@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: fastapi-pagination
-Version: 0.16.4
+Version: 0.17.0
 Summary: FastAPI pagination
 Project-URL: Repository, https://github.com/uriyyo/fastapi-pagination
 Author-email: Yurii Karabas <1998uriyyo@gmail.com>
@@ -10,13 +10,12 @@ Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: 3 :: Only
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
 Classifier: Programming Language :: Python :: 3.15
-Requires-Python: >=3.10
+Requires-Python: >=3.11
 Requires-Dist: fastapi>=0.140.13
 Requires-Dist: pydantic>=2.13.4
 Requires-Dist: typing-extensions>=4.8.0
@@ -82,7 +81,7 @@ and use them to generate paginated responses that include the requested subset o
 The library supports a variety of pagination strategies, including cursor-based pagination and page-based pagination.
 
 `fastapi-pagination` is built on top of the popular `fastapi` library, and it works with a wide range
-of SQL and NoSQL database frameworks. It also supports async/await syntax and is compatible with Python 3.10 and higher.
+of SQL and NoSQL database frameworks. It also supports async/await syntax and is compatible with Python 3.11 and higher.
 
 Features:
 
@@ -90,7 +89,7 @@ Features:
 * Supports a variety of pagination strategies, including cursor-based pagination and page-based pagination
 * Works with a wide range of SQL and NoSQL database frameworks, including `SQLAlchemy`, `Tortoise ORM`, and `PyMongo`.
 * Supports async/await syntax.
-* Compatible with Python 3.10 and higher.
+* Compatible with Python 3.11 and higher.
 
 ----
 

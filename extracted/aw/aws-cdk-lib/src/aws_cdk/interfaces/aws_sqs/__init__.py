@@ -44,18 +44,12 @@ class IQueueInlinePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QueueInlinePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QueueInlinePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="queueInlinePolicyRef")
     def queue_inline_policy_ref(self) -> "QueueInlinePolicyReference":
-        '''(experimental) A reference to a QueueInlinePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QueueInlinePolicy resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IQueueInlinePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QueueInlinePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QueueInlinePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sqs.IQueueInlinePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="queueInlinePolicyRef")
     def queue_inline_policy_ref(self) -> "QueueInlinePolicyReference":
-        '''(experimental) A reference to a QueueInlinePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QueueInlinePolicy resource.'''
         return typing.cast("QueueInlinePolicyReference", jsii.get(self, "queueInlinePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class IQueuePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QueuePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QueuePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="queuePolicyRef")
     def queue_policy_ref(self) -> "QueuePolicyReference":
-        '''(experimental) A reference to a QueuePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QueuePolicy resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _IQueuePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QueuePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QueuePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sqs.IQueuePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="queuePolicyRef")
     def queue_policy_ref(self) -> "QueuePolicyReference":
-        '''(experimental) A reference to a QueuePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QueuePolicy resource.'''
         return typing.cast("QueuePolicyReference", jsii.get(self, "queuePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -134,18 +110,12 @@ class IQueueRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Queue.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Queue.'''
 
     @builtins.property
     @jsii.member(jsii_name="queueRef")
     def queue_ref(self) -> "QueueReference":
-        '''(experimental) A reference to a Queue resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Queue resource.'''
         ...
 
 
@@ -153,20 +123,14 @@ class _IQueueRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Queue.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Queue.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sqs.IQueueRef"
 
     @builtins.property
     @jsii.member(jsii_name="queueRef")
     def queue_ref(self) -> "QueueReference":
-        '''(experimental) A reference to a Queue resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Queue resource.'''
         return typing.cast("QueueReference", jsii.get(self, "queueRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

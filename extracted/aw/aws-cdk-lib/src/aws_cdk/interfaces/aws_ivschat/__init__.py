@@ -46,18 +46,12 @@ class ILoggingConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LoggingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LoggingConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="loggingConfigurationRef")
     def logging_configuration_ref(self) -> "LoggingConfigurationReference":
-        '''(experimental) A reference to a LoggingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LoggingConfiguration resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _ILoggingConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LoggingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LoggingConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivschat.ILoggingConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="loggingConfigurationRef")
     def logging_configuration_ref(self) -> "LoggingConfigurationReference":
-        '''(experimental) A reference to a LoggingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LoggingConfiguration resource.'''
         return typing.cast("LoggingConfigurationReference", jsii.get(self, "loggingConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -91,18 +79,12 @@ class IRoomRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Room.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Room.'''
 
     @builtins.property
     @jsii.member(jsii_name="roomRef")
     def room_ref(self) -> "RoomReference":
-        '''(experimental) A reference to a Room resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Room resource.'''
         ...
 
 
@@ -110,20 +92,14 @@ class _IRoomRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Room.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Room.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivschat.IRoomRef"
 
     @builtins.property
     @jsii.member(jsii_name="roomRef")
     def room_ref(self) -> "RoomReference":
-        '''(experimental) A reference to a Room resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Room resource.'''
         return typing.cast("RoomReference", jsii.get(self, "roomRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

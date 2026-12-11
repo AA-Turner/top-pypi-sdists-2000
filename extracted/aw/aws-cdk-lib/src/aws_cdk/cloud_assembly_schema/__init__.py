@@ -97,7 +97,7 @@ class ArtifactManifest:
         display_name: typing.Optional[builtins.str] = None,
         environment: typing.Optional[builtins.str] = None,
         metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union["MetadataEntry", typing.Dict[builtins.str, typing.Any]]]]] = None,
-        properties: typing.Optional[typing.Union[typing.Union["AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
+        properties: typing.Optional[typing.Union[typing.Union["AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''A manifest for a single artifact within the cloud assembly.
 
@@ -113,12 +113,10 @@ class ArtifactManifest:
 
         Example::
 
-            from aws_cdk.cloud_assembly_schema import ArtifactManifest, MetadataEntry, AwsCloudFormationStackProperties, BootstrapRole
+            from aws_cdk.cloud_assembly_schema import ArtifactManifest, MetadataEntry, AwsCloudFormationStackProperties
             # The code below shows an example of how to instantiate this type.
             # The values are placeholders you should change.
             from aws_cdk import cloud_assembly_schema
-            
-            # assume_role_additional_options: Any
             
             artifact_manifest = ArtifactManifest(
                 type=cloud_assembly_schema.ArtifactType.NONE,
@@ -133,44 +131,16 @@ class ArtifactManifest:
                         type="type",
             
                         # the properties below are optional
-                        data="data",
+                        data=False,
                         trace=["trace"]
                     )]
                 },
                 properties=AwsCloudFormationStackProperties(
-                    template_file="templateFile",
+                    file="file",
             
                     # the properties below are optional
-                    assume_role_additional_options={
-                        "assume_role_additional_options_key": assume_role_additional_options
-                    },
-                    assume_role_arn="assumeRoleArn",
-                    assume_role_external_id="assumeRoleExternalId",
                     bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                    cloud_formation_execution_role_arn="cloudFormationExecutionRoleArn",
-                    lookup_role=BootstrapRole(
-                        arn="arn",
-            
-                        # the properties below are optional
-                        assume_role_additional_options={
-                            "assume_role_additional_options_key": assume_role_additional_options
-                        },
-                        assume_role_external_id="assumeRoleExternalId",
-                        bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                        requires_bootstrap_stack_version=123
-                    ),
-                    notification_arns=["notificationArns"],
-                    parameters={
-                        "parameters_key": "parameters"
-                    },
-                    requires_bootstrap_stack_version=123,
-                    stack_name="stackName",
-                    stack_template_asset_object_url="stackTemplateAssetObjectUrl",
-                    tags={
-                        "tags_key": "tags"
-                    },
-                    termination_protection=False,
-                    validate_on_synth=False
+                    requires_bootstrap_stack_version=123
                 )
             )
         '''
@@ -270,13 +240,13 @@ class ArtifactManifest:
     @builtins.property
     def properties(
         self,
-    ) -> typing.Optional[typing.Union["AwsCloudFormationStackProperties", "AssetManifestProperties", "TreeArtifactProperties", "NestedCloudAssemblyProperties", "FeatureFlagReportProperties"]]:
+    ) -> typing.Optional[typing.Union["AssetManifestProperties", "AwsCloudFormationStackProperties", "FeatureFlagReportProperties", "NestedCloudAssemblyProperties", "TreeArtifactProperties"]]:
         '''The set of properties for this artifact (depends on type).
 
         :default: - no properties.
         '''
         result = self._values.get("properties")
-        return typing.cast(typing.Optional[typing.Union["AwsCloudFormationStackProperties", "AssetManifestProperties", "TreeArtifactProperties", "NestedCloudAssemblyProperties", "FeatureFlagReportProperties"]], result)
+        return typing.cast(typing.Optional[typing.Union["AssetManifestProperties", "AwsCloudFormationStackProperties", "FeatureFlagReportProperties", "NestedCloudAssemblyProperties", "TreeArtifactProperties"]], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -365,7 +335,7 @@ class AssemblyManifest:
 
         Example::
 
-            from aws_cdk.cloud_assembly_schema import AssemblyManifest, ArtifactManifest, MetadataEntry, AwsCloudFormationStackProperties, BootstrapRole, MissingContext, AmiContextQuery, RuntimeInfo
+            from aws_cdk.cloud_assembly_schema import AssemblyManifest, ArtifactManifest, MetadataEntry, AwsCloudFormationStackProperties, MissingContext, AmiContextQuery, RuntimeInfo
             # The code below shows an example of how to instantiate this type.
             # The values are placeholders you should change.
             from aws_cdk import cloud_assembly_schema
@@ -390,44 +360,16 @@ class AssemblyManifest:
                                 type="type",
             
                                 # the properties below are optional
-                                data="data",
+                                data=False,
                                 trace=["trace"]
                             )]
                         },
                         properties=AwsCloudFormationStackProperties(
-                            template_file="templateFile",
+                            file="file",
             
                             # the properties below are optional
-                            assume_role_additional_options={
-                                "assume_role_additional_options_key": assume_role_additional_options
-                            },
-                            assume_role_arn="assumeRoleArn",
-                            assume_role_external_id="assumeRoleExternalId",
                             bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                            cloud_formation_execution_role_arn="cloudFormationExecutionRoleArn",
-                            lookup_role=BootstrapRole(
-                                arn="arn",
-            
-                                # the properties below are optional
-                                assume_role_additional_options={
-                                    "assume_role_additional_options_key": assume_role_additional_options
-                                },
-                                assume_role_external_id="assumeRoleExternalId",
-                                bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                                requires_bootstrap_stack_version=123
-                            ),
-                            notification_arns=["notificationArns"],
-                            parameters={
-                                "parameters_key": "parameters"
-                            },
-                            requires_bootstrap_stack_version=123,
-                            stack_name="stackName",
-                            stack_template_asset_object_url="stackTemplateAssetObjectUrl",
-                            tags={
-                                "tags_key": "tags"
-                            },
-                            termination_protection=False,
-                            validate_on_synth=False
+                            requires_bootstrap_stack_version=123
                         )
                     )
                 },
@@ -7154,7 +7096,7 @@ class MetadataEntry:
         self,
         *,
         type: builtins.str,
-        data: typing.Optional[typing.Union[builtins.str, jsii.Number, builtins.bool, typing.Union["FileAssetMetadataEntry", typing.Dict[builtins.str, typing.Any]], typing.Union["ContainerImageAssetMetadataEntry", typing.Dict[builtins.str, typing.Any]], typing.Union["PropertyMutationMetadataEntry", typing.Dict[builtins.str, typing.Any]], typing.Sequence[typing.Union[builtins.str, typing.Union["Tag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        data: typing.Optional[typing.Union[builtins.bool, jsii.Number, builtins.str, typing.Union["ContainerImageAssetMetadataEntry", typing.Dict[builtins.str, typing.Any]], typing.Union["FileAssetMetadataEntry", typing.Dict[builtins.str, typing.Any]], typing.Union["PropertyMutationMetadataEntry", typing.Dict[builtins.str, typing.Any]], typing.Sequence[typing.Union[builtins.str, typing.Union["Tag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         trace: typing.Optional[typing.Sequence[builtins.str]] = None,
     ) -> None:
         '''A metadata entry in a cloud assembly artifact.
@@ -7176,7 +7118,7 @@ class MetadataEntry:
                 type="type",
             
                 # the properties below are optional
-                data="data",
+                data=False,
                 trace=["trace"]
             )
         '''
@@ -7203,13 +7145,13 @@ class MetadataEntry:
     @builtins.property
     def data(
         self,
-    ) -> typing.Optional[typing.Union[builtins.str, jsii.Number, builtins.bool, "FileAssetMetadataEntry", "ContainerImageAssetMetadataEntry", "PropertyMutationMetadataEntry", typing.List[typing.Union[builtins.str, "Tag"]]]]:
+    ) -> typing.Optional[typing.Union[builtins.bool, jsii.Number, builtins.str, "ContainerImageAssetMetadataEntry", "FileAssetMetadataEntry", "PropertyMutationMetadataEntry", typing.List[typing.Union[builtins.str, "Tag"]]]]:
         '''The data.
 
         :default: - no data.
         '''
         result = self._values.get("data")
-        return typing.cast(typing.Optional[typing.Union[builtins.str, jsii.Number, builtins.bool, "FileAssetMetadataEntry", "ContainerImageAssetMetadataEntry", "PropertyMutationMetadataEntry", typing.List[typing.Union[builtins.str, "Tag"]]]], result)
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, jsii.Number, builtins.str, "ContainerImageAssetMetadataEntry", "FileAssetMetadataEntry", "PropertyMutationMetadataEntry", typing.List[typing.Union[builtins.str, "Tag"]]]], result)
 
     @builtins.property
     def trace(self) -> typing.Optional[typing.List[builtins.str]]:
@@ -7242,7 +7184,7 @@ class MissingContext:
         self,
         *,
         key: builtins.str,
-        props: typing.Union[typing.Union["AmiContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["AvailabilityZonesContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["HostedZoneContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["SSMParameterContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["VpcContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["EndpointServiceAvailabilityZonesContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["LoadBalancerContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["LoadBalancerListenerContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["SecurityGroupContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["KeyContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["CcApiContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["PluginContextQuery", typing.Dict[builtins.str, typing.Any]]],
+        props: typing.Union[typing.Union["AmiContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["AvailabilityZonesContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["CcApiContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["EndpointServiceAvailabilityZonesContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["HostedZoneContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["KeyContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["LoadBalancerContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["LoadBalancerListenerContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["PluginContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["SSMParameterContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["SecurityGroupContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["VpcContextQuery", typing.Dict[builtins.str, typing.Any]]],
         provider: "ContextProvider",
     ) -> None:
         '''Represents a missing piece of context.
@@ -7303,11 +7245,11 @@ class MissingContext:
     @builtins.property
     def props(
         self,
-    ) -> typing.Union["AmiContextQuery", "AvailabilityZonesContextQuery", "HostedZoneContextQuery", "SSMParameterContextQuery", "VpcContextQuery", "EndpointServiceAvailabilityZonesContextQuery", "LoadBalancerContextQuery", "LoadBalancerListenerContextQuery", "SecurityGroupContextQuery", "KeyContextQuery", "CcApiContextQuery", "PluginContextQuery"]:
+    ) -> typing.Union["AmiContextQuery", "AvailabilityZonesContextQuery", "CcApiContextQuery", "EndpointServiceAvailabilityZonesContextQuery", "HostedZoneContextQuery", "KeyContextQuery", "LoadBalancerContextQuery", "LoadBalancerListenerContextQuery", "PluginContextQuery", "SSMParameterContextQuery", "SecurityGroupContextQuery", "VpcContextQuery"]:
         '''A set of provider-specific options.'''
         result = self._values.get("props")
         assert result is not None, "Required property 'props' is missing"
-        return typing.cast(typing.Union["AmiContextQuery", "AvailabilityZonesContextQuery", "HostedZoneContextQuery", "SSMParameterContextQuery", "VpcContextQuery", "EndpointServiceAvailabilityZonesContextQuery", "LoadBalancerContextQuery", "LoadBalancerListenerContextQuery", "SecurityGroupContextQuery", "KeyContextQuery", "CcApiContextQuery", "PluginContextQuery"], result)
+        return typing.cast(typing.Union["AmiContextQuery", "AvailabilityZonesContextQuery", "CcApiContextQuery", "EndpointServiceAvailabilityZonesContextQuery", "HostedZoneContextQuery", "KeyContextQuery", "LoadBalancerContextQuery", "LoadBalancerListenerContextQuery", "PluginContextQuery", "SSMParameterContextQuery", "SecurityGroupContextQuery", "VpcContextQuery"], result)
 
     @builtins.property
     def provider(self) -> "ContextProvider":
@@ -10459,7 +10401,7 @@ def _typecheckingstub__c0fe0dea35f8750630dc6eb16d5f979ef40079f01dc4afec1b7ebf62d
     display_name: typing.Optional[builtins.str] = None,
     environment: typing.Optional[builtins.str] = None,
     metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union[MetadataEntry, typing.Dict[builtins.str, typing.Any]]]]] = None,
-    properties: typing.Optional[typing.Union[typing.Union[AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
+    properties: typing.Optional[typing.Union[typing.Union[AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -10997,7 +10939,7 @@ def _typecheckingstub__87be211e9c3bb7ce042946888a960f69db963f2d5811832fbf0681bf9
 def _typecheckingstub__e77201bee0581d95dfd6e3150d491c958851c456cbdd8aaea71cb737197beaee(
     *,
     type: builtins.str,
-    data: typing.Optional[typing.Union[builtins.str, jsii.Number, builtins.bool, typing.Union[FileAssetMetadataEntry, typing.Dict[builtins.str, typing.Any]], typing.Union[ContainerImageAssetMetadataEntry, typing.Dict[builtins.str, typing.Any]], typing.Union[PropertyMutationMetadataEntry, typing.Dict[builtins.str, typing.Any]], typing.Sequence[typing.Union[builtins.str, typing.Union[Tag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    data: typing.Optional[typing.Union[builtins.bool, jsii.Number, builtins.str, typing.Union[ContainerImageAssetMetadataEntry, typing.Dict[builtins.str, typing.Any]], typing.Union[FileAssetMetadataEntry, typing.Dict[builtins.str, typing.Any]], typing.Union[PropertyMutationMetadataEntry, typing.Dict[builtins.str, typing.Any]], typing.Sequence[typing.Union[builtins.str, typing.Union[Tag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     trace: typing.Optional[typing.Sequence[builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -11006,7 +10948,7 @@ def _typecheckingstub__e77201bee0581d95dfd6e3150d491c958851c456cbdd8aaea71cb7371
 def _typecheckingstub__af657f9f6c83e032e4811f8db352c854d88bb8d40b052424137f1bf159f9170d(
     *,
     key: builtins.str,
-    props: typing.Union[typing.Union[AmiContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[AvailabilityZonesContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[HostedZoneContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[SSMParameterContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[VpcContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[EndpointServiceAvailabilityZonesContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[LoadBalancerContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[LoadBalancerListenerContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[SecurityGroupContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[KeyContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[CcApiContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[PluginContextQuery, typing.Dict[builtins.str, typing.Any]]],
+    props: typing.Union[typing.Union[AmiContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[AvailabilityZonesContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[CcApiContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[EndpointServiceAvailabilityZonesContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[HostedZoneContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[KeyContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[LoadBalancerContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[LoadBalancerListenerContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[PluginContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[SSMParameterContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[SecurityGroupContextQuery, typing.Dict[builtins.str, typing.Any]], typing.Union[VpcContextQuery, typing.Dict[builtins.str, typing.Any]]],
     provider: ContextProvider,
 ) -> None:
     """Type checking stubs"""

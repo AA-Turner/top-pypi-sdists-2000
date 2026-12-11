@@ -114,18 +114,12 @@ class IHttpNamespaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a HttpNamespace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a HttpNamespace.'''
 
     @builtins.property
     @jsii.member(jsii_name="httpNamespaceRef")
     def http_namespace_ref(self) -> "HttpNamespaceReference":
-        '''(experimental) A reference to a HttpNamespace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a HttpNamespace resource.'''
         ...
 
 
@@ -133,20 +127,14 @@ class _IHttpNamespaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a HttpNamespace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a HttpNamespace.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicediscovery.IHttpNamespaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="httpNamespaceRef")
     def http_namespace_ref(self) -> "HttpNamespaceReference":
-        '''(experimental) A reference to a HttpNamespace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a HttpNamespace resource.'''
         return typing.cast("HttpNamespaceReference", jsii.get(self, "httpNamespaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -159,18 +147,12 @@ class IInstanceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Instance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Instance.'''
 
     @builtins.property
     @jsii.member(jsii_name="instanceRef")
     def instance_ref(self) -> "InstanceReference":
-        '''(experimental) A reference to a Instance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Instance resource.'''
         ...
 
 
@@ -178,20 +160,14 @@ class _IInstanceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Instance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Instance.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicediscovery.IInstanceRef"
 
     @builtins.property
     @jsii.member(jsii_name="instanceRef")
     def instance_ref(self) -> "InstanceReference":
-        '''(experimental) A reference to a Instance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Instance resource.'''
         return typing.cast("InstanceReference", jsii.get(self, "instanceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -206,18 +182,12 @@ class IPrivateDnsNamespaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrivateDnsNamespace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrivateDnsNamespace.'''
 
     @builtins.property
     @jsii.member(jsii_name="privateDnsNamespaceRef")
     def private_dns_namespace_ref(self) -> "PrivateDnsNamespaceReference":
-        '''(experimental) A reference to a PrivateDnsNamespace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrivateDnsNamespace resource.'''
         ...
 
 
@@ -225,20 +195,14 @@ class _IPrivateDnsNamespaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrivateDnsNamespace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrivateDnsNamespace.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicediscovery.IPrivateDnsNamespaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="privateDnsNamespaceRef")
     def private_dns_namespace_ref(self) -> "PrivateDnsNamespaceReference":
-        '''(experimental) A reference to a PrivateDnsNamespace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrivateDnsNamespace resource.'''
         return typing.cast("PrivateDnsNamespaceReference", jsii.get(self, "privateDnsNamespaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -253,18 +217,12 @@ class IPublicDnsNamespaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PublicDnsNamespace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PublicDnsNamespace.'''
 
     @builtins.property
     @jsii.member(jsii_name="publicDnsNamespaceRef")
     def public_dns_namespace_ref(self) -> "PublicDnsNamespaceReference":
-        '''(experimental) A reference to a PublicDnsNamespace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PublicDnsNamespace resource.'''
         ...
 
 
@@ -272,20 +230,14 @@ class _IPublicDnsNamespaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PublicDnsNamespace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PublicDnsNamespace.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicediscovery.IPublicDnsNamespaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="publicDnsNamespaceRef")
     def public_dns_namespace_ref(self) -> "PublicDnsNamespaceReference":
-        '''(experimental) A reference to a PublicDnsNamespace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PublicDnsNamespace resource.'''
         return typing.cast("PublicDnsNamespaceReference", jsii.get(self, "publicDnsNamespaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -298,18 +250,12 @@ class IServiceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Service.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Service.'''
 
     @builtins.property
     @jsii.member(jsii_name="serviceRef")
     def service_ref(self) -> "ServiceReference":
-        '''(experimental) A reference to a Service resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Service resource.'''
         ...
 
 
@@ -317,20 +263,14 @@ class _IServiceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Service.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Service.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicediscovery.IServiceRef"
 
     @builtins.property
     @jsii.member(jsii_name="serviceRef")
     def service_ref(self) -> "ServiceReference":
-        '''(experimental) A reference to a Service resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Service resource.'''
         return typing.cast("ServiceReference", jsii.get(self, "serviceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

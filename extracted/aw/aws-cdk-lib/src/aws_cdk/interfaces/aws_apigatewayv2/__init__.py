@@ -394,20 +394,14 @@ class IApiGatewayManagedOverridesRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApiGatewayManagedOverrides.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApiGatewayManagedOverrides.'''
 
     @builtins.property
     @jsii.member(jsii_name="apiGatewayManagedOverridesRef")
     def api_gateway_managed_overrides_ref(
         self,
     ) -> "ApiGatewayManagedOverridesReference":
-        '''(experimental) A reference to a ApiGatewayManagedOverrides resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApiGatewayManagedOverrides resource.'''
         ...
 
 
@@ -415,10 +409,7 @@ class _IApiGatewayManagedOverridesRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApiGatewayManagedOverrides.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApiGatewayManagedOverrides.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IApiGatewayManagedOverridesRef"
 
@@ -427,10 +418,7 @@ class _IApiGatewayManagedOverridesRefProxy(
     def api_gateway_managed_overrides_ref(
         self,
     ) -> "ApiGatewayManagedOverridesReference":
-        '''(experimental) A reference to a ApiGatewayManagedOverrides resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApiGatewayManagedOverrides resource.'''
         return typing.cast("ApiGatewayManagedOverridesReference", jsii.get(self, "apiGatewayManagedOverridesRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -443,18 +431,12 @@ class IApiMappingRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApiMapping.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApiMapping.'''
 
     @builtins.property
     @jsii.member(jsii_name="apiMappingRef")
     def api_mapping_ref(self) -> "ApiMappingReference":
-        '''(experimental) A reference to a ApiMapping resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApiMapping resource.'''
         ...
 
 
@@ -462,20 +444,14 @@ class _IApiMappingRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApiMapping.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApiMapping.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IApiMappingRef"
 
     @builtins.property
     @jsii.member(jsii_name="apiMappingRef")
     def api_mapping_ref(self) -> "ApiMappingReference":
-        '''(experimental) A reference to a ApiMapping resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApiMapping resource.'''
         return typing.cast("ApiMappingReference", jsii.get(self, "apiMappingRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -488,18 +464,12 @@ class IApiRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Api.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Api.'''
 
     @builtins.property
     @jsii.member(jsii_name="apiRef")
     def api_ref(self) -> "ApiReference":
-        '''(experimental) A reference to a Api resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Api resource.'''
         ...
 
 
@@ -507,20 +477,14 @@ class _IApiRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Api.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Api.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IApiRef"
 
     @builtins.property
     @jsii.member(jsii_name="apiRef")
     def api_ref(self) -> "ApiReference":
-        '''(experimental) A reference to a Api resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Api resource.'''
         return typing.cast("ApiReference", jsii.get(self, "apiRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -533,18 +497,12 @@ class IAuthorizerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Authorizer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Authorizer.'''
 
     @builtins.property
     @jsii.member(jsii_name="authorizerRef")
     def authorizer_ref(self) -> "AuthorizerReference":
-        '''(experimental) A reference to a Authorizer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Authorizer resource.'''
         ...
 
 
@@ -552,20 +510,14 @@ class _IAuthorizerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Authorizer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Authorizer.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IAuthorizerRef"
 
     @builtins.property
     @jsii.member(jsii_name="authorizerRef")
     def authorizer_ref(self) -> "AuthorizerReference":
-        '''(experimental) A reference to a Authorizer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Authorizer resource.'''
         return typing.cast("AuthorizerReference", jsii.get(self, "authorizerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -578,18 +530,12 @@ class IDeploymentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Deployment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Deployment.'''
 
     @builtins.property
     @jsii.member(jsii_name="deploymentRef")
     def deployment_ref(self) -> "DeploymentReference":
-        '''(experimental) A reference to a Deployment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Deployment resource.'''
         ...
 
 
@@ -597,20 +543,14 @@ class _IDeploymentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Deployment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Deployment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IDeploymentRef"
 
     @builtins.property
     @jsii.member(jsii_name="deploymentRef")
     def deployment_ref(self) -> "DeploymentReference":
-        '''(experimental) A reference to a Deployment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Deployment resource.'''
         return typing.cast("DeploymentReference", jsii.get(self, "deploymentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -623,18 +563,12 @@ class IDomainNameRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DomainName.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DomainName.'''
 
     @builtins.property
     @jsii.member(jsii_name="domainNameRef")
     def domain_name_ref(self) -> "DomainNameReference":
-        '''(experimental) A reference to a DomainName resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DomainName resource.'''
         ...
 
 
@@ -642,20 +576,14 @@ class _IDomainNameRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DomainName.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DomainName.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IDomainNameRef"
 
     @builtins.property
     @jsii.member(jsii_name="domainNameRef")
     def domain_name_ref(self) -> "DomainNameReference":
-        '''(experimental) A reference to a DomainName resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DomainName resource.'''
         return typing.cast("DomainNameReference", jsii.get(self, "domainNameRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -668,18 +596,12 @@ class IIntegrationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Integration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Integration.'''
 
     @builtins.property
     @jsii.member(jsii_name="integrationRef")
     def integration_ref(self) -> "IntegrationReference":
-        '''(experimental) A reference to a Integration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Integration resource.'''
         ...
 
 
@@ -687,20 +609,14 @@ class _IIntegrationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Integration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Integration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IIntegrationRef"
 
     @builtins.property
     @jsii.member(jsii_name="integrationRef")
     def integration_ref(self) -> "IntegrationReference":
-        '''(experimental) A reference to a Integration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Integration resource.'''
         return typing.cast("IntegrationReference", jsii.get(self, "integrationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -715,18 +631,12 @@ class IIntegrationResponseRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IntegrationResponse.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IntegrationResponse.'''
 
     @builtins.property
     @jsii.member(jsii_name="integrationResponseRef")
     def integration_response_ref(self) -> "IntegrationResponseReference":
-        '''(experimental) A reference to a IntegrationResponse resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IntegrationResponse resource.'''
         ...
 
 
@@ -734,20 +644,14 @@ class _IIntegrationResponseRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IntegrationResponse.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IntegrationResponse.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IIntegrationResponseRef"
 
     @builtins.property
     @jsii.member(jsii_name="integrationResponseRef")
     def integration_response_ref(self) -> "IntegrationResponseReference":
-        '''(experimental) A reference to a IntegrationResponse resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IntegrationResponse resource.'''
         return typing.cast("IntegrationResponseReference", jsii.get(self, "integrationResponseRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -760,18 +664,12 @@ class IModelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Model.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Model.'''
 
     @builtins.property
     @jsii.member(jsii_name="modelRef")
     def model_ref(self) -> "ModelReference":
-        '''(experimental) A reference to a Model resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Model resource.'''
         ...
 
 
@@ -779,20 +677,14 @@ class _IModelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Model.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Model.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IModelRef"
 
     @builtins.property
     @jsii.member(jsii_name="modelRef")
     def model_ref(self) -> "ModelReference":
-        '''(experimental) A reference to a Model resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Model resource.'''
         return typing.cast("ModelReference", jsii.get(self, "modelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -805,18 +697,12 @@ class IPortalProductRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PortalProduct.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PortalProduct.'''
 
     @builtins.property
     @jsii.member(jsii_name="portalProductRef")
     def portal_product_ref(self) -> "PortalProductReference":
-        '''(experimental) A reference to a PortalProduct resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PortalProduct resource.'''
         ...
 
 
@@ -824,20 +710,14 @@ class _IPortalProductRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PortalProduct.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PortalProduct.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IPortalProductRef"
 
     @builtins.property
     @jsii.member(jsii_name="portalProductRef")
     def portal_product_ref(self) -> "PortalProductReference":
-        '''(experimental) A reference to a PortalProduct resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PortalProduct resource.'''
         return typing.cast("PortalProductReference", jsii.get(self, "portalProductRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -850,18 +730,12 @@ class IRouteRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Route.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Route.'''
 
     @builtins.property
     @jsii.member(jsii_name="routeRef")
     def route_ref(self) -> "RouteReference":
-        '''(experimental) A reference to a Route resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Route resource.'''
         ...
 
 
@@ -869,20 +743,14 @@ class _IRouteRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Route.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Route.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IRouteRef"
 
     @builtins.property
     @jsii.member(jsii_name="routeRef")
     def route_ref(self) -> "RouteReference":
-        '''(experimental) A reference to a Route resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Route resource.'''
         return typing.cast("RouteReference", jsii.get(self, "routeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -895,18 +763,12 @@ class IRouteResponseRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RouteResponse.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RouteResponse.'''
 
     @builtins.property
     @jsii.member(jsii_name="routeResponseRef")
     def route_response_ref(self) -> "RouteResponseReference":
-        '''(experimental) A reference to a RouteResponse resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RouteResponse resource.'''
         ...
 
 
@@ -914,20 +776,14 @@ class _IRouteResponseRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RouteResponse.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RouteResponse.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IRouteResponseRef"
 
     @builtins.property
     @jsii.member(jsii_name="routeResponseRef")
     def route_response_ref(self) -> "RouteResponseReference":
-        '''(experimental) A reference to a RouteResponse resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RouteResponse resource.'''
         return typing.cast("RouteResponseReference", jsii.get(self, "routeResponseRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -940,18 +796,12 @@ class IRoutingRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RoutingRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RoutingRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="routingRuleRef")
     def routing_rule_ref(self) -> "RoutingRuleReference":
-        '''(experimental) A reference to a RoutingRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RoutingRule resource.'''
         ...
 
 
@@ -959,20 +809,14 @@ class _IRoutingRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RoutingRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RoutingRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IRoutingRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="routingRuleRef")
     def routing_rule_ref(self) -> "RoutingRuleReference":
-        '''(experimental) A reference to a RoutingRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RoutingRule resource.'''
         return typing.cast("RoutingRuleReference", jsii.get(self, "routingRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -985,18 +829,12 @@ class IStageRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Stage.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Stage.'''
 
     @builtins.property
     @jsii.member(jsii_name="stageRef")
     def stage_ref(self) -> "StageReference":
-        '''(experimental) A reference to a Stage resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Stage resource.'''
         ...
 
 
@@ -1004,20 +842,14 @@ class _IStageRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Stage.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Stage.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IStageRef"
 
     @builtins.property
     @jsii.member(jsii_name="stageRef")
     def stage_ref(self) -> "StageReference":
-        '''(experimental) A reference to a Stage resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Stage resource.'''
         return typing.cast("StageReference", jsii.get(self, "stageRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1030,18 +862,12 @@ class IVpcLinkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VpcLink.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VpcLink.'''
 
     @builtins.property
     @jsii.member(jsii_name="vpcLinkRef")
     def vpc_link_ref(self) -> "VpcLinkReference":
-        '''(experimental) A reference to a VpcLink resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VpcLink resource.'''
         ...
 
 
@@ -1049,20 +875,14 @@ class _IVpcLinkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VpcLink.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VpcLink.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apigatewayv2.IVpcLinkRef"
 
     @builtins.property
     @jsii.member(jsii_name="vpcLinkRef")
     def vpc_link_ref(self) -> "VpcLinkReference":
-        '''(experimental) A reference to a VpcLink resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VpcLink resource.'''
         return typing.cast("VpcLinkReference", jsii.get(self, "vpcLinkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

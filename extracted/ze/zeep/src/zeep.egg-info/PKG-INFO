@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: zeep
-Version: 4.3.3
+Version: 5.0.0
 Summary: A Python SOAP client
 Author-email: Michael van Tellingen <michaelvantellingen@gmail.com>
 License: MIT
@@ -9,14 +9,14 @@ Project-URL: Documentation, https://docs.python-zeep.org
 Project-URL: Changelog, https://github.com/mvantellingen/python-zeep/blob/main/CHANGES
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: License :: OSI Approved :: MIT License
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Programming Language :: Python :: Implementation :: PyPy
-Requires-Python: >=3.10
+Requires-Python: >=3.11
 Description-Content-Type: text/markdown
 License-File: LICENSE
 Requires-Dist: attrs>=17.2.0

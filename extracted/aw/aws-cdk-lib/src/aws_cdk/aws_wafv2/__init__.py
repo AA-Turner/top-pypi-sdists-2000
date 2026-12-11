@@ -2506,7 +2506,7 @@ class CfnRuleGroup(
         def __init__(
             self,
             *,
-            asn_list: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            asn_list: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             forwarded_ip_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRuleGroup.ForwardedIPConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''A rule statement that inspects web traffic based on the Autonomous System Number (ASN) associated with the request's IP address.
@@ -2546,7 +2546,7 @@ class CfnRuleGroup(
         @builtins.property
         def asn_list(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''Contains one or more Autonomous System Numbers (ASNs).
 
             ASNs are unique identifiers assigned to large internet networks managed by organizations such as internet service providers, enterprises, universities, or government agencies.
@@ -2554,7 +2554,7 @@ class CfnRuleGroup(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-wafv2-rulegroup-asnmatchstatement.html#cfn-wafv2-rulegroup-asnmatchstatement-asnlist
             '''
             result = self._values.get("asn_list")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def forwarded_ip_config(
@@ -9700,6 +9700,7 @@ class CfnWebACL(
         default_action: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.DefaultActionProperty", typing.Dict[builtins.str, typing.Any]]],
         scope: builtins.str,
         visibility_config: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.VisibilityConfigProperty", typing.Dict[builtins.str, typing.Any]]],
+        analytics_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.AnalyticsConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         application_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.ApplicationConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         association_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.AssociationConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         captcha_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.CaptchaConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -9721,6 +9722,7 @@ class CfnWebACL(
         :param default_action: The action to perform if none of the ``Rules`` contained in the ``WebACL`` match.
         :param scope: Specifies whether this is for an Amazon CloudFront distribution or for a regional application. For an AWS Amplify application, use ``CLOUDFRONT`` . A regional application can be an Application Load Balancer (ALB), an REST API, an AWS AppSync GraphQL API, an Amazon Cognito user pool, an AWS App Runner service, or an AWS Verified Access instance. Valid Values are ``CLOUDFRONT`` and ``REGIONAL`` . .. epigraph:: For ``CLOUDFRONT`` , you must create your WAFv2 resources in the US East (N. Virginia) Region, ``us-east-1`` . For information about how to define the association of the web ACL with your resource, see ``WebACLAssociation`` .
         :param visibility_config: Defines and enables Amazon CloudWatch metrics and web request sample collection.
+        :param analytics_config: Configures whether AWS WAF may store request logs for this web ACL outside its origin Region for analytics. Omit to use the default for the scope.
         :param application_config: Returns a list of ``ApplicationAttribute`` s.
         :param association_config: Specifies custom configurations for the associations between the web ACL and protected resources. Use this to customize the maximum size of the request body that your protected resources forward to AWS WAF for inspection. You can customize this setting for CloudFront, API Gateway, Amazon Cognito, App Runner, or Verified Access resources. The default setting is 16 KB (16,384 bytes). .. epigraph:: You are charged additional fees when your protected resources forward body sizes that are larger than the default. For more information, see `AWS WAF Pricing <https://docs.aws.amazon.com/waf/pricing/>`_ . For Application Load Balancer and AWS AppSync , the limit is fixed at 8 KB (8,192 bytes).
         :param captcha_config: Specifies how AWS WAF should handle ``CAPTCHA`` evaluations for rules that don't have their own ``CaptchaConfig`` settings. If you don't specify this, AWS WAF uses its default settings for ``CaptchaConfig`` .
@@ -9743,6 +9745,7 @@ class CfnWebACL(
             default_action=default_action,
             scope=scope,
             visibility_config=visibility_config,
+            analytics_config=analytics_config,
             application_config=application_config,
             association_config=association_config,
             captcha_config=captcha_config,
@@ -9931,6 +9934,24 @@ class CfnWebACL(
             type_hints = cached_type_hints(_typecheckingstub__c31cd418fc7ecfcb56c27ca59f7e1a72ad63669e0587305727953071e54beba5)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "visibilityConfig", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="analyticsConfig")
+    def analytics_config(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnWebACL.AnalyticsConfigProperty"]]:
+        '''Configures whether AWS WAF may store request logs for this web ACL outside its origin Region for analytics.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnWebACL.AnalyticsConfigProperty"]], jsii.get(self, "analyticsConfig"))
+
+    @analytics_config.setter
+    def analytics_config(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnWebACL.AnalyticsConfigProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9281fa6a6b726e87718687871d28ecded7fe2897665a23fd4391e1ff8370541b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "analyticsConfig", value)
 
     @builtins.property
     @jsii.member(jsii_name="applicationConfig")
@@ -10753,6 +10774,62 @@ class CfnWebACL(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_wafv2.CfnWebACL.AnalyticsConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={"mode": "mode"},
+    )
+    class AnalyticsConfigProperty:
+        def __init__(self, *, mode: builtins.str) -> None:
+            '''Configures whether AWS WAF may store request logs for this web ACL outside its origin Region for analytics.
+
+            Omit to use the default for the scope.
+
+            :param mode: CROSS_REGION allows cross-Region storage; DISABLED prevents it.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-wafv2-webacl-analyticsconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_wafv2 as wafv2
+                
+                analytics_config_property = wafv2.CfnWebACL.AnalyticsConfigProperty(
+                    mode="mode"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__055b200bcc389465c7a5bca1e7384551fef8977148588a40143b72115c3c6e53)
+                check_type(argname="argument mode", value=mode, expected_type=type_hints["mode"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "mode": mode,
+            }
+
+        @builtins.property
+        def mode(self) -> builtins.str:
+            '''CROSS_REGION allows cross-Region storage;
+
+            DISABLED prevents it.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-wafv2-webacl-analyticsconfig.html#cfn-wafv2-webacl-analyticsconfig-mode
+            '''
+            result = self._values.get("mode")
+            assert result is not None, "Required property 'mode' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AnalyticsConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_wafv2.CfnWebACL.AndStatementProperty",
         jsii_struct_bases=[],
         name_mapping={"statements": "statements"},
@@ -10954,7 +11031,7 @@ class CfnWebACL(
         def __init__(
             self,
             *,
-            asn_list: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            asn_list: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             forwarded_ip_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.ForwardedIPConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''A rule statement that inspects web traffic based on the Autonomous System Number (ASN) associated with the request's IP address.
@@ -10994,7 +11071,7 @@ class CfnWebACL(
         @builtins.property
         def asn_list(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''Contains one or more Autonomous System Numbers (ASNs).
 
             ASNs are unique identifiers assigned to large internet networks managed by organizations such as internet service providers, enterprises, universities, or government agencies.
@@ -11002,7 +11079,7 @@ class CfnWebACL(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-wafv2-webacl-asnmatchstatement.html#cfn-wafv2-webacl-asnmatchstatement-asnlist
             '''
             result = self._values.get("asn_list")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def forwarded_ip_config(
@@ -11040,7 +11117,7 @@ class CfnWebACL(
         def __init__(
             self,
             *,
-            challenge_javascript_sdk_injection: typing.Optional[typing.Union[typing.Mapping[builtins.str, typing.Any], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            challenge_javascript_sdk_injection: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Any]]] = None,
             request_body: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.RequestBodyAssociatedResourceTypeConfigProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         ) -> None:
             '''Specifies custom configurations for the associations between the web ACL and protected resources.
@@ -11090,13 +11167,13 @@ class CfnWebACL(
         @builtins.property
         def challenge_javascript_sdk_injection(
             self,
-        ) -> typing.Optional[typing.Union[typing.Mapping[builtins.str, typing.Any], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Any]]]:
             '''Map of AssociatedResourceType and ChallengeJavascriptSdkInjectionConfig.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-wafv2-webacl-associationconfig.html#cfn-wafv2-webacl-associationconfig-challengejavascriptsdkinjection
             '''
             result = self._values.get("challenge_javascript_sdk_injection")
-            return typing.cast(typing.Optional[typing.Union[typing.Mapping[builtins.str, typing.Any], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Any]]], result)
 
         @builtins.property
         def request_body(
@@ -18541,8 +18618,8 @@ class CfnWebACL(
         def __init__(
             self,
             *,
-            failure_codes: typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"],
-            success_codes: typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"],
+            failure_codes: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]],
+            success_codes: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]],
         ) -> None:
             '''Configures inspection of the response status code. This is part of the ``ResponseInspection`` configuration for ``AWSManagedRulesATPRuleSet`` and ``AWSManagedRulesACFPRuleSet`` .
 
@@ -18579,7 +18656,7 @@ class CfnWebACL(
         @builtins.property
         def failure_codes(
             self,
-        ) -> typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]:
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]:
             '''Status codes in the response that indicate a failed login or account creation attempt.
 
             To be counted as a failure, the response status code must match one of these. Each code must be unique among the success and failure status codes.
@@ -18590,12 +18667,12 @@ class CfnWebACL(
             '''
             result = self._values.get("failure_codes")
             assert result is not None, "Required property 'failure_codes' is missing"
-            return typing.cast(typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"], result)
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]], result)
 
         @builtins.property
         def success_codes(
             self,
-        ) -> typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]:
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]:
             '''Status codes in the response that indicate a successful login or account creation attempt.
 
             To be counted as a success, the response status code must match one of these. Each code must be unique among the success and failure status codes.
@@ -18606,7 +18683,7 @@ class CfnWebACL(
             '''
             result = self._values.get("success_codes")
             assert result is not None, "Required property 'success_codes' is missing"
-            return typing.cast(typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"], result)
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -20924,6 +21001,7 @@ class CfnWebACLAssociationProps:
         "default_action": "defaultAction",
         "scope": "scope",
         "visibility_config": "visibilityConfig",
+        "analytics_config": "analyticsConfig",
         "application_config": "applicationConfig",
         "association_config": "associationConfig",
         "captcha_config": "captchaConfig",
@@ -20946,6 +21024,7 @@ class CfnWebACLProps:
         default_action: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.DefaultActionProperty", typing.Dict[builtins.str, typing.Any]]],
         scope: builtins.str,
         visibility_config: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.VisibilityConfigProperty", typing.Dict[builtins.str, typing.Any]]],
+        analytics_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.AnalyticsConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         application_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.ApplicationConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         association_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.AssociationConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         captcha_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnWebACL.CaptchaConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -20965,6 +21044,7 @@ class CfnWebACLProps:
         :param default_action: The action to perform if none of the ``Rules`` contained in the ``WebACL`` match.
         :param scope: Specifies whether this is for an Amazon CloudFront distribution or for a regional application. For an AWS Amplify application, use ``CLOUDFRONT`` . A regional application can be an Application Load Balancer (ALB), an REST API, an AWS AppSync GraphQL API, an Amazon Cognito user pool, an AWS App Runner service, or an AWS Verified Access instance. Valid Values are ``CLOUDFRONT`` and ``REGIONAL`` . .. epigraph:: For ``CLOUDFRONT`` , you must create your WAFv2 resources in the US East (N. Virginia) Region, ``us-east-1`` . For information about how to define the association of the web ACL with your resource, see ``WebACLAssociation`` .
         :param visibility_config: Defines and enables Amazon CloudWatch metrics and web request sample collection.
+        :param analytics_config: Configures whether AWS WAF may store request logs for this web ACL outside its origin Region for analytics. Omit to use the default for the scope.
         :param application_config: Returns a list of ``ApplicationAttribute`` s.
         :param association_config: Specifies custom configurations for the associations between the web ACL and protected resources. Use this to customize the maximum size of the request body that your protected resources forward to AWS WAF for inspection. You can customize this setting for CloudFront, API Gateway, Amazon Cognito, App Runner, or Verified Access resources. The default setting is 16 KB (16,384 bytes). .. epigraph:: You are charged additional fees when your protected resources forward body sizes that are larger than the default. For more information, see `AWS WAF Pricing <https://docs.aws.amazon.com/waf/pricing/>`_ . For Application Load Balancer and AWS AppSync , the limit is fixed at 8 KB (8,192 bytes).
         :param captcha_config: Specifies how AWS WAF should handle ``CAPTCHA`` evaluations for rules that don't have their own ``CaptchaConfig`` settings. If you don't specify this, AWS WAF uses its default settings for ``CaptchaConfig`` .
@@ -20991,6 +21071,7 @@ class CfnWebACLProps:
             check_type(argname="argument default_action", value=default_action, expected_type=type_hints["default_action"])
             check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
             check_type(argname="argument visibility_config", value=visibility_config, expected_type=type_hints["visibility_config"])
+            check_type(argname="argument analytics_config", value=analytics_config, expected_type=type_hints["analytics_config"])
             check_type(argname="argument application_config", value=application_config, expected_type=type_hints["application_config"])
             check_type(argname="argument association_config", value=association_config, expected_type=type_hints["association_config"])
             check_type(argname="argument captcha_config", value=captcha_config, expected_type=type_hints["captcha_config"])
@@ -21009,6 +21090,8 @@ class CfnWebACLProps:
             "scope": scope,
             "visibility_config": visibility_config,
         }
+        if analytics_config is not None:
+            self._values["analytics_config"] = analytics_config
         if application_config is not None:
             self._values["application_config"] = application_config
         if association_config is not None:
@@ -21076,6 +21159,19 @@ class CfnWebACLProps:
         result = self._values.get("visibility_config")
         assert result is not None, "Required property 'visibility_config' is missing"
         return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnWebACL.VisibilityConfigProperty"], result)
+
+    @builtins.property
+    def analytics_config(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnWebACL.AnalyticsConfigProperty"]]:
+        '''Configures whether AWS WAF may store request logs for this web ACL outside its origin Region for analytics.
+
+        Omit to use the default for the scope.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-wafv2-webacl.html#cfn-wafv2-webacl-analyticsconfig
+        '''
+        result = self._values.get("analytics_config")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnWebACL.AnalyticsConfigProperty"]], result)
 
     @builtins.property
     def application_config(
@@ -21700,7 +21796,7 @@ def _typecheckingstub__563d7c7c3c7b0cea107ea61895bf83f08deacaa77dd306915bce97452
 
 def _typecheckingstub__1b7bfd70c769fabe423acc42aa4ce7a934b8907c56a69421327294c209c8da78(
     *,
-    asn_list: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    asn_list: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     forwarded_ip_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRuleGroup.ForwardedIPConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -22289,6 +22385,7 @@ def _typecheckingstub__03030a65c492e95a1d1ae5ddafd6acbb9efdfa7e18b6367ac7e03eb8f
     default_action: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.DefaultActionProperty, typing.Dict[builtins.str, typing.Any]]],
     scope: builtins.str,
     visibility_config: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.VisibilityConfigProperty, typing.Dict[builtins.str, typing.Any]]],
+    analytics_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.AnalyticsConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     application_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.ApplicationConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     association_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.AssociationConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     captcha_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.CaptchaConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -22344,6 +22441,12 @@ def _typecheckingstub__a713a6057870757511e9190984a673024b8e428fbfb62430ddca1be52
 
 def _typecheckingstub__c31cd418fc7ecfcb56c27ca59f7e1a72ad63669e0587305727953071e54beba5(
     value: typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnWebACL.VisibilityConfigProperty],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9281fa6a6b726e87718687871d28ecded7fe2897665a23fd4391e1ff8370541b(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnWebACL.AnalyticsConfigProperty]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -22470,6 +22573,13 @@ def _typecheckingstub__69dee3824024f4ebf455961564f0743db7a203a492aae72706c2b03ec
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__055b200bcc389465c7a5bca1e7384551fef8977148588a40143b72115c3c6e53(
+    *,
+    mode: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__e3977b616ebe935b8882258fb7fe1261468bceabf99977afc1c05b1df5a70def(
     *,
     statements: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.StatementProperty, typing.Dict[builtins.str, typing.Any]]]]],
@@ -22494,7 +22604,7 @@ def _typecheckingstub__0c9805d456e58fdf333f88cd7ea47bcd6006aee9ebb8f4f23bd7fa2a0
 
 def _typecheckingstub__8995ed18208bf9dcca46075f2ba4072467a8327472896fee5efcf1415648dfe8(
     *,
-    asn_list: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    asn_list: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     forwarded_ip_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.ForwardedIPConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -22502,7 +22612,7 @@ def _typecheckingstub__8995ed18208bf9dcca46075f2ba4072467a8327472896fee5efcf1415
 
 def _typecheckingstub__889bff55ba91160187275a11669025b829161457b27db183745c6a70c6fb0947(
     *,
-    challenge_javascript_sdk_injection: typing.Optional[typing.Union[typing.Mapping[builtins.str, typing.Any], _aws_cdk_0cae9daa.IResolvable]] = None,
+    challenge_javascript_sdk_injection: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Any]]] = None,
     request_body: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.RequestBodyAssociatedResourceTypeConfigProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -23124,8 +23234,8 @@ def _typecheckingstub__4ddbef3844830b496ad1d72cde0d99675c920f03c7933a56098772df1
 
 def _typecheckingstub__70e5eb2335449e4aaf1d16dd8f72fb62a6461b897d7c2ffdd01ebbb739e22822(
     *,
-    failure_codes: typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable],
-    success_codes: typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable],
+    failure_codes: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]],
+    success_codes: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -23317,6 +23427,7 @@ def _typecheckingstub__6e738df983d65d43590c0a02c03e6e0daa3a2097ae335371d22711838
     default_action: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.DefaultActionProperty, typing.Dict[builtins.str, typing.Any]]],
     scope: builtins.str,
     visibility_config: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.VisibilityConfigProperty, typing.Dict[builtins.str, typing.Any]]],
+    analytics_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.AnalyticsConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     application_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.ApplicationConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     association_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.AssociationConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     captcha_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnWebACL.CaptchaConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,

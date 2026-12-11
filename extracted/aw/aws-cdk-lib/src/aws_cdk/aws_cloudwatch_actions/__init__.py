@@ -316,7 +316,7 @@ class LambdaAction(
 
     def __init__(
         self,
-        lambda_function: typing.Union["_aws_lambda_b8f2f472.IFunction", "_aws_lambda_b8f2f472.IVersion", "_aws_lambda_b8f2f472.IAlias"],
+        lambda_function: typing.Union["_aws_lambda_b8f2f472.IAlias", "_aws_lambda_b8f2f472.IFunction", "_aws_lambda_b8f2f472.IVersion"],
         *,
         use_unique_permission_id: typing.Optional[builtins.bool] = None,
     ) -> None:
@@ -660,7 +660,7 @@ def _typecheckingstub__617684dcf0b429d0176779c30669a734e5e356a2d0dbb98bf321e897c
     pass
 
 def _typecheckingstub__2693adec8362e537633b2584509df8d0d77cb381732395de1707d1edfe2c3c9e(
-    lambda_function: typing.Union[_aws_lambda_b8f2f472.IFunction, _aws_lambda_b8f2f472.IVersion, _aws_lambda_b8f2f472.IAlias],
+    lambda_function: typing.Union[_aws_lambda_b8f2f472.IAlias, _aws_lambda_b8f2f472.IFunction, _aws_lambda_b8f2f472.IVersion],
     *,
     use_unique_permission_id: typing.Optional[builtins.bool] = None,
 ) -> None:

@@ -42,7 +42,6 @@ static PyObject *
 util_curl_unsetopt(CurlObject *self, int option)
 {
     int res;
-    CurlShareObject *share;
 
 #define SETOPT2(o,x) \
     if ((res = curl_easy_setopt(self->handle, (o), (x))) != CURLE_OK) goto error
@@ -68,13 +67,8 @@ util_curl_unsetopt(CurlObject *self, int option)
     switch (option)
     {
     case CURLOPT_SHARE:
-        share = self->share;
-        SETOPT((CURLSH *) NULL);
-        if (share != NULL) {
-            share_unregister_easy(share, self);
-            Py_DECREF(share);
-            self->share = NULL;
-        }
+        if ((res = share_detach_easy(self, self->handle)) != CURLE_OK)
+            goto error;
         break;
     case CURLOPT_INFILESIZE:
         SETOPT((long) -1);
@@ -223,8 +217,18 @@ PYCURL_IGNORE_DEPRECATED_BEGIN
     CLEAR_CALLBACK(CURLOPT_IOCTLFUNCTION, CURLOPT_IOCTLDATA, self->ioctl_cb);
 PYCURL_IGNORE_DEPRECATED_END
     CLEAR_CALLBACK(CURLOPT_OPENSOCKETFUNCTION, CURLOPT_OPENSOCKETDATA, self->opensocket_cb);
-#if LIBCURL_VERSION_NUM >= MAKE_LIBCURL_VERSION(7, 21, 7)
-    CLEAR_CALLBACK(CURLOPT_CLOSESOCKETFUNCTION, CURLOPT_CLOSESOCKETDATA, self->closesocket_cb);
+#ifdef HAVE_CURLOPT_CLOSESOCKETFUNCTION
+    case CURLOPT_CLOSESOCKETFUNCTION:
+        if ((res = curl_easy_setopt(self->handle, CURLOPT_CLOSESOCKETFUNCTION, NULL)) != CURLE_OK) {
+            goto error;
+        }
+        if ((res = curl_easy_setopt(self->handle, CURLOPT_CLOSESOCKETDATA, NULL)) != CURLE_OK) {
+            goto error;
+        }
+        if (self->closesocket_owner != NULL) {
+            pycurl_closesocket_owner_set_cb(self->closesocket_owner, NULL);
+        }
+        break;
 #endif
     CLEAR_CALLBACK(CURLOPT_SOCKOPTFUNCTION, CURLOPT_SOCKOPTDATA, self->sockopt_cb);
 #ifdef HAVE_CURL_7_19_6_OPTS
@@ -341,6 +345,35 @@ do_curl_setopt_blob(CurlObject *self, int option, PyObject *obj)
 
 
 static PyObject *
+do_curl_setopt_postfieldsize(CurlObject *self, curl_off_t size)
+{
+    CURLcode res;
+
+    if (self->postfields_obj != NULL) {
+        curl_off_t len = (curl_off_t)PyBytes_GET_SIZE(self->postfields_obj);
+
+        /* -1 makes libcurl use strlen(), which stops at the first NUL byte */
+        if (size == -1) {
+            size = len;
+        }
+        /* libcurl reads POSTFIELDSIZE bytes from the POST data without
+           checking them, so a larger size sends whatever memory follows it. */
+        if (size > len) {
+            PyErr_Format(PyExc_ValueError,
+                "POSTFIELDSIZE %lld exceeds the %lld bytes of POST data that are set",
+                (long long)size, (long long)len);
+            return NULL;
+        }
+    }
+    res = curl_easy_setopt(self->handle, CURLOPT_POSTFIELDSIZE_LARGE, size);
+    if (res != CURLE_OK) {
+        CURLERROR_RETVAL();
+    }
+    Py_RETURN_NONE;
+}
+
+
+static PyObject *
 do_curl_setopt_string_impl(CurlObject *self, int option, PyObject *obj)
 {
     char *str = NULL;
@@ -409,7 +442,6 @@ PYCURL_IGNORE_DEPRECATED_END
     case CURLOPT_FTP_ALTERNATIVE_TO_USER:
     case CURLOPT_SSH_PUBLIC_KEYFILE:
     case CURLOPT_SSH_PRIVATE_KEYFILE:
-    case CURLOPT_COPYPOSTFIELDS:
     case CURLOPT_SSH_HOST_PUBLIC_KEY_MD5:
 #if LIBCURL_VERSION_NUM >= MAKE_LIBCURL_VERSION(7, 80, 0)
     case CURLOPT_SSH_HOST_PUBLIC_KEY_SHA256:
@@ -507,8 +539,14 @@ PYCURL_IGNORE_DEPRECATED_END
             return NULL;
         break;
     case CURLOPT_POSTFIELDS:
+    case CURLOPT_COPYPOSTFIELDS:
         if (PyText_AsStringAndSize(obj, &str, &len, &encoded_obj) != 0)
             return NULL;
+        /* The value is an immutable bytes object that is kept alive below, so
+           libcurl's copy would add nothing but its quirks: it copies a stale
+           POSTFIELDSIZE worth of bytes, and drops the copy when the size grows,
+           after which the body is read from stdin. */
+        option = CURLOPT_POSTFIELDS;
         /* automatically set POSTFIELDSIZE */
         if (len <= INT_MAX) {
             res = curl_easy_setopt(self->handle, CURLOPT_POSTFIELDSIZE, (long)len);
@@ -548,8 +586,7 @@ PYCURL_IGNORE_DEPRECATED_END
             Py_INCREF(store_obj);
         }
 
-        util_curl_xdecref(self, PYCURL_MEMGROUP_POSTFIELDS, self->handle);
-        self->postfields_obj = store_obj;
+        Py_XSETREF(self->postfields_obj, store_obj);
     } else {
         Py_XDECREF(encoded_obj);
     }
@@ -578,11 +615,17 @@ do_curl_setopt_int(CurlObject *self, int option, PyObject *obj)
         if (d == -1 && PyErr_Occurred()) {
             return NULL;
         }
+        if (option == CURLOPT_POSTFIELDSIZE) {
+            return do_curl_setopt_postfieldsize(self, (curl_off_t)d);
+        }
         res = curl_easy_setopt(self->handle, (CURLoption)option, (long)d);
     } else if (IS_OFF_T_OPTION(option)) {
         ld = PyLong_AsLongLong(obj);
         if (ld == -1 && PyErr_Occurred()) {
             return NULL;
+        }
+        if (option == CURLOPT_POSTFIELDSIZE_LARGE) {
+            return do_curl_setopt_postfieldsize(self, (curl_off_t)ld);
         }
         res = curl_easy_setopt(self->handle, (CURLoption)option, (curl_off_t)ld);
     } else {
@@ -975,7 +1018,7 @@ do_curl_setopt_callable(CurlObject *self, int option, PyObject *obj, int use_mem
     const curl_debug_callback debug_cb = debug_callback;
     const curl_ioctl_callback ioctl_cb = ioctl_callback;
     const curl_opensocket_callback opensocket_cb = opensocket_callback;
-#if LIBCURL_VERSION_NUM >= MAKE_LIBCURL_VERSION(7, 21, 7)
+#ifdef HAVE_CURLOPT_CLOSESOCKETFUNCTION
     const curl_closesocket_callback closesocket_cb = closesocket_callback;
 #endif
     const curl_seek_callback seek_cb = seek_callback;
@@ -1074,13 +1117,14 @@ PYCURL_IGNORE_DEPRECATED_END
         curl_easy_setopt(self->handle, CURLOPT_OPENSOCKETFUNCTION, opensocket_cb);
         curl_easy_setopt(self->handle, CURLOPT_OPENSOCKETDATA, self);
         break;
-#if LIBCURL_VERSION_NUM >= MAKE_LIBCURL_VERSION(7, 21, 7)
+#ifdef HAVE_CURLOPT_CLOSESOCKETFUNCTION
     case CURLOPT_CLOSESOCKETFUNCTION:
-        Py_INCREF(obj);
-        Py_CLEAR(self->closesocket_cb);
-        self->closesocket_cb = obj;
+        if (pycurl_curl_ensure_closesocket_owner(self) != 0) {
+            return NULL;
+        }
+        pycurl_closesocket_owner_set_cb(self->closesocket_owner, obj);
         curl_easy_setopt(self->handle, CURLOPT_CLOSESOCKETFUNCTION, closesocket_cb);
-        curl_easy_setopt(self->handle, CURLOPT_CLOSESOCKETDATA, self);
+        curl_easy_setopt(self->handle, CURLOPT_CLOSESOCKETDATA, self->closesocket_owner);
         break;
 #endif
     case CURLOPT_SOCKOPTFUNCTION:
@@ -1188,42 +1232,26 @@ do_curl_setopt_share(CurlObject *self, PyObject *obj)
     CurlShareObject *share;
     int res;
 
-    if (self->share == NULL && (obj == NULL || obj == Py_None))
+    if (obj == NULL || obj == Py_None) {
+        res = share_detach_easy(self, self->handle);
+        if (res != CURLE_OK) {
+            CURLERROR_RETVAL();
+        }
         Py_RETURN_NONE;
+    }
 
-    if (self->share) {
-        if (obj != Py_None) {
-            PyErr_SetString(ErrorObject, "Curl object already sharing. Unshare first.");
-            return NULL;
-        }
-        else {
-            share = self->share;
-            res = curl_easy_setopt(self->handle, CURLOPT_SHARE, NULL);
-            if (res != CURLE_OK) {
-                CURLERROR_RETVAL();
-            }
-            share_unregister_easy(share, self);
-            self->share = NULL;
-            Py_DECREF(share);
-            Py_RETURN_NONE;
-        }
+    share = easy_get_share(self);
+    if (share != NULL) {
+        Py_DECREF(share);
+        PyErr_SetString(ErrorObject, "Curl object already sharing. Unshare first.");
+        return NULL;
     }
     if (!PyObject_TypeCheck(obj, p_CurlShare_Type)) {
         PyErr_SetString(PyExc_TypeError, "invalid arguments to setopt");
         return NULL;
     }
     share = (CurlShareObject*)obj;
-    res = curl_easy_setopt(self->handle, CURLOPT_SHARE, share->share_handle);
-    if (res != CURLE_OK) {
-        CURLERROR_RETVAL();
-    }
-    self->share = share;
-    Py_INCREF(share);
-
-    if (share_register_easy(share, self) < 0) {
-        curl_easy_setopt(self->handle, CURLOPT_SHARE, NULL);
-        self->share = NULL;
-        Py_DECREF(share);
+    if (share_attach_easy(share, self) < 0) {
         return NULL;
     }
 

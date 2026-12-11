@@ -161,18 +161,12 @@ class ICacheClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CacheCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CacheCluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="cacheClusterRef")
     def cache_cluster_ref(self) -> "CacheClusterReference":
-        '''(experimental) A reference to a CacheCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CacheCluster resource.'''
         ...
 
 
@@ -180,20 +174,14 @@ class _ICacheClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CacheCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CacheCluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticache.ICacheClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="cacheClusterRef")
     def cache_cluster_ref(self) -> "CacheClusterReference":
-        '''(experimental) A reference to a CacheCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CacheCluster resource.'''
         return typing.cast("CacheClusterReference", jsii.get(self, "cacheClusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -208,18 +196,12 @@ class IGlobalReplicationGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GlobalReplicationGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GlobalReplicationGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="globalReplicationGroupRef")
     def global_replication_group_ref(self) -> "GlobalReplicationGroupReference":
-        '''(experimental) A reference to a GlobalReplicationGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GlobalReplicationGroup resource.'''
         ...
 
 
@@ -227,20 +209,14 @@ class _IGlobalReplicationGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GlobalReplicationGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GlobalReplicationGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticache.IGlobalReplicationGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="globalReplicationGroupRef")
     def global_replication_group_ref(self) -> "GlobalReplicationGroupReference":
-        '''(experimental) A reference to a GlobalReplicationGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GlobalReplicationGroup resource.'''
         return typing.cast("GlobalReplicationGroupReference", jsii.get(self, "globalReplicationGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -253,18 +229,12 @@ class IParameterGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ParameterGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="parameterGroupRef")
     def parameter_group_ref(self) -> "ParameterGroupReference":
-        '''(experimental) A reference to a ParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ParameterGroup resource.'''
         ...
 
 
@@ -272,20 +242,14 @@ class _IParameterGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ParameterGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticache.IParameterGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="parameterGroupRef")
     def parameter_group_ref(self) -> "ParameterGroupReference":
-        '''(experimental) A reference to a ParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ParameterGroup resource.'''
         return typing.cast("ParameterGroupReference", jsii.get(self, "parameterGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -300,18 +264,12 @@ class IReplicationGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReplicationGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReplicationGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="replicationGroupRef")
     def replication_group_ref(self) -> "ReplicationGroupReference":
-        '''(experimental) A reference to a ReplicationGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReplicationGroup resource.'''
         ...
 
 
@@ -319,20 +277,14 @@ class _IReplicationGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReplicationGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReplicationGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticache.IReplicationGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="replicationGroupRef")
     def replication_group_ref(self) -> "ReplicationGroupReference":
-        '''(experimental) A reference to a ReplicationGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReplicationGroup resource.'''
         return typing.cast("ReplicationGroupReference", jsii.get(self, "replicationGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -347,18 +299,12 @@ class ISecurityGroupIngressRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SecurityGroupIngress.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SecurityGroupIngress.'''
 
     @builtins.property
     @jsii.member(jsii_name="securityGroupIngressRef")
     def security_group_ingress_ref(self) -> "SecurityGroupIngressReference":
-        '''(experimental) A reference to a SecurityGroupIngress resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SecurityGroupIngress resource.'''
         ...
 
 
@@ -366,20 +312,14 @@ class _ISecurityGroupIngressRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SecurityGroupIngress.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SecurityGroupIngress.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticache.ISecurityGroupIngressRef"
 
     @builtins.property
     @jsii.member(jsii_name="securityGroupIngressRef")
     def security_group_ingress_ref(self) -> "SecurityGroupIngressReference":
-        '''(experimental) A reference to a SecurityGroupIngress resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SecurityGroupIngress resource.'''
         return typing.cast("SecurityGroupIngressReference", jsii.get(self, "securityGroupIngressRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -392,18 +332,12 @@ class ISecurityGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SecurityGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SecurityGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="securityGroupRef")
     def security_group_ref(self) -> "SecurityGroupReference":
-        '''(experimental) A reference to a SecurityGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SecurityGroup resource.'''
         ...
 
 
@@ -411,20 +345,14 @@ class _ISecurityGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SecurityGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SecurityGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticache.ISecurityGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="securityGroupRef")
     def security_group_ref(self) -> "SecurityGroupReference":
-        '''(experimental) A reference to a SecurityGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SecurityGroup resource.'''
         return typing.cast("SecurityGroupReference", jsii.get(self, "securityGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -437,18 +365,12 @@ class IServerlessCacheRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServerlessCache.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServerlessCache.'''
 
     @builtins.property
     @jsii.member(jsii_name="serverlessCacheRef")
     def serverless_cache_ref(self) -> "ServerlessCacheReference":
-        '''(experimental) A reference to a ServerlessCache resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServerlessCache resource.'''
         ...
 
 
@@ -456,20 +378,14 @@ class _IServerlessCacheRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServerlessCache.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServerlessCache.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticache.IServerlessCacheRef"
 
     @builtins.property
     @jsii.member(jsii_name="serverlessCacheRef")
     def serverless_cache_ref(self) -> "ServerlessCacheReference":
-        '''(experimental) A reference to a ServerlessCache resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServerlessCache resource.'''
         return typing.cast("ServerlessCacheReference", jsii.get(self, "serverlessCacheRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -484,18 +400,12 @@ class IServerlessCacheSnapshotRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServerlessCacheSnapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServerlessCacheSnapshot.'''
 
     @builtins.property
     @jsii.member(jsii_name="serverlessCacheSnapshotRef")
     def serverless_cache_snapshot_ref(self) -> "ServerlessCacheSnapshotReference":
-        '''(experimental) A reference to a ServerlessCacheSnapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServerlessCacheSnapshot resource.'''
         ...
 
 
@@ -503,20 +413,14 @@ class _IServerlessCacheSnapshotRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServerlessCacheSnapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServerlessCacheSnapshot.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticache.IServerlessCacheSnapshotRef"
 
     @builtins.property
     @jsii.member(jsii_name="serverlessCacheSnapshotRef")
     def serverless_cache_snapshot_ref(self) -> "ServerlessCacheSnapshotReference":
-        '''(experimental) A reference to a ServerlessCacheSnapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServerlessCacheSnapshot resource.'''
         return typing.cast("ServerlessCacheSnapshotReference", jsii.get(self, "serverlessCacheSnapshotRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -529,18 +433,12 @@ class ISnapshotRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Snapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Snapshot.'''
 
     @builtins.property
     @jsii.member(jsii_name="snapshotRef")
     def snapshot_ref(self) -> "SnapshotReference":
-        '''(experimental) A reference to a Snapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Snapshot resource.'''
         ...
 
 
@@ -548,20 +446,14 @@ class _ISnapshotRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Snapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Snapshot.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticache.ISnapshotRef"
 
     @builtins.property
     @jsii.member(jsii_name="snapshotRef")
     def snapshot_ref(self) -> "SnapshotReference":
-        '''(experimental) A reference to a Snapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Snapshot resource.'''
         return typing.cast("SnapshotReference", jsii.get(self, "snapshotRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -574,18 +466,12 @@ class ISubnetGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SubnetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SubnetGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="subnetGroupRef")
     def subnet_group_ref(self) -> "SubnetGroupReference":
-        '''(experimental) A reference to a SubnetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SubnetGroup resource.'''
         ...
 
 
@@ -593,20 +479,14 @@ class _ISubnetGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SubnetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SubnetGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticache.ISubnetGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="subnetGroupRef")
     def subnet_group_ref(self) -> "SubnetGroupReference":
-        '''(experimental) A reference to a SubnetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SubnetGroup resource.'''
         return typing.cast("SubnetGroupReference", jsii.get(self, "subnetGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -619,18 +499,12 @@ class IUserGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="userGroupRef")
     def user_group_ref(self) -> "UserGroupReference":
-        '''(experimental) A reference to a UserGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserGroup resource.'''
         ...
 
 
@@ -638,20 +512,14 @@ class _IUserGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticache.IUserGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="userGroupRef")
     def user_group_ref(self) -> "UserGroupReference":
-        '''(experimental) A reference to a UserGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserGroup resource.'''
         return typing.cast("UserGroupReference", jsii.get(self, "userGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -664,18 +532,12 @@ class IUserRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a User.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a User.'''
 
     @builtins.property
     @jsii.member(jsii_name="userRef")
     def user_ref(self) -> "UserReference":
-        '''(experimental) A reference to a User resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a User resource.'''
         ...
 
 
@@ -683,20 +545,14 @@ class _IUserRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a User.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a User.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticache.IUserRef"
 
     @builtins.property
     @jsii.member(jsii_name="userRef")
     def user_ref(self) -> "UserReference":
-        '''(experimental) A reference to a User resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a User resource.'''
         return typing.cast("UserReference", jsii.get(self, "userRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

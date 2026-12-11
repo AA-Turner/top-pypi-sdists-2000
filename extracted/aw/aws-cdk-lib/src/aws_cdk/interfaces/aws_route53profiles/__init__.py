@@ -46,18 +46,12 @@ class IProfileAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProfileAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProfileAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="profileAssociationRef")
     def profile_association_ref(self) -> "ProfileAssociationReference":
-        '''(experimental) A reference to a ProfileAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProfileAssociation resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _IProfileAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProfileAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProfileAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53profiles.IProfileAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="profileAssociationRef")
     def profile_association_ref(self) -> "ProfileAssociationReference":
-        '''(experimental) A reference to a ProfileAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProfileAssociation resource.'''
         return typing.cast("ProfileAssociationReference", jsii.get(self, "profileAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -91,18 +79,12 @@ class IProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Profile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Profile.'''
 
     @builtins.property
     @jsii.member(jsii_name="profileRef")
     def profile_ref(self) -> "ProfileReference":
-        '''(experimental) A reference to a Profile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Profile resource.'''
         ...
 
 
@@ -110,20 +92,14 @@ class _IProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Profile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Profile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53profiles.IProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="profileRef")
     def profile_ref(self) -> "ProfileReference":
-        '''(experimental) A reference to a Profile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Profile resource.'''
         return typing.cast("ProfileReference", jsii.get(self, "profileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +114,12 @@ class IProfileResourceAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProfileResourceAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProfileResourceAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="profileResourceAssociationRef")
     def profile_resource_association_ref(self) -> "ProfileResourceAssociationReference":
-        '''(experimental) A reference to a ProfileResourceAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProfileResourceAssociation resource.'''
         ...
 
 
@@ -157,20 +127,14 @@ class _IProfileResourceAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProfileResourceAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProfileResourceAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53profiles.IProfileResourceAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="profileResourceAssociationRef")
     def profile_resource_association_ref(self) -> "ProfileResourceAssociationReference":
-        '''(experimental) A reference to a ProfileResourceAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProfileResourceAssociation resource.'''
         return typing.cast("ProfileResourceAssociationReference", jsii.get(self, "profileResourceAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

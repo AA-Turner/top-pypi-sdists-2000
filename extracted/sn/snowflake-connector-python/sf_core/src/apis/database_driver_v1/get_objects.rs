@@ -35,9 +35,11 @@ use super::global_state::DatabaseDriverV1;
 use super::like_pattern;
 use super::query_submit::{
     AbortReport, PollRefresh, abort_on_cancel, poll_until_complete, run_reporting_abort,
+    spawn_abort_after_timeout,
 };
-use crate::apis::operation_ctx::{CleanupScope, OperationCtx};
+use crate::apis::operation_ctx::{CleanupScope, CleanupWait, OperationCtx};
 use crate::chunks::PrefetchConfig;
+use crate::config::retry::RetryPolicy;
 use crate::config::settings::Settings;
 use crate::handle_manager::Handle;
 use crate::rest::snowflake::{
@@ -225,8 +227,7 @@ impl DatabaseDriverV1 {
         req: GetObjectsRequest,
     ) -> Result<super::result_set::ResultSetInfo, ApiError> {
         let report = AbortReport::default();
-        let show_cancel =
-            operation_ctx.map(|operation| (operation.cleanup_scope().clone(), report.clone()));
+        let show_report = report.clone();
         let fetch = async move {
             let conn_ptr =
                 self.connections
@@ -236,10 +237,16 @@ impl DatabaseDriverV1 {
                     })?;
             let _session_guard = self.lock_session_if_needed(&conn_ptr).await;
 
-            let (catalog_filter, schema_filter) = {
+            let (catalog_filter, schema_filter, cleanup_wait) = {
                 let conn = conn_ptr.lock().await;
                 apply_connection_context(&conn, req.catalog, req.db_schema).await
             };
+            let show_cancel = operation_ctx.map(|operation| {
+                (
+                    operation.bind_cleanup_scope(cleanup_wait).clone(),
+                    show_report,
+                )
+            });
 
             // `depth` arrives as a raw proto i32. Dispatch only the implemented depths
             // explicitly; reject COLUMNS (deferred) and unknown values rather than
@@ -315,14 +322,16 @@ async fn apply_connection_context(
     conn: &Connection,
     catalog: Option<String>,
     schema: Option<String>,
-) -> (Option<String>, Option<String>) {
+) -> (Option<String>, Option<String>, CleanupWait) {
     let use_ctx = {
         let cache = conn.session_parameters.read().await;
         cache.get_bool_or("CLIENT_METADATA_REQUEST_USE_CONNECTION_CTX", false)
     };
 
+    let cleanup_wait = conn.timeout_config.cleanup_wait;
+
     if !use_ctx {
-        return (catalog, schema);
+        return (catalog, schema, cleanup_wait);
     }
 
     let final_names = conn.final_session_names.read().ok();
@@ -331,7 +340,7 @@ async fn apply_connection_context(
         catalog.or_else(|| final_names.as_ref().and_then(|n| n.database.clone()));
     let resolved_schema = schema.or_else(|| final_names.as_ref().and_then(|n| n.schema.clone()));
 
-    (resolved_catalog, resolved_schema)
+    (resolved_catalog, resolved_schema, cleanup_wait)
 }
 
 // ---------------------------------------------------------------------------
@@ -780,21 +789,31 @@ async fn execute_rows(
     sql: &str,
     show_cancel: ShowCancel,
 ) -> Result<Vec<Vec<(String, String)>>, ApiError> {
-    let (query_parameters, http_client, retry_policy, prefetch_config, xp_backend) = {
+    let (
+        query_parameters,
+        http_client,
+        retry_policy,
+        poll_retry_policy,
+        prefetch_config,
+        xp_backend,
+        request_budget,
+    ) = {
         let conn = conn_ptr.lock().await;
         let http_client = conn
             .http_client
             .clone()
             .context(ConnectionNotInitializedSnafu)?;
         let query_parameters = conn.query_transport_parameters().await?;
-        let retry_policy = conn.retry_policy.clone();
+        let settings = conn.effective_settings();
         let prefetch_config = conn.prefetch_config().await;
         (
             query_parameters,
             http_client,
-            retry_policy,
+            RetryPolicy::query(&settings),
+            RetryPolicy::query_result_fetch(&settings),
             prefetch_config,
             conn.xp_backend_arc().context(QuerySnafu)?,
+            conn.request_timeout_budget(),
         )
     };
 
@@ -808,7 +827,7 @@ async fn execute_rows(
         let query_input = query_input.clone();
         let retry_policy = retry_policy.clone();
         let xp_backend = xp_backend.clone();
-        let posted = with_valid_session(conn_ptr, |token| {
+        let post = with_valid_session(conn_ptr, |token| {
             let http_client = http_client.clone();
             let query_parameters = query_parameters.clone();
             let query_input = query_input.clone();
@@ -833,8 +852,22 @@ async fn execute_rows(
                     DetachableQueryOutcome::Detached(detached_ctx) => Ok(Err(*detached_ctx)),
                 }
             }
-        })
-        .await?;
+        });
+        let posted = match request_budget {
+            Some(budget) => match tokio::time::timeout(budget, post).await {
+                Ok(result) => result,
+                Err(_) => {
+                    spawn_abort_after_timeout(conn_ptr, request_id, sql_owned.clone());
+                    return Err(QueryTimeoutSnafu {
+                        budget,
+                        statement_timeout: None,
+                        request_id,
+                    }
+                    .build());
+                }
+            },
+            None => post.await,
+        }?;
         match posted {
             Ok(response) => Ok(response),
             Err(detached_ctx) => {
@@ -842,7 +875,7 @@ async fn execute_rows(
                     conn_ptr,
                     &http_client,
                     &query_parameters,
-                    &retry_policy,
+                    &poll_retry_policy,
                     detached_ctx,
                     PollRefresh::ValidSession,
                 )

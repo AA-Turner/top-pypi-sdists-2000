@@ -245,18 +245,12 @@ class IAllowListRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AllowList.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AllowList.'''
 
     @builtins.property
     @jsii.member(jsii_name="allowListRef")
     def allow_list_ref(self) -> "AllowListReference":
-        '''(experimental) A reference to a AllowList resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AllowList resource.'''
         ...
 
 
@@ -264,20 +258,14 @@ class _IAllowListRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AllowList.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AllowList.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_macie.IAllowListRef"
 
     @builtins.property
     @jsii.member(jsii_name="allowListRef")
     def allow_list_ref(self) -> "AllowListReference":
-        '''(experimental) A reference to a AllowList resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AllowList resource.'''
         return typing.cast("AllowListReference", jsii.get(self, "allowListRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -290,18 +278,12 @@ class ICustomDataIdentifierRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomDataIdentifier.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomDataIdentifier.'''
 
     @builtins.property
     @jsii.member(jsii_name="customDataIdentifierRef")
     def custom_data_identifier_ref(self) -> "CustomDataIdentifierReference":
-        '''(experimental) A reference to a CustomDataIdentifier resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomDataIdentifier resource.'''
         ...
 
 
@@ -309,20 +291,14 @@ class _ICustomDataIdentifierRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomDataIdentifier.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomDataIdentifier.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_macie.ICustomDataIdentifierRef"
 
     @builtins.property
     @jsii.member(jsii_name="customDataIdentifierRef")
     def custom_data_identifier_ref(self) -> "CustomDataIdentifierReference":
-        '''(experimental) A reference to a CustomDataIdentifier resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomDataIdentifier resource.'''
         return typing.cast("CustomDataIdentifierReference", jsii.get(self, "customDataIdentifierRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -335,18 +311,12 @@ class IFindingsFilterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FindingsFilter.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FindingsFilter.'''
 
     @builtins.property
     @jsii.member(jsii_name="findingsFilterRef")
     def findings_filter_ref(self) -> "FindingsFilterReference":
-        '''(experimental) A reference to a FindingsFilter resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FindingsFilter resource.'''
         ...
 
 
@@ -354,20 +324,14 @@ class _IFindingsFilterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FindingsFilter.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FindingsFilter.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_macie.IFindingsFilterRef"
 
     @builtins.property
     @jsii.member(jsii_name="findingsFilterRef")
     def findings_filter_ref(self) -> "FindingsFilterReference":
-        '''(experimental) A reference to a FindingsFilter resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FindingsFilter resource.'''
         return typing.cast("FindingsFilterReference", jsii.get(self, "findingsFilterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -380,18 +344,12 @@ class IMemberRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Member.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Member.'''
 
     @builtins.property
     @jsii.member(jsii_name="memberRef")
     def member_ref(self) -> "MemberReference":
-        '''(experimental) A reference to a Member resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Member resource.'''
         ...
 
 
@@ -399,20 +357,14 @@ class _IMemberRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Member.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Member.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_macie.IMemberRef"
 
     @builtins.property
     @jsii.member(jsii_name="memberRef")
     def member_ref(self) -> "MemberReference":
-        '''(experimental) A reference to a Member resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Member resource.'''
         return typing.cast("MemberReference", jsii.get(self, "memberRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -425,18 +377,12 @@ class ISessionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Session.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Session.'''
 
     @builtins.property
     @jsii.member(jsii_name="sessionRef")
     def session_ref(self) -> "SessionReference":
-        '''(experimental) A reference to a Session resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Session resource.'''
         ...
 
 
@@ -444,20 +390,14 @@ class _ISessionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Session.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Session.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_macie.ISessionRef"
 
     @builtins.property
     @jsii.member(jsii_name="sessionRef")
     def session_ref(self) -> "SessionReference":
-        '''(experimental) A reference to a Session resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Session resource.'''
         return typing.cast("SessionReference", jsii.get(self, "sessionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -95,18 +95,12 @@ class IAutoScalingConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AutoScalingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AutoScalingConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="autoScalingConfigurationRef")
     def auto_scaling_configuration_ref(self) -> "AutoScalingConfigurationReference":
-        '''(experimental) A reference to a AutoScalingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AutoScalingConfiguration resource.'''
         ...
 
 
@@ -114,20 +108,14 @@ class _IAutoScalingConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AutoScalingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AutoScalingConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apprunner.IAutoScalingConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="autoScalingConfigurationRef")
     def auto_scaling_configuration_ref(self) -> "AutoScalingConfigurationReference":
-        '''(experimental) A reference to a AutoScalingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AutoScalingConfiguration resource.'''
         return typing.cast("AutoScalingConfigurationReference", jsii.get(self, "autoScalingConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -142,18 +130,12 @@ class IObservabilityConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ObservabilityConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ObservabilityConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="observabilityConfigurationRef")
     def observability_configuration_ref(self) -> "ObservabilityConfigurationReference":
-        '''(experimental) A reference to a ObservabilityConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ObservabilityConfiguration resource.'''
         ...
 
 
@@ -161,20 +143,14 @@ class _IObservabilityConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ObservabilityConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ObservabilityConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apprunner.IObservabilityConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="observabilityConfigurationRef")
     def observability_configuration_ref(self) -> "ObservabilityConfigurationReference":
-        '''(experimental) A reference to a ObservabilityConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ObservabilityConfiguration resource.'''
         return typing.cast("ObservabilityConfigurationReference", jsii.get(self, "observabilityConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +163,12 @@ class IServiceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Service.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Service.'''
 
     @builtins.property
     @jsii.member(jsii_name="serviceRef")
     def service_ref(self) -> "ServiceReference":
-        '''(experimental) A reference to a Service resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Service resource.'''
         ...
 
 
@@ -206,20 +176,14 @@ class _IServiceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Service.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Service.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apprunner.IServiceRef"
 
     @builtins.property
     @jsii.member(jsii_name="serviceRef")
     def service_ref(self) -> "ServiceReference":
-        '''(experimental) A reference to a Service resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Service resource.'''
         return typing.cast("ServiceReference", jsii.get(self, "serviceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -232,18 +196,12 @@ class IVpcConnectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VpcConnector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VpcConnector.'''
 
     @builtins.property
     @jsii.member(jsii_name="vpcConnectorRef")
     def vpc_connector_ref(self) -> "VpcConnectorReference":
-        '''(experimental) A reference to a VpcConnector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VpcConnector resource.'''
         ...
 
 
@@ -251,20 +209,14 @@ class _IVpcConnectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VpcConnector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VpcConnector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apprunner.IVpcConnectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="vpcConnectorRef")
     def vpc_connector_ref(self) -> "VpcConnectorReference":
-        '''(experimental) A reference to a VpcConnector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VpcConnector resource.'''
         return typing.cast("VpcConnectorReference", jsii.get(self, "vpcConnectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -279,18 +231,12 @@ class IVpcIngressConnectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VpcIngressConnection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VpcIngressConnection.'''
 
     @builtins.property
     @jsii.member(jsii_name="vpcIngressConnectionRef")
     def vpc_ingress_connection_ref(self) -> "VpcIngressConnectionReference":
-        '''(experimental) A reference to a VpcIngressConnection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VpcIngressConnection resource.'''
         ...
 
 
@@ -298,20 +244,14 @@ class _IVpcIngressConnectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VpcIngressConnection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VpcIngressConnection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apprunner.IVpcIngressConnectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="vpcIngressConnectionRef")
     def vpc_ingress_connection_ref(self) -> "VpcIngressConnectionReference":
-        '''(experimental) A reference to a VpcIngressConnection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VpcIngressConnection resource.'''
         return typing.cast("VpcIngressConnectionReference", jsii.get(self, "vpcIngressConnectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

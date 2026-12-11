@@ -16,9 +16,10 @@
 
 import asyncio
 import contextlib
+import os
 import warnings
 from pathlib import Path
-from typing import Any, Callable, List, Optional, Set, cast
+from typing import Any, Awaitable, Callable, List, Optional, Set, cast
 
 import pytest
 
@@ -145,6 +146,134 @@ async def test_NA_007_should_work_with_cross_process_that_fails_before_committin
     await response1.finished()
     with pytest.raises(Error):
         await page.goto(server.EMPTY_PAGE)
+
+
+async def test_NA_098_should_work_with_redirect_chain_through_visited_sites(
+    page: Page, server: Server, browser_channel: Optional[str]
+) -> None:
+    if os.environ.get("INSIDE_DOCKER"):
+        pytest.skip("docker does not support IPv6 by default")
+    if browser_channel == "webkit-wsl":
+        pytest.skip(
+            "WebKit on WSL does not support IPv6: https://github.com/microsoft/WSL/issues/10803"
+        )
+    third_site = f"http://[::1]:{server.PORT}"
+    server.set_redirect("/redirect1", server.CROSS_PROCESS_PREFIX + "/redirect2")
+    server.set_redirect("/redirect2", server.EMPTY_PAGE)
+    # WebKit reuses the processes of the previously visited sites for the redirects.
+    for site in [server.PREFIX, server.CROSS_PROCESS_PREFIX, third_site]:
+        await must(await page.goto(site + "/empty.html")).finished()
+    response = must(await page.goto(third_site + "/redirect1"))
+    assert response.status == 200
+    assert page.url == server.EMPTY_PAGE
+
+
+async def test_NA_099_should_fail_request_of_a_canceled_cross_process_navigation(
+    page: Page, server: Server
+) -> None:
+    server.set_route("/hang.html", lambda request: None)
+    await page.goto(server.EMPTY_PAGE)
+    async with page.expect_event("requestfailed") as request_failed_info:
+        # Python: keep the rejected navigation task handled until it is awaited.
+        async def navigate() -> Error:
+            with pytest.raises(Error) as exc_info:
+                await page.goto(server.CROSS_PROCESS_PREFIX + "/hang.html")
+            return exc_info.value
+
+        error = asyncio.create_task(navigate())
+        await server.wait_for_request("/hang.html")
+        await page.goto(server.PREFIX + "/title.html")
+    assert (
+        await request_failed_info.value
+    ).url == server.CROSS_PROCESS_PREFIX + "/hang.html"
+    assert isinstance(await error, Error)
+
+
+async def expect_redirect_chain(
+    page: Page, navigate: Callable[[], Awaitable[Optional[Response]]], urls: List[str]
+) -> None:
+    finished: List[str] = []
+    failed: List[str] = []
+    page.on("requestfinished", lambda request: finished.append(request.url))
+    page.on("requestfailed", lambda request: failed.append(request.url))
+    response = must(await navigate())
+    chain: List[Request] = []
+    request: Optional[Request] = response.request
+    while request:
+        chain.insert(0, request)
+        request = request.redirected_from
+    assert [request.url for request in chain] == urls
+
+    async def status(request: Request) -> int:
+        return must(await request.response()).status
+
+    statuses = await asyncio.gather(*(status(request) for request in chain))
+    assert statuses == [302 for _ in urls[1:]] + [200]
+    # Python: expect.poll() with the upstream expectation timeout.
+    deadline = asyncio.get_running_loop().time() + 10
+    while [
+        url for url in urls if url not in finished
+    ] and asyncio.get_running_loop().time() < deadline:
+        await asyncio.sleep(0.1)
+    assert [url for url in urls if url not in finished] == []
+    assert failed == []
+
+
+async def test_NA_100_should_report_cross_process_redirect_chain_back_to_the_initial_site(
+    page: Page, server: Server
+) -> None:
+    server.set_redirect("/redirect1", server.CROSS_PROCESS_PREFIX + "/redirect2")
+    server.set_redirect("/redirect2", server.EMPTY_PAGE)
+    # WebKit reuses the process of the previously visited site for the redirect.
+    await must(await page.goto(server.CROSS_PROCESS_PREFIX + "/empty.html")).finished()
+    await must(await page.goto(server.PREFIX + "/title.html")).finished()
+    await expect_redirect_chain(
+        page,
+        lambda: page.goto(server.PREFIX + "/redirect1"),
+        [
+            server.PREFIX + "/redirect1",
+            server.CROSS_PROCESS_PREFIX + "/redirect2",
+            server.EMPTY_PAGE,
+        ],
+    )
+
+
+@pytest.mark.parametrize("with_route", [False, True])
+async def test_NA_101_should_report_cross_process_redirect_chain_through_visited(
+    page: Page, server: Server, browser_channel: Optional[str], with_route: bool
+) -> None:
+    if os.environ.get("INSIDE_DOCKER"):
+        pytest.skip("docker does not support IPv6 by default")
+    if browser_channel == "webkit-wsl":
+        pytest.skip(
+            "WebKit on WSL does not support IPv6: https://github.com/microsoft/WSL/issues/10803"
+        )
+    third_site = f"http://[::1]:{server.PORT}"
+    server.set_redirect("/redirect1", server.CROSS_PROCESS_PREFIX + "/redirect2")
+    server.set_redirect("/redirect2", server.EMPTY_PAGE)
+    # WebKit reuses the processes of the previously visited sites for the redirects.
+    for site in [server.PREFIX, server.CROSS_PROCESS_PREFIX, third_site]:
+        await must(await page.goto(site + "/empty.html")).finished()
+    routed: List[str] = []
+    if with_route:
+
+        async def handle(route: Route) -> None:
+            routed.append(route.request.url)
+            await route.continue_()
+
+        await page.route("**/*", handle)
+    await expect_redirect_chain(
+        page,
+        lambda: page.goto(third_site + "/redirect1"),
+        [
+            third_site + "/redirect1",
+            server.CROSS_PROCESS_PREFIX + "/redirect2",
+            server.EMPTY_PAGE,
+        ],
+    )
+    # Redirects are not intercepted.
+    if with_route:
+        assert routed == [third_site + "/redirect1"]
 
 
 def serve_coop_page(request: TestServerRequest) -> None:
@@ -495,7 +624,7 @@ async def test_NA_030_should_fail_when_exceeding_maximum_navigation_timeout(
     server.set_route("/empty.html", lambda request: None)
     with pytest.raises(Error) as exc_info:
         await page.goto(server.PREFIX + "/empty.html", timeout=1)
-    assert "Page.goto: Timeout 1ms exceeded." in exc_info.value.message
+    assert "Timeout 1ms exceeded." in exc_info.value.message
     assert server.PREFIX + "/empty.html" in exc_info.value.message
     assert isinstance(exc_info.value, TimeoutError)
 
@@ -509,7 +638,7 @@ async def test_NA_031_should_fail_when_exceeding_default_maximum_navigation_time
     page.set_default_navigation_timeout(1)
     with pytest.raises(Error) as exc_info:
         await page.goto(server.PREFIX + "/empty.html")
-    assert "Page.goto: Timeout 1ms exceeded." in exc_info.value.message
+    assert "Timeout 1ms exceeded." in exc_info.value.message
     assert server.PREFIX + "/empty.html" in exc_info.value.message
     assert isinstance(exc_info.value, TimeoutError)
 
@@ -522,7 +651,7 @@ async def test_NA_032_should_fail_when_exceeding_browser_context_navigation_time
     page.context.set_default_navigation_timeout(2)
     with pytest.raises(Error) as exc_info:
         await page.goto(server.PREFIX + "/empty.html")
-    assert "Page.goto: Timeout 2ms exceeded." in exc_info.value.message
+    assert "Timeout 2ms exceeded." in exc_info.value.message
     assert server.PREFIX + "/empty.html" in exc_info.value.message
     assert isinstance(exc_info.value, TimeoutError)
 
@@ -538,7 +667,7 @@ async def test_NA_033_should_fail_when_exceeding_default_maximum_timeout(
     page.set_default_timeout(1)
     with pytest.raises(Error) as exc_info:
         await page.goto(server.PREFIX + "/empty.html")
-    assert "Page.goto: Timeout 1ms exceeded." in exc_info.value.message
+    assert "Timeout 1ms exceeded." in exc_info.value.message
     assert server.PREFIX + "/empty.html" in exc_info.value.message
     assert isinstance(exc_info.value, TimeoutError)
 
@@ -553,7 +682,7 @@ async def test_NA_034_should_fail_when_exceeding_browser_context_timeout(
     page.context.set_default_timeout(2)
     with pytest.raises(Error) as exc_info:
         await page.goto(server.PREFIX + "/empty.html")
-    assert "Page.goto: Timeout 2ms exceeded." in exc_info.value.message
+    assert "Timeout 2ms exceeded." in exc_info.value.message
     assert server.PREFIX + "/empty.html" in exc_info.value.message
     assert isinstance(exc_info.value, TimeoutError)
 
@@ -567,7 +696,7 @@ async def test_NA_035_should_prioritize_default_navigation_timeout_over_default_
     page.set_default_navigation_timeout(1)
     with pytest.raises(Error) as exc_info:
         await page.goto(server.PREFIX + "/empty.html")
-    assert "Page.goto: Timeout 1ms exceeded." in exc_info.value.message
+    assert "Timeout 1ms exceeded." in exc_info.value.message
     assert server.PREFIX + "/empty.html" in exc_info.value.message
     assert isinstance(exc_info.value, TimeoutError)
 
@@ -601,13 +730,13 @@ async def test_NA_037_should_fail_when_replaced_by_another_navigation(
         assert "net::ERR_ABORTED" in error.message
     elif browser_name == "webkit":
         assert (
-            f'Page.goto: Navigation to "{server.PREFIX}/empty.html" is interrupted by another navigation to "{server.PREFIX}/one-style.html"'
+            f'Navigation to "{server.PREFIX}/empty.html" is interrupted by another navigation to "{server.PREFIX}/one-style.html"'
             in error.message
         )
     elif browser_name == "firefox":
         # Firefox might yield either NS_BINDING_ABORTED or 'navigation interrupted by another one'
         assert (
-            f'Page.goto: Navigation to "{server.PREFIX}/empty.html" is interrupted by another navigation to "{server.PREFIX}/one-style.html"'
+            f'Navigation to "{server.PREFIX}/empty.html" is interrupted by another navigation to "{server.PREFIX}/one-style.html"'
             in error.message
             or "NS_BINDING_ABORTED" in error.message
         )
@@ -680,7 +809,7 @@ async def test_NA_038_js_redirect_overrides_url_bar_navigation(
     elif browser_name == "webkit":
         assert error
         assert (
-            f'Page.goto: Navigation to "{server.PREFIX}/b" is interrupted by another navigation to "{server.PREFIX}/c"'
+            f'Navigation to "{server.PREFIX}/b" is interrupted by another navigation to "{server.PREFIX}/c"'
             in error.message
         )
         await expect(page).to_have_url(server.PREFIX + "/c")
@@ -1149,3 +1278,55 @@ async def test_NA_066_should_return_url_with_basic_auth_info(
     url = f"http://admin:admin@localhost:{server.PORT}/empty.html"
     await page.goto(url)
     assert page.url == url
+
+
+async def test_NA_097_should_navigate_while_a_new_service_worker_takes_over(
+    page: Page, server: Server, browser_name: str
+) -> None:
+    if browser_name == "chromium":
+        pytest.skip("fixme: https://issues.chromium.org/issues/589233823")
+
+    version = 0
+
+    def handle_worker(request: TestServerRequest) -> None:
+        nonlocal version
+        version += 1
+        request.setHeader("Content-Type", "text/javascript")
+        request.write(
+            (
+                f"// version {version}\n"
+                """
+                let release;
+                self.addEventListener('install', () => self.skipWaiting());
+                self.addEventListener('fetch', event => event.respondWith(fetch(event.request)));
+                self.addEventListener('message', event => {
+                    if (event.data === 'hold') {
+                        event.waitUntil(new Promise(f => release = f));
+                        return;
+                    }
+                    // Block the worker, so that the navigation starts before the worker becomes idle.
+                    const end = Date.now() + 500;
+                    while (Date.now() < end) {}
+                    release();
+                });
+                """
+            ).encode()
+        )
+        request.finish()
+
+    server.set_route("/sw.js", handle_worker)
+
+    await page.goto(server.EMPTY_PAGE)
+    registration = await page.evaluate_handle(
+        """async () => {
+            await navigator.serviceWorker.register('/sw.js');
+            const registration = await navigator.serviceWorker.ready;
+            registration.active.postMessage('hold');
+            return registration;
+        }"""
+    )
+    await registration.evaluate("r => r.update()")
+    await page.wait_for_function("r => r.waiting", arg=registration)
+    await registration.evaluate("r => r.active.postMessage('release')")
+    await page.goto(server.PREFIX + "/title.html")
+    await expect(page).to_have_title("Woof-Woof")

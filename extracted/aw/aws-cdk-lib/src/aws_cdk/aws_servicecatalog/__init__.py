@@ -481,7 +481,7 @@ portfolio.constrain_cloud_formation_parameters(product,
         rule_name="testInstanceType",
         condition=Fn.condition_equals(Fn.ref("Environment"), "test"),
         assertions=[servicecatalog.TemplateRuleAssertion(
-            assert=Fn.condition_contains(["t2.micro", "t2.small"], Fn.ref("InstanceType")),
+            assert_=Fn.condition_contains(["t2.micro", "t2.small"], Fn.ref("InstanceType")),
             description="For test environment, the instance type should be small"
         )]
     )
@@ -9203,6 +9203,8 @@ class ProductStack(
     def template_file(self) -> builtins.str:
         '''The name of the CloudFormation template file emitted to the output directory during synthesis.
 
+        This file name is relative to the containing Stage's output directory.
+
         Example value: ``MyStack.template.json``
         '''
         return typing.cast(builtins.str, jsii.get(self, "templateFile"))
@@ -10012,7 +10014,7 @@ class TemplateRule:
                     rule_name="testInstanceType",
                     condition=Fn.condition_equals(Fn.ref("Environment"), "test"),
                     assertions=[servicecatalog.TemplateRuleAssertion(
-                        assert=Fn.condition_contains(["t2.micro", "t2.small"], Fn.ref("InstanceType")),
+                        assert_=Fn.condition_contains(["t2.micro", "t2.small"], Fn.ref("InstanceType")),
                         description="For test environment, the instance type should be small"
                     )]
                 )
@@ -10096,7 +10098,7 @@ class TemplateRuleAssertion:
             # cfn_rule_condition_expression: cdk.ICfnRuleConditionExpression
             
             template_rule_assertion = servicecatalog.TemplateRuleAssertion(
-                assert=cfn_rule_condition_expression,
+                assert_=cfn_rule_condition_expression,
             
                 # the properties below are optional
                 description="description"
@@ -10290,7 +10292,7 @@ class CloudFormationRuleConstraintOptions(CommonConstraintOptions):
                     rule_name="testInstanceType",
                     condition=Fn.condition_equals(Fn.ref("Environment"), "test"),
                     assertions=[servicecatalog.TemplateRuleAssertion(
-                        assert=Fn.condition_contains(["t2.micro", "t2.small"], Fn.ref("InstanceType")),
+                        assert_=Fn.condition_contains(["t2.micro", "t2.small"], Fn.ref("InstanceType")),
                         description="For test environment, the instance type should be small"
                     )]
                 )

@@ -144,18 +144,12 @@ class IBrowserSettingsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BrowserSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BrowserSettings.'''
 
     @builtins.property
     @jsii.member(jsii_name="browserSettingsRef")
     def browser_settings_ref(self) -> "BrowserSettingsReference":
-        '''(experimental) A reference to a BrowserSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BrowserSettings resource.'''
         ...
 
 
@@ -163,20 +157,14 @@ class _IBrowserSettingsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BrowserSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BrowserSettings.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesweb.IBrowserSettingsRef"
 
     @builtins.property
     @jsii.member(jsii_name="browserSettingsRef")
     def browser_settings_ref(self) -> "BrowserSettingsReference":
-        '''(experimental) A reference to a BrowserSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BrowserSettings resource.'''
         return typing.cast("BrowserSettingsReference", jsii.get(self, "browserSettingsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -191,18 +179,12 @@ class IDataProtectionSettingsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataProtectionSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataProtectionSettings.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataProtectionSettingsRef")
     def data_protection_settings_ref(self) -> "DataProtectionSettingsReference":
-        '''(experimental) A reference to a DataProtectionSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataProtectionSettings resource.'''
         ...
 
 
@@ -210,20 +192,14 @@ class _IDataProtectionSettingsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataProtectionSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataProtectionSettings.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesweb.IDataProtectionSettingsRef"
 
     @builtins.property
     @jsii.member(jsii_name="dataProtectionSettingsRef")
     def data_protection_settings_ref(self) -> "DataProtectionSettingsReference":
-        '''(experimental) A reference to a DataProtectionSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataProtectionSettings resource.'''
         return typing.cast("DataProtectionSettingsReference", jsii.get(self, "dataProtectionSettingsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -238,18 +214,12 @@ class IIdentityProviderRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdentityProvider.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdentityProvider.'''
 
     @builtins.property
     @jsii.member(jsii_name="identityProviderRef")
     def identity_provider_ref(self) -> "IdentityProviderReference":
-        '''(experimental) A reference to a IdentityProvider resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdentityProvider resource.'''
         ...
 
 
@@ -257,20 +227,14 @@ class _IIdentityProviderRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdentityProvider.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdentityProvider.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesweb.IIdentityProviderRef"
 
     @builtins.property
     @jsii.member(jsii_name="identityProviderRef")
     def identity_provider_ref(self) -> "IdentityProviderReference":
-        '''(experimental) A reference to a IdentityProvider resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdentityProvider resource.'''
         return typing.cast("IdentityProviderReference", jsii.get(self, "identityProviderRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -285,18 +249,12 @@ class IIpAccessSettingsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IpAccessSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IpAccessSettings.'''
 
     @builtins.property
     @jsii.member(jsii_name="ipAccessSettingsRef")
     def ip_access_settings_ref(self) -> "IpAccessSettingsReference":
-        '''(experimental) A reference to a IpAccessSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IpAccessSettings resource.'''
         ...
 
 
@@ -304,20 +262,14 @@ class _IIpAccessSettingsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IpAccessSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IpAccessSettings.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesweb.IIpAccessSettingsRef"
 
     @builtins.property
     @jsii.member(jsii_name="ipAccessSettingsRef")
     def ip_access_settings_ref(self) -> "IpAccessSettingsReference":
-        '''(experimental) A reference to a IpAccessSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IpAccessSettings resource.'''
         return typing.cast("IpAccessSettingsReference", jsii.get(self, "ipAccessSettingsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -332,18 +284,12 @@ class INetworkSettingsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NetworkSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NetworkSettings.'''
 
     @builtins.property
     @jsii.member(jsii_name="networkSettingsRef")
     def network_settings_ref(self) -> "NetworkSettingsReference":
-        '''(experimental) A reference to a NetworkSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NetworkSettings resource.'''
         ...
 
 
@@ -351,20 +297,14 @@ class _INetworkSettingsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NetworkSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NetworkSettings.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesweb.INetworkSettingsRef"
 
     @builtins.property
     @jsii.member(jsii_name="networkSettingsRef")
     def network_settings_ref(self) -> "NetworkSettingsReference":
-        '''(experimental) A reference to a NetworkSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NetworkSettings resource.'''
         return typing.cast("NetworkSettingsReference", jsii.get(self, "networkSettingsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -377,18 +317,12 @@ class IPortalRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Portal.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Portal.'''
 
     @builtins.property
     @jsii.member(jsii_name="portalRef")
     def portal_ref(self) -> "PortalReference":
-        '''(experimental) A reference to a Portal resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Portal resource.'''
         ...
 
 
@@ -396,20 +330,14 @@ class _IPortalRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Portal.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Portal.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesweb.IPortalRef"
 
     @builtins.property
     @jsii.member(jsii_name="portalRef")
     def portal_ref(self) -> "PortalReference":
-        '''(experimental) A reference to a Portal resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Portal resource.'''
         return typing.cast("PortalReference", jsii.get(self, "portalRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -422,18 +350,12 @@ class ISessionLoggerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SessionLogger.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SessionLogger.'''
 
     @builtins.property
     @jsii.member(jsii_name="sessionLoggerRef")
     def session_logger_ref(self) -> "SessionLoggerReference":
-        '''(experimental) A reference to a SessionLogger resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SessionLogger resource.'''
         ...
 
 
@@ -441,20 +363,14 @@ class _ISessionLoggerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SessionLogger.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SessionLogger.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesweb.ISessionLoggerRef"
 
     @builtins.property
     @jsii.member(jsii_name="sessionLoggerRef")
     def session_logger_ref(self) -> "SessionLoggerReference":
-        '''(experimental) A reference to a SessionLogger resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SessionLogger resource.'''
         return typing.cast("SessionLoggerReference", jsii.get(self, "sessionLoggerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -467,18 +383,12 @@ class ITrustStoreRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrustStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrustStore.'''
 
     @builtins.property
     @jsii.member(jsii_name="trustStoreRef")
     def trust_store_ref(self) -> "TrustStoreReference":
-        '''(experimental) A reference to a TrustStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrustStore resource.'''
         ...
 
 
@@ -486,20 +396,14 @@ class _ITrustStoreRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrustStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrustStore.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesweb.ITrustStoreRef"
 
     @builtins.property
     @jsii.member(jsii_name="trustStoreRef")
     def trust_store_ref(self) -> "TrustStoreReference":
-        '''(experimental) A reference to a TrustStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrustStore resource.'''
         return typing.cast("TrustStoreReference", jsii.get(self, "trustStoreRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -514,18 +418,12 @@ class IUserAccessLoggingSettingsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserAccessLoggingSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserAccessLoggingSettings.'''
 
     @builtins.property
     @jsii.member(jsii_name="userAccessLoggingSettingsRef")
     def user_access_logging_settings_ref(self) -> "UserAccessLoggingSettingsReference":
-        '''(experimental) A reference to a UserAccessLoggingSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserAccessLoggingSettings resource.'''
         ...
 
 
@@ -533,20 +431,14 @@ class _IUserAccessLoggingSettingsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserAccessLoggingSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserAccessLoggingSettings.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesweb.IUserAccessLoggingSettingsRef"
 
     @builtins.property
     @jsii.member(jsii_name="userAccessLoggingSettingsRef")
     def user_access_logging_settings_ref(self) -> "UserAccessLoggingSettingsReference":
-        '''(experimental) A reference to a UserAccessLoggingSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserAccessLoggingSettings resource.'''
         return typing.cast("UserAccessLoggingSettingsReference", jsii.get(self, "userAccessLoggingSettingsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -559,18 +451,12 @@ class IUserSettingsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserSettings.'''
 
     @builtins.property
     @jsii.member(jsii_name="userSettingsRef")
     def user_settings_ref(self) -> "UserSettingsReference":
-        '''(experimental) A reference to a UserSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserSettings resource.'''
         ...
 
 
@@ -578,20 +464,14 @@ class _IUserSettingsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserSettings.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesweb.IUserSettingsRef"
 
     @builtins.property
     @jsii.member(jsii_name="userSettingsRef")
     def user_settings_ref(self) -> "UserSettingsReference":
-        '''(experimental) A reference to a UserSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserSettings resource.'''
         return typing.cast("UserSettingsReference", jsii.get(self, "userSettingsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

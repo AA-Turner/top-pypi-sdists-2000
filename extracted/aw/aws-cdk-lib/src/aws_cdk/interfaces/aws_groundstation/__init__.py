@@ -229,18 +229,12 @@ class IConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Config.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Config.'''
 
     @builtins.property
     @jsii.member(jsii_name="configRef")
     def config_ref(self) -> "ConfigReference":
-        '''(experimental) A reference to a Config resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Config resource.'''
         ...
 
 
@@ -248,20 +242,14 @@ class _IConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Config.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Config.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_groundstation.IConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="configRef")
     def config_ref(self) -> "ConfigReference":
-        '''(experimental) A reference to a Config resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Config resource.'''
         return typing.cast("ConfigReference", jsii.get(self, "configRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -276,18 +264,12 @@ class IDataflowEndpointGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataflowEndpointGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataflowEndpointGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataflowEndpointGroupRef")
     def dataflow_endpoint_group_ref(self) -> "DataflowEndpointGroupReference":
-        '''(experimental) A reference to a DataflowEndpointGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataflowEndpointGroup resource.'''
         ...
 
 
@@ -295,20 +277,14 @@ class _IDataflowEndpointGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataflowEndpointGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataflowEndpointGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_groundstation.IDataflowEndpointGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="dataflowEndpointGroupRef")
     def dataflow_endpoint_group_ref(self) -> "DataflowEndpointGroupReference":
-        '''(experimental) A reference to a DataflowEndpointGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataflowEndpointGroup resource.'''
         return typing.cast("DataflowEndpointGroupReference", jsii.get(self, "dataflowEndpointGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -323,18 +299,12 @@ class IDataflowEndpointGroupV2Ref(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataflowEndpointGroupV2.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataflowEndpointGroupV2.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataflowEndpointGroupV2Ref")
     def dataflow_endpoint_group_v2_ref(self) -> "DataflowEndpointGroupV2Reference":
-        '''(experimental) A reference to a DataflowEndpointGroupV2 resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataflowEndpointGroupV2 resource.'''
         ...
 
 
@@ -342,20 +312,14 @@ class _IDataflowEndpointGroupV2RefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataflowEndpointGroupV2.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataflowEndpointGroupV2.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_groundstation.IDataflowEndpointGroupV2Ref"
 
     @builtins.property
     @jsii.member(jsii_name="dataflowEndpointGroupV2Ref")
     def dataflow_endpoint_group_v2_ref(self) -> "DataflowEndpointGroupV2Reference":
-        '''(experimental) A reference to a DataflowEndpointGroupV2 resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataflowEndpointGroupV2 resource.'''
         return typing.cast("DataflowEndpointGroupV2Reference", jsii.get(self, "dataflowEndpointGroupV2Ref"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -370,18 +334,12 @@ class IMissionProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MissionProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MissionProfile.'''
 
     @builtins.property
     @jsii.member(jsii_name="missionProfileRef")
     def mission_profile_ref(self) -> "MissionProfileReference":
-        '''(experimental) A reference to a MissionProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MissionProfile resource.'''
         ...
 
 
@@ -389,20 +347,14 @@ class _IMissionProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MissionProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MissionProfile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_groundstation.IMissionProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="missionProfileRef")
     def mission_profile_ref(self) -> "MissionProfileReference":
-        '''(experimental) A reference to a MissionProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MissionProfile resource.'''
         return typing.cast("MissionProfileReference", jsii.get(self, "missionProfileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

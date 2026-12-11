@@ -46,18 +46,12 @@ class IIdentitySourceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdentitySource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdentitySource.'''
 
     @builtins.property
     @jsii.member(jsii_name="identitySourceRef")
     def identity_source_ref(self) -> "IdentitySourceReference":
-        '''(experimental) A reference to a IdentitySource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdentitySource resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _IIdentitySourceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdentitySource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdentitySource.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_verifiedpermissions.IIdentitySourceRef"
 
     @builtins.property
     @jsii.member(jsii_name="identitySourceRef")
     def identity_source_ref(self) -> "IdentitySourceReference":
-        '''(experimental) A reference to a IdentitySource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdentitySource resource.'''
         return typing.cast("IdentitySourceReference", jsii.get(self, "identitySourceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -91,18 +79,12 @@ class IPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Policy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Policy.'''
 
     @builtins.property
     @jsii.member(jsii_name="policyRef")
     def policy_ref(self) -> "PolicyReference":
-        '''(experimental) A reference to a Policy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Policy resource.'''
         ...
 
 
@@ -110,20 +92,14 @@ class _IPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Policy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Policy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_verifiedpermissions.IPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="policyRef")
     def policy_ref(self) -> "PolicyReference":
-        '''(experimental) A reference to a Policy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Policy resource.'''
         return typing.cast("PolicyReference", jsii.get(self, "policyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +114,12 @@ class IPolicyStoreAliasRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PolicyStoreAlias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PolicyStoreAlias.'''
 
     @builtins.property
     @jsii.member(jsii_name="policyStoreAliasRef")
     def policy_store_alias_ref(self) -> "PolicyStoreAliasReference":
-        '''(experimental) A reference to a PolicyStoreAlias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PolicyStoreAlias resource.'''
         ...
 
 
@@ -157,20 +127,14 @@ class _IPolicyStoreAliasRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PolicyStoreAlias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PolicyStoreAlias.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_verifiedpermissions.IPolicyStoreAliasRef"
 
     @builtins.property
     @jsii.member(jsii_name="policyStoreAliasRef")
     def policy_store_alias_ref(self) -> "PolicyStoreAliasReference":
-        '''(experimental) A reference to a PolicyStoreAlias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PolicyStoreAlias resource.'''
         return typing.cast("PolicyStoreAliasReference", jsii.get(self, "policyStoreAliasRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -185,18 +149,12 @@ class IPolicyStoreRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PolicyStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PolicyStore.'''
 
     @builtins.property
     @jsii.member(jsii_name="policyStoreRef")
     def policy_store_ref(self) -> "PolicyStoreReference":
-        '''(experimental) A reference to a PolicyStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PolicyStore resource.'''
         ...
 
 
@@ -204,20 +162,14 @@ class _IPolicyStoreRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PolicyStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PolicyStore.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_verifiedpermissions.IPolicyStoreRef"
 
     @builtins.property
     @jsii.member(jsii_name="policyStoreRef")
     def policy_store_ref(self) -> "PolicyStoreReference":
-        '''(experimental) A reference to a PolicyStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PolicyStore resource.'''
         return typing.cast("PolicyStoreReference", jsii.get(self, "policyStoreRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -232,18 +184,12 @@ class IPolicyTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PolicyTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PolicyTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="policyTemplateRef")
     def policy_template_ref(self) -> "PolicyTemplateReference":
-        '''(experimental) A reference to a PolicyTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PolicyTemplate resource.'''
         ...
 
 
@@ -251,20 +197,14 @@ class _IPolicyTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PolicyTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PolicyTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_verifiedpermissions.IPolicyTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="policyTemplateRef")
     def policy_template_ref(self) -> "PolicyTemplateReference":
-        '''(experimental) A reference to a PolicyTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PolicyTemplate resource.'''
         return typing.cast("PolicyTemplateReference", jsii.get(self, "policyTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

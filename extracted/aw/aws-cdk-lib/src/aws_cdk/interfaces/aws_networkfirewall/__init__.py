@@ -193,18 +193,12 @@ class IContainerAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContainerAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContainerAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="containerAssociationRef")
     def container_association_ref(self) -> "ContainerAssociationReference":
-        '''(experimental) A reference to a ContainerAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContainerAssociation resource.'''
         ...
 
 
@@ -212,20 +206,14 @@ class _IContainerAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContainerAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContainerAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkfirewall.IContainerAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="containerAssociationRef")
     def container_association_ref(self) -> "ContainerAssociationReference":
-        '''(experimental) A reference to a ContainerAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContainerAssociation resource.'''
         return typing.cast("ContainerAssociationReference", jsii.get(self, "containerAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -240,18 +228,12 @@ class IFirewallPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="firewallPolicyRef")
     def firewall_policy_ref(self) -> "FirewallPolicyReference":
-        '''(experimental) A reference to a FirewallPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallPolicy resource.'''
         ...
 
 
@@ -259,20 +241,14 @@ class _IFirewallPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkfirewall.IFirewallPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="firewallPolicyRef")
     def firewall_policy_ref(self) -> "FirewallPolicyReference":
-        '''(experimental) A reference to a FirewallPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallPolicy resource.'''
         return typing.cast("FirewallPolicyReference", jsii.get(self, "firewallPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -285,18 +261,12 @@ class IFirewallRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Firewall.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Firewall.'''
 
     @builtins.property
     @jsii.member(jsii_name="firewallRef")
     def firewall_ref(self) -> "FirewallReference":
-        '''(experimental) A reference to a Firewall resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Firewall resource.'''
         ...
 
 
@@ -304,20 +274,14 @@ class _IFirewallRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Firewall.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Firewall.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkfirewall.IFirewallRef"
 
     @builtins.property
     @jsii.member(jsii_name="firewallRef")
     def firewall_ref(self) -> "FirewallReference":
-        '''(experimental) A reference to a Firewall resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Firewall resource.'''
         return typing.cast("FirewallReference", jsii.get(self, "firewallRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -332,18 +296,12 @@ class ILoggingConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LoggingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LoggingConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="loggingConfigurationRef")
     def logging_configuration_ref(self) -> "LoggingConfigurationReference":
-        '''(experimental) A reference to a LoggingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LoggingConfiguration resource.'''
         ...
 
 
@@ -351,20 +309,14 @@ class _ILoggingConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LoggingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LoggingConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkfirewall.ILoggingConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="loggingConfigurationRef")
     def logging_configuration_ref(self) -> "LoggingConfigurationReference":
-        '''(experimental) A reference to a LoggingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LoggingConfiguration resource.'''
         return typing.cast("LoggingConfigurationReference", jsii.get(self, "loggingConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -377,18 +329,12 @@ class IRuleGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RuleGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RuleGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="ruleGroupRef")
     def rule_group_ref(self) -> "RuleGroupReference":
-        '''(experimental) A reference to a RuleGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RuleGroup resource.'''
         ...
 
 
@@ -396,20 +342,14 @@ class _IRuleGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RuleGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RuleGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkfirewall.IRuleGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="ruleGroupRef")
     def rule_group_ref(self) -> "RuleGroupReference":
-        '''(experimental) A reference to a RuleGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RuleGroup resource.'''
         return typing.cast("RuleGroupReference", jsii.get(self, "ruleGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -424,18 +364,12 @@ class ITLSInspectionConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TLSInspectionConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TLSInspectionConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="tlsInspectionConfigurationRef")
     def tls_inspection_configuration_ref(self) -> "TLSInspectionConfigurationReference":
-        '''(experimental) A reference to a TLSInspectionConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TLSInspectionConfiguration resource.'''
         ...
 
 
@@ -443,20 +377,14 @@ class _ITLSInspectionConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TLSInspectionConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TLSInspectionConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkfirewall.ITLSInspectionConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="tlsInspectionConfigurationRef")
     def tls_inspection_configuration_ref(self) -> "TLSInspectionConfigurationReference":
-        '''(experimental) A reference to a TLSInspectionConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TLSInspectionConfiguration resource.'''
         return typing.cast("TLSInspectionConfigurationReference", jsii.get(self, "tlsInspectionConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -471,18 +399,12 @@ class IVpcEndpointAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VpcEndpointAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VpcEndpointAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="vpcEndpointAssociationRef")
     def vpc_endpoint_association_ref(self) -> "VpcEndpointAssociationReference":
-        '''(experimental) A reference to a VpcEndpointAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VpcEndpointAssociation resource.'''
         ...
 
 
@@ -490,20 +412,14 @@ class _IVpcEndpointAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VpcEndpointAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VpcEndpointAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkfirewall.IVpcEndpointAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="vpcEndpointAssociationRef")
     def vpc_endpoint_association_ref(self) -> "VpcEndpointAssociationReference":
-        '''(experimental) A reference to a VpcEndpointAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VpcEndpointAssociation resource.'''
         return typing.cast("VpcEndpointAssociationReference", jsii.get(self, "vpcEndpointAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

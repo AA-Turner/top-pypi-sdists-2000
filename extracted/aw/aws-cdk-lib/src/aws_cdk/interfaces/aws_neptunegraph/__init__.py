@@ -153,18 +153,12 @@ class IGraphRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Graph.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Graph.'''
 
     @builtins.property
     @jsii.member(jsii_name="graphRef")
     def graph_ref(self) -> "GraphReference":
-        '''(experimental) A reference to a Graph resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Graph resource.'''
         ...
 
 
@@ -172,20 +166,14 @@ class _IGraphRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Graph.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Graph.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_neptunegraph.IGraphRef"
 
     @builtins.property
     @jsii.member(jsii_name="graphRef")
     def graph_ref(self) -> "GraphReference":
-        '''(experimental) A reference to a Graph resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Graph resource.'''
         return typing.cast("GraphReference", jsii.get(self, "graphRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -198,18 +186,12 @@ class IGraphSnapshotRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GraphSnapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GraphSnapshot.'''
 
     @builtins.property
     @jsii.member(jsii_name="graphSnapshotRef")
     def graph_snapshot_ref(self) -> "GraphSnapshotReference":
-        '''(experimental) A reference to a GraphSnapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GraphSnapshot resource.'''
         ...
 
 
@@ -217,20 +199,14 @@ class _IGraphSnapshotRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GraphSnapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GraphSnapshot.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_neptunegraph.IGraphSnapshotRef"
 
     @builtins.property
     @jsii.member(jsii_name="graphSnapshotRef")
     def graph_snapshot_ref(self) -> "GraphSnapshotReference":
-        '''(experimental) A reference to a GraphSnapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GraphSnapshot resource.'''
         return typing.cast("GraphSnapshotReference", jsii.get(self, "graphSnapshotRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -245,18 +221,12 @@ class IPrivateGraphEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrivateGraphEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrivateGraphEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="privateGraphEndpointRef")
     def private_graph_endpoint_ref(self) -> "PrivateGraphEndpointReference":
-        '''(experimental) A reference to a PrivateGraphEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrivateGraphEndpoint resource.'''
         ...
 
 
@@ -264,20 +234,14 @@ class _IPrivateGraphEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrivateGraphEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrivateGraphEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_neptunegraph.IPrivateGraphEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="privateGraphEndpointRef")
     def private_graph_endpoint_ref(self) -> "PrivateGraphEndpointReference":
-        '''(experimental) A reference to a PrivateGraphEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrivateGraphEndpoint resource.'''
         return typing.cast("PrivateGraphEndpointReference", jsii.get(self, "privateGraphEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

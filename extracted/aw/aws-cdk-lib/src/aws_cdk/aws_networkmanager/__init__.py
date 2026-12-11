@@ -1200,6 +1200,41 @@ class CfnConnectPeer(
 
         jsii.create(self.__class__, self, [scope, id, props])
 
+    @jsii.member(jsii_name="arnForConnectPeer")
+    @builtins.classmethod
+    def arn_for_connect_peer(
+        cls,
+        resource: "_aws_networkmanager_440bf644.IConnectPeerRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9539f56db4082869974bcf8ec1775d4a394fb2439ee06498c92dfbecfaf50771)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForConnectPeer", [resource]))
+
+    @jsii.member(jsii_name="fromConnectPeerId")
+    @builtins.classmethod
+    def from_connect_peer_id(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        connect_peer_id: builtins.str,
+    ) -> "_aws_networkmanager_440bf644.IConnectPeerRef":
+        '''Creates a new IConnectPeerRef from a connectPeerId.
+
+        :param scope: -
+        :param id: -
+        :param connect_peer_id: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7d187bcb8ec29aaf67b316fe660a687be304a5ad5f292f083dc2ab2a1584a294)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument connect_peer_id", value=connect_peer_id, expected_type=type_hints["connect_peer_id"])
+        return typing.cast("_aws_networkmanager_440bf644.IConnectPeerRef", jsii.sinvoke(cls, "fromConnectPeerId", [scope, id, connect_peer_id]))
+
     @jsii.member(jsii_name="isCfnConnectPeer")
     @builtins.classmethod
     def is_cfn_connect_peer(cls, x: typing.Any) -> builtins.bool:
@@ -2982,48 +3017,6 @@ class CfnCoreNetwork(
             type_hints = cached_type_hints(_typecheckingstub__369dfbd2b8835ef1ae2b98a0e9601f46e1aba9df5923a622d2ee027df62b0b00)
             check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
         return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForCoreNetwork", [resource]))
-
-    @jsii.member(jsii_name="fromCoreNetworkArn")
-    @builtins.classmethod
-    def from_core_network_arn(
-        cls,
-        scope: "_constructs_77d1e7e8.Construct",
-        id: builtins.str,
-        arn: builtins.str,
-    ) -> "_aws_networkmanager_440bf644.ICoreNetworkRef":
-        '''Creates a new ICoreNetworkRef from an ARN.
-
-        :param scope: -
-        :param id: -
-        :param arn: -
-        '''
-        if __debug__:
-            type_hints = cached_type_hints(_typecheckingstub__ce07193a7eb1f10a48d36c0089cf0ee0e6ea82a76b548ec1f06d2aa54231fb99)
-            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
-            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
-            check_type(argname="argument arn", value=arn, expected_type=type_hints["arn"])
-        return typing.cast("_aws_networkmanager_440bf644.ICoreNetworkRef", jsii.sinvoke(cls, "fromCoreNetworkArn", [scope, id, arn]))
-
-    @jsii.member(jsii_name="fromCoreNetworkId")
-    @builtins.classmethod
-    def from_core_network_id(
-        cls,
-        scope: "_constructs_77d1e7e8.Construct",
-        id: builtins.str,
-        core_network_id: builtins.str,
-    ) -> "_aws_networkmanager_440bf644.ICoreNetworkRef":
-        '''Creates a new ICoreNetworkRef from a coreNetworkId.
-
-        :param scope: -
-        :param id: -
-        :param core_network_id: -
-        '''
-        if __debug__:
-            type_hints = cached_type_hints(_typecheckingstub__16faa597c7a99d52d090ebd35f0b7ba59336b80e0d859cf943abffeeaa7f274d)
-            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
-            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
-            check_type(argname="argument core_network_id", value=core_network_id, expected_type=type_hints["core_network_id"])
-        return typing.cast("_aws_networkmanager_440bf644.ICoreNetworkRef", jsii.sinvoke(cls, "fromCoreNetworkId", [scope, id, core_network_id]))
 
     @jsii.member(jsii_name="isCfnCoreNetwork")
     @builtins.classmethod
@@ -5905,6 +5898,48 @@ class CfnGlobalNetwork(
             check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
         return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForGlobalNetwork", [resource]))
 
+    @jsii.member(jsii_name="fromGlobalNetworkArn")
+    @builtins.classmethod
+    def from_global_network_arn(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        arn: builtins.str,
+    ) -> "_aws_networkmanager_440bf644.IGlobalNetworkRef":
+        '''Creates a new IGlobalNetworkRef from an ARN.
+
+        :param scope: -
+        :param id: -
+        :param arn: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__01845a25331ce4f9134bc21b523ef5b7e366dc92b44eb19cf3c0b9ce6f9818af)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument arn", value=arn, expected_type=type_hints["arn"])
+        return typing.cast("_aws_networkmanager_440bf644.IGlobalNetworkRef", jsii.sinvoke(cls, "fromGlobalNetworkArn", [scope, id, arn]))
+
+    @jsii.member(jsii_name="fromGlobalNetworkId")
+    @builtins.classmethod
+    def from_global_network_id(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        global_network_id: builtins.str,
+    ) -> "_aws_networkmanager_440bf644.IGlobalNetworkRef":
+        '''Creates a new IGlobalNetworkRef from a globalNetworkId.
+
+        :param scope: -
+        :param id: -
+        :param global_network_id: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a5a99863c037fe2b99c80dcaf383ff5f23ecfa9d5457eb315e9a16dd294ddc17)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument global_network_id", value=global_network_id, expected_type=type_hints["global_network_id"])
+        return typing.cast("_aws_networkmanager_440bf644.IGlobalNetworkRef", jsii.sinvoke(cls, "fromGlobalNetworkId", [scope, id, global_network_id]))
+
     @jsii.member(jsii_name="isCfnGlobalNetwork")
     @builtins.classmethod
     def is_cfn_global_network(cls, x: typing.Any) -> builtins.bool:
@@ -8337,6 +8372,841 @@ class CfnSiteToSiteVpnAttachmentProps:
 
     def __repr__(self) -> str:
         return "CfnSiteToSiteVpnAttachmentProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_networkmanager_440bf644.ISseConnectRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnSseConnect(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_networkmanager.CfnSseConnect",
+):
+    '''Resource Type definition for AWS::NetworkManager::SseConnect.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkmanager-sseconnect.html
+    :cloudformationResource: AWS::NetworkManager::SseConnect
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_networkmanager as networkmanager
+        
+        cfn_sse_connect = networkmanager.CfnSseConnect(self, "MyCfnSseConnect",
+            sse_regions=[networkmanager.CfnSseConnect.SseRegionProperty(
+                region_name="regionName"
+            )],
+            sse_vendor="sseVendor",
+        
+            # the properties below are optional
+            description="description",
+            sse_license_model="sseLicenseModel",
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        sse_regions: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSseConnect.SseRegionProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        sse_vendor: builtins.str,
+        description: typing.Optional[builtins.str] = None,
+        sse_license_model: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::NetworkManager::SseConnect``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param sse_regions: 
+        :param sse_vendor: 
+        :param description: 
+        :param sse_license_model: 
+        :param tags: An array of key-value pairs to apply to this resource.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8afd68519423072967d8bb3387d1a9e7b5f09ac12b571a5090ade60355c9a824)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnSseConnectProps(
+            sse_regions=sse_regions,
+            sse_vendor=sse_vendor,
+            description=description,
+            sse_license_model=sse_license_model,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForSseConnect")
+    @builtins.classmethod
+    def arn_for_sse_connect(
+        cls,
+        resource: "_aws_networkmanager_440bf644.ISseConnectRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__aec6c0eb64095fec23b2895601dcf9416655bf9a74a165acc3e90e69f777e0ef)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForSseConnect", [resource]))
+
+    @jsii.member(jsii_name="fromSseConnectArn")
+    @builtins.classmethod
+    def from_sse_connect_arn(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        arn: builtins.str,
+    ) -> "_aws_networkmanager_440bf644.ISseConnectRef":
+        '''Creates a new ISseConnectRef from an ARN.
+
+        :param scope: -
+        :param id: -
+        :param arn: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__14d6169a92af771807316b236a37a971136bc3138a6275f03e6440b9e99b2ffe)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument arn", value=arn, expected_type=type_hints["arn"])
+        return typing.cast("_aws_networkmanager_440bf644.ISseConnectRef", jsii.sinvoke(cls, "fromSseConnectArn", [scope, id, arn]))
+
+    @jsii.member(jsii_name="isCfnSseConnect")
+    @builtins.classmethod
+    def is_cfn_sse_connect(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnSseConnect.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ca26dfc816806dfdb7a776f9bc802832fa22047bbf939c647ae65825e575bfc5)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnSseConnect", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__21e719a0a66bbc6524d7f5f205264713344de045c6bdc0c935024b8c7ff997ad)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2f3f79d83cd1d44686fdf800b37cbbaf37323d11808e5043347bc3260971adfe)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrArn")
+    def attr_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the resource.
+
+        :cloudformationAttribute: Arn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrCreatedAt")
+    def attr_created_at(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: CreatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrPartnerLinkStatus")
+    def attr_partner_link_status(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: PartnerLinkStatus
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrPartnerLinkStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrSseConnectArn")
+    def attr_sse_connect_arn(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: SseConnectArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrSseConnectArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrSseConnectId")
+    def attr_sse_connect_id(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: SseConnectId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrSseConnectId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrState")
+    def attr_state(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: State
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrState"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="sseConnectRef")
+    def sse_connect_ref(self) -> "_aws_networkmanager_440bf644.SseConnectReference":
+        '''A reference to a SseConnect resource.'''
+        return typing.cast("_aws_networkmanager_440bf644.SseConnectReference", jsii.get(self, "sseConnectRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="sseRegions")
+    def sse_regions(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSseConnect.SseRegionProperty"]]]:
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSseConnect.SseRegionProperty"]]], jsii.get(self, "sseRegions"))
+
+    @sse_regions.setter
+    def sse_regions(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSseConnect.SseRegionProperty"]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__587528ad00a6c2a9f371de5baaf624904ebdadaad983409eefe1521ddf6c34df)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "sseRegions", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="sseVendor")
+    def sse_vendor(self) -> builtins.str:
+        return typing.cast(builtins.str, jsii.get(self, "sseVendor"))
+
+    @sse_vendor.setter
+    def sse_vendor(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__49ca8c68334946f0748a93d495a98d25905a73217e2fb7fb14249d5c53405dbb)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "sseVendor", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="description")
+    def description(self) -> typing.Optional[builtins.str]:
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "description"))
+
+    @description.setter
+    def description(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a226337358ccd98043152f91165e59ee54814013a260e0a8987cd00f9cd8ab6d)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "description", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="sseLicenseModel")
+    def sse_license_model(self) -> typing.Optional[builtins.str]:
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "sseLicenseModel"))
+
+    @sse_license_model.setter
+    def sse_license_model(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__37d951c6bb43893f4966c87ff453b8732f8bbb8a20ad75f8322b3d458c004ace)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "sseLicenseModel", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''An array of key-value pairs to apply to this resource.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ddd2ebb619f910d33f902ba86be492cfe58a20e51ddcbf9b45d08f2cf6bd3c2c)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_networkmanager.CfnSseConnect.SseRegionProperty",
+        jsii_struct_bases=[],
+        name_mapping={"region_name": "regionName"},
+    )
+    class SseRegionProperty:
+        def __init__(self, *, region_name: builtins.str) -> None:
+            '''A region participating in an SSE connect and its per-region peer health status.
+
+            :param region_name: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networkmanager-sseconnect-sseregion.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_networkmanager as networkmanager
+                
+                sse_region_property = networkmanager.CfnSseConnect.SseRegionProperty(
+                    region_name="regionName"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__ada735d89de8de458a29a6e63821d68f9999e47a7d38c88778ac6fe329c2663b)
+                check_type(argname="argument region_name", value=region_name, expected_type=type_hints["region_name"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "region_name": region_name,
+            }
+
+        @builtins.property
+        def region_name(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networkmanager-sseconnect-sseregion.html#cfn-networkmanager-sseconnect-sseregion-regionname
+            '''
+            result = self._values.get("region_name")
+            assert result is not None, "Required property 'region_name' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SseRegionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_networkmanager.CfnSseConnectProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "sse_regions": "sseRegions",
+        "sse_vendor": "sseVendor",
+        "description": "description",
+        "sse_license_model": "sseLicenseModel",
+        "tags": "tags",
+    },
+)
+class CfnSseConnectProps:
+    def __init__(
+        self,
+        *,
+        sse_regions: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSseConnect.SseRegionProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        sse_vendor: builtins.str,
+        description: typing.Optional[builtins.str] = None,
+        sse_license_model: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnSseConnect``.
+
+        :param sse_regions: 
+        :param sse_vendor: 
+        :param description: 
+        :param sse_license_model: 
+        :param tags: An array of key-value pairs to apply to this resource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkmanager-sseconnect.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_networkmanager as networkmanager
+            
+            cfn_sse_connect_props = networkmanager.CfnSseConnectProps(
+                sse_regions=[networkmanager.CfnSseConnect.SseRegionProperty(
+                    region_name="regionName"
+                )],
+                sse_vendor="sseVendor",
+            
+                # the properties below are optional
+                description="description",
+                sse_license_model="sseLicenseModel",
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f8daad36d1aab7dd48085b365ccbc62814802b6f7a1e95a5b0b24677483c69cb)
+            check_type(argname="argument sse_regions", value=sse_regions, expected_type=type_hints["sse_regions"])
+            check_type(argname="argument sse_vendor", value=sse_vendor, expected_type=type_hints["sse_vendor"])
+            check_type(argname="argument description", value=description, expected_type=type_hints["description"])
+            check_type(argname="argument sse_license_model", value=sse_license_model, expected_type=type_hints["sse_license_model"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "sse_regions": sse_regions,
+            "sse_vendor": sse_vendor,
+        }
+        if description is not None:
+            self._values["description"] = description
+        if sse_license_model is not None:
+            self._values["sse_license_model"] = sse_license_model
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def sse_regions(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSseConnect.SseRegionProperty"]]]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkmanager-sseconnect.html#cfn-networkmanager-sseconnect-sseregions
+        '''
+        result = self._values.get("sse_regions")
+        assert result is not None, "Required property 'sse_regions' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSseConnect.SseRegionProperty"]]], result)
+
+    @builtins.property
+    def sse_vendor(self) -> builtins.str:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkmanager-sseconnect.html#cfn-networkmanager-sseconnect-ssevendor
+        '''
+        result = self._values.get("sse_vendor")
+        assert result is not None, "Required property 'sse_vendor' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def description(self) -> typing.Optional[builtins.str]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkmanager-sseconnect.html#cfn-networkmanager-sseconnect-description
+        '''
+        result = self._values.get("description")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def sse_license_model(self) -> typing.Optional[builtins.str]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkmanager-sseconnect.html#cfn-networkmanager-sseconnect-sselicensemodel
+        '''
+        result = self._values.get("sse_license_model")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''An array of key-value pairs to apply to this resource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkmanager-sseconnect.html#cfn-networkmanager-sseconnect-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnSseConnectProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_networkmanager_440bf644.ISseConnectTransitGatewayAttachmentRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnSseConnectTransitGatewayAttachment(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_networkmanager.CfnSseConnectTransitGatewayAttachment",
+):
+    '''Resource Type definition for AWS::NetworkManager::SseConnectTransitGatewayAttachment.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkmanager-sseconnecttransitgatewayattachment.html
+    :cloudformationResource: AWS::NetworkManager::SseConnectTransitGatewayAttachment
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_networkmanager as networkmanager
+        
+        cfn_sse_connect_transit_gateway_attachment = networkmanager.CfnSseConnectTransitGatewayAttachment(self, "MyCfnSseConnectTransitGatewayAttachment",
+            sse_connect_id="sseConnectId",
+            transit_gateway_arn="transitGatewayArn",
+        
+            # the properties below are optional
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        sse_connect_id: builtins.str,
+        transit_gateway_arn: builtins.str,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::NetworkManager::SseConnectTransitGatewayAttachment``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param sse_connect_id: 
+        :param transit_gateway_arn: 
+        :param tags: An array of key-value pairs to apply to this resource.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__47136b7afb12b029d99f7d5b327483e120b45e7693e77b1c71925ce85344f710)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnSseConnectTransitGatewayAttachmentProps(
+            sse_connect_id=sse_connect_id,
+            transit_gateway_arn=transit_gateway_arn,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForSseConnectTransitGatewayAttachment")
+    @builtins.classmethod
+    def arn_for_sse_connect_transit_gateway_attachment(
+        cls,
+        resource: "_aws_networkmanager_440bf644.ISseConnectTransitGatewayAttachmentRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ebf8b2f27197dc7fbc5002b221c24d6034918e14a5ddc860deb44930fde97d80)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForSseConnectTransitGatewayAttachment", [resource]))
+
+    @jsii.member(jsii_name="fromSseConnectTransitGatewayAttachmentArn")
+    @builtins.classmethod
+    def from_sse_connect_transit_gateway_attachment_arn(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        arn: builtins.str,
+    ) -> "_aws_networkmanager_440bf644.ISseConnectTransitGatewayAttachmentRef":
+        '''Creates a new ISseConnectTransitGatewayAttachmentRef from an ARN.
+
+        :param scope: -
+        :param id: -
+        :param arn: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__76f94cd4792b7a3c50683256d8c9c491f4048972d82f9eb2b1dd01a006b02e35)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument arn", value=arn, expected_type=type_hints["arn"])
+        return typing.cast("_aws_networkmanager_440bf644.ISseConnectTransitGatewayAttachmentRef", jsii.sinvoke(cls, "fromSseConnectTransitGatewayAttachmentArn", [scope, id, arn]))
+
+    @jsii.member(jsii_name="isCfnSseConnectTransitGatewayAttachment")
+    @builtins.classmethod
+    def is_cfn_sse_connect_transit_gateway_attachment(
+        cls,
+        x: typing.Any,
+    ) -> builtins.bool:
+        '''Checks whether the given object is a CfnSseConnectTransitGatewayAttachment.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__463d0b941c350dcf1c094f4ac30e00431e6ae22832232f7b132f9049125b2869)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnSseConnectTransitGatewayAttachment", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__20c9d4109fa8edb53411c1b39d84711eb66f586dcf1ca94dfebec69b4e1a2be4)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6109a36acbad055ef72d3189dc5bd700cf0889d1e26ea358dcac269d3a42cfa3)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrArn")
+    def attr_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the resource.
+
+        :cloudformationAttribute: Arn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrCreatedAt")
+    def attr_created_at(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: CreatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrOwnerAccountId")
+    def attr_owner_account_id(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: OwnerAccountId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrOwnerAccountId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrSseConnectTransitGatewayAttachmentArn")
+    def attr_sse_connect_transit_gateway_attachment_arn(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: SseConnectTransitGatewayAttachmentArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrSseConnectTransitGatewayAttachmentArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrSseConnectTransitGatewayAttachmentId")
+    def attr_sse_connect_transit_gateway_attachment_id(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: SseConnectTransitGatewayAttachmentId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrSseConnectTransitGatewayAttachmentId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrState")
+    def attr_state(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: State
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrState"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrTransitGatewayAttachmentId")
+    def attr_transit_gateway_attachment_id(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: TransitGatewayAttachmentId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrTransitGatewayAttachmentId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUpdatedAt")
+    def attr_updated_at(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: UpdatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="sseConnectTransitGatewayAttachmentRef")
+    def sse_connect_transit_gateway_attachment_ref(
+        self,
+    ) -> "_aws_networkmanager_440bf644.SseConnectTransitGatewayAttachmentReference":
+        '''A reference to a SseConnectTransitGatewayAttachment resource.'''
+        return typing.cast("_aws_networkmanager_440bf644.SseConnectTransitGatewayAttachmentReference", jsii.get(self, "sseConnectTransitGatewayAttachmentRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="sseConnectId")
+    def sse_connect_id(self) -> builtins.str:
+        return typing.cast(builtins.str, jsii.get(self, "sseConnectId"))
+
+    @sse_connect_id.setter
+    def sse_connect_id(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__68b7bd7b9ac00b5c2c7bf9db438bdf672b36e448e2982c83212676bc3b57d990)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "sseConnectId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="transitGatewayArn")
+    def transit_gateway_arn(self) -> builtins.str:
+        return typing.cast(builtins.str, jsii.get(self, "transitGatewayArn"))
+
+    @transit_gateway_arn.setter
+    def transit_gateway_arn(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__efb400cdfca4ea4d0739ea2c098da8fea6f3a0452c662dcea0d33a939b064a83)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "transitGatewayArn", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''An array of key-value pairs to apply to this resource.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__80d3d83fed85331ae6e6bfe9b7ccc4e96997be6f96eb07bdab978492d176cf3b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_networkmanager.CfnSseConnectTransitGatewayAttachmentProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "sse_connect_id": "sseConnectId",
+        "transit_gateway_arn": "transitGatewayArn",
+        "tags": "tags",
+    },
+)
+class CfnSseConnectTransitGatewayAttachmentProps:
+    def __init__(
+        self,
+        *,
+        sse_connect_id: builtins.str,
+        transit_gateway_arn: builtins.str,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnSseConnectTransitGatewayAttachment``.
+
+        :param sse_connect_id: 
+        :param transit_gateway_arn: 
+        :param tags: An array of key-value pairs to apply to this resource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkmanager-sseconnecttransitgatewayattachment.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_networkmanager as networkmanager
+            
+            cfn_sse_connect_transit_gateway_attachment_props = networkmanager.CfnSseConnectTransitGatewayAttachmentProps(
+                sse_connect_id="sseConnectId",
+                transit_gateway_arn="transitGatewayArn",
+            
+                # the properties below are optional
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8c974344fec7a96bc15e70037e2baca0085a52881ce85310b90ca11089a4899b)
+            check_type(argname="argument sse_connect_id", value=sse_connect_id, expected_type=type_hints["sse_connect_id"])
+            check_type(argname="argument transit_gateway_arn", value=transit_gateway_arn, expected_type=type_hints["transit_gateway_arn"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "sse_connect_id": sse_connect_id,
+            "transit_gateway_arn": transit_gateway_arn,
+        }
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def sse_connect_id(self) -> builtins.str:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkmanager-sseconnecttransitgatewayattachment.html#cfn-networkmanager-sseconnecttransitgatewayattachment-sseconnectid
+        '''
+        result = self._values.get("sse_connect_id")
+        assert result is not None, "Required property 'sse_connect_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def transit_gateway_arn(self) -> builtins.str:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkmanager-sseconnecttransitgatewayattachment.html#cfn-networkmanager-sseconnecttransitgatewayattachment-transitgatewayarn
+        '''
+        result = self._values.get("transit_gateway_arn")
+        assert result is not None, "Required property 'transit_gateway_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''An array of key-value pairs to apply to this resource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkmanager-sseconnecttransitgatewayattachment.html#cfn-networkmanager-sseconnecttransitgatewayattachment-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnSseConnectTransitGatewayAttachmentProps(%s)" % ", ".join(
             k + "=" + repr(v) for k, v in self._values.items()
         )
 
@@ -10789,6 +11659,10 @@ __all__ = [
     "CfnSiteProps",
     "CfnSiteToSiteVpnAttachment",
     "CfnSiteToSiteVpnAttachmentProps",
+    "CfnSseConnect",
+    "CfnSseConnectProps",
+    "CfnSseConnectTransitGatewayAttachment",
+    "CfnSseConnectTransitGatewayAttachmentProps",
     "CfnTransitGatewayPeering",
     "CfnTransitGatewayPeeringProps",
     "CfnTransitGatewayRegistration",
@@ -10972,6 +11846,20 @@ def _typecheckingstub__614dda353f68a248b8ae08e0094dfb5ecab0817abd8f24330d861cce6
     inside_cidr_blocks: typing.Optional[typing.Sequence[builtins.str]] = None,
     subnet_arn: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9539f56db4082869974bcf8ec1775d4a394fb2439ee06498c92dfbecfaf50771(
+    resource: _aws_networkmanager_440bf644.IConnectPeerRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7d187bcb8ec29aaf67b316fe660a687be304a5ad5f292f083dc2ab2a1584a294(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    connect_peer_id: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -11295,22 +12183,6 @@ def _typecheckingstub__ef3cb1cd4abb4fa5b383cbcb25ab3b19985891cac9ee903fdc80a4b78
 
 def _typecheckingstub__369dfbd2b8835ef1ae2b98a0e9601f46e1aba9df5923a622d2ee027df62b0b00(
     resource: _aws_networkmanager_440bf644.ICoreNetworkRef,
-) -> None:
-    """Type checking stubs"""
-    pass
-
-def _typecheckingstub__ce07193a7eb1f10a48d36c0089cf0ee0e6ea82a76b548ec1f06d2aa54231fb99(
-    scope: _constructs_77d1e7e8.Construct,
-    id: builtins.str,
-    arn: builtins.str,
-) -> None:
-    """Type checking stubs"""
-    pass
-
-def _typecheckingstub__16faa597c7a99d52d090ebd35f0b7ba59336b80e0d859cf943abffeeaa7f274d(
-    scope: _constructs_77d1e7e8.Construct,
-    id: builtins.str,
-    core_network_id: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -11798,6 +12670,22 @@ def _typecheckingstub__499a9bc2f78e7f8636a786fe6bc78703115f4ecdde635bc008316eede
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__01845a25331ce4f9134bc21b523ef5b7e366dc92b44eb19cf3c0b9ce6f9818af(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a5a99863c037fe2b99c80dcaf383ff5f23ecfa9d5457eb315e9a16dd294ddc17(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    global_network_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__da9175dd0fee8083c0ce71ca2bb95596e526c3639f3e21648f6f0efd9c647ec5(
     x: typing.Any,
 ) -> None:
@@ -12213,6 +13101,169 @@ def _typecheckingstub__113def3967f836e31386ebfbfb261bf671b49bfa26918b1a903a38605
     network_function_group_name: typing.Optional[builtins.str] = None,
     proposed_segment_change: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSiteToSiteVpnAttachment.ProposedSegmentChangeProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     routing_policy_label: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8afd68519423072967d8bb3387d1a9e7b5f09ac12b571a5090ade60355c9a824(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    sse_regions: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSseConnect.SseRegionProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    sse_vendor: builtins.str,
+    description: typing.Optional[builtins.str] = None,
+    sse_license_model: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__aec6c0eb64095fec23b2895601dcf9416655bf9a74a165acc3e90e69f777e0ef(
+    resource: _aws_networkmanager_440bf644.ISseConnectRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__14d6169a92af771807316b236a37a971136bc3138a6275f03e6440b9e99b2ffe(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ca26dfc816806dfdb7a776f9bc802832fa22047bbf939c647ae65825e575bfc5(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__21e719a0a66bbc6524d7f5f205264713344de045c6bdc0c935024b8c7ff997ad(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2f3f79d83cd1d44686fdf800b37cbbaf37323d11808e5043347bc3260971adfe(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__587528ad00a6c2a9f371de5baaf624904ebdadaad983409eefe1521ddf6c34df(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnSseConnect.SseRegionProperty]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__49ca8c68334946f0748a93d495a98d25905a73217e2fb7fb14249d5c53405dbb(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a226337358ccd98043152f91165e59ee54814013a260e0a8987cd00f9cd8ab6d(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__37d951c6bb43893f4966c87ff453b8732f8bbb8a20ad75f8322b3d458c004ace(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ddd2ebb619f910d33f902ba86be492cfe58a20e51ddcbf9b45d08f2cf6bd3c2c(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ada735d89de8de458a29a6e63821d68f9999e47a7d38c88778ac6fe329c2663b(
+    *,
+    region_name: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f8daad36d1aab7dd48085b365ccbc62814802b6f7a1e95a5b0b24677483c69cb(
+    *,
+    sse_regions: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSseConnect.SseRegionProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    sse_vendor: builtins.str,
+    description: typing.Optional[builtins.str] = None,
+    sse_license_model: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__47136b7afb12b029d99f7d5b327483e120b45e7693e77b1c71925ce85344f710(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    sse_connect_id: builtins.str,
+    transit_gateway_arn: builtins.str,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ebf8b2f27197dc7fbc5002b221c24d6034918e14a5ddc860deb44930fde97d80(
+    resource: _aws_networkmanager_440bf644.ISseConnectTransitGatewayAttachmentRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__76f94cd4792b7a3c50683256d8c9c491f4048972d82f9eb2b1dd01a006b02e35(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__463d0b941c350dcf1c094f4ac30e00431e6ae22832232f7b132f9049125b2869(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__20c9d4109fa8edb53411c1b39d84711eb66f586dcf1ca94dfebec69b4e1a2be4(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6109a36acbad055ef72d3189dc5bd700cf0889d1e26ea358dcac269d3a42cfa3(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__68b7bd7b9ac00b5c2c7bf9db438bdf672b36e448e2982c83212676bc3b57d990(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__efb400cdfca4ea4d0739ea2c098da8fea6f3a0452c662dcea0d33a939b064a83(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__80d3d83fed85331ae6e6bfe9b7ccc4e96997be6f96eb07bdab978492d176cf3b(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8c974344fec7a96bc15e70037e2baca0085a52881ce85310b90ca11089a4899b(
+    *,
+    sse_connect_id: builtins.str,
+    transit_gateway_arn: builtins.str,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""

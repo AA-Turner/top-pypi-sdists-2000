@@ -1,17 +1,16 @@
 Metadata-Version: 2.4
 Name: rembg
-Version: 2.0.91
+Version: 2.0.92
 Summary: Remove image background
 License: MIT
 License-File: LICENSE.txt
 Keywords: remove,background,u2net
 Author: Daniel Gatis
 Author-email: danielgatis@gmail.com
-Requires-Python: >=3.11,<4.0
+Requires-Python: >=3.12,<4.0
 Classifier: License :: OSI Approved :: MIT License
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
@@ -113,7 +112,7 @@ Description-Content-Type: text/markdown
 ## Requirements
 
 ```text
-python: >=3.11, <3.14
+python: >=3.12, <3.15
 ```
 
 ## Installation

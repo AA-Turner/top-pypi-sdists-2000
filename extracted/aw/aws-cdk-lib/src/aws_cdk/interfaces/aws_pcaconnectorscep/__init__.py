@@ -142,18 +142,12 @@ class IChallengeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Challenge.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Challenge.'''
 
     @builtins.property
     @jsii.member(jsii_name="challengeRef")
     def challenge_ref(self) -> "ChallengeReference":
-        '''(experimental) A reference to a Challenge resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Challenge resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IChallengeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Challenge.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Challenge.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pcaconnectorscep.IChallengeRef"
 
     @builtins.property
     @jsii.member(jsii_name="challengeRef")
     def challenge_ref(self) -> "ChallengeReference":
-        '''(experimental) A reference to a Challenge resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Challenge resource.'''
         return typing.cast("ChallengeReference", jsii.get(self, "challengeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IConnectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connector.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectorRef")
     def connector_ref(self) -> "ConnectorReference":
-        '''(experimental) A reference to a Connector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connector resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IConnectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pcaconnectorscep.IConnectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectorRef")
     def connector_ref(self) -> "ConnectorReference":
-        '''(experimental) A reference to a Connector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connector resource.'''
         return typing.cast("ConnectorReference", jsii.get(self, "connectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

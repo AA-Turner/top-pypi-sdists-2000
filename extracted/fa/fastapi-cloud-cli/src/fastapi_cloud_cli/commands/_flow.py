@@ -31,7 +31,6 @@ class AuthorizationData(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
-    expires_in: int | None = None
 
 
 class LoginOutput(BaseModel):
@@ -52,6 +51,10 @@ class LoginTimeoutError(Exception):
 
 
 class LoginDeniedError(Exception):
+    pass
+
+
+class LoginExpiredError(Exception):
     pass
 
 
@@ -76,9 +79,7 @@ def start_device_authorization(
 ) -> AuthorizationData:
     settings = Settings.get()
 
-    response = client.post(
-        "/login/device/authorization", data={"client_id": settings.client_id}
-    )
+    response = client.post("/device/code", data={"client_id": settings.client_id})
     logger.debug(f"Device authorization response status code: {response.status_code}")
 
     response.raise_for_status()
@@ -98,7 +99,7 @@ def fetch_access_token(
     logger.debug("Starting to poll for access token")
     while True:
         response = client.post(
-            "/login/device/token",
+            "/token",
             data={
                 "device_code": device_code,
                 "client_id": settings.client_id,
@@ -118,7 +119,12 @@ def fetch_access_token(
             if error == "access_denied":
                 raise LoginDeniedError
 
-            if error != "authorization_pending":
+            if error == "expired_token":
+                raise LoginExpiredError
+
+            if error == "slow_down":
+                interval += 5
+            elif error != "authorization_pending":
                 response.raise_for_status()
 
         if response.status_code == 200:
@@ -158,6 +164,12 @@ def complete_device_login(
             "Login authorization was declined.",
             hint="Run `fastapi cloud login` again and approve the authorization request.",
         )
+    except LoginExpiredError:
+        toolkit.fail(
+            "timeout",
+            "The login request expired before authorization completed.",
+            hint="Run `fastapi cloud login` again.",
+        )
     except LoginTimeoutError:
         message = "Login timed out before authorization completed."
         toolkit.fail(
@@ -173,17 +185,11 @@ def complete_device_login(
             hint=cancel_hint,
         )
 
-    expires_at = None
-    if token.expires_in is not None:
-        expires_at = int(time.time()) + token.expires_in
-
     replaced = Identity()
 
-    write_auth_config(
-        AuthConfig(access_token=token.access_token, expires_at=expires_at)
-    )
+    write_auth_config(AuthConfig(access_token=token.access_token))
 
-    if replaced.user_token and not replaced.is_user_token_expired():
+    if replaced.user_token:
         _revoke_replaced_login(client, replaced.user_token)
 
     return LoginOutput(authenticated=True, auth_mode="user")

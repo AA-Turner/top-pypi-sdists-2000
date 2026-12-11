@@ -44,18 +44,12 @@ class IWorkflowRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workflow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workflow.'''
 
     @builtins.property
     @jsii.member(jsii_name="workflowRef")
     def workflow_ref(self) -> "WorkflowReference":
-        '''(experimental) A reference to a Workflow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workflow resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IWorkflowRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workflow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workflow.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mwaaserverless.IWorkflowRef"
 
     @builtins.property
     @jsii.member(jsii_name="workflowRef")
     def workflow_ref(self) -> "WorkflowReference":
-        '''(experimental) A reference to a Workflow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workflow resource.'''
         return typing.cast("WorkflowReference", jsii.get(self, "workflowRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

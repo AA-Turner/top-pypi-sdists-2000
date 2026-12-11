@@ -44,18 +44,12 @@ class IParallelDataRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ParallelData.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ParallelData.'''
 
     @builtins.property
     @jsii.member(jsii_name="parallelDataRef")
     def parallel_data_ref(self) -> "ParallelDataReference":
-        '''(experimental) A reference to a ParallelData resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ParallelData resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IParallelDataRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ParallelData.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ParallelData.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_translate.IParallelDataRef"
 
     @builtins.property
     @jsii.member(jsii_name="parallelDataRef")
     def parallel_data_ref(self) -> "ParallelDataReference":
-        '''(experimental) A reference to a ParallelData resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ParallelData resource.'''
         return typing.cast("ParallelDataReference", jsii.get(self, "parallelDataRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class ITerminologyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Terminology.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Terminology.'''
 
     @builtins.property
     @jsii.member(jsii_name="terminologyRef")
     def terminology_ref(self) -> "TerminologyReference":
-        '''(experimental) A reference to a Terminology resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Terminology resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _ITerminologyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Terminology.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Terminology.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_translate.ITerminologyRef"
 
     @builtins.property
     @jsii.member(jsii_name="terminologyRef")
     def terminology_ref(self) -> "TerminologyReference":
-        '''(experimental) A reference to a Terminology resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Terminology resource.'''
         return typing.cast("TerminologyReference", jsii.get(self, "terminologyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -46,20 +46,14 @@ class ILogAnomalyDetectionIntegrationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LogAnomalyDetectionIntegration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LogAnomalyDetectionIntegration.'''
 
     @builtins.property
     @jsii.member(jsii_name="logAnomalyDetectionIntegrationRef")
     def log_anomaly_detection_integration_ref(
         self,
     ) -> "LogAnomalyDetectionIntegrationReference":
-        '''(experimental) A reference to a LogAnomalyDetectionIntegration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LogAnomalyDetectionIntegration resource.'''
         ...
 
 
@@ -67,10 +61,7 @@ class _ILogAnomalyDetectionIntegrationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LogAnomalyDetectionIntegration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LogAnomalyDetectionIntegration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_devopsguru.ILogAnomalyDetectionIntegrationRef"
 
@@ -79,10 +70,7 @@ class _ILogAnomalyDetectionIntegrationRefProxy(
     def log_anomaly_detection_integration_ref(
         self,
     ) -> "LogAnomalyDetectionIntegrationReference":
-        '''(experimental) A reference to a LogAnomalyDetectionIntegration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LogAnomalyDetectionIntegration resource.'''
         return typing.cast("LogAnomalyDetectionIntegrationReference", jsii.get(self, "logAnomalyDetectionIntegrationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -97,18 +85,12 @@ class INotificationChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotificationChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotificationChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="notificationChannelRef")
     def notification_channel_ref(self) -> "NotificationChannelReference":
-        '''(experimental) A reference to a NotificationChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotificationChannel resource.'''
         ...
 
 
@@ -116,20 +98,14 @@ class _INotificationChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotificationChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotificationChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_devopsguru.INotificationChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="notificationChannelRef")
     def notification_channel_ref(self) -> "NotificationChannelReference":
-        '''(experimental) A reference to a NotificationChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotificationChannel resource.'''
         return typing.cast("NotificationChannelReference", jsii.get(self, "notificationChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -144,18 +120,12 @@ class IResourceCollectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceCollection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceCollection.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourceCollectionRef")
     def resource_collection_ref(self) -> "ResourceCollectionReference":
-        '''(experimental) A reference to a ResourceCollection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceCollection resource.'''
         ...
 
 
@@ -163,20 +133,14 @@ class _IResourceCollectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceCollection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceCollection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_devopsguru.IResourceCollectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourceCollectionRef")
     def resource_collection_ref(self) -> "ResourceCollectionReference":
-        '''(experimental) A reference to a ResourceCollection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceCollection resource.'''
         return typing.cast("ResourceCollectionReference", jsii.get(self, "resourceCollectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

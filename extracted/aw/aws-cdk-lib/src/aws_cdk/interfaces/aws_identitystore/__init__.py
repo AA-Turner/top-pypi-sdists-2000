@@ -179,18 +179,12 @@ class IGroupMembershipRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GroupMembership.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GroupMembership.'''
 
     @builtins.property
     @jsii.member(jsii_name="groupMembershipRef")
     def group_membership_ref(self) -> "GroupMembershipReference":
-        '''(experimental) A reference to a GroupMembership resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GroupMembership resource.'''
         ...
 
 
@@ -198,20 +192,14 @@ class _IGroupMembershipRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GroupMembership.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GroupMembership.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_identitystore.IGroupMembershipRef"
 
     @builtins.property
     @jsii.member(jsii_name="groupMembershipRef")
     def group_membership_ref(self) -> "GroupMembershipReference":
-        '''(experimental) A reference to a GroupMembership resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GroupMembership resource.'''
         return typing.cast("GroupMembershipReference", jsii.get(self, "groupMembershipRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -224,18 +212,12 @@ class IGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Group.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Group.'''
 
     @builtins.property
     @jsii.member(jsii_name="groupRef")
     def group_ref(self) -> "GroupReference":
-        '''(experimental) A reference to a Group resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Group resource.'''
         ...
 
 
@@ -243,20 +225,14 @@ class _IGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Group.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Group.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_identitystore.IGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="groupRef")
     def group_ref(self) -> "GroupReference":
-        '''(experimental) A reference to a Group resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Group resource.'''
         return typing.cast("GroupReference", jsii.get(self, "groupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -269,18 +245,12 @@ class IUserRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a User.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a User.'''
 
     @builtins.property
     @jsii.member(jsii_name="userRef")
     def user_ref(self) -> "UserReference":
-        '''(experimental) A reference to a User resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a User resource.'''
         ...
 
 
@@ -288,20 +258,14 @@ class _IUserRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a User.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a User.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_identitystore.IUserRef"
 
     @builtins.property
     @jsii.member(jsii_name="userRef")
     def user_ref(self) -> "UserReference":
-        '''(experimental) A reference to a User resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a User resource.'''
         return typing.cast("UserReference", jsii.get(self, "userRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

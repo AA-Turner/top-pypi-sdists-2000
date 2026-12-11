@@ -93,18 +93,12 @@ class IDiscovererRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Discoverer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Discoverer.'''
 
     @builtins.property
     @jsii.member(jsii_name="discovererRef")
     def discoverer_ref(self) -> "DiscovererReference":
-        '''(experimental) A reference to a Discoverer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Discoverer resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IDiscovererRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Discoverer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Discoverer.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_eventschemas.IDiscovererRef"
 
     @builtins.property
     @jsii.member(jsii_name="discovererRef")
     def discoverer_ref(self) -> "DiscovererReference":
-        '''(experimental) A reference to a Discoverer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Discoverer resource.'''
         return typing.cast("DiscovererReference", jsii.get(self, "discovererRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IRegistryPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RegistryPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RegistryPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="registryPolicyRef")
     def registry_policy_ref(self) -> "RegistryPolicyReference":
-        '''(experimental) A reference to a RegistryPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RegistryPolicy resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IRegistryPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RegistryPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RegistryPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_eventschemas.IRegistryPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="registryPolicyRef")
     def registry_policy_ref(self) -> "RegistryPolicyReference":
-        '''(experimental) A reference to a RegistryPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RegistryPolicy resource.'''
         return typing.cast("RegistryPolicyReference", jsii.get(self, "registryPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class IRegistryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Registry.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Registry.'''
 
     @builtins.property
     @jsii.member(jsii_name="registryRef")
     def registry_ref(self) -> "RegistryReference":
-        '''(experimental) A reference to a Registry resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Registry resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _IRegistryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Registry.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Registry.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_eventschemas.IRegistryRef"
 
     @builtins.property
     @jsii.member(jsii_name="registryRef")
     def registry_ref(self) -> "RegistryReference":
-        '''(experimental) A reference to a Registry resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Registry resource.'''
         return typing.cast("RegistryReference", jsii.get(self, "registryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -228,18 +192,12 @@ class ISchemaRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Schema.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Schema.'''
 
     @builtins.property
     @jsii.member(jsii_name="schemaRef")
     def schema_ref(self) -> "SchemaReference":
-        '''(experimental) A reference to a Schema resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Schema resource.'''
         ...
 
 
@@ -247,20 +205,14 @@ class _ISchemaRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Schema.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Schema.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_eventschemas.ISchemaRef"
 
     @builtins.property
     @jsii.member(jsii_name="schemaRef")
     def schema_ref(self) -> "SchemaReference":
-        '''(experimental) A reference to a Schema resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Schema resource.'''
         return typing.cast("SchemaReference", jsii.get(self, "schemaRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

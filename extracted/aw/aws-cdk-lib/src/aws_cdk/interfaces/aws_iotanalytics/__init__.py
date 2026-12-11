@@ -191,18 +191,12 @@ class IChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         ...
 
 
@@ -210,20 +204,14 @@ class _IChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotanalytics.IChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         return typing.cast("ChannelReference", jsii.get(self, "channelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -236,18 +224,12 @@ class IDatasetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dataset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dataset.'''
 
     @builtins.property
     @jsii.member(jsii_name="datasetRef")
     def dataset_ref(self) -> "DatasetReference":
-        '''(experimental) A reference to a Dataset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dataset resource.'''
         ...
 
 
@@ -255,20 +237,14 @@ class _IDatasetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dataset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dataset.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotanalytics.IDatasetRef"
 
     @builtins.property
     @jsii.member(jsii_name="datasetRef")
     def dataset_ref(self) -> "DatasetReference":
-        '''(experimental) A reference to a Dataset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dataset resource.'''
         return typing.cast("DatasetReference", jsii.get(self, "datasetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -281,18 +257,12 @@ class IDatastoreRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Datastore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Datastore.'''
 
     @builtins.property
     @jsii.member(jsii_name="datastoreRef")
     def datastore_ref(self) -> "DatastoreReference":
-        '''(experimental) A reference to a Datastore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Datastore resource.'''
         ...
 
 
@@ -300,20 +270,14 @@ class _IDatastoreRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Datastore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Datastore.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotanalytics.IDatastoreRef"
 
     @builtins.property
     @jsii.member(jsii_name="datastoreRef")
     def datastore_ref(self) -> "DatastoreReference":
-        '''(experimental) A reference to a Datastore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Datastore resource.'''
         return typing.cast("DatastoreReference", jsii.get(self, "datastoreRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -326,18 +290,12 @@ class IPipelineRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pipeline.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pipeline.'''
 
     @builtins.property
     @jsii.member(jsii_name="pipelineRef")
     def pipeline_ref(self) -> "PipelineReference":
-        '''(experimental) A reference to a Pipeline resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pipeline resource.'''
         ...
 
 
@@ -345,20 +303,14 @@ class _IPipelineRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pipeline.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pipeline.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotanalytics.IPipelineRef"
 
     @builtins.property
     @jsii.member(jsii_name="pipelineRef")
     def pipeline_ref(self) -> "PipelineReference":
-        '''(experimental) A reference to a Pipeline resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pipeline resource.'''
         return typing.cast("PipelineReference", jsii.get(self, "pipelineRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -212,20 +212,14 @@ class ICertificateAuthorityActivationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CertificateAuthorityActivation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CertificateAuthorityActivation.'''
 
     @builtins.property
     @jsii.member(jsii_name="certificateAuthorityActivationRef")
     def certificate_authority_activation_ref(
         self,
     ) -> "CertificateAuthorityActivationReference":
-        '''(experimental) A reference to a CertificateAuthorityActivation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CertificateAuthorityActivation resource.'''
         ...
 
 
@@ -233,10 +227,7 @@ class _ICertificateAuthorityActivationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CertificateAuthorityActivation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CertificateAuthorityActivation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_acmpca.ICertificateAuthorityActivationRef"
 
@@ -245,10 +236,7 @@ class _ICertificateAuthorityActivationRefProxy(
     def certificate_authority_activation_ref(
         self,
     ) -> "CertificateAuthorityActivationReference":
-        '''(experimental) A reference to a CertificateAuthorityActivation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CertificateAuthorityActivation resource.'''
         return typing.cast("CertificateAuthorityActivationReference", jsii.get(self, "certificateAuthorityActivationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -261,18 +249,12 @@ class ICertificateAuthorityRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CertificateAuthority.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CertificateAuthority.'''
 
     @builtins.property
     @jsii.member(jsii_name="certificateAuthorityRef")
     def certificate_authority_ref(self) -> "CertificateAuthorityReference":
-        '''(experimental) A reference to a CertificateAuthority resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CertificateAuthority resource.'''
         ...
 
 
@@ -280,20 +262,14 @@ class _ICertificateAuthorityRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CertificateAuthority.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CertificateAuthority.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_acmpca.ICertificateAuthorityRef"
 
     @builtins.property
     @jsii.member(jsii_name="certificateAuthorityRef")
     def certificate_authority_ref(self) -> "CertificateAuthorityReference":
-        '''(experimental) A reference to a CertificateAuthority resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CertificateAuthority resource.'''
         return typing.cast("CertificateAuthorityReference", jsii.get(self, "certificateAuthorityRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -306,18 +282,12 @@ class ICertificateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Certificate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Certificate.'''
 
     @builtins.property
     @jsii.member(jsii_name="certificateRef")
     def certificate_ref(self) -> "CertificateReference":
-        '''(experimental) A reference to a Certificate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Certificate resource.'''
         ...
 
 
@@ -325,20 +295,14 @@ class _ICertificateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Certificate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Certificate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_acmpca.ICertificateRef"
 
     @builtins.property
     @jsii.member(jsii_name="certificateRef")
     def certificate_ref(self) -> "CertificateReference":
-        '''(experimental) A reference to a Certificate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Certificate resource.'''
         return typing.cast("CertificateReference", jsii.get(self, "certificateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -351,18 +315,12 @@ class IPermissionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Permission.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Permission.'''
 
     @builtins.property
     @jsii.member(jsii_name="permissionRef")
     def permission_ref(self) -> "PermissionReference":
-        '''(experimental) A reference to a Permission resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Permission resource.'''
         ...
 
 
@@ -370,20 +328,14 @@ class _IPermissionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Permission.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Permission.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_acmpca.IPermissionRef"
 
     @builtins.property
     @jsii.member(jsii_name="permissionRef")
     def permission_ref(self) -> "PermissionReference":
-        '''(experimental) A reference to a Permission resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Permission resource.'''
         return typing.cast("PermissionReference", jsii.get(self, "permissionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

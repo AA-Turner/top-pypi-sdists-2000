@@ -164,18 +164,12 @@ class IAssetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Asset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Asset.'''
 
     @builtins.property
     @jsii.member(jsii_name="assetRef")
     def asset_ref(self) -> "AssetReference":
-        '''(experimental) A reference to a Asset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Asset resource.'''
         ...
 
 
@@ -183,20 +177,14 @@ class _IAssetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Asset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Asset.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediapackage.IAssetRef"
 
     @builtins.property
     @jsii.member(jsii_name="assetRef")
     def asset_ref(self) -> "AssetReference":
-        '''(experimental) A reference to a Asset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Asset resource.'''
         return typing.cast("AssetReference", jsii.get(self, "assetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -209,18 +197,12 @@ class IChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         ...
 
 
@@ -228,20 +210,14 @@ class _IChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediapackage.IChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         return typing.cast("ChannelReference", jsii.get(self, "channelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -254,18 +230,12 @@ class IOriginEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OriginEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OriginEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="originEndpointRef")
     def origin_endpoint_ref(self) -> "OriginEndpointReference":
-        '''(experimental) A reference to a OriginEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OriginEndpoint resource.'''
         ...
 
 
@@ -273,20 +243,14 @@ class _IOriginEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OriginEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OriginEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediapackage.IOriginEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="originEndpointRef")
     def origin_endpoint_ref(self) -> "OriginEndpointReference":
-        '''(experimental) A reference to a OriginEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OriginEndpoint resource.'''
         return typing.cast("OriginEndpointReference", jsii.get(self, "originEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -301,18 +265,12 @@ class IPackagingConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PackagingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PackagingConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="packagingConfigurationRef")
     def packaging_configuration_ref(self) -> "PackagingConfigurationReference":
-        '''(experimental) A reference to a PackagingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PackagingConfiguration resource.'''
         ...
 
 
@@ -320,20 +278,14 @@ class _IPackagingConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PackagingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PackagingConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediapackage.IPackagingConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="packagingConfigurationRef")
     def packaging_configuration_ref(self) -> "PackagingConfigurationReference":
-        '''(experimental) A reference to a PackagingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PackagingConfiguration resource.'''
         return typing.cast("PackagingConfigurationReference", jsii.get(self, "packagingConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -346,18 +298,12 @@ class IPackagingGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PackagingGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PackagingGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="packagingGroupRef")
     def packaging_group_ref(self) -> "PackagingGroupReference":
-        '''(experimental) A reference to a PackagingGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PackagingGroup resource.'''
         ...
 
 
@@ -365,20 +311,14 @@ class _IPackagingGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PackagingGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PackagingGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediapackage.IPackagingGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="packagingGroupRef")
     def packaging_group_ref(self) -> "PackagingGroupReference":
-        '''(experimental) A reference to a PackagingGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PackagingGroup resource.'''
         return typing.cast("PackagingGroupReference", jsii.get(self, "packagingGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

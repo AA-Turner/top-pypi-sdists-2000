@@ -126,7 +126,13 @@ class CfnIndex(
             ),
             index_name="indexName",
             metadata_configuration=s3vectors.CfnIndex.MetadataConfigurationProperty(
-                non_filterable_metadata_keys=["nonFilterableMetadataKeys"]
+                non_filterable_metadata_keys=["nonFilterableMetadataKeys"],
+                text_search_configurations=[s3vectors.CfnIndex.TextSearchConfigurationProperty(
+                    metadata_key="metadataKey",
+        
+                    # the properties below are optional
+                    language="language"
+                )]
             ),
             tags=[CfnTag(
                 key="key",
@@ -501,19 +507,24 @@ class CfnIndex(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_s3vectors.CfnIndex.MetadataConfigurationProperty",
         jsii_struct_bases=[],
-        name_mapping={"non_filterable_metadata_keys": "nonFilterableMetadataKeys"},
+        name_mapping={
+            "non_filterable_metadata_keys": "nonFilterableMetadataKeys",
+            "text_search_configurations": "textSearchConfigurations",
+        },
     )
     class MetadataConfigurationProperty:
         def __init__(
             self,
             *,
             non_filterable_metadata_keys: typing.Optional[typing.Sequence[builtins.str]] = None,
+            text_search_configurations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnIndex.TextSearchConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         ) -> None:
             '''The metadata configuration for the vector index.
 
             This configuration allows you to specify which metadata keys should be treated as non-filterable.
 
             :param non_filterable_metadata_keys: Non-filterable metadata keys allow you to enrich vectors with additional context during storage and retrieval. Unlike default metadata keys, these keys can't be used as query filters. Non-filterable metadata keys can be retrieved but can't be searched, queried, or filtered. You can access non-filterable metadata keys of your vectors after finding the vectors. You can specify 1 to 10 non-filterable metadata keys. Each key must be 1 to 63 characters long.
+            :param text_search_configurations: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-index-metadataconfiguration.html
             :exampleMetadata: fixture=_generated
@@ -525,15 +536,24 @@ class CfnIndex(
                 from aws_cdk import aws_s3vectors as s3vectors
                 
                 metadata_configuration_property = s3vectors.CfnIndex.MetadataConfigurationProperty(
-                    non_filterable_metadata_keys=["nonFilterableMetadataKeys"]
+                    non_filterable_metadata_keys=["nonFilterableMetadataKeys"],
+                    text_search_configurations=[s3vectors.CfnIndex.TextSearchConfigurationProperty(
+                        metadata_key="metadataKey",
+                
+                        # the properties below are optional
+                        language="language"
+                    )]
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__02647dc0f92f11b90c5132d15f87d8d903be3aad20d526f7d8a526c8d3fc1268)
                 check_type(argname="argument non_filterable_metadata_keys", value=non_filterable_metadata_keys, expected_type=type_hints["non_filterable_metadata_keys"])
+                check_type(argname="argument text_search_configurations", value=text_search_configurations, expected_type=type_hints["text_search_configurations"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
             if non_filterable_metadata_keys is not None:
                 self._values["non_filterable_metadata_keys"] = non_filterable_metadata_keys
+            if text_search_configurations is not None:
+                self._values["text_search_configurations"] = text_search_configurations
 
         @builtins.property
         def non_filterable_metadata_keys(
@@ -550,6 +570,16 @@ class CfnIndex(
             result = self._values.get("non_filterable_metadata_keys")
             return typing.cast(typing.Optional[typing.List[builtins.str]], result)
 
+        @builtins.property
+        def text_search_configurations(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIndex.TextSearchConfigurationProperty"]]]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-index-metadataconfiguration.html#cfn-s3vectors-index-metadataconfiguration-textsearchconfigurations
+            '''
+            result = self._values.get("text_search_configurations")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIndex.TextSearchConfigurationProperty"]]]], result)
+
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
 
@@ -558,6 +588,76 @@ class CfnIndex(
 
         def __repr__(self) -> str:
             return "MetadataConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3vectors.CfnIndex.TextSearchConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"metadata_key": "metadataKey", "language": "language"},
+    )
+    class TextSearchConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            metadata_key: builtins.str,
+            language: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''
+            :param metadata_key: 
+            :param language: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-index-textsearchconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3vectors as s3vectors
+                
+                text_search_configuration_property = s3vectors.CfnIndex.TextSearchConfigurationProperty(
+                    metadata_key="metadataKey",
+                
+                    # the properties below are optional
+                    language="language"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__5cb5476cf1a42b6b2c8626d279d894441e17b0ebcc3826b2119b32aa138ef567)
+                check_type(argname="argument metadata_key", value=metadata_key, expected_type=type_hints["metadata_key"])
+                check_type(argname="argument language", value=language, expected_type=type_hints["language"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "metadata_key": metadata_key,
+            }
+            if language is not None:
+                self._values["language"] = language
+
+        @builtins.property
+        def metadata_key(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-index-textsearchconfiguration.html#cfn-s3vectors-index-textsearchconfiguration-metadatakey
+            '''
+            result = self._values.get("metadata_key")
+            assert result is not None, "Required property 'metadata_key' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def language(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-index-textsearchconfiguration.html#cfn-s3vectors-index-textsearchconfiguration-language
+            '''
+            result = self._values.get("language")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "TextSearchConfigurationProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -625,7 +725,13 @@ class CfnIndexProps:
                 ),
                 index_name="indexName",
                 metadata_configuration=s3vectors.CfnIndex.MetadataConfigurationProperty(
-                    non_filterable_metadata_keys=["nonFilterableMetadataKeys"]
+                    non_filterable_metadata_keys=["nonFilterableMetadataKeys"],
+                    text_search_configurations=[s3vectors.CfnIndex.TextSearchConfigurationProperty(
+                        metadata_key="metadataKey",
+            
+                        # the properties below are optional
+                        language="language"
+                    )]
                 ),
                 tags=[CfnTag(
                     key="key",
@@ -1599,6 +1705,15 @@ def _typecheckingstub__f9165e9fb93aff2add01bdd93a7038addf5ef28b5c63327f886cde432
 def _typecheckingstub__02647dc0f92f11b90c5132d15f87d8d903be3aad20d526f7d8a526c8d3fc1268(
     *,
     non_filterable_metadata_keys: typing.Optional[typing.Sequence[builtins.str]] = None,
+    text_search_configurations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnIndex.TextSearchConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5cb5476cf1a42b6b2c8626d279d894441e17b0ebcc3826b2119b32aa138ef567(
+    *,
+    metadata_key: builtins.str,
+    language: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass

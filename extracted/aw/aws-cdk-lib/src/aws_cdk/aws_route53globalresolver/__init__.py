@@ -971,6 +971,592 @@ class CfnAccessTokenProps:
         )
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_route53globalresolver_f2193788.ICoreNetworkEndpointRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnCoreNetworkEndpoint(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_route53globalresolver.CfnCoreNetworkEndpoint",
+):
+    '''Resource schema for AWS::Route53GlobalResolver::CoreNetworkEndpoint.
+
+    A core network endpoint connects a Route 53 Global Resolver to an AWS Cloud WAN core network and defines the private DNS IP addresses that Cloud WAN traffic uses to reach the resolver.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-route53globalresolver-corenetworkendpoint.html
+    :cloudformationResource: AWS::Route53GlobalResolver::CoreNetworkEndpoint
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_route53globalresolver as route53globalresolver
+        
+        cfn_core_network_endpoint = route53globalresolver.CfnCoreNetworkEndpoint(self, "MyCfnCoreNetworkEndpoint",
+            core_network_arn="coreNetworkArn",
+            global_resolver_id="globalResolverId",
+            ip_addresses=[route53globalresolver.CfnCoreNetworkEndpoint.IpAddressProperty(
+                dns_label="dnsLabel",
+                region_scope="regionScope",
+        
+                # the properties below are optional
+                ipv4_address="ipv4Address",
+                ipv6_address="ipv6Address",
+                regions=["regions"]
+            )],
+        
+            # the properties below are optional
+            client_token="clientToken",
+            name="name",
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        core_network_arn: builtins.str,
+        global_resolver_id: builtins.str,
+        ip_addresses: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCoreNetworkEndpoint.IpAddressProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        client_token: typing.Optional[builtins.str] = None,
+        name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::Route53GlobalResolver::CoreNetworkEndpoint``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param core_network_arn: The ARN of the AWS Cloud WAN core network to connect. The core network must be in the same account and AVAILABLE. A core network can have one core network endpoint.
+        :param global_resolver_id: The ID of the Global Resolver to connect. A Global Resolver can have one core network endpoint.
+        :param ip_addresses: The private DNS IP addresses of the endpoint (1 to 5). Each IP address can appear once.
+        :param client_token: 
+        :param name: 
+        :param tags: 
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__da060421a2a45d4e49fc9c12377b06178f61e647e21d56a16da80d633c82a8ff)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnCoreNetworkEndpointProps(
+            core_network_arn=core_network_arn,
+            global_resolver_id=global_resolver_id,
+            ip_addresses=ip_addresses,
+            client_token=client_token,
+            name=name,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForCoreNetworkEndpoint")
+    @builtins.classmethod
+    def arn_for_core_network_endpoint(
+        cls,
+        resource: "_aws_route53globalresolver_f2193788.ICoreNetworkEndpointRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c2b84c70640f1cde55c63a1fd41f42737869b3360136d0ba9f878d9c8ea793bd)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForCoreNetworkEndpoint", [resource]))
+
+    @jsii.member(jsii_name="isCfnCoreNetworkEndpoint")
+    @builtins.classmethod
+    def is_cfn_core_network_endpoint(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnCoreNetworkEndpoint.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__58a6129294a1f0353b1b2609ee24ed890b71abf6cd62351e492ba649d2e4d1c4)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnCoreNetworkEndpoint", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d3b9ecde6b71aef6a15dd597d41c7080e13b8a3e164986539cdd944d8d3632f5)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c65b1b7a1f6fa2ba787018c9f70851bf6ecef221478f1b82a1db5991a8573730)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrArn")
+    def attr_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the core network endpoint.
+
+        :cloudformationAttribute: Arn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrAvailableRegions")
+    def attr_available_regions(self) -> typing.List[builtins.str]:
+        '''Regions where the endpoint can serve DNS: the Global Resolver regions that are also core network edge locations.
+
+        :cloudformationAttribute: AvailableRegions
+        '''
+        return typing.cast(typing.List[builtins.str], jsii.get(self, "attrAvailableRegions"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrCoreNetworkEndpointId")
+    def attr_core_network_endpoint_id(self) -> builtins.str:
+        '''The ID of the core network endpoint.
+
+        :cloudformationAttribute: CoreNetworkEndpointId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrCoreNetworkEndpointId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrCreatedAt")
+    def attr_created_at(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: CreatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStatus")
+    def attr_status(self) -> builtins.str:
+        '''CREATING, OPERATIONAL, UPDATING or DELETING.
+
+        The service can also report FAILURE or ACTION_NEEDED, so this is not an enum.
+
+        :cloudformationAttribute: Status
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUpdatedAt")
+    def attr_updated_at(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: UpdatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="coreNetworkEndpointRef")
+    def core_network_endpoint_ref(
+        self,
+    ) -> "_aws_route53globalresolver_f2193788.CoreNetworkEndpointReference":
+        '''A reference to a CoreNetworkEndpoint resource.'''
+        return typing.cast("_aws_route53globalresolver_f2193788.CoreNetworkEndpointReference", jsii.get(self, "coreNetworkEndpointRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="coreNetworkArn")
+    def core_network_arn(self) -> builtins.str:
+        '''The ARN of the AWS Cloud WAN core network to connect.'''
+        return typing.cast(builtins.str, jsii.get(self, "coreNetworkArn"))
+
+    @core_network_arn.setter
+    def core_network_arn(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e85eee117f66761ac76092fd50c2b304e2cd1ba1f99b06ad876b537493f0d456)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "coreNetworkArn", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="globalResolverId")
+    def global_resolver_id(self) -> builtins.str:
+        '''The ID of the Global Resolver to connect.'''
+        return typing.cast(builtins.str, jsii.get(self, "globalResolverId"))
+
+    @global_resolver_id.setter
+    def global_resolver_id(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c06153e86c561a3e8b76cda81e60432c4bc4b03f98113142cfcb1298c9a05133)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "globalResolverId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="ipAddresses")
+    def ip_addresses(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCoreNetworkEndpoint.IpAddressProperty"]]]:
+        '''The private DNS IP addresses of the endpoint (1 to 5).'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCoreNetworkEndpoint.IpAddressProperty"]]], jsii.get(self, "ipAddresses"))
+
+    @ip_addresses.setter
+    def ip_addresses(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCoreNetworkEndpoint.IpAddressProperty"]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__72a3184a0eea597dfe0169ec4b539f3950da0230390faf9aa7871836c1d61267)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "ipAddresses", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="clientToken")
+    def client_token(self) -> typing.Optional[builtins.str]:
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "clientToken"))
+
+    @client_token.setter
+    def client_token(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4cd14fcc36f68019a635f3475a83d6ae0eff4e342ed555be5eb9acc73c1ecccb)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "clientToken", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="name")
+    def name(self) -> typing.Optional[builtins.str]:
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "name"))
+
+    @name.setter
+    def name(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6480f7a3dc358df907b3c6429860fb0780fdc4289ca1552a5b5210ba44ac529b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "name", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__5f9cf1c404b8c86ec1b17593ce769d4629ceed1e1c533786a7543ef7915ff0a3)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_route53globalresolver.CfnCoreNetworkEndpoint.IpAddressProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "dns_label": "dnsLabel",
+            "region_scope": "regionScope",
+            "ipv4_address": "ipv4Address",
+            "ipv6_address": "ipv6Address",
+            "regions": "regions",
+        },
+    )
+    class IpAddressProperty:
+        def __init__(
+            self,
+            *,
+            dns_label: builtins.str,
+            region_scope: builtins.str,
+            ipv4_address: typing.Optional[builtins.str] = None,
+            ipv6_address: typing.Optional[builtins.str] = None,
+            regions: typing.Optional[typing.Sequence[builtins.str]] = None,
+        ) -> None:
+            '''A private DNS IP address of the core network endpoint.
+
+            Specify exactly one of Ipv4Address or Ipv6Address. The IP address is the key of the entry: changing it adds the new address and then removes the old one.
+
+            :param dns_label: Lowercase DNS label for the IP address. The service appends the endpoint ID to build the DNS name. The label of an existing IP address cannot be changed; to use a new label, change the IP address too.
+            :param region_scope: 
+            :param ipv4_address: 
+            :param ipv6_address: 
+            :param regions: Regions that serve the IP address. Required when RegionScope is REGIONAL and not allowed when it is ALL. Must be a subset of AvailableRegions.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53globalresolver-corenetworkendpoint-ipaddress.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_route53globalresolver as route53globalresolver
+                
+                ip_address_property = route53globalresolver.CfnCoreNetworkEndpoint.IpAddressProperty(
+                    dns_label="dnsLabel",
+                    region_scope="regionScope",
+                
+                    # the properties below are optional
+                    ipv4_address="ipv4Address",
+                    ipv6_address="ipv6Address",
+                    regions=["regions"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__bfb4538a6e9ccf80aaed94c884ce0bb791a8edce73bfcc2148ec6b1192968af2)
+                check_type(argname="argument dns_label", value=dns_label, expected_type=type_hints["dns_label"])
+                check_type(argname="argument region_scope", value=region_scope, expected_type=type_hints["region_scope"])
+                check_type(argname="argument ipv4_address", value=ipv4_address, expected_type=type_hints["ipv4_address"])
+                check_type(argname="argument ipv6_address", value=ipv6_address, expected_type=type_hints["ipv6_address"])
+                check_type(argname="argument regions", value=regions, expected_type=type_hints["regions"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "dns_label": dns_label,
+                "region_scope": region_scope,
+            }
+            if ipv4_address is not None:
+                self._values["ipv4_address"] = ipv4_address
+            if ipv6_address is not None:
+                self._values["ipv6_address"] = ipv6_address
+            if regions is not None:
+                self._values["regions"] = regions
+
+        @builtins.property
+        def dns_label(self) -> builtins.str:
+            '''Lowercase DNS label for the IP address.
+
+            The service appends the endpoint ID to build the DNS name. The label of an existing IP address cannot be changed; to use a new label, change the IP address too.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53globalresolver-corenetworkendpoint-ipaddress.html#cfn-route53globalresolver-corenetworkendpoint-ipaddress-dnslabel
+            '''
+            result = self._values.get("dns_label")
+            assert result is not None, "Required property 'dns_label' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def region_scope(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53globalresolver-corenetworkendpoint-ipaddress.html#cfn-route53globalresolver-corenetworkendpoint-ipaddress-regionscope
+            '''
+            result = self._values.get("region_scope")
+            assert result is not None, "Required property 'region_scope' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def ipv4_address(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53globalresolver-corenetworkendpoint-ipaddress.html#cfn-route53globalresolver-corenetworkendpoint-ipaddress-ipv4address
+            '''
+            result = self._values.get("ipv4_address")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def ipv6_address(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53globalresolver-corenetworkendpoint-ipaddress.html#cfn-route53globalresolver-corenetworkendpoint-ipaddress-ipv6address
+            '''
+            result = self._values.get("ipv6_address")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def regions(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''Regions that serve the IP address.
+
+            Required when RegionScope is REGIONAL and not allowed when it is ALL. Must be a subset of AvailableRegions.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53globalresolver-corenetworkendpoint-ipaddress.html#cfn-route53globalresolver-corenetworkendpoint-ipaddress-regions
+            '''
+            result = self._values.get("regions")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "IpAddressProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_route53globalresolver.CfnCoreNetworkEndpointProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "core_network_arn": "coreNetworkArn",
+        "global_resolver_id": "globalResolverId",
+        "ip_addresses": "ipAddresses",
+        "client_token": "clientToken",
+        "name": "name",
+        "tags": "tags",
+    },
+)
+class CfnCoreNetworkEndpointProps:
+    def __init__(
+        self,
+        *,
+        core_network_arn: builtins.str,
+        global_resolver_id: builtins.str,
+        ip_addresses: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCoreNetworkEndpoint.IpAddressProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        client_token: typing.Optional[builtins.str] = None,
+        name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnCoreNetworkEndpoint``.
+
+        :param core_network_arn: The ARN of the AWS Cloud WAN core network to connect. The core network must be in the same account and AVAILABLE. A core network can have one core network endpoint.
+        :param global_resolver_id: The ID of the Global Resolver to connect. A Global Resolver can have one core network endpoint.
+        :param ip_addresses: The private DNS IP addresses of the endpoint (1 to 5). Each IP address can appear once.
+        :param client_token: 
+        :param name: 
+        :param tags: 
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-route53globalresolver-corenetworkendpoint.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_route53globalresolver as route53globalresolver
+            
+            cfn_core_network_endpoint_props = route53globalresolver.CfnCoreNetworkEndpointProps(
+                core_network_arn="coreNetworkArn",
+                global_resolver_id="globalResolverId",
+                ip_addresses=[route53globalresolver.CfnCoreNetworkEndpoint.IpAddressProperty(
+                    dns_label="dnsLabel",
+                    region_scope="regionScope",
+            
+                    # the properties below are optional
+                    ipv4_address="ipv4Address",
+                    ipv6_address="ipv6Address",
+                    regions=["regions"]
+                )],
+            
+                # the properties below are optional
+                client_token="clientToken",
+                name="name",
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e20a21e15cbf457c01639169d2cf2152a298864e4396bf68228f2f483fcb5765)
+            check_type(argname="argument core_network_arn", value=core_network_arn, expected_type=type_hints["core_network_arn"])
+            check_type(argname="argument global_resolver_id", value=global_resolver_id, expected_type=type_hints["global_resolver_id"])
+            check_type(argname="argument ip_addresses", value=ip_addresses, expected_type=type_hints["ip_addresses"])
+            check_type(argname="argument client_token", value=client_token, expected_type=type_hints["client_token"])
+            check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "core_network_arn": core_network_arn,
+            "global_resolver_id": global_resolver_id,
+            "ip_addresses": ip_addresses,
+        }
+        if client_token is not None:
+            self._values["client_token"] = client_token
+        if name is not None:
+            self._values["name"] = name
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def core_network_arn(self) -> builtins.str:
+        '''The ARN of the AWS Cloud WAN core network to connect.
+
+        The core network must be in the same account and AVAILABLE. A core network can have one core network endpoint.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-route53globalresolver-corenetworkendpoint.html#cfn-route53globalresolver-corenetworkendpoint-corenetworkarn
+        '''
+        result = self._values.get("core_network_arn")
+        assert result is not None, "Required property 'core_network_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def global_resolver_id(self) -> builtins.str:
+        '''The ID of the Global Resolver to connect.
+
+        A Global Resolver can have one core network endpoint.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-route53globalresolver-corenetworkendpoint.html#cfn-route53globalresolver-corenetworkendpoint-globalresolverid
+        '''
+        result = self._values.get("global_resolver_id")
+        assert result is not None, "Required property 'global_resolver_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def ip_addresses(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCoreNetworkEndpoint.IpAddressProperty"]]]:
+        '''The private DNS IP addresses of the endpoint (1 to 5).
+
+        Each IP address can appear once.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-route53globalresolver-corenetworkendpoint.html#cfn-route53globalresolver-corenetworkendpoint-ipaddresses
+        '''
+        result = self._values.get("ip_addresses")
+        assert result is not None, "Required property 'ip_addresses' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCoreNetworkEndpoint.IpAddressProperty"]]], result)
+
+    @builtins.property
+    def client_token(self) -> typing.Optional[builtins.str]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-route53globalresolver-corenetworkendpoint.html#cfn-route53globalresolver-corenetworkendpoint-clienttoken
+        '''
+        result = self._values.get("client_token")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def name(self) -> typing.Optional[builtins.str]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-route53globalresolver-corenetworkendpoint.html#cfn-route53globalresolver-corenetworkendpoint-name
+        '''
+        result = self._values.get("name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-route53globalresolver-corenetworkendpoint.html#cfn-route53globalresolver-corenetworkendpoint-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnCoreNetworkEndpointProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_route53globalresolver_f2193788.IDnsViewRef, _aws_cdk_0cae9daa.ITaggableV2)
 class CfnDnsView(
     _aws_cdk_0cae9daa.CfnResource,
@@ -3304,6 +3890,8 @@ __all__ = [
     "CfnAccessSourceProps",
     "CfnAccessToken",
     "CfnAccessTokenProps",
+    "CfnCoreNetworkEndpoint",
+    "CfnCoreNetworkEndpointProps",
     "CfnDnsView",
     "CfnDnsViewProps",
     "CfnFirewallDomainList",
@@ -3500,6 +4088,103 @@ def _typecheckingstub__3c886d3ce6884b3f680b0cccc4106854b2a78d4361077ac1940c2e5c6
     dns_view_id: builtins.str,
     client_token: typing.Optional[builtins.str] = None,
     expires_at: typing.Optional[builtins.str] = None,
+    name: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__da060421a2a45d4e49fc9c12377b06178f61e647e21d56a16da80d633c82a8ff(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    core_network_arn: builtins.str,
+    global_resolver_id: builtins.str,
+    ip_addresses: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCoreNetworkEndpoint.IpAddressProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    client_token: typing.Optional[builtins.str] = None,
+    name: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c2b84c70640f1cde55c63a1fd41f42737869b3360136d0ba9f878d9c8ea793bd(
+    resource: _aws_route53globalresolver_f2193788.ICoreNetworkEndpointRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__58a6129294a1f0353b1b2609ee24ed890b71abf6cd62351e492ba649d2e4d1c4(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d3b9ecde6b71aef6a15dd597d41c7080e13b8a3e164986539cdd944d8d3632f5(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c65b1b7a1f6fa2ba787018c9f70851bf6ecef221478f1b82a1db5991a8573730(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e85eee117f66761ac76092fd50c2b304e2cd1ba1f99b06ad876b537493f0d456(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c06153e86c561a3e8b76cda81e60432c4bc4b03f98113142cfcb1298c9a05133(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__72a3184a0eea597dfe0169ec4b539f3950da0230390faf9aa7871836c1d61267(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnCoreNetworkEndpoint.IpAddressProperty]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4cd14fcc36f68019a635f3475a83d6ae0eff4e342ed555be5eb9acc73c1ecccb(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6480f7a3dc358df907b3c6429860fb0780fdc4289ca1552a5b5210ba44ac529b(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5f9cf1c404b8c86ec1b17593ce769d4629ceed1e1c533786a7543ef7915ff0a3(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__bfb4538a6e9ccf80aaed94c884ce0bb791a8edce73bfcc2148ec6b1192968af2(
+    *,
+    dns_label: builtins.str,
+    region_scope: builtins.str,
+    ipv4_address: typing.Optional[builtins.str] = None,
+    ipv6_address: typing.Optional[builtins.str] = None,
+    regions: typing.Optional[typing.Sequence[builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e20a21e15cbf457c01639169d2cf2152a298864e4396bf68228f2f483fcb5765(
+    *,
+    core_network_arn: builtins.str,
+    global_resolver_id: builtins.str,
+    ip_addresses: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCoreNetworkEndpoint.IpAddressProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    client_token: typing.Optional[builtins.str] = None,
     name: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:

@@ -112,18 +112,12 @@ class IExecutionPlanRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ExecutionPlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ExecutionPlan.'''
 
     @builtins.property
     @jsii.member(jsii_name="executionPlanRef")
     def execution_plan_ref(self) -> "ExecutionPlanReference":
-        '''(experimental) A reference to a ExecutionPlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ExecutionPlan resource.'''
         ...
 
 
@@ -131,20 +125,14 @@ class _IExecutionPlanRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ExecutionPlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ExecutionPlan.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kendraranking.IExecutionPlanRef"
 
     @builtins.property
     @jsii.member(jsii_name="executionPlanRef")
     def execution_plan_ref(self) -> "ExecutionPlanReference":
-        '''(experimental) A reference to a ExecutionPlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ExecutionPlan resource.'''
         return typing.cast("ExecutionPlanReference", jsii.get(self, "executionPlanRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

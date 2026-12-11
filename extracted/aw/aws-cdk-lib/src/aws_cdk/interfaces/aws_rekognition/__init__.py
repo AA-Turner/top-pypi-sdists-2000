@@ -158,18 +158,12 @@ class ICollectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Collection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Collection.'''
 
     @builtins.property
     @jsii.member(jsii_name="collectionRef")
     def collection_ref(self) -> "CollectionReference":
-        '''(experimental) A reference to a Collection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Collection resource.'''
         ...
 
 
@@ -177,20 +171,14 @@ class _ICollectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Collection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Collection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rekognition.ICollectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="collectionRef")
     def collection_ref(self) -> "CollectionReference":
-        '''(experimental) A reference to a Collection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Collection resource.'''
         return typing.cast("CollectionReference", jsii.get(self, "collectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -203,18 +191,12 @@ class IDatasetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dataset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dataset.'''
 
     @builtins.property
     @jsii.member(jsii_name="datasetRef")
     def dataset_ref(self) -> "DatasetReference":
-        '''(experimental) A reference to a Dataset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dataset resource.'''
         ...
 
 
@@ -222,20 +204,14 @@ class _IDatasetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dataset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dataset.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rekognition.IDatasetRef"
 
     @builtins.property
     @jsii.member(jsii_name="datasetRef")
     def dataset_ref(self) -> "DatasetReference":
-        '''(experimental) A reference to a Dataset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dataset resource.'''
         return typing.cast("DatasetReference", jsii.get(self, "datasetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -248,18 +224,12 @@ class IProjectRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Project.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Project.'''
 
     @builtins.property
     @jsii.member(jsii_name="projectRef")
     def project_ref(self) -> "ProjectReference":
-        '''(experimental) A reference to a Project resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Project resource.'''
         ...
 
 
@@ -267,20 +237,14 @@ class _IProjectRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Project.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Project.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rekognition.IProjectRef"
 
     @builtins.property
     @jsii.member(jsii_name="projectRef")
     def project_ref(self) -> "ProjectReference":
-        '''(experimental) A reference to a Project resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Project resource.'''
         return typing.cast("ProjectReference", jsii.get(self, "projectRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -293,18 +257,12 @@ class IStreamProcessorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StreamProcessor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StreamProcessor.'''
 
     @builtins.property
     @jsii.member(jsii_name="streamProcessorRef")
     def stream_processor_ref(self) -> "StreamProcessorReference":
-        '''(experimental) A reference to a StreamProcessor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StreamProcessor resource.'''
         ...
 
 
@@ -312,20 +270,14 @@ class _IStreamProcessorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StreamProcessor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StreamProcessor.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rekognition.IStreamProcessorRef"
 
     @builtins.property
     @jsii.member(jsii_name="streamProcessorRef")
     def stream_processor_ref(self) -> "StreamProcessorReference":
-        '''(experimental) A reference to a StreamProcessor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StreamProcessor resource.'''
         return typing.cast("StreamProcessorReference", jsii.get(self, "streamProcessorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -169,18 +169,12 @@ class IACLRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ACL.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ACL.'''
 
     @builtins.property
     @jsii.member(jsii_name="aclRef")
     def acl_ref(self) -> "ACLReference":
-        '''(experimental) A reference to a ACL resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ACL resource.'''
         ...
 
 
@@ -188,20 +182,14 @@ class _IACLRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ACL.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ACL.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_memorydb.IACLRef"
 
     @builtins.property
     @jsii.member(jsii_name="aclRef")
     def acl_ref(self) -> "ACLReference":
-        '''(experimental) A reference to a ACL resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ACL resource.'''
         return typing.cast("ACLReference", jsii.get(self, "aclRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -214,18 +202,12 @@ class IClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         ...
 
 
@@ -233,20 +215,14 @@ class _IClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_memorydb.IClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         return typing.cast("ClusterReference", jsii.get(self, "clusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -259,18 +235,12 @@ class IMultiRegionClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MultiRegionCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MultiRegionCluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="multiRegionClusterRef")
     def multi_region_cluster_ref(self) -> "MultiRegionClusterReference":
-        '''(experimental) A reference to a MultiRegionCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MultiRegionCluster resource.'''
         ...
 
 
@@ -278,20 +248,14 @@ class _IMultiRegionClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MultiRegionCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MultiRegionCluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_memorydb.IMultiRegionClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="multiRegionClusterRef")
     def multi_region_cluster_ref(self) -> "MultiRegionClusterReference":
-        '''(experimental) A reference to a MultiRegionCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MultiRegionCluster resource.'''
         return typing.cast("MultiRegionClusterReference", jsii.get(self, "multiRegionClusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -304,18 +268,12 @@ class IParameterGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ParameterGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="parameterGroupRef")
     def parameter_group_ref(self) -> "ParameterGroupReference":
-        '''(experimental) A reference to a ParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ParameterGroup resource.'''
         ...
 
 
@@ -323,20 +281,14 @@ class _IParameterGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ParameterGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_memorydb.IParameterGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="parameterGroupRef")
     def parameter_group_ref(self) -> "ParameterGroupReference":
-        '''(experimental) A reference to a ParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ParameterGroup resource.'''
         return typing.cast("ParameterGroupReference", jsii.get(self, "parameterGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -349,18 +301,12 @@ class ISnapshotRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Snapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Snapshot.'''
 
     @builtins.property
     @jsii.member(jsii_name="snapshotRef")
     def snapshot_ref(self) -> "SnapshotReference":
-        '''(experimental) A reference to a Snapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Snapshot resource.'''
         ...
 
 
@@ -368,20 +314,14 @@ class _ISnapshotRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Snapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Snapshot.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_memorydb.ISnapshotRef"
 
     @builtins.property
     @jsii.member(jsii_name="snapshotRef")
     def snapshot_ref(self) -> "SnapshotReference":
-        '''(experimental) A reference to a Snapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Snapshot resource.'''
         return typing.cast("SnapshotReference", jsii.get(self, "snapshotRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -394,18 +334,12 @@ class ISubnetGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SubnetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SubnetGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="subnetGroupRef")
     def subnet_group_ref(self) -> "SubnetGroupReference":
-        '''(experimental) A reference to a SubnetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SubnetGroup resource.'''
         ...
 
 
@@ -413,20 +347,14 @@ class _ISubnetGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SubnetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SubnetGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_memorydb.ISubnetGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="subnetGroupRef")
     def subnet_group_ref(self) -> "SubnetGroupReference":
-        '''(experimental) A reference to a SubnetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SubnetGroup resource.'''
         return typing.cast("SubnetGroupReference", jsii.get(self, "subnetGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -439,18 +367,12 @@ class IUserRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a User.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a User.'''
 
     @builtins.property
     @jsii.member(jsii_name="userRef")
     def user_ref(self) -> "UserReference":
-        '''(experimental) A reference to a User resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a User resource.'''
         ...
 
 
@@ -458,20 +380,14 @@ class _IUserRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a User.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a User.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_memorydb.IUserRef"
 
     @builtins.property
     @jsii.member(jsii_name="userRef")
     def user_ref(self) -> "UserReference":
-        '''(experimental) A reference to a User resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a User resource.'''
         return typing.cast("UserReference", jsii.get(self, "userRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

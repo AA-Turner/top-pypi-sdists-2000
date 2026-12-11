@@ -4,15 +4,16 @@ This module handles the lifecycle of Redis containers used in testing,
 including single-node Redis, Redis Cluster, and Valkey variants.
 """
 
+import hashlib
 import os
 import socket
 import sys
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable, Generator, Iterable, ParamSpec, TypeVar, cast
+from typing import Any, Callable, Generator, Iterable, ParamSpec, TypeVar, cast
 
 import docker.errors
 import redis.exceptions
@@ -38,6 +39,10 @@ ACL_ENABLED = "-acl" in REDIS_VERSION or PROVIDER_ENABLED
 BASE_VERSION = (
     REDIS_VERSION.replace("-cluster", "").replace("-acl", "").replace("-provider", "")
 )
+if BASE_VERSION.startswith("valkey-"):
+    BASE_IMAGE = f"valkey/valkey:{BASE_VERSION.replace('valkey-', '')}"
+else:
+    BASE_IMAGE = f"redis:{BASE_VERSION}"
 
 
 class ACLCredentials:
@@ -120,7 +125,7 @@ def setup_acl(port: int, creds: ACLCredentials) -> None:
         )
 
 
-def setup_cluster_acl(ports: tuple[int, int, int], creds: ACLCredentials) -> None:
+def setup_cluster_acl(ports: tuple[int, ...], creds: ACLCredentials) -> None:
     """Configure ACL on all cluster nodes."""
     for port in ports:
         with administrative_redis(port) as r:
@@ -176,15 +181,77 @@ def with_image_retry(fn: Callable[P, T], max_retries: int = 3) -> Callable[P, T]
     return wrapper
 
 
+@contextmanager
+def running_container(
+    client: DockerClient,
+    image: str,
+    container_label: str,
+    script: str = "",
+    **options: Any,
+) -> Generator[Container, None, None]:
+    """A container that runs until the context exits or this process ends.
+
+    It runs ``script``, which has to leave its servers in the background, and
+    then cat.  cat exits when its stdin closes, and the container ends with it.
+    This process holds the other end of that stdin, so Docker removes the
+    container even if the process is killed.
+    """
+    container = client.containers.create(
+        image,
+        command=["sh", "-c", f"{script}\nexec cat"],
+        stdin_open=True,
+        # Processes outlive the `docker exec` that starts them, so they need an
+        # init process to reap them.
+        init=True,
+        labels={"source": "docket-unit-tests", "container_label": container_label},
+        auto_remove=True,
+        **options,
+    )
+    with ExitStack() as attached:
+        try:
+            stdin = container.attach_socket(params={"stdin": 1, "stream": 1})
+            # Closing only the socket object leaves the connection open,
+            # because docker-py's response holds it too.
+            attached.callback(stdin._response.close)
+            container.start()
+        except BaseException:
+            # Docker may have removed it already, because it failed to start
+            with suppress(docker.errors.APIError):
+                container.remove(force=True)
+            raise
+
+        yield container
+
+
+def prepare_images(client: DockerClient) -> None:
+    """Pull and build the images that the test containers run, unless this
+    machine has them."""
+    try:
+        client.images.get(BASE_IMAGE)
+    except docker.errors.ImageNotFound:
+        with_image_retry(client.images.pull)(BASE_IMAGE)
+    if CLUSTER_ENABLED:
+        build_cluster_image(client, BASE_IMAGE)
+
+
 def build_cluster_image(client: DockerClient, base_image: str) -> str:
     """Build cluster image from base image, return image tag.
+
+    The tag carries a hash of the cluster directory, so a change to its scripts
+    builds a new image instead of reusing a stale one.
 
     Uses a file lock to serialize builds across parallel xdist workers.
     Without the lock, concurrent builds for the same tag race: one build
     re-tags the image and the Docker SDK's post-build inspect on the
     loser's image ID gets a 404.
     """
-    tag = f"docket-cluster:{base_image.replace('/', '-').replace(':', '-')}"
+    cluster_dir = Path(__file__).parent / "cluster"
+    digest = hashlib.sha256()
+    for path in sorted(cluster_dir.iterdir()):
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    base = base_image.replace("/", "-").replace(":", "-")
+    tag = f"docket-cluster:{base}-{digest.hexdigest()[:12]}"
 
     try:
         client.images.get(tag)
@@ -210,17 +277,20 @@ def build_cluster_image(client: DockerClient, base_image: str) -> str:
         except docker.errors.ImageNotFound:
             pass
 
-        cluster_dir = Path(__file__).parent / "cluster"
         client.images.build(
             path=str(cluster_dir),
             tag=tag,
             buildargs={"BASE_IMAGE": base_image},
+            # Remove the containers that the build steps ran in, also when a
+            # step fails
+            rm=True,
+            forcerm=True,
         )
     return tag
 
 
-def allocate_cluster_ports() -> tuple[int, int, int]:
-    """Allocate 3 free ports for cluster nodes.
+def allocate_cluster_ports(count: int = 3) -> tuple[int, ...]:
+    """Allocate free ports for cluster nodes.
 
     Ports must be < 55536 because Redis cluster bus ports are data_port + 10000,
     and ports cannot exceed 65535.  The nodes share one container, and each binds
@@ -230,7 +300,7 @@ def allocate_cluster_ports() -> tuple[int, int, int]:
     max_port = 55535  # data port + 10000 must be <= 65535
     ports: list[int] = []
 
-    while len(ports) < 3:
+    while len(ports) < count:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -238,54 +308,55 @@ def allocate_cluster_ports() -> tuple[int, int, int]:
             if port <= max_port and not clashes:
                 ports.append(port)
 
-    return ports[0], ports[1], ports[2]
+    return tuple(ports)
 
 
-def run_cluster_container(
-    client: DockerClient, image: str, labels: dict[str, str]
-) -> tuple[Container, tuple[int, int, int]]:
-    """Start the cluster container and return it with its three data ports.
+@contextmanager
+def running_cluster_container(
+    client: DockerClient, image: str, container_label: str
+) -> Generator[tuple[Container, tuple[int, ...]], None, None]:
+    """The running container of a three-node cluster, and its nodes' data ports.
 
     Nothing holds a port between allocate_cluster_ports() releasing it and Docker
     binding it.  Another xdist worker can take the port in that gap, and Docker
     then refuses the container with a server error.  The function retries with
     new ports, and raises Docker's error after the third failed start.
     """
-    attempts = 0
-    while True:
-        ports = allocate_cluster_ports()
-        port0, port1, port2 = ports
-        try:
-            container = with_image_retry(client.containers.run)(
-                image,
-                detach=True,
-                # Only the data ports are published.  The bus ports (data port
-                # + 10000) stay inside the container, and every published port
-                # is one more that another worker's container can publish first.
-                ports={
-                    f"{port0}/tcp": port0,
-                    f"{port1}/tcp": port1,
-                    f"{port2}/tcp": port2,
-                },
-                environment={
-                    "CLUSTER_PORT_0": str(port0),
-                    "CLUSTER_PORT_1": str(port1),
-                    "CLUSTER_PORT_2": str(port2),
-                },
-                labels=labels,
-                auto_remove=True,
-            )
-        except docker.errors.APIError as error:
-            attempts += 1
-            if attempts == 3 or not error.is_server_error():
-                raise
-        else:
-            return container, ports
+    with ExitStack() as running:
+        attempts = 0
+        while True:
+            ports = allocate_cluster_ports()
+            try:
+                container = running.enter_context(
+                    running_container(
+                        client,
+                        image,
+                        container_label,
+                        "/entrypoint.sh &",
+                        # Only the data ports are published.  The bus ports (data
+                        # port + 10000) stay inside the container, and every
+                        # published port is one more that another worker's
+                        # container can publish first.
+                        ports={f"{port}/tcp": port for port in ports},
+                        environment={
+                            f"CLUSTER_PORT_{i}": str(port)
+                            for i, port in enumerate(ports)
+                        },
+                    )
+                )
+            except docker.errors.APIError as error:
+                attempts += 1
+                if attempts == 3 or not error.is_server_error():
+                    raise
+            else:
+                break
+        yield container, ports
 
 
-def wait_for_cluster(port: int) -> None:
+def wait_for_cluster(port: int, timeout: float = 60) -> None:
     """Wait for Redis cluster to be healthy and fully accessible."""
-    while True:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
         try:
             # Try to connect and verify cluster state
             r: RedisCluster = RedisCluster.from_url(f"redis://localhost:{port}")
@@ -308,10 +379,13 @@ def wait_for_cluster(port: int) -> None:
         ):
             pass
         time.sleep(0.1)
+    raise TimeoutError(f"the cluster on port {port} was not ready after {timeout}s")
 
 
 def cleanup_stale_containers(docker_client: DockerClient) -> None:
-    """Remove stale test containers from previous runs."""
+    """Remove test containers that never started, because their test process was
+    killed between creating and starting them.  A container that started ends
+    with its test process."""
     now = datetime.now(timezone.utc)
     stale_threshold = timedelta(minutes=15)
 
@@ -319,7 +393,9 @@ def cleanup_stale_containers(docker_client: DockerClient) -> None:
         Iterable[Container],
         docker_client.containers.list(
             all=True,
-            filters={"label": "source=docket-unit-tests"},
+            filters={"label": "source=docket-unit-tests", "status": "created"},
+            # Another run can start or remove one while this lists them
+            ignore_removed=True,
         ),
     )
     for c in containers:

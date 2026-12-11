@@ -191,18 +191,12 @@ class IAppRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a App.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a App.'''
 
     @builtins.property
     @jsii.member(jsii_name="appRef")
     def app_ref(self) -> "AppReference":
-        '''(experimental) A reference to a App resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a App resource.'''
         ...
 
 
@@ -210,20 +204,14 @@ class _IAppRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a App.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a App.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_amplify.IAppRef"
 
     @builtins.property
     @jsii.member(jsii_name="appRef")
     def app_ref(self) -> "AppReference":
-        '''(experimental) A reference to a App resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a App resource.'''
         return typing.cast("AppReference", jsii.get(self, "appRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -236,18 +224,12 @@ class IBranchRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Branch.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Branch.'''
 
     @builtins.property
     @jsii.member(jsii_name="branchRef")
     def branch_ref(self) -> "BranchReference":
-        '''(experimental) A reference to a Branch resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Branch resource.'''
         ...
 
 
@@ -255,20 +237,14 @@ class _IBranchRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Branch.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Branch.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_amplify.IBranchRef"
 
     @builtins.property
     @jsii.member(jsii_name="branchRef")
     def branch_ref(self) -> "BranchReference":
-        '''(experimental) A reference to a Branch resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Branch resource.'''
         return typing.cast("BranchReference", jsii.get(self, "branchRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -281,18 +257,12 @@ class IDomainRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Domain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Domain.'''
 
     @builtins.property
     @jsii.member(jsii_name="domainRef")
     def domain_ref(self) -> "DomainReference":
-        '''(experimental) A reference to a Domain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Domain resource.'''
         ...
 
 
@@ -300,20 +270,14 @@ class _IDomainRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Domain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Domain.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_amplify.IDomainRef"
 
     @builtins.property
     @jsii.member(jsii_name="domainRef")
     def domain_ref(self) -> "DomainReference":
-        '''(experimental) A reference to a Domain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Domain resource.'''
         return typing.cast("DomainReference", jsii.get(self, "domainRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -326,18 +290,12 @@ class IWebhookRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Webhook.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Webhook.'''
 
     @builtins.property
     @jsii.member(jsii_name="webhookRef")
     def webhook_ref(self) -> "WebhookReference":
-        '''(experimental) A reference to a Webhook resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Webhook resource.'''
         ...
 
 
@@ -345,20 +303,14 @@ class _IWebhookRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Webhook.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Webhook.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_amplify.IWebhookRef"
 
     @builtins.property
     @jsii.member(jsii_name="webhookRef")
     def webhook_ref(self) -> "WebhookReference":
-        '''(experimental) A reference to a Webhook resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Webhook resource.'''
         return typing.cast("WebhookReference", jsii.get(self, "webhookRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

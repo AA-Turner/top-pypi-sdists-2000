@@ -44,18 +44,12 @@ class INFSFileShareRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NFSFileShare.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NFSFileShare.'''
 
     @builtins.property
     @jsii.member(jsii_name="nfsFileShareRef")
     def nfs_file_share_ref(self) -> "NFSFileShareReference":
-        '''(experimental) A reference to a NFSFileShare resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NFSFileShare resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _INFSFileShareRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NFSFileShare.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NFSFileShare.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_storagegateway.INFSFileShareRef"
 
     @builtins.property
     @jsii.member(jsii_name="nfsFileShareRef")
     def nfs_file_share_ref(self) -> "NFSFileShareReference":
-        '''(experimental) A reference to a NFSFileShare resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NFSFileShare resource.'''
         return typing.cast("NFSFileShareReference", jsii.get(self, "nfsFileShareRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class ISMBFileShareRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SMBFileShare.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SMBFileShare.'''
 
     @builtins.property
     @jsii.member(jsii_name="smbFileShareRef")
     def smb_file_share_ref(self) -> "SMBFileShareReference":
-        '''(experimental) A reference to a SMBFileShare resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SMBFileShare resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _ISMBFileShareRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SMBFileShare.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SMBFileShare.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_storagegateway.ISMBFileShareRef"
 
     @builtins.property
     @jsii.member(jsii_name="smbFileShareRef")
     def smb_file_share_ref(self) -> "SMBFileShareReference":
-        '''(experimental) A reference to a SMBFileShare resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SMBFileShare resource.'''
         return typing.cast("SMBFileShareReference", jsii.get(self, "smbFileShareRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -134,18 +110,12 @@ class ITapePoolRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TapePool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TapePool.'''
 
     @builtins.property
     @jsii.member(jsii_name="tapePoolRef")
     def tape_pool_ref(self) -> "TapePoolReference":
-        '''(experimental) A reference to a TapePool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TapePool resource.'''
         ...
 
 
@@ -153,20 +123,14 @@ class _ITapePoolRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TapePool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TapePool.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_storagegateway.ITapePoolRef"
 
     @builtins.property
     @jsii.member(jsii_name="tapePoolRef")
     def tape_pool_ref(self) -> "TapePoolReference":
-        '''(experimental) A reference to a TapePool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TapePool resource.'''
         return typing.cast("TapePoolReference", jsii.get(self, "tapePoolRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -179,18 +143,12 @@ class ITapeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Tape.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Tape.'''
 
     @builtins.property
     @jsii.member(jsii_name="tapeRef")
     def tape_ref(self) -> "TapeReference":
-        '''(experimental) A reference to a Tape resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Tape resource.'''
         ...
 
 
@@ -198,20 +156,14 @@ class _ITapeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Tape.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Tape.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_storagegateway.ITapeRef"
 
     @builtins.property
     @jsii.member(jsii_name="tapeRef")
     def tape_ref(self) -> "TapeReference":
-        '''(experimental) A reference to a Tape resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Tape resource.'''
         return typing.cast("TapeReference", jsii.get(self, "tapeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -224,18 +176,12 @@ class IVolumeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Volume.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Volume.'''
 
     @builtins.property
     @jsii.member(jsii_name="volumeRef")
     def volume_ref(self) -> "VolumeReference":
-        '''(experimental) A reference to a Volume resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Volume resource.'''
         ...
 
 
@@ -243,20 +189,14 @@ class _IVolumeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Volume.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Volume.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_storagegateway.IVolumeRef"
 
     @builtins.property
     @jsii.member(jsii_name="volumeRef")
     def volume_ref(self) -> "VolumeReference":
-        '''(experimental) A reference to a Volume resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Volume resource.'''
         return typing.cast("VolumeReference", jsii.get(self, "volumeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

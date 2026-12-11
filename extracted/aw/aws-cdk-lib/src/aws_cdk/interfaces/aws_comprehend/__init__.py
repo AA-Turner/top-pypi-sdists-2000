@@ -291,18 +291,12 @@ class IDocumentClassifierEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DocumentClassifierEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DocumentClassifierEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="documentClassifierEndpointRef")
     def document_classifier_endpoint_ref(self) -> "DocumentClassifierEndpointReference":
-        '''(experimental) A reference to a DocumentClassifierEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DocumentClassifierEndpoint resource.'''
         ...
 
 
@@ -310,20 +304,14 @@ class _IDocumentClassifierEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DocumentClassifierEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DocumentClassifierEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_comprehend.IDocumentClassifierEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="documentClassifierEndpointRef")
     def document_classifier_endpoint_ref(self) -> "DocumentClassifierEndpointReference":
-        '''(experimental) A reference to a DocumentClassifierEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DocumentClassifierEndpoint resource.'''
         return typing.cast("DocumentClassifierEndpointReference", jsii.get(self, "documentClassifierEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -338,18 +326,12 @@ class IDocumentClassifierRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DocumentClassifier.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DocumentClassifier.'''
 
     @builtins.property
     @jsii.member(jsii_name="documentClassifierRef")
     def document_classifier_ref(self) -> "DocumentClassifierReference":
-        '''(experimental) A reference to a DocumentClassifier resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DocumentClassifier resource.'''
         ...
 
 
@@ -357,20 +339,14 @@ class _IDocumentClassifierRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DocumentClassifier.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DocumentClassifier.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_comprehend.IDocumentClassifierRef"
 
     @builtins.property
     @jsii.member(jsii_name="documentClassifierRef")
     def document_classifier_ref(self) -> "DocumentClassifierReference":
-        '''(experimental) A reference to a DocumentClassifier resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DocumentClassifier resource.'''
         return typing.cast("DocumentClassifierReference", jsii.get(self, "documentClassifierRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -385,18 +361,12 @@ class IEntityRecognizerEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EntityRecognizerEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EntityRecognizerEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="entityRecognizerEndpointRef")
     def entity_recognizer_endpoint_ref(self) -> "EntityRecognizerEndpointReference":
-        '''(experimental) A reference to a EntityRecognizerEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EntityRecognizerEndpoint resource.'''
         ...
 
 
@@ -404,20 +374,14 @@ class _IEntityRecognizerEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EntityRecognizerEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EntityRecognizerEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_comprehend.IEntityRecognizerEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="entityRecognizerEndpointRef")
     def entity_recognizer_endpoint_ref(self) -> "EntityRecognizerEndpointReference":
-        '''(experimental) A reference to a EntityRecognizerEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EntityRecognizerEndpoint resource.'''
         return typing.cast("EntityRecognizerEndpointReference", jsii.get(self, "entityRecognizerEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -430,18 +394,12 @@ class IEntityRecognizerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EntityRecognizer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EntityRecognizer.'''
 
     @builtins.property
     @jsii.member(jsii_name="entityRecognizerRef")
     def entity_recognizer_ref(self) -> "EntityRecognizerReference":
-        '''(experimental) A reference to a EntityRecognizer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EntityRecognizer resource.'''
         ...
 
 
@@ -449,20 +407,14 @@ class _IEntityRecognizerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EntityRecognizer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EntityRecognizer.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_comprehend.IEntityRecognizerRef"
 
     @builtins.property
     @jsii.member(jsii_name="entityRecognizerRef")
     def entity_recognizer_ref(self) -> "EntityRecognizerReference":
-        '''(experimental) A reference to a EntityRecognizer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EntityRecognizer resource.'''
         return typing.cast("EntityRecognizerReference", jsii.get(self, "entityRecognizerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -475,18 +427,12 @@ class IFlywheelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Flywheel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Flywheel.'''
 
     @builtins.property
     @jsii.member(jsii_name="flywheelRef")
     def flywheel_ref(self) -> "FlywheelReference":
-        '''(experimental) A reference to a Flywheel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Flywheel resource.'''
         ...
 
 
@@ -494,20 +440,14 @@ class _IFlywheelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Flywheel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Flywheel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_comprehend.IFlywheelRef"
 
     @builtins.property
     @jsii.member(jsii_name="flywheelRef")
     def flywheel_ref(self) -> "FlywheelReference":
-        '''(experimental) A reference to a Flywheel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Flywheel resource.'''
         return typing.cast("FlywheelReference", jsii.get(self, "flywheelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

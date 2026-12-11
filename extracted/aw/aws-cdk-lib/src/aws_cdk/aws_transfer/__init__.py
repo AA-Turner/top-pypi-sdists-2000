@@ -5840,7 +5840,7 @@ class CfnUser(
             *,
             gid: jsii.Number,
             uid: jsii.Number,
-            secondary_gids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            secondary_gids: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
         ) -> None:
             '''The full POSIX identity, including user ID ( ``Uid`` ), group ID ( ``Gid`` ), and any secondary groups IDs ( ``SecondaryGids`` ), that controls your users' access to your Amazon EFS file systems.
 
@@ -5902,13 +5902,13 @@ class CfnUser(
         @builtins.property
         def secondary_gids(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''The secondary POSIX group IDs used for all EFS operations by this user.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-transfer-user-posixprofile.html#cfn-transfer-user-posixprofile-secondarygids
             '''
             result = self._values.get("secondary_gids")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -9766,7 +9766,7 @@ def _typecheckingstub__b8c3948f8e11532949a9c338eb57f070ee1d1b3a7da23c8e2dd520905
     *,
     gid: jsii.Number,
     uid: jsii.Number,
-    secondary_gids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    secondary_gids: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

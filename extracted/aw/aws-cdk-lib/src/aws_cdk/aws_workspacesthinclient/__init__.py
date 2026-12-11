@@ -136,7 +136,7 @@ class CfnEnvironment(
         desktop_arn: builtins.str,
         desired_software_set_id: typing.Optional[builtins.str] = None,
         desktop_endpoint: typing.Optional[builtins.str] = None,
-        device_creation_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        device_creation_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
         kms_key_arn: typing.Optional[builtins.str] = None,
         maintenance_window: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEnvironment.MaintenanceWindowProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         name: typing.Optional[builtins.str] = None,
@@ -434,14 +434,14 @@ class CfnEnvironment(
     @jsii.member(jsii_name="deviceCreationTags")
     def device_creation_tags(
         self,
-    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
         '''An array of key-value pairs to apply to the newly created devices for this environment.'''
-        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], jsii.get(self, "deviceCreationTags"))
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], jsii.get(self, "deviceCreationTags"))
 
     @device_creation_tags.setter
     def device_creation_tags(
         self,
-        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]],
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__f4310da2a2f34d2bb3588f2923e2ba6ee1fce6772bbfff0e9538abbf5b9bf189)
@@ -717,7 +717,7 @@ class CfnEnvironmentProps:
         desktop_arn: builtins.str,
         desired_software_set_id: typing.Optional[builtins.str] = None,
         desktop_endpoint: typing.Optional[builtins.str] = None,
-        device_creation_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        device_creation_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
         kms_key_arn: typing.Optional[builtins.str] = None,
         maintenance_window: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEnvironment.MaintenanceWindowProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         name: typing.Optional[builtins.str] = None,
@@ -844,13 +844,13 @@ class CfnEnvironmentProps:
     @builtins.property
     def device_creation_tags(
         self,
-    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
         '''An array of key-value pairs to apply to the newly created devices for this environment.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-workspacesthinclient-environment.html#cfn-workspacesthinclient-environment-devicecreationtags
         '''
         result = self._values.get("device_creation_tags")
-        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], result)
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], result)
 
     @builtins.property
     def kms_key_arn(self) -> typing.Optional[builtins.str]:
@@ -936,7 +936,7 @@ def _typecheckingstub__71de71c28d2a60cf68cffac5043975f99ea7f8d1359578b88902be0ce
     desktop_arn: builtins.str,
     desired_software_set_id: typing.Optional[builtins.str] = None,
     desktop_endpoint: typing.Optional[builtins.str] = None,
-    device_creation_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    device_creation_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
     kms_key_arn: typing.Optional[builtins.str] = None,
     maintenance_window: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.MaintenanceWindowProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     name: typing.Optional[builtins.str] = None,
@@ -1006,7 +1006,7 @@ def _typecheckingstub__2010c2730a9883ccf9f06acb0b4a9053fdfc7f663d75f04c3541325df
     pass
 
 def _typecheckingstub__f4310da2a2f34d2bb3588f2923e2ba6ee1fce6772bbfff0e9538abbf5b9bf189(
-    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, _aws_cdk_0cae9daa.CfnTag]]]],
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.CfnTag, _aws_cdk_0cae9daa.IResolvable]]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -1065,7 +1065,7 @@ def _typecheckingstub__d5ade8c81bf6b62d21c53769263cd25b48d66d29f3ae96ec22ac8fb14
     desktop_arn: builtins.str,
     desired_software_set_id: typing.Optional[builtins.str] = None,
     desktop_endpoint: typing.Optional[builtins.str] = None,
-    device_creation_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    device_creation_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
     kms_key_arn: typing.Optional[builtins.str] = None,
     maintenance_window: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.MaintenanceWindowProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     name: typing.Optional[builtins.str] = None,

@@ -201,6 +201,30 @@ async def test_CL_015_should_click_when_one_of_inline_box_children_is_outside_of
     assert await page.evaluate("CLICKED") == 42
 
 
+async def test_CL_123_should_click_an_inline_element_when_its_first_child_is_visually_hidden(
+    page: Page,
+) -> None:
+    # The hidden child is 1x1, it is above the box of the span and it does not receive pointer events.
+    await page.set_content(
+        """
+    <style>
+    i {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    </style>
+    <p style="line-height: 27px">
+      Before <span onclick='window.CLICKED = 42;'><i>woof</i><b>doggo</b></span> after
+    </p>
+  """
+    )
+    await page.click("span")
+    assert await page.evaluate("CLICKED") == 42
+
+
 async def test_CL_016_should_select_the_text_by_triple_clicking(
     page: Page, server: Server
 ) -> None:
@@ -451,6 +475,24 @@ async def test_CL_030_should_click_a_rotated_button(page: Page, server: Server) 
     await page.goto(server.PREFIX + "/input/rotatedButton.html")
     await page.click("button")
     assert await page.evaluate("result") == "Clicked"
+
+    await page.set_content(
+        """
+    <button onclick="window['clicked'] = event.isTrusted">Click target</button>
+    <style>
+      button {
+        position: fixed;
+        left: -280px;
+        top: 80px;
+        width: 360px;
+        height: 80px;
+        transform: rotate(45deg);
+      }
+    </style>
+  """
+    )
+    await page.locator("button").click()
+    assert await page.evaluate("() => window['clicked']") is True
 
 
 async def test_CL_031_should_fire_contextmenu_event_on_right_click(

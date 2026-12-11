@@ -3626,6 +3626,8 @@ __all__ = (
     "VolumeDetailTypeDef",
     "VolumeFailoverInfoTypeDef",
     "VolumeModificationTypeDef",
+    "VolumePlacementResponseTypeDef",
+    "VolumePlacementTypeDef",
     "VolumeRecycleBinInfoTypeDef",
     "VolumeResponseTypeDef",
     "VolumeStatusActionTypeDef",
@@ -5124,6 +5126,10 @@ class VirtualEdgeNetworkGatewayAllowedAdvertisementTypeDef(TypedDict):
 class CreateVolumePermissionTypeDef(TypedDict):
     UserId: NotRequired[str]
     Group: NotRequired[Literal["all"]]
+
+class VolumePlacementTypeDef(TypedDict):
+    GroupId: NotRequired[str]
+    PartitionNumber: NotRequired[int]
 
 class CreateVpcEndpointConnectionNotificationRequestTypeDef(TypedDict):
     ConnectionNotificationArn: str
@@ -9505,6 +9511,10 @@ class VolumeAttachmentTypeDef(TypedDict):
     Device: NotRequired[str]
     State: NotRequired[VolumeAttachmentStateType]
     AttachTime: NotRequired[datetime]
+
+class VolumePlacementResponseTypeDef(TypedDict):
+    GroupId: NotRequired[str]
+    PartitionNumber: NotRequired[int]
 
 class VolumeStatusActionTypeDef(TypedDict):
     Code: NotRequired[str]
@@ -19766,6 +19776,7 @@ class EbsBlockDeviceOutputTypeDef(TypedDict):
     VolumeInitializationRate: NotRequired[int]
     AvailabilityZoneId: NotRequired[str]
     EbsCardIndex: NotRequired[int]
+    VolumePlacement: NotRequired[VolumePlacementTypeDef]
 
 class EbsBlockDeviceResponseTypeDef(TypedDict):
     Encrypted: NotRequired[bool]
@@ -19869,6 +19880,7 @@ class VolumeResponseTypeDef(TypedDict):
     SseType: SSETypeType
     Operator: OperatorResponseTypeDef
     VolumeInitializationRate: int
+    VolumePlacement: VolumePlacementResponseTypeDef
     VolumeArn: str
     OwnerId: str
     MultiAvailabilityZoneConfiguration: MultiAvailabilityZoneVolumeConfigurationOutputTypeDef
@@ -19897,6 +19909,7 @@ class VolumeTypeDef(TypedDict):
     SseType: NotRequired[SSETypeType]
     Operator: NotRequired[OperatorResponseTypeDef]
     VolumeInitializationRate: NotRequired[int]
+    VolumePlacement: NotRequired[VolumePlacementResponseTypeDef]
     VolumeArn: NotRequired[str]
     OwnerId: NotRequired[str]
     MultiAvailabilityZoneConfiguration: NotRequired[
@@ -21781,6 +21794,7 @@ class CreateVolumeRequestServiceResourceCreateVolumeTypeDef(TypedDict):
     MultiAttachEnabled: NotRequired[bool]
     Throughput: NotRequired[int]
     ClientToken: NotRequired[str]
+    VolumePlacement: NotRequired[VolumePlacementTypeDef]
     VolumeInitializationRate: NotRequired[int]
     Operator: NotRequired[OperatorRequestTypeDef]
     MultiAvailabilityZoneConfiguration: NotRequired[
@@ -21803,6 +21817,7 @@ class CreateVolumeRequestTypeDef(TypedDict):
     MultiAttachEnabled: NotRequired[bool]
     Throughput: NotRequired[int]
     ClientToken: NotRequired[str]
+    VolumePlacement: NotRequired[VolumePlacementTypeDef]
     VolumeInitializationRate: NotRequired[int]
     Operator: NotRequired[OperatorRequestTypeDef]
     MultiAvailabilityZoneConfiguration: NotRequired[
@@ -22675,6 +22690,7 @@ class EbsBlockDeviceTypeDef(TypedDict):
     VolumeInitializationRate: NotRequired[int]
     AvailabilityZoneId: NotRequired[str]
     EbsCardIndex: NotRequired[int]
+    VolumePlacement: NotRequired[VolumePlacementTypeDef]
 
 class InstanceTypeInfoTypeDef(TypedDict):
     InstanceType: NotRequired[InstanceTypeType]

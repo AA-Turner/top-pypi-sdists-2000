@@ -148,6 +148,9 @@ class CfnAutomationRule(
             description="description",
             organization_configuration=computeoptimizer.CfnAutomationRule.OrganizationConfigurationProperty(
                 account_ids=["accountIds"],
+                excluded_account_ids=["excludedAccountIds"],
+                excluded_organizational_unit_ids=["excludedOrganizationalUnitIds"],
+                organizational_unit_ids=["organizationalUnitIds"],
                 rule_apply_order="ruleApplyOrder"
             ),
             priority="priority",
@@ -685,7 +688,7 @@ class CfnAutomationRule(
             self,
             *,
             comparison: typing.Optional[builtins.str] = None,
-            values: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            values: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
         ) -> None:
             '''
             :param comparison: 
@@ -726,12 +729,12 @@ class CfnAutomationRule(
         @builtins.property
         def values(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-computeoptimizer-automationrule-doublecriteriacondition.html#cfn-computeoptimizer-automationrule-doublecriteriacondition-values
             '''
             result = self._values.get("values")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -754,7 +757,7 @@ class CfnAutomationRule(
             self,
             *,
             comparison: typing.Optional[builtins.str] = None,
-            values: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            values: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
         ) -> None:
             '''
             :param comparison: 
@@ -795,12 +798,12 @@ class CfnAutomationRule(
         @builtins.property
         def values(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-computeoptimizer-automationrule-integercriteriacondition.html#cfn-computeoptimizer-automationrule-integercriteriacondition-values
             '''
             result = self._values.get("values")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -818,6 +821,9 @@ class CfnAutomationRule(
         jsii_struct_bases=[],
         name_mapping={
             "account_ids": "accountIds",
+            "excluded_account_ids": "excludedAccountIds",
+            "excluded_organizational_unit_ids": "excludedOrganizationalUnitIds",
+            "organizational_unit_ids": "organizationalUnitIds",
             "rule_apply_order": "ruleApplyOrder",
         },
     )
@@ -826,10 +832,16 @@ class CfnAutomationRule(
             self,
             *,
             account_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+            excluded_account_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+            excluded_organizational_unit_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+            organizational_unit_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
             rule_apply_order: typing.Optional[builtins.str] = None,
         ) -> None:
             '''
             :param account_ids: List of account IDs where the organization rule applies.
+            :param excluded_account_ids: List of account IDs to exclude from the organization rule. Excluded accounts take precedence over included organizational units and accounts.
+            :param excluded_organizational_unit_ids: List of organizational unit or organization root IDs to exclude from the organization rule. Exclusions include accounts in descendant organizational units and take precedence over included organizational units and accounts.
+            :param organizational_unit_ids: List of organizational unit or organization root IDs where the organization rule applies. The rule also applies to accounts in descendant organizational units.
             :param rule_apply_order: When the rule should be applied relative to account rules.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-computeoptimizer-automationrule-organizationconfiguration.html
@@ -843,16 +855,28 @@ class CfnAutomationRule(
                 
                 organization_configuration_property = computeoptimizer.CfnAutomationRule.OrganizationConfigurationProperty(
                     account_ids=["accountIds"],
+                    excluded_account_ids=["excludedAccountIds"],
+                    excluded_organizational_unit_ids=["excludedOrganizationalUnitIds"],
+                    organizational_unit_ids=["organizationalUnitIds"],
                     rule_apply_order="ruleApplyOrder"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__23f66489eba80548b6b94027d2051adc2b1428ef11d2360412fe72167a8dbabe)
                 check_type(argname="argument account_ids", value=account_ids, expected_type=type_hints["account_ids"])
+                check_type(argname="argument excluded_account_ids", value=excluded_account_ids, expected_type=type_hints["excluded_account_ids"])
+                check_type(argname="argument excluded_organizational_unit_ids", value=excluded_organizational_unit_ids, expected_type=type_hints["excluded_organizational_unit_ids"])
+                check_type(argname="argument organizational_unit_ids", value=organizational_unit_ids, expected_type=type_hints["organizational_unit_ids"])
                 check_type(argname="argument rule_apply_order", value=rule_apply_order, expected_type=type_hints["rule_apply_order"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
             if account_ids is not None:
                 self._values["account_ids"] = account_ids
+            if excluded_account_ids is not None:
+                self._values["excluded_account_ids"] = excluded_account_ids
+            if excluded_organizational_unit_ids is not None:
+                self._values["excluded_organizational_unit_ids"] = excluded_organizational_unit_ids
+            if organizational_unit_ids is not None:
+                self._values["organizational_unit_ids"] = organizational_unit_ids
             if rule_apply_order is not None:
                 self._values["rule_apply_order"] = rule_apply_order
 
@@ -863,6 +887,41 @@ class CfnAutomationRule(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-computeoptimizer-automationrule-organizationconfiguration.html#cfn-computeoptimizer-automationrule-organizationconfiguration-accountids
             '''
             result = self._values.get("account_ids")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def excluded_account_ids(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''List of account IDs to exclude from the organization rule.
+
+            Excluded accounts take precedence over included organizational units and accounts.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-computeoptimizer-automationrule-organizationconfiguration.html#cfn-computeoptimizer-automationrule-organizationconfiguration-excludedaccountids
+            '''
+            result = self._values.get("excluded_account_ids")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def excluded_organizational_unit_ids(
+            self,
+        ) -> typing.Optional[typing.List[builtins.str]]:
+            '''List of organizational unit or organization root IDs to exclude from the organization rule.
+
+            Exclusions include accounts in descendant organizational units and take precedence over included organizational units and accounts.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-computeoptimizer-automationrule-organizationconfiguration.html#cfn-computeoptimizer-automationrule-organizationconfiguration-excludedorganizationalunitids
+            '''
+            result = self._values.get("excluded_organizational_unit_ids")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def organizational_unit_ids(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''List of organizational unit or organization root IDs where the organization rule applies.
+
+            The rule also applies to accounts in descendant organizational units.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-computeoptimizer-automationrule-organizationconfiguration.html#cfn-computeoptimizer-automationrule-organizationconfiguration-organizationalunitids
+            '''
+            result = self._values.get("organizational_unit_ids")
             return typing.cast(typing.Optional[typing.List[builtins.str]], result)
 
         @builtins.property
@@ -1226,6 +1285,9 @@ class CfnAutomationRuleProps:
                 description="description",
                 organization_configuration=computeoptimizer.CfnAutomationRule.OrganizationConfigurationProperty(
                     account_ids=["accountIds"],
+                    excluded_account_ids=["excludedAccountIds"],
+                    excluded_organizational_unit_ids=["excludedOrganizationalUnitIds"],
+                    organizational_unit_ids=["organizationalUnitIds"],
                     rule_apply_order="ruleApplyOrder"
                 ),
                 priority="priority",
@@ -1495,7 +1557,7 @@ def _typecheckingstub__2221beabcf689a62effe3e9503319e5b021178f2776807f8a84226f47
 def _typecheckingstub__d9dce0c17f96960de6116298c67e2feb2bf6a7257e20aa39bd6dd3c36b4cbc9f(
     *,
     comparison: typing.Optional[builtins.str] = None,
-    values: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    values: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -1503,7 +1565,7 @@ def _typecheckingstub__d9dce0c17f96960de6116298c67e2feb2bf6a7257e20aa39bd6dd3c36
 def _typecheckingstub__63a1a744e2a11f80314f00a1509ab739f3ac5c054f9f670718151b5e36cfb5ce(
     *,
     comparison: typing.Optional[builtins.str] = None,
-    values: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    values: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -1511,6 +1573,9 @@ def _typecheckingstub__63a1a744e2a11f80314f00a1509ab739f3ac5c054f9f670718151b5e3
 def _typecheckingstub__23f66489eba80548b6b94027d2051adc2b1428ef11d2360412fe72167a8dbabe(
     *,
     account_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+    excluded_account_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+    excluded_organizational_unit_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+    organizational_unit_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
     rule_apply_order: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""

@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: langchain
-Version: 1.5.3
+Version: 1.6.0
 Summary: Building applications with LLMs through composability
 Project-URL: Homepage, https://docs.langchain.com/
 Project-URL: Documentation, https://reference.langchain.com/python/langchain/langchain/
@@ -23,8 +23,8 @@ Classifier: Programming Language :: Python :: 3.14
 Classifier: Topic :: Scientific/Engineering :: Artificial Intelligence
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
 Requires-Python: <4.0.0,>=3.11.0
-Requires-Dist: langchain-core<2.0.0,>=1.8.0
-Requires-Dist: langgraph<1.4.0,>=1.2.16
+Requires-Dist: langchain-core<2.0.0,>=1.9.4
+Requires-Dist: langgraph<1.4.0,>=1.3.2
 Requires-Dist: pydantic>=2.7.4
 Provides-Extra: anthropic
 Requires-Dist: langchain-anthropic; extra == 'anthropic'

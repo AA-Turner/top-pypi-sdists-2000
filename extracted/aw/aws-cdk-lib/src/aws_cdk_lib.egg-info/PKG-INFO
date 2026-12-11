@@ -1,6 +1,6 @@
 Metadata-Version: 2.1
 Name: aws-cdk-lib
-Version: 2.278.0
+Version: 2.279.0
 Summary: Version 2 of the AWS Cloud Development Kit library
 Home-page: https://github.com/aws/aws-cdk
 Author: Amazon Web Services
@@ -22,9 +22,9 @@ Requires-Python: >=3.10
 Description-Content-Type: text/markdown
 License-File: LICENSE
 License-File: NOTICE
-Requires-Dist: aws-cdk.asset-awscli-v1==2.2.297
+Requires-Dist: aws-cdk.asset-awscli-v1==2.2.298
 Requires-Dist: aws-cdk.asset-node-proxy-agent-v6<3.0.0,>=2.1.3
-Requires-Dist: aws-cdk.cloud-assembly-schema<56.0.0,>=55.6.0
+Requires-Dist: aws-cdk.cloud-assembly-schema<56.0.0,>=55.7.0
 Requires-Dist: constructs<11.0.0,>=10.5.0
 Requires-Dist: jsii<2.0.0,>=1.143.0
 Requires-Dist: publication>=0.0.3
@@ -2004,15 +2004,15 @@ They are applied during or after construct construction using the `.with()` meth
 
 ```python
 # Apply mixins fluently with .with()
-s3.CfnBucket(scope, "MyL1Bucket").with(BucketBlockPublicAccess()).with(BucketAutoDeleteObjects())
+s3.CfnBucket(scope, "MyL1Bucket").with_(BucketBlockPublicAccess()).with_(BucketAutoDeleteObjects())
 
 # Apply multiple mixins to the same construct
-s3.CfnBucket(scope, "MyL1Bucket").with(BucketBlockPublicAccess(), BucketAutoDeleteObjects())
+s3.CfnBucket(scope, "MyL1Bucket").with_(BucketBlockPublicAccess(), BucketAutoDeleteObjects())
 
 # Mixins work with all types of constructs:
 # L1, L2 and even custom constructs
-s3.Bucket(stack, "MyL2Bucket").with(BucketBlockPublicAccess())
-CustomBucket(stack, "MyCustomBucket").with(BucketBlockPublicAccess())
+s3.Bucket(stack, "MyL2Bucket").with_(BucketBlockPublicAccess())
+CustomBucket(stack, "MyCustomBucket").with_(BucketBlockPublicAccess())
 ```
 
 There is an alternative form available that allows additional, advanced configuration of Mixin application: `Mixins.of()`.
@@ -2120,7 +2120,7 @@ class EnableVersioning(Mixin):
         )
 
 # Usage
-s3.CfnBucket(scope, "MyBucket").with(EnableVersioning())
+s3.CfnBucket(scope, "MyBucket").with_(EnableVersioning())
 ```
 
 We recommend to implement Mixins at the L1 level and to have them target a specific resource construct.

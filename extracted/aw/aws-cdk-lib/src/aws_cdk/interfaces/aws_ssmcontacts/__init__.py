@@ -142,18 +142,12 @@ class IContactChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContactChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContactChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="contactChannelRef")
     def contact_channel_ref(self) -> "ContactChannelReference":
-        '''(experimental) A reference to a ContactChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContactChannel resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IContactChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContactChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContactChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ssmcontacts.IContactChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="contactChannelRef")
     def contact_channel_ref(self) -> "ContactChannelReference":
-        '''(experimental) A reference to a ContactChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContactChannel resource.'''
         return typing.cast("ContactChannelReference", jsii.get(self, "contactChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IContactRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Contact.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Contact.'''
 
     @builtins.property
     @jsii.member(jsii_name="contactRef")
     def contact_ref(self) -> "ContactReference":
-        '''(experimental) A reference to a Contact resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Contact resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IContactRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Contact.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Contact.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ssmcontacts.IContactRef"
 
     @builtins.property
     @jsii.member(jsii_name="contactRef")
     def contact_ref(self) -> "ContactReference":
-        '''(experimental) A reference to a Contact resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Contact resource.'''
         return typing.cast("ContactReference", jsii.get(self, "contactRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -232,18 +208,12 @@ class IPlanRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Plan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Plan.'''
 
     @builtins.property
     @jsii.member(jsii_name="planRef")
     def plan_ref(self) -> "PlanReference":
-        '''(experimental) A reference to a Plan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Plan resource.'''
         ...
 
 
@@ -251,20 +221,14 @@ class _IPlanRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Plan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Plan.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ssmcontacts.IPlanRef"
 
     @builtins.property
     @jsii.member(jsii_name="planRef")
     def plan_ref(self) -> "PlanReference":
-        '''(experimental) A reference to a Plan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Plan resource.'''
         return typing.cast("PlanReference", jsii.get(self, "planRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -277,18 +241,12 @@ class IRotationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Rotation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Rotation.'''
 
     @builtins.property
     @jsii.member(jsii_name="rotationRef")
     def rotation_ref(self) -> "RotationReference":
-        '''(experimental) A reference to a Rotation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Rotation resource.'''
         ...
 
 
@@ -296,20 +254,14 @@ class _IRotationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Rotation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Rotation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ssmcontacts.IRotationRef"
 
     @builtins.property
     @jsii.member(jsii_name="rotationRef")
     def rotation_ref(self) -> "RotationReference":
-        '''(experimental) A reference to a Rotation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Rotation resource.'''
         return typing.cast("RotationReference", jsii.get(self, "rotationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

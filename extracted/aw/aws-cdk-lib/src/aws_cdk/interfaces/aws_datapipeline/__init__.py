@@ -44,18 +44,12 @@ class IPipelineRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pipeline.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pipeline.'''
 
     @builtins.property
     @jsii.member(jsii_name="pipelineRef")
     def pipeline_ref(self) -> "PipelineReference":
-        '''(experimental) A reference to a Pipeline resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pipeline resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IPipelineRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pipeline.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pipeline.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datapipeline.IPipelineRef"
 
     @builtins.property
     @jsii.member(jsii_name="pipelineRef")
     def pipeline_ref(self) -> "PipelineReference":
-        '''(experimental) A reference to a Pipeline resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pipeline resource.'''
         return typing.cast("PipelineReference", jsii.get(self, "pipelineRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -723,6 +723,13 @@ class CfnPolicy(
         cfn_policy = networksecuritymanager.CfnPolicy(self, "MyCfnPolicy",
             firewall_type="firewallType",
             policy_configuration=networksecuritymanager.CfnPolicy.PolicyConfigurationProperty(
+                igw_firewall_config=networksecuritymanager.CfnPolicy.IgwFirewallConfigProperty(
+                    default_subnet_connectivity="defaultSubnetConnectivity",
+                    subnet_connectivity_overrides=[networksecuritymanager.CfnPolicy.SubnetConnectivityOverrideProperty(
+                        connectivity_type="connectivityType",
+                        scopes=["scopes"]
+                    )]
+                ),
                 remediation_enabled=False,
                 resources_clean_up=False,
                 waf_config=networksecuritymanager.CfnPolicy.WafConfigProperty(
@@ -1086,9 +1093,94 @@ class CfnPolicy(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_networksecuritymanager.CfnPolicy.IgwFirewallConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "default_subnet_connectivity": "defaultSubnetConnectivity",
+            "subnet_connectivity_overrides": "subnetConnectivityOverrides",
+        },
+    )
+    class IgwFirewallConfigProperty:
+        def __init__(
+            self,
+            *,
+            default_subnet_connectivity: typing.Optional[builtins.str] = None,
+            subnet_connectivity_overrides: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnPolicy.SubnetConnectivityOverrideProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        ) -> None:
+            '''Internet gateway firewall policy settings.
+
+            Populated only for IGW_FIREWALL firewall type policies.
+
+            :param default_subnet_connectivity: The default internet connectivity treatment applied to subnets in scope unless a subnet connectivity override applies. Required for IGW_FIREWALL policies.
+            :param subnet_connectivity_overrides: An ordered list of subnet connectivity overrides. When a subnet matches more than one override, the first match applies. At most one override per connectivity type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networksecuritymanager-policy-igwfirewallconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_networksecuritymanager as networksecuritymanager
+                
+                igw_firewall_config_property = networksecuritymanager.CfnPolicy.IgwFirewallConfigProperty(
+                    default_subnet_connectivity="defaultSubnetConnectivity",
+                    subnet_connectivity_overrides=[networksecuritymanager.CfnPolicy.SubnetConnectivityOverrideProperty(
+                        connectivity_type="connectivityType",
+                        scopes=["scopes"]
+                    )]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__baabfdeeea109835089d1a87d12c3c2d094f24ec8231de2fb94e715ca60c9240)
+                check_type(argname="argument default_subnet_connectivity", value=default_subnet_connectivity, expected_type=type_hints["default_subnet_connectivity"])
+                check_type(argname="argument subnet_connectivity_overrides", value=subnet_connectivity_overrides, expected_type=type_hints["subnet_connectivity_overrides"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if default_subnet_connectivity is not None:
+                self._values["default_subnet_connectivity"] = default_subnet_connectivity
+            if subnet_connectivity_overrides is not None:
+                self._values["subnet_connectivity_overrides"] = subnet_connectivity_overrides
+
+        @builtins.property
+        def default_subnet_connectivity(self) -> typing.Optional[builtins.str]:
+            '''The default internet connectivity treatment applied to subnets in scope unless a subnet connectivity override applies.
+
+            Required for IGW_FIREWALL policies.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networksecuritymanager-policy-igwfirewallconfig.html#cfn-networksecuritymanager-policy-igwfirewallconfig-defaultsubnetconnectivity
+            '''
+            result = self._values.get("default_subnet_connectivity")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def subnet_connectivity_overrides(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPolicy.SubnetConnectivityOverrideProperty"]]]]:
+            '''An ordered list of subnet connectivity overrides.
+
+            When a subnet matches more than one override, the first match applies. At most one override per connectivity type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networksecuritymanager-policy-igwfirewallconfig.html#cfn-networksecuritymanager-policy-igwfirewallconfig-subnetconnectivityoverrides
+            '''
+            result = self._values.get("subnet_connectivity_overrides")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPolicy.SubnetConnectivityOverrideProperty"]]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "IgwFirewallConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_networksecuritymanager.CfnPolicy.PolicyConfigurationProperty",
         jsii_struct_bases=[],
         name_mapping={
+            "igw_firewall_config": "igwFirewallConfig",
             "remediation_enabled": "remediationEnabled",
             "resources_clean_up": "resourcesCleanUp",
             "waf_config": "wafConfig",
@@ -1098,12 +1190,14 @@ class CfnPolicy(
         def __init__(
             self,
             *,
+            igw_firewall_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnPolicy.IgwFirewallConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             remediation_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
             resources_clean_up: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
             waf_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnPolicy.WafConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''Configuration settings for policy behavior.
 
+            :param igw_firewall_config: Internet gateway firewall policy settings. Populated only for IGW_FIREWALL firewall type policies.
             :param remediation_enabled: Controls automatic remediation of non-compliant resources.
             :param resources_clean_up: Controls automatic cleanup of unused resources.
             :param waf_config: WAF-specific policy settings. Populated only for WAF firewall type policies.
@@ -1118,6 +1212,13 @@ class CfnPolicy(
                 from aws_cdk import aws_networksecuritymanager as networksecuritymanager
                 
                 policy_configuration_property = networksecuritymanager.CfnPolicy.PolicyConfigurationProperty(
+                    igw_firewall_config=networksecuritymanager.CfnPolicy.IgwFirewallConfigProperty(
+                        default_subnet_connectivity="defaultSubnetConnectivity",
+                        subnet_connectivity_overrides=[networksecuritymanager.CfnPolicy.SubnetConnectivityOverrideProperty(
+                            connectivity_type="connectivityType",
+                            scopes=["scopes"]
+                        )]
+                    ),
                     remediation_enabled=False,
                     resources_clean_up=False,
                     waf_config=networksecuritymanager.CfnPolicy.WafConfigProperty(
@@ -1128,16 +1229,32 @@ class CfnPolicy(
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__759ff63568a360d5f4dd2fd4ebfa70ddb6c3ad174bf1a984add0075380b24d7a)
+                check_type(argname="argument igw_firewall_config", value=igw_firewall_config, expected_type=type_hints["igw_firewall_config"])
                 check_type(argname="argument remediation_enabled", value=remediation_enabled, expected_type=type_hints["remediation_enabled"])
                 check_type(argname="argument resources_clean_up", value=resources_clean_up, expected_type=type_hints["resources_clean_up"])
                 check_type(argname="argument waf_config", value=waf_config, expected_type=type_hints["waf_config"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if igw_firewall_config is not None:
+                self._values["igw_firewall_config"] = igw_firewall_config
             if remediation_enabled is not None:
                 self._values["remediation_enabled"] = remediation_enabled
             if resources_clean_up is not None:
                 self._values["resources_clean_up"] = resources_clean_up
             if waf_config is not None:
                 self._values["waf_config"] = waf_config
+
+        @builtins.property
+        def igw_firewall_config(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPolicy.IgwFirewallConfigProperty"]]:
+            '''Internet gateway firewall policy settings.
+
+            Populated only for IGW_FIREWALL firewall type policies.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networksecuritymanager-policy-policyconfiguration.html#cfn-networksecuritymanager-policy-policyconfiguration-igwfirewallconfig
+            '''
+            result = self._values.get("igw_firewall_config")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPolicy.IgwFirewallConfigProperty"]], result)
 
         @builtins.property
         def remediation_enabled(
@@ -1182,6 +1299,77 @@ class CfnPolicy(
 
         def __repr__(self) -> str:
             return "PolicyConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_networksecuritymanager.CfnPolicy.SubnetConnectivityOverrideProperty",
+        jsii_struct_bases=[],
+        name_mapping={"connectivity_type": "connectivityType", "scopes": "scopes"},
+    )
+    class SubnetConnectivityOverrideProperty:
+        def __init__(
+            self,
+            *,
+            connectivity_type: builtins.str,
+            scopes: typing.Sequence[builtins.str],
+        ) -> None:
+            '''Applies a connectivity treatment other than the policy default to the subnets that the referenced scope selects.
+
+            :param connectivity_type: The connectivity treatment applied to the subnets that the referenced scope selects.
+            :param scopes: The ARN of the IGW_FIREWALL_SUBNET_CONNECTIVITY_OVERRIDE scope whose selected subnets receive ConnectivityType.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networksecuritymanager-policy-subnetconnectivityoverride.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_networksecuritymanager as networksecuritymanager
+                
+                subnet_connectivity_override_property = networksecuritymanager.CfnPolicy.SubnetConnectivityOverrideProperty(
+                    connectivity_type="connectivityType",
+                    scopes=["scopes"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__741c54b3567a43631bb71b2290124017f7e2dd02ecfef7163f6cdc5fbc67c1cf)
+                check_type(argname="argument connectivity_type", value=connectivity_type, expected_type=type_hints["connectivity_type"])
+                check_type(argname="argument scopes", value=scopes, expected_type=type_hints["scopes"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "connectivity_type": connectivity_type,
+                "scopes": scopes,
+            }
+
+        @builtins.property
+        def connectivity_type(self) -> builtins.str:
+            '''The connectivity treatment applied to the subnets that the referenced scope selects.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networksecuritymanager-policy-subnetconnectivityoverride.html#cfn-networksecuritymanager-policy-subnetconnectivityoverride-connectivitytype
+            '''
+            result = self._values.get("connectivity_type")
+            assert result is not None, "Required property 'connectivity_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def scopes(self) -> typing.List[builtins.str]:
+            '''The ARN of the IGW_FIREWALL_SUBNET_CONNECTIVITY_OVERRIDE scope whose selected subnets receive ConnectivityType.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networksecuritymanager-policy-subnetconnectivityoverride.html#cfn-networksecuritymanager-policy-subnetconnectivityoverride-scopes
+            '''
+            result = self._values.get("scopes")
+            assert result is not None, "Required property 'scopes' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SubnetConnectivityOverrideProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -1310,6 +1498,13 @@ class CfnPolicyProps:
             cfn_policy_props = networksecuritymanager.CfnPolicyProps(
                 firewall_type="firewallType",
                 policy_configuration=networksecuritymanager.CfnPolicy.PolicyConfigurationProperty(
+                    igw_firewall_config=networksecuritymanager.CfnPolicy.IgwFirewallConfigProperty(
+                        default_subnet_connectivity="defaultSubnetConnectivity",
+                        subnet_connectivity_overrides=[networksecuritymanager.CfnPolicy.SubnetConnectivityOverrideProperty(
+                            connectivity_type="connectivityType",
+                            scopes=["scopes"]
+                        )]
+                    ),
                     remediation_enabled=False,
                     resources_clean_up=False,
                     waf_config=networksecuritymanager.CfnPolicy.WafConfigProperty(
@@ -1889,6 +2084,7 @@ class CfnScope(
             # the properties below are optional
             scope_configuration="scopeConfiguration",
             scope_description="scopeDescription",
+            specialized_scope_type="specializedScopeType",
             tags=[CfnTag(
                 key="key",
                 value="value"
@@ -1904,6 +2100,7 @@ class CfnScope(
         scope_name: builtins.str,
         scope_configuration: typing.Optional[builtins.str] = None,
         scope_description: typing.Optional[builtins.str] = None,
+        specialized_scope_type: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Create a new ``AWS::NetworkSecurityManager::Scope``.
@@ -1913,6 +2110,7 @@ class CfnScope(
         :param scope_name: The name of the scope.
         :param scope_configuration: The scope configuration as a JSON string.
         :param scope_description: A description of the scope.
+        :param specialized_scope_type: Marks the scope as built for one specific use. Omit for a standard scope. A specialized scope cannot be associated with a deployment. Cannot be changed after creation.
         :param tags: The tags associated with the scope.
         '''
         if __debug__:
@@ -1923,6 +2121,7 @@ class CfnScope(
             scope_name=scope_name,
             scope_configuration=scope_configuration,
             scope_description=scope_description,
+            specialized_scope_type=specialized_scope_type,
             tags=tags,
         )
 
@@ -2092,6 +2291,19 @@ class CfnScope(
         jsii.set(self, "scopeDescription", value)
 
     @builtins.property
+    @jsii.member(jsii_name="specializedScopeType")
+    def specialized_scope_type(self) -> typing.Optional[builtins.str]:
+        '''Marks the scope as built for one specific use.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "specializedScopeType"))
+
+    @specialized_scope_type.setter
+    def specialized_scope_type(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__636ca1ed70192dd6e2caff8256d85c4b63c6a93a5f248d9a8c0daa91e6760193)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "specializedScopeType", value)
+
+    @builtins.property
     @jsii.member(jsii_name="tags")
     def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
         '''The tags associated with the scope.'''
@@ -2115,6 +2327,7 @@ class CfnScope(
         "scope_name": "scopeName",
         "scope_configuration": "scopeConfiguration",
         "scope_description": "scopeDescription",
+        "specialized_scope_type": "specializedScopeType",
         "tags": "tags",
     },
 )
@@ -2125,6 +2338,7 @@ class CfnScopeProps:
         scope_name: builtins.str,
         scope_configuration: typing.Optional[builtins.str] = None,
         scope_description: typing.Optional[builtins.str] = None,
+        specialized_scope_type: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Properties for defining a ``CfnScope``.
@@ -2132,6 +2346,7 @@ class CfnScopeProps:
         :param scope_name: The name of the scope.
         :param scope_configuration: The scope configuration as a JSON string.
         :param scope_description: A description of the scope.
+        :param specialized_scope_type: Marks the scope as built for one specific use. Omit for a standard scope. A specialized scope cannot be associated with a deployment. Cannot be changed after creation.
         :param tags: The tags associated with the scope.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networksecuritymanager-scope.html
@@ -2150,6 +2365,7 @@ class CfnScopeProps:
                 # the properties below are optional
                 scope_configuration="scopeConfiguration",
                 scope_description="scopeDescription",
+                specialized_scope_type="specializedScopeType",
                 tags=[CfnTag(
                     key="key",
                     value="value"
@@ -2161,6 +2377,7 @@ class CfnScopeProps:
             check_type(argname="argument scope_name", value=scope_name, expected_type=type_hints["scope_name"])
             check_type(argname="argument scope_configuration", value=scope_configuration, expected_type=type_hints["scope_configuration"])
             check_type(argname="argument scope_description", value=scope_description, expected_type=type_hints["scope_description"])
+            check_type(argname="argument specialized_scope_type", value=specialized_scope_type, expected_type=type_hints["specialized_scope_type"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "scope_name": scope_name,
@@ -2169,6 +2386,8 @@ class CfnScopeProps:
             self._values["scope_configuration"] = scope_configuration
         if scope_description is not None:
             self._values["scope_description"] = scope_description
+        if specialized_scope_type is not None:
+            self._values["specialized_scope_type"] = specialized_scope_type
         if tags is not None:
             self._values["tags"] = tags
 
@@ -2198,6 +2417,17 @@ class CfnScopeProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networksecuritymanager-scope.html#cfn-networksecuritymanager-scope-scopedescription
         '''
         result = self._values.get("scope_description")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def specialized_scope_type(self) -> typing.Optional[builtins.str]:
+        '''Marks the scope as built for one specific use.
+
+        Omit for a standard scope. A specialized scope cannot be associated with a deployment. Cannot be changed after creation.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networksecuritymanager-scope.html#cfn-networksecuritymanager-scope-specializedscopetype
+        '''
+        result = self._values.get("specialized_scope_type")
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
@@ -2887,11 +3117,28 @@ def _typecheckingstub__22f88dff79c8071f59256fe33147daa14194ec6b52ee1ee0552d8d7b1
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__baabfdeeea109835089d1a87d12c3c2d094f24ec8231de2fb94e715ca60c9240(
+    *,
+    default_subnet_connectivity: typing.Optional[builtins.str] = None,
+    subnet_connectivity_overrides: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnPolicy.SubnetConnectivityOverrideProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__759ff63568a360d5f4dd2fd4ebfa70ddb6c3ad174bf1a984add0075380b24d7a(
     *,
+    igw_firewall_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnPolicy.IgwFirewallConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     remediation_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     resources_clean_up: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     waf_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnPolicy.WafConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__741c54b3567a43631bb71b2290124017f7e2dd02ecfef7163f6cdc5fbc67c1cf(
+    *,
+    connectivity_type: builtins.str,
+    scopes: typing.Sequence[builtins.str],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -3010,6 +3257,7 @@ def _typecheckingstub__6ff7bb85df05bd1b20a1ba7b9a465f9472332e6d25fbb133ba336f35b
     scope_name: builtins.str,
     scope_configuration: typing.Optional[builtins.str] = None,
     scope_description: typing.Optional[builtins.str] = None,
+    specialized_scope_type: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -3057,6 +3305,12 @@ def _typecheckingstub__04e59f1583d51cf224b47084e3f1a795e053f50c8cc5ea498b39ebc51
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__636ca1ed70192dd6e2caff8256d85c4b63c6a93a5f248d9a8c0daa91e6760193(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__fd451be1a7a080c7556ac3b33ed96b676f841f386c8d2dc1c93313b979d6db97(
     value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
 ) -> None:
@@ -3068,6 +3322,7 @@ def _typecheckingstub__9a7ef147523135464ed18edd8315a6add25a41f78c6e60685bd3c2de1
     scope_name: builtins.str,
     scope_configuration: typing.Optional[builtins.str] = None,
     scope_description: typing.Optional[builtins.str] = None,
+    specialized_scope_type: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""

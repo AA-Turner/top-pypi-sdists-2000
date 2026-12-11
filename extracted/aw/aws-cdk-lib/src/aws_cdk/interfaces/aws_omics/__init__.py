@@ -161,18 +161,12 @@ class IAnnotationStoreRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnnotationStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnnotationStore.'''
 
     @builtins.property
     @jsii.member(jsii_name="annotationStoreRef")
     def annotation_store_ref(self) -> "AnnotationStoreReference":
-        '''(experimental) A reference to a AnnotationStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnnotationStore resource.'''
         ...
 
 
@@ -180,20 +174,14 @@ class _IAnnotationStoreRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnnotationStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnnotationStore.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_omics.IAnnotationStoreRef"
 
     @builtins.property
     @jsii.member(jsii_name="annotationStoreRef")
     def annotation_store_ref(self) -> "AnnotationStoreReference":
-        '''(experimental) A reference to a AnnotationStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnnotationStore resource.'''
         return typing.cast("AnnotationStoreReference", jsii.get(self, "annotationStoreRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -206,18 +194,12 @@ class IConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Configuration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Configuration.'''
 
     @builtins.property
     @jsii.member(jsii_name="configurationRef")
     def configuration_ref(self) -> "ConfigurationReference":
-        '''(experimental) A reference to a Configuration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Configuration resource.'''
         ...
 
 
@@ -225,20 +207,14 @@ class _IConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Configuration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Configuration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_omics.IConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="configurationRef")
     def configuration_ref(self) -> "ConfigurationReference":
-        '''(experimental) A reference to a Configuration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Configuration resource.'''
         return typing.cast("ConfigurationReference", jsii.get(self, "configurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -251,18 +227,12 @@ class IReferenceStoreRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReferenceStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReferenceStore.'''
 
     @builtins.property
     @jsii.member(jsii_name="referenceStoreRef")
     def reference_store_ref(self) -> "ReferenceStoreReference":
-        '''(experimental) A reference to a ReferenceStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReferenceStore resource.'''
         ...
 
 
@@ -270,20 +240,14 @@ class _IReferenceStoreRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReferenceStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReferenceStore.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_omics.IReferenceStoreRef"
 
     @builtins.property
     @jsii.member(jsii_name="referenceStoreRef")
     def reference_store_ref(self) -> "ReferenceStoreReference":
-        '''(experimental) A reference to a ReferenceStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReferenceStore resource.'''
         return typing.cast("ReferenceStoreReference", jsii.get(self, "referenceStoreRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -296,18 +260,12 @@ class IRunCacheRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RunCache.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RunCache.'''
 
     @builtins.property
     @jsii.member(jsii_name="runCacheRef")
     def run_cache_ref(self) -> "RunCacheReference":
-        '''(experimental) A reference to a RunCache resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RunCache resource.'''
         ...
 
 
@@ -315,20 +273,14 @@ class _IRunCacheRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RunCache.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RunCache.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_omics.IRunCacheRef"
 
     @builtins.property
     @jsii.member(jsii_name="runCacheRef")
     def run_cache_ref(self) -> "RunCacheReference":
-        '''(experimental) A reference to a RunCache resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RunCache resource.'''
         return typing.cast("RunCacheReference", jsii.get(self, "runCacheRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -341,18 +293,12 @@ class IRunGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RunGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RunGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="runGroupRef")
     def run_group_ref(self) -> "RunGroupReference":
-        '''(experimental) A reference to a RunGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RunGroup resource.'''
         ...
 
 
@@ -360,20 +306,14 @@ class _IRunGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RunGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RunGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_omics.IRunGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="runGroupRef")
     def run_group_ref(self) -> "RunGroupReference":
-        '''(experimental) A reference to a RunGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RunGroup resource.'''
         return typing.cast("RunGroupReference", jsii.get(self, "runGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -386,18 +326,12 @@ class ISequenceStoreRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SequenceStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SequenceStore.'''
 
     @builtins.property
     @jsii.member(jsii_name="sequenceStoreRef")
     def sequence_store_ref(self) -> "SequenceStoreReference":
-        '''(experimental) A reference to a SequenceStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SequenceStore resource.'''
         ...
 
 
@@ -405,20 +339,14 @@ class _ISequenceStoreRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SequenceStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SequenceStore.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_omics.ISequenceStoreRef"
 
     @builtins.property
     @jsii.member(jsii_name="sequenceStoreRef")
     def sequence_store_ref(self) -> "SequenceStoreReference":
-        '''(experimental) A reference to a SequenceStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SequenceStore resource.'''
         return typing.cast("SequenceStoreReference", jsii.get(self, "sequenceStoreRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -431,18 +359,12 @@ class IVariantStoreRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VariantStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VariantStore.'''
 
     @builtins.property
     @jsii.member(jsii_name="variantStoreRef")
     def variant_store_ref(self) -> "VariantStoreReference":
-        '''(experimental) A reference to a VariantStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VariantStore resource.'''
         ...
 
 
@@ -450,20 +372,14 @@ class _IVariantStoreRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VariantStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VariantStore.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_omics.IVariantStoreRef"
 
     @builtins.property
     @jsii.member(jsii_name="variantStoreRef")
     def variant_store_ref(self) -> "VariantStoreReference":
-        '''(experimental) A reference to a VariantStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VariantStore resource.'''
         return typing.cast("VariantStoreReference", jsii.get(self, "variantStoreRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -476,18 +392,12 @@ class IWorkflowRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workflow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workflow.'''
 
     @builtins.property
     @jsii.member(jsii_name="workflowRef")
     def workflow_ref(self) -> "WorkflowReference":
-        '''(experimental) A reference to a Workflow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workflow resource.'''
         ...
 
 
@@ -495,20 +405,14 @@ class _IWorkflowRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workflow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workflow.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_omics.IWorkflowRef"
 
     @builtins.property
     @jsii.member(jsii_name="workflowRef")
     def workflow_ref(self) -> "WorkflowReference":
-        '''(experimental) A reference to a Workflow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workflow resource.'''
         return typing.cast("WorkflowReference", jsii.get(self, "workflowRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -521,18 +425,12 @@ class IWorkflowVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WorkflowVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WorkflowVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="workflowVersionRef")
     def workflow_version_ref(self) -> "WorkflowVersionReference":
-        '''(experimental) A reference to a WorkflowVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WorkflowVersion resource.'''
         ...
 
 
@@ -540,20 +438,14 @@ class _IWorkflowVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WorkflowVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WorkflowVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_omics.IWorkflowVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="workflowVersionRef")
     def workflow_version_ref(self) -> "WorkflowVersionReference":
-        '''(experimental) A reference to a WorkflowVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WorkflowVersion resource.'''
         return typing.cast("WorkflowVersionReference", jsii.get(self, "workflowVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

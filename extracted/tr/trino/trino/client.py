@@ -40,6 +40,7 @@ import base64
 import copy
 import functools
 import itertools
+import json
 import os
 import random
 import re
@@ -47,15 +48,16 @@ import threading
 import urllib.parse
 import warnings
 from abc import abstractmethod
+from collections.abc import Callable
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
+from datetime import timezone
 from email.utils import parsedate_to_datetime
 from enum import Enum
 from time import sleep
 from typing import Any
-from typing import Callable
 from typing import cast
 from typing import Dict
 from typing import List
@@ -72,11 +74,6 @@ except ImportError as err:
     _LZ4_ERROR = str(err)
 else:
     _LZ4_ERROR = None
-
-try:
-    import orjson as json
-except ImportError:
-    import json
 
 import requests
 from requests import Response
@@ -647,20 +644,14 @@ class TrinoRequest:
         with_retry = _retry_with(
             self._handle_retry,
             handled_exceptions=self._exceptions,
-            conditions=(
-                # need retry when there is no exception but the status code is 429, 502, 503, or 504
-                lambda response: getattr(response, "status_code", None)
-                in (429, 502, 503, 504),
-            ),
+            conditions=(self._possibly_transient_error,),
             max_attempts=self._max_attempts,
         )
         with_statement_retry = _retry_with(
             self._handle_retry,
             handled_exceptions=self._exceptions,
             conditions=(
-                # need retry when there is no exception but the status code is 429, 502, 503, or 504
-                lambda response: getattr(response, "status_code", None)
-                in (429, 502, 503, 504),
+                self._possibly_transient_error,
                 # need retry when the server returns 200 with an empty body (transient under load)
                 lambda response: getattr(response, "status_code", None) == 200
                 and not getattr(response, "content", b""),
@@ -673,6 +664,14 @@ class TrinoRequest:
         self._post_statement = with_statement_retry(self._http_session.post)
         self._delete = with_retry(self._http_session.delete)
         self._head = with_retry(self._http_session.head)
+
+    @staticmethod
+    def _possibly_transient_error(response) -> bool:
+        return (
+            getattr(response, "status_code", None)
+            # 520 to 524 are status codes for Cloudflare errors
+            in (429, 502, 503, 504, 520, 521, 522, 523, 524)
+        )
 
     def get_url(self, path: str) -> str:
         return "{protocol}://{host}:{port}{path}".format(
@@ -1164,21 +1163,27 @@ def _retry_with(handle_retry, handled_exceptions, conditions, max_attempts):
             error = None
             result = None
             for attempt in range(1, max_attempts + 1):
+                last_attempt = attempt == max_attempts
                 try:
                     result = func(*args, **kwargs)
+                    error = None
                     if any(guard(result) for guard in conditions):
-                        if result.status_code == 429 and "Retry-After" in result.headers:
-                            retry_after = _parse_retry_after_header(result.headers.get("Retry-After"))
-                            handle_retry_sleep = _RetryAfterSleep(retry_after)
-                            handle_retry_sleep.retry()
-                        else:
-                            handle_retry.retry(func, args, kwargs, None, attempt)
+                        if not last_attempt:
+                            retry_after = None
+                            if result.status_code == 429 and "Retry-After" in result.headers:
+                                retry_after = _parse_retry_after_header(result.headers.get("Retry-After"))
+                            if retry_after is not None:
+                                handle_retry_sleep = _RetryAfterSleep(retry_after)
+                                handle_retry_sleep.retry()
+                            else:
+                                handle_retry.retry(func, args, kwargs, None, attempt)
                         continue
                     return result
                 except Exception as err:
                     error = err
                     if any(isinstance(err, exc) for exc in handled_exceptions):
-                        handle_retry.retry(func, args, kwargs, err, attempt)
+                        if not last_attempt:
+                            handle_retry.retry(func, args, kwargs, err, attempt)
                         continue
                     break
             logger.info("failed after %s attempts", attempt)
@@ -1192,14 +1197,20 @@ def _retry_with(handle_retry, handled_exceptions, conditions, max_attempts):
 
 
 def _parse_retry_after_header(retry_after):
+    """Return the delay in seconds or None if the value can't be parsed."""
     if isinstance(retry_after, int):
         return retry_after
     elif isinstance(retry_after, str) and retry_after.isdigit():
         return int(retry_after)
     else:
-        retry_date = parsedate_to_datetime(retry_after)
-        now = datetime.utcnow()
-        return (retry_date - now).total_seconds()
+        try:
+            retry_date = parsedate_to_datetime(retry_after)
+            now = datetime.now(timezone.utc)
+            return max(0, (retry_date - now).total_seconds())
+        except (TypeError, ValueError):
+            # TypeError comes from dates without a time zone
+            logger.debug("ignoring unsupported Retry-After value: %s", retry_after)
+            return None
 
 
 # Trino Spooled protocol transfer objects

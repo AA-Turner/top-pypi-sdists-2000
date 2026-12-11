@@ -1048,10 +1048,15 @@ class CrawlRequest(BaseModel):
 
 
 class CrawlResponse(BaseModel):
-    """Information about a crawl job."""
+    """Information about a crawl job.
+
+    The two option fields are set only when the crawl was started with a prompt.
+    """
 
     id: str
     url: str
+    prompt_generated_options: Optional[Dict[str, Any]] = None
+    final_crawler_options: Optional[Dict[str, Any]] = None
 
 
 class CrawlJob(BaseModel):
@@ -2610,6 +2615,7 @@ class SearchRequest(BaseModel):
     domain_tools: Optional[bool] = Field(default=None, alias="domainTools")
     tool_detail: Optional[Literal["compact", "summary", "full"]] = Field(default=None, alias="toolDetail")
     sources: Optional[List[SourceOption]] = None
+    enrichment: Optional[bool] = None
     categories: Optional[List[CategoryOption]] = None
     include_domains: Optional[List[str]] = None
     exclude_domains: Optional[List[str]] = None
@@ -2706,8 +2712,34 @@ class SkillCard(BaseModel):
     similarity: Optional[float] = None
 
 
+SearchAdditionalResultType = Literal[
+    "person",
+    "company",
+    "stock",
+    "jobs",
+    "paper",
+    "vertical",
+]
+
+
+class SearchAdditionalResult(BaseModel):
+    """Supplemental structured record attached alongside web search results."""
+
+    model_config = {"populate_by_name": True}
+
+    type: Union[SearchAdditionalResultType, str]
+    url: Optional[str] = None
+    title: Optional[str] = None
+    summary: Optional[str] = None
+    attribution: Optional[str] = None
+    as_of: Optional[str] = Field(default=None, alias="asOf")
+    data: Dict[str, Any] = Field(default_factory=dict)
+
+
 class SearchData(BaseModel):
     """Search results grouped by source type."""
+
+    model_config = {"populate_by_name": True}
 
     agent_hints: Optional[List[str]] = None
     warning: Optional[str] = None
@@ -2716,6 +2748,9 @@ class SearchData(BaseModel):
     images: Optional[List[Union[SearchResultImages, Document]]] = None
     tools: Optional[List[DiscoveredTool]] = None
     skills: Optional[List[SkillCard]] = None
+    additional_results: Optional[List[SearchAdditionalResult]] = Field(
+        default=None, alias="additionalResults"
+    )
 
     @property
     def data(self):
@@ -2730,7 +2765,9 @@ class SearchData(BaseModel):
             parts.append(f".tools ({len(self.tools)} results)")
         if self.skills:
             parts.append(f".skills ({len(self.skills)} results)")
-        available = ", ".join(parts) if parts else ".web, .news, .images, .tools, or .skills"
+        if self.additional_results:
+            parts.append(f".additional_results ({len(self.additional_results)} results)")
+        available = ", ".join(parts) if parts else ".web, .news, .images, .tools, .skills, or .additional_results"
         raise AttributeError(
             f"SearchData has no '.data'. Results are grouped by source: {available}"
         )

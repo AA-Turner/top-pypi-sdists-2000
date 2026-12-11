@@ -342,18 +342,12 @@ class IAnalysisTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnalysisTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnalysisTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="analysisTemplateRef")
     def analysis_template_ref(self) -> "AnalysisTemplateReference":
-        '''(experimental) A reference to a AnalysisTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnalysisTemplate resource.'''
         ...
 
 
@@ -361,20 +355,14 @@ class _IAnalysisTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnalysisTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnalysisTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cleanrooms.IAnalysisTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="analysisTemplateRef")
     def analysis_template_ref(self) -> "AnalysisTemplateReference":
-        '''(experimental) A reference to a AnalysisTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnalysisTemplate resource.'''
         return typing.cast("AnalysisTemplateReference", jsii.get(self, "analysisTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -387,18 +375,12 @@ class ICollaborationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Collaboration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Collaboration.'''
 
     @builtins.property
     @jsii.member(jsii_name="collaborationRef")
     def collaboration_ref(self) -> "CollaborationReference":
-        '''(experimental) A reference to a Collaboration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Collaboration resource.'''
         ...
 
 
@@ -406,20 +388,14 @@ class _ICollaborationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Collaboration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Collaboration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cleanrooms.ICollaborationRef"
 
     @builtins.property
     @jsii.member(jsii_name="collaborationRef")
     def collaboration_ref(self) -> "CollaborationReference":
-        '''(experimental) A reference to a Collaboration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Collaboration resource.'''
         return typing.cast("CollaborationReference", jsii.get(self, "collaborationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -434,18 +410,12 @@ class IConfiguredTableAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfiguredTableAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfiguredTableAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="configuredTableAssociationRef")
     def configured_table_association_ref(self) -> "ConfiguredTableAssociationReference":
-        '''(experimental) A reference to a ConfiguredTableAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfiguredTableAssociation resource.'''
         ...
 
 
@@ -453,20 +423,14 @@ class _IConfiguredTableAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfiguredTableAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfiguredTableAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cleanrooms.IConfiguredTableAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="configuredTableAssociationRef")
     def configured_table_association_ref(self) -> "ConfiguredTableAssociationReference":
-        '''(experimental) A reference to a ConfiguredTableAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfiguredTableAssociation resource.'''
         return typing.cast("ConfiguredTableAssociationReference", jsii.get(self, "configuredTableAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -479,18 +443,12 @@ class IConfiguredTableRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfiguredTable.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfiguredTable.'''
 
     @builtins.property
     @jsii.member(jsii_name="configuredTableRef")
     def configured_table_ref(self) -> "ConfiguredTableReference":
-        '''(experimental) A reference to a ConfiguredTable resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfiguredTable resource.'''
         ...
 
 
@@ -498,20 +456,14 @@ class _IConfiguredTableRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfiguredTable.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfiguredTable.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cleanrooms.IConfiguredTableRef"
 
     @builtins.property
     @jsii.member(jsii_name="configuredTableRef")
     def configured_table_ref(self) -> "ConfiguredTableReference":
-        '''(experimental) A reference to a ConfiguredTable resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfiguredTable resource.'''
         return typing.cast("ConfiguredTableReference", jsii.get(self, "configuredTableRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -524,18 +476,12 @@ class IIdMappingTableRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdMappingTable.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdMappingTable.'''
 
     @builtins.property
     @jsii.member(jsii_name="idMappingTableRef")
     def id_mapping_table_ref(self) -> "IdMappingTableReference":
-        '''(experimental) A reference to a IdMappingTable resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdMappingTable resource.'''
         ...
 
 
@@ -543,20 +489,14 @@ class _IIdMappingTableRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdMappingTable.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdMappingTable.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cleanrooms.IIdMappingTableRef"
 
     @builtins.property
     @jsii.member(jsii_name="idMappingTableRef")
     def id_mapping_table_ref(self) -> "IdMappingTableReference":
-        '''(experimental) A reference to a IdMappingTable resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdMappingTable resource.'''
         return typing.cast("IdMappingTableReference", jsii.get(self, "idMappingTableRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -571,18 +511,12 @@ class IIdNamespaceAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdNamespaceAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdNamespaceAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="idNamespaceAssociationRef")
     def id_namespace_association_ref(self) -> "IdNamespaceAssociationReference":
-        '''(experimental) A reference to a IdNamespaceAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdNamespaceAssociation resource.'''
         ...
 
 
@@ -590,20 +524,14 @@ class _IIdNamespaceAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdNamespaceAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdNamespaceAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cleanrooms.IIdNamespaceAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="idNamespaceAssociationRef")
     def id_namespace_association_ref(self) -> "IdNamespaceAssociationReference":
-        '''(experimental) A reference to a IdNamespaceAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdNamespaceAssociation resource.'''
         return typing.cast("IdNamespaceAssociationReference", jsii.get(self, "idNamespaceAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -618,18 +546,12 @@ class IIntermediateTableRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IntermediateTable.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IntermediateTable.'''
 
     @builtins.property
     @jsii.member(jsii_name="intermediateTableRef")
     def intermediate_table_ref(self) -> "IntermediateTableReference":
-        '''(experimental) A reference to a IntermediateTable resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IntermediateTable resource.'''
         ...
 
 
@@ -637,20 +559,14 @@ class _IIntermediateTableRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IntermediateTable.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IntermediateTable.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cleanrooms.IIntermediateTableRef"
 
     @builtins.property
     @jsii.member(jsii_name="intermediateTableRef")
     def intermediate_table_ref(self) -> "IntermediateTableReference":
-        '''(experimental) A reference to a IntermediateTable resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IntermediateTable resource.'''
         return typing.cast("IntermediateTableReference", jsii.get(self, "intermediateTableRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -663,18 +579,12 @@ class IMembershipRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Membership.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Membership.'''
 
     @builtins.property
     @jsii.member(jsii_name="membershipRef")
     def membership_ref(self) -> "MembershipReference":
-        '''(experimental) A reference to a Membership resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Membership resource.'''
         ...
 
 
@@ -682,20 +592,14 @@ class _IMembershipRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Membership.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Membership.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cleanrooms.IMembershipRef"
 
     @builtins.property
     @jsii.member(jsii_name="membershipRef")
     def membership_ref(self) -> "MembershipReference":
-        '''(experimental) A reference to a Membership resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Membership resource.'''
         return typing.cast("MembershipReference", jsii.get(self, "membershipRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -710,18 +614,12 @@ class IPrivacyBudgetTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrivacyBudgetTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrivacyBudgetTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="privacyBudgetTemplateRef")
     def privacy_budget_template_ref(self) -> "PrivacyBudgetTemplateReference":
-        '''(experimental) A reference to a PrivacyBudgetTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrivacyBudgetTemplate resource.'''
         ...
 
 
@@ -729,20 +627,14 @@ class _IPrivacyBudgetTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrivacyBudgetTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrivacyBudgetTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cleanrooms.IPrivacyBudgetTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="privacyBudgetTemplateRef")
     def privacy_budget_template_ref(self) -> "PrivacyBudgetTemplateReference":
-        '''(experimental) A reference to a PrivacyBudgetTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrivacyBudgetTemplate resource.'''
         return typing.cast("PrivacyBudgetTemplateReference", jsii.get(self, "privacyBudgetTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

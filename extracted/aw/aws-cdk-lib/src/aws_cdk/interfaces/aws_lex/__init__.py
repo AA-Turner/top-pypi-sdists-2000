@@ -245,18 +245,12 @@ class IBotAliasRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BotAlias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BotAlias.'''
 
     @builtins.property
     @jsii.member(jsii_name="botAliasRef")
     def bot_alias_ref(self) -> "BotAliasReference":
-        '''(experimental) A reference to a BotAlias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BotAlias resource.'''
         ...
 
 
@@ -264,20 +258,14 @@ class _IBotAliasRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BotAlias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BotAlias.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lex.IBotAliasRef"
 
     @builtins.property
     @jsii.member(jsii_name="botAliasRef")
     def bot_alias_ref(self) -> "BotAliasReference":
-        '''(experimental) A reference to a BotAlias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BotAlias resource.'''
         return typing.cast("BotAliasReference", jsii.get(self, "botAliasRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -290,18 +278,12 @@ class IBotRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Bot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Bot.'''
 
     @builtins.property
     @jsii.member(jsii_name="botRef")
     def bot_ref(self) -> "BotReference":
-        '''(experimental) A reference to a Bot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Bot resource.'''
         ...
 
 
@@ -309,20 +291,14 @@ class _IBotRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Bot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Bot.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lex.IBotRef"
 
     @builtins.property
     @jsii.member(jsii_name="botRef")
     def bot_ref(self) -> "BotReference":
-        '''(experimental) A reference to a Bot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Bot resource.'''
         return typing.cast("BotReference", jsii.get(self, "botRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -335,18 +311,12 @@ class IBotVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BotVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BotVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="botVersionRef")
     def bot_version_ref(self) -> "BotVersionReference":
-        '''(experimental) A reference to a BotVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BotVersion resource.'''
         ...
 
 
@@ -354,20 +324,14 @@ class _IBotVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BotVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BotVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lex.IBotVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="botVersionRef")
     def bot_version_ref(self) -> "BotVersionReference":
-        '''(experimental) A reference to a BotVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BotVersion resource.'''
         return typing.cast("BotVersionReference", jsii.get(self, "botVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -380,18 +344,12 @@ class IResourcePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         ...
 
 
@@ -399,20 +357,14 @@ class _IResourcePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lex.IResourcePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         return typing.cast("ResourcePolicyReference", jsii.get(self, "resourcePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

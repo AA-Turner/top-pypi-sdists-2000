@@ -2225,6 +2225,318 @@ class BaseUrlOptions:
         )
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_cognito_aa210b15.ICIMDPolicyRef)
+class CfnCIMDPolicy(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cognito.CfnCIMDPolicy",
+):
+    '''Resource Type definition for AWS::Cognito::CIMDPolicy.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cognito-cimdpolicy.html
+    :cloudformationResource: AWS::Cognito::CIMDPolicy
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_cognito as cognito
+        
+        cfn_cimd_policy = cognito.CfnCIMDPolicy(self, "MyCfnCIMDPolicy",
+            client_id="clientId",
+            policy_name="policyName",
+            url_patterns=["urlPatterns"],
+            user_pool_id="userPoolId",
+        
+            # the properties below are optional
+            cache_duration=123
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        client_id: builtins.str,
+        policy_name: builtins.str,
+        url_patterns: typing.Sequence[builtins.str],
+        user_pool_id: builtins.str,
+        cache_duration: typing.Optional[jsii.Number] = None,
+    ) -> None:
+        '''Create a new ``AWS::Cognito::CIMDPolicy``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param client_id: 
+        :param policy_name: 
+        :param url_patterns: 
+        :param user_pool_id: 
+        :param cache_duration: 
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6d04163e8f635bb583116cc6cce1999a6d66e6ef9beda38cee750e867fe7fe78)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnCIMDPolicyProps(
+            client_id=client_id,
+            policy_name=policy_name,
+            url_patterns=url_patterns,
+            user_pool_id=user_pool_id,
+            cache_duration=cache_duration,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="isCfnCIMDPolicy")
+    @builtins.classmethod
+    def is_cfn_cimd_policy(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnCIMDPolicy.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7b0dbb8384fcabfc4138b3bff078dd9894edd478813947002f936aefef0d7b86)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnCIMDPolicy", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0822758c6daa88a9d51c9c51de183280aab53529d90bdd1de1964fad4682a87d)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0b95e7ec58e422f2f9f69ce5cb4362b31f4c9eec26935e6f3213adceeabff168)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrCimdPolicyId")
+    def attr_cimd_policy_id(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: CIMDPolicyId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrCimdPolicyId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cimdPolicyRef")
+    def cimd_policy_ref(self) -> "_aws_cognito_aa210b15.CIMDPolicyReference":
+        '''A reference to a CIMDPolicy resource.'''
+        return typing.cast("_aws_cognito_aa210b15.CIMDPolicyReference", jsii.get(self, "cimdPolicyRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="clientId")
+    def client_id(self) -> builtins.str:
+        return typing.cast(builtins.str, jsii.get(self, "clientId"))
+
+    @client_id.setter
+    def client_id(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1e6a3bc9f70c8efffb26f4c30b494f85ae85c9e9ec32d82246c3a601e9746fc4)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "clientId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="policyName")
+    def policy_name(self) -> builtins.str:
+        return typing.cast(builtins.str, jsii.get(self, "policyName"))
+
+    @policy_name.setter
+    def policy_name(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9a3cf87409e316d15ddf19b747f9798bf9da7e49133583720f8d282b3fdf0870)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "policyName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="urlPatterns")
+    def url_patterns(self) -> typing.List[builtins.str]:
+        return typing.cast(typing.List[builtins.str], jsii.get(self, "urlPatterns"))
+
+    @url_patterns.setter
+    def url_patterns(self, value: typing.List[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9492c8e0b6144a43a6a0ddfeffba7d6eaad757d101c1967fed97f1464fa9e6c5)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "urlPatterns", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="userPoolId")
+    def user_pool_id(self) -> builtins.str:
+        return typing.cast(builtins.str, jsii.get(self, "userPoolId"))
+
+    @user_pool_id.setter
+    def user_pool_id(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__468312a11f95f20bfae3c1b98cef679e9123c94aae2fbce65b4c77c4a0f911c3)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "userPoolId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="cacheDuration")
+    def cache_duration(self) -> typing.Optional[jsii.Number]:
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "cacheDuration"))
+
+    @cache_duration.setter
+    def cache_duration(self, value: typing.Optional[jsii.Number]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__979c8a4e219640fb5f74bcf7f22d956252c7448e6833859eeeb04fb3178abcd7)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "cacheDuration", value)
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cognito.CfnCIMDPolicyProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "client_id": "clientId",
+        "policy_name": "policyName",
+        "url_patterns": "urlPatterns",
+        "user_pool_id": "userPoolId",
+        "cache_duration": "cacheDuration",
+    },
+)
+class CfnCIMDPolicyProps:
+    def __init__(
+        self,
+        *,
+        client_id: builtins.str,
+        policy_name: builtins.str,
+        url_patterns: typing.Sequence[builtins.str],
+        user_pool_id: builtins.str,
+        cache_duration: typing.Optional[jsii.Number] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnCIMDPolicy``.
+
+        :param client_id: 
+        :param policy_name: 
+        :param url_patterns: 
+        :param user_pool_id: 
+        :param cache_duration: 
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cognito-cimdpolicy.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_cognito as cognito
+            
+            cfn_cimd_policy_props = cognito.CfnCIMDPolicyProps(
+                client_id="clientId",
+                policy_name="policyName",
+                url_patterns=["urlPatterns"],
+                user_pool_id="userPoolId",
+            
+                # the properties below are optional
+                cache_duration=123
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1753177bfa4980f3b89eb48f78fb965434c0e5c55fd6e8c3c62a4cf276c0a051)
+            check_type(argname="argument client_id", value=client_id, expected_type=type_hints["client_id"])
+            check_type(argname="argument policy_name", value=policy_name, expected_type=type_hints["policy_name"])
+            check_type(argname="argument url_patterns", value=url_patterns, expected_type=type_hints["url_patterns"])
+            check_type(argname="argument user_pool_id", value=user_pool_id, expected_type=type_hints["user_pool_id"])
+            check_type(argname="argument cache_duration", value=cache_duration, expected_type=type_hints["cache_duration"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "client_id": client_id,
+            "policy_name": policy_name,
+            "url_patterns": url_patterns,
+            "user_pool_id": user_pool_id,
+        }
+        if cache_duration is not None:
+            self._values["cache_duration"] = cache_duration
+
+    @builtins.property
+    def client_id(self) -> builtins.str:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cognito-cimdpolicy.html#cfn-cognito-cimdpolicy-clientid
+        '''
+        result = self._values.get("client_id")
+        assert result is not None, "Required property 'client_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def policy_name(self) -> builtins.str:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cognito-cimdpolicy.html#cfn-cognito-cimdpolicy-policyname
+        '''
+        result = self._values.get("policy_name")
+        assert result is not None, "Required property 'policy_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def url_patterns(self) -> typing.List[builtins.str]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cognito-cimdpolicy.html#cfn-cognito-cimdpolicy-urlpatterns
+        '''
+        result = self._values.get("url_patterns")
+        assert result is not None, "Required property 'url_patterns' is missing"
+        return typing.cast(typing.List[builtins.str], result)
+
+    @builtins.property
+    def user_pool_id(self) -> builtins.str:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cognito-cimdpolicy.html#cfn-cognito-cimdpolicy-userpoolid
+        '''
+        result = self._values.get("user_pool_id")
+        assert result is not None, "Required property 'user_pool_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def cache_duration(self) -> typing.Optional[jsii.Number]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cognito-cimdpolicy.html#cfn-cognito-cimdpolicy-cacheduration
+        '''
+        result = self._values.get("cache_duration")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnCIMDPolicyProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_cognito_aa210b15.IIdentityPoolRef, _aws_cdk_0cae9daa.ITaggableV2)
 class CfnIdentityPool(
     _aws_cdk_0cae9daa.CfnResource,
@@ -5588,6 +5900,13 @@ class CfnUserPool(
             ),
             alias_attributes=["aliasAttributes"],
             auto_verified_attributes=["autoVerifiedAttributes"],
+            dcr_configuration=cognito.CfnUserPool.DcrConfigurationProperty(
+                allowed_scopes=["allowedScopes"],
+                authenticated_grant_types=["authenticatedGrantTypes"],
+                enable_status="enableStatus",
+                open_dcr_enabled=False,
+                open_dcr_grant_types=["openDcrGrantTypes"]
+            ),
             deletion_protection="deletionProtection",
             device_configuration=cognito.CfnUserPool.DeviceConfigurationProperty(
                 challenge_required_on_new_device=False,
@@ -5598,7 +5917,7 @@ class CfnUserPool(
             email_configuration=cognito.CfnUserPool.EmailConfigurationProperty(
                 configuration_set="configurationSet",
                 email_sending_account="emailSendingAccount",
-                from="from",
+                from_="from",
                 reply_to_email_address="replyToEmailAddress",
                 source_arn="sourceArn"
             ),
@@ -5728,6 +6047,7 @@ class CfnUserPool(
         admin_create_user_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.AdminCreateUserConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         alias_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
         auto_verified_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
+        dcr_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.DcrConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         deletion_protection: typing.Optional[builtins.str] = None,
         device_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.DeviceConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         email_authentication_message: typing.Optional[builtins.str] = None,
@@ -5765,6 +6085,7 @@ class CfnUserPool(
         :param admin_create_user_config: The settings for administrator creation of users in a user pool. Contains settings for allowing user sign-up, customizing invitation messages to new users, and the amount of time before temporary passwords expire.
         :param alias_attributes: Attributes supported as an alias for this user pool. For more information about alias attributes, see `Customizing sign-in attributes <https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-attributes.html#user-pool-settings-aliases>`_ .
         :param auto_verified_attributes: The attributes that you want your user pool to automatically verify. For more information, see `Verifying contact information at sign-up <https://docs.aws.amazon.com/cognito/latest/developerguide/signing-up-users-in-your-app.html#allowing-users-to-sign-up-and-confirm-themselves>`_ .
+        :param dcr_configuration: 
         :param deletion_protection: When active, ``DeletionProtection`` prevents accidental deletion of your user pool. Before you can delete a user pool that you have protected against deletion, you must deactivate this feature. When you try to delete a protected user pool in a ``DeleteUserPool`` API request, Amazon Cognito returns an ``InvalidParameterException`` error. To delete a protected user pool, send a new ``DeleteUserPool`` request after you deactivate deletion protection in an ``UpdateUserPool`` API request.
         :param device_configuration: The device-remembering configuration for a user pool. Device remembering or device tracking is a "Remember me on this device" option for user pools that perform authentication with the device key of a trusted device in the back end, instead of a user-provided MFA code. For more information about device authentication, see `Working with user devices in your user pool <https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-device-tracking.html>`_ . A null value indicates that you have deactivated device remembering in your user pool. .. epigraph:: When you provide a value for any ``DeviceConfiguration`` field, you activate the Amazon Cognito device-remembering feature. For more information, see `Working with devices <https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-device-tracking.html>`_ .
         :param email_authentication_message: 
@@ -5803,6 +6124,7 @@ class CfnUserPool(
             admin_create_user_config=admin_create_user_config,
             alias_attributes=alias_attributes,
             auto_verified_attributes=auto_verified_attributes,
+            dcr_configuration=dcr_configuration,
             deletion_protection=deletion_protection,
             device_configuration=device_configuration,
             email_authentication_message=email_authentication_message,
@@ -6072,6 +6394,23 @@ class CfnUserPool(
             type_hints = cached_type_hints(_typecheckingstub__67b5b672ef087a1ed7f05991df5c156df67b6c51d144847ad452e5f52c4bcbe5)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "autoVerifiedAttributes", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="dcrConfiguration")
+    def dcr_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.DcrConfigurationProperty"]]:
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.DcrConfigurationProperty"]], jsii.get(self, "dcrConfiguration"))
+
+    @dcr_configuration.setter
+    def dcr_configuration(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.DcrConfigurationProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1c61197607f9ec47ac74ef8aa95f68846516d8bad8217afd9a34f7445dd77456)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "dcrConfiguration", value)
 
     @builtins.property
     @jsii.member(jsii_name="deletionProtection")
@@ -6872,6 +7211,125 @@ class CfnUserPool(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cognito.CfnUserPool.DcrConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "allowed_scopes": "allowedScopes",
+            "authenticated_grant_types": "authenticatedGrantTypes",
+            "enable_status": "enableStatus",
+            "open_dcr_enabled": "openDcrEnabled",
+            "open_dcr_grant_types": "openDcrGrantTypes",
+        },
+    )
+    class DcrConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            allowed_scopes: typing.Optional[typing.Sequence[builtins.str]] = None,
+            authenticated_grant_types: typing.Optional[typing.Sequence[builtins.str]] = None,
+            enable_status: typing.Optional[builtins.str] = None,
+            open_dcr_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            open_dcr_grant_types: typing.Optional[typing.Sequence[builtins.str]] = None,
+        ) -> None:
+            '''
+            :param allowed_scopes: 
+            :param authenticated_grant_types: 
+            :param enable_status: 
+            :param open_dcr_enabled: 
+            :param open_dcr_grant_types: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-dcrconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cognito as cognito
+                
+                dcr_configuration_property = cognito.CfnUserPool.DcrConfigurationProperty(
+                    allowed_scopes=["allowedScopes"],
+                    authenticated_grant_types=["authenticatedGrantTypes"],
+                    enable_status="enableStatus",
+                    open_dcr_enabled=False,
+                    open_dcr_grant_types=["openDcrGrantTypes"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__7133b5dfde0380608c45683f6caa06e97bc26a9a9349fb07521ab7f4a4babf7e)
+                check_type(argname="argument allowed_scopes", value=allowed_scopes, expected_type=type_hints["allowed_scopes"])
+                check_type(argname="argument authenticated_grant_types", value=authenticated_grant_types, expected_type=type_hints["authenticated_grant_types"])
+                check_type(argname="argument enable_status", value=enable_status, expected_type=type_hints["enable_status"])
+                check_type(argname="argument open_dcr_enabled", value=open_dcr_enabled, expected_type=type_hints["open_dcr_enabled"])
+                check_type(argname="argument open_dcr_grant_types", value=open_dcr_grant_types, expected_type=type_hints["open_dcr_grant_types"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if allowed_scopes is not None:
+                self._values["allowed_scopes"] = allowed_scopes
+            if authenticated_grant_types is not None:
+                self._values["authenticated_grant_types"] = authenticated_grant_types
+            if enable_status is not None:
+                self._values["enable_status"] = enable_status
+            if open_dcr_enabled is not None:
+                self._values["open_dcr_enabled"] = open_dcr_enabled
+            if open_dcr_grant_types is not None:
+                self._values["open_dcr_grant_types"] = open_dcr_grant_types
+
+        @builtins.property
+        def allowed_scopes(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-dcrconfiguration.html#cfn-cognito-userpool-dcrconfiguration-allowedscopes
+            '''
+            result = self._values.get("allowed_scopes")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def authenticated_grant_types(
+            self,
+        ) -> typing.Optional[typing.List[builtins.str]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-dcrconfiguration.html#cfn-cognito-userpool-dcrconfiguration-authenticatedgranttypes
+            '''
+            result = self._values.get("authenticated_grant_types")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def enable_status(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-dcrconfiguration.html#cfn-cognito-userpool-dcrconfiguration-enablestatus
+            '''
+            result = self._values.get("enable_status")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def open_dcr_enabled(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-dcrconfiguration.html#cfn-cognito-userpool-dcrconfiguration-opendcrenabled
+            '''
+            result = self._values.get("open_dcr_enabled")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        @builtins.property
+        def open_dcr_grant_types(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-dcrconfiguration.html#cfn-cognito-userpool-dcrconfiguration-opendcrgranttypes
+            '''
+            result = self._values.get("open_dcr_grant_types")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DcrConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_cognito.CfnUserPool.DeviceConfigurationProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -6999,7 +7457,7 @@ class CfnUserPool(
                 email_configuration_property = cognito.CfnUserPool.EmailConfigurationProperty(
                     configuration_set="configurationSet",
                     email_sending_account="emailSendingAccount",
-                    from="from",
+                    from_="from",
                     reply_to_email_address="replyToEmailAddress",
                     source_arn="sourceArn"
                 )
@@ -12229,6 +12687,7 @@ class CfnUserPoolIdentityProviderProps:
         "admin_create_user_config": "adminCreateUserConfig",
         "alias_attributes": "aliasAttributes",
         "auto_verified_attributes": "autoVerifiedAttributes",
+        "dcr_configuration": "dcrConfiguration",
         "deletion_protection": "deletionProtection",
         "device_configuration": "deviceConfiguration",
         "email_authentication_message": "emailAuthenticationMessage",
@@ -12267,6 +12726,7 @@ class CfnUserPoolProps:
         admin_create_user_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.AdminCreateUserConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         alias_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
         auto_verified_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
+        dcr_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.DcrConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         deletion_protection: typing.Optional[builtins.str] = None,
         device_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.DeviceConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         email_authentication_message: typing.Optional[builtins.str] = None,
@@ -12302,6 +12762,7 @@ class CfnUserPoolProps:
         :param admin_create_user_config: The settings for administrator creation of users in a user pool. Contains settings for allowing user sign-up, customizing invitation messages to new users, and the amount of time before temporary passwords expire.
         :param alias_attributes: Attributes supported as an alias for this user pool. For more information about alias attributes, see `Customizing sign-in attributes <https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-attributes.html#user-pool-settings-aliases>`_ .
         :param auto_verified_attributes: The attributes that you want your user pool to automatically verify. For more information, see `Verifying contact information at sign-up <https://docs.aws.amazon.com/cognito/latest/developerguide/signing-up-users-in-your-app.html#allowing-users-to-sign-up-and-confirm-themselves>`_ .
+        :param dcr_configuration: 
         :param deletion_protection: When active, ``DeletionProtection`` prevents accidental deletion of your user pool. Before you can delete a user pool that you have protected against deletion, you must deactivate this feature. When you try to delete a protected user pool in a ``DeleteUserPool`` API request, Amazon Cognito returns an ``InvalidParameterException`` error. To delete a protected user pool, send a new ``DeleteUserPool`` request after you deactivate deletion protection in an ``UpdateUserPool`` API request.
         :param device_configuration: The device-remembering configuration for a user pool. Device remembering or device tracking is a "Remember me on this device" option for user pools that perform authentication with the device key of a trusted device in the back end, instead of a user-provided MFA code. For more information about device authentication, see `Working with user devices in your user pool <https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-device-tracking.html>`_ . A null value indicates that you have deactivated device remembering in your user pool. .. epigraph:: When you provide a value for any ``DeviceConfiguration`` field, you activate the Amazon Cognito device-remembering feature. For more information, see `Working with devices <https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-device-tracking.html>`_ .
         :param email_authentication_message: 
@@ -12360,6 +12821,13 @@ class CfnUserPoolProps:
                 ),
                 alias_attributes=["aliasAttributes"],
                 auto_verified_attributes=["autoVerifiedAttributes"],
+                dcr_configuration=cognito.CfnUserPool.DcrConfigurationProperty(
+                    allowed_scopes=["allowedScopes"],
+                    authenticated_grant_types=["authenticatedGrantTypes"],
+                    enable_status="enableStatus",
+                    open_dcr_enabled=False,
+                    open_dcr_grant_types=["openDcrGrantTypes"]
+                ),
                 deletion_protection="deletionProtection",
                 device_configuration=cognito.CfnUserPool.DeviceConfigurationProperty(
                     challenge_required_on_new_device=False,
@@ -12370,7 +12838,7 @@ class CfnUserPoolProps:
                 email_configuration=cognito.CfnUserPool.EmailConfigurationProperty(
                     configuration_set="configurationSet",
                     email_sending_account="emailSendingAccount",
-                    from="from",
+                    from_="from",
                     reply_to_email_address="replyToEmailAddress",
                     source_arn="sourceArn"
                 ),
@@ -12496,6 +12964,7 @@ class CfnUserPoolProps:
             check_type(argname="argument admin_create_user_config", value=admin_create_user_config, expected_type=type_hints["admin_create_user_config"])
             check_type(argname="argument alias_attributes", value=alias_attributes, expected_type=type_hints["alias_attributes"])
             check_type(argname="argument auto_verified_attributes", value=auto_verified_attributes, expected_type=type_hints["auto_verified_attributes"])
+            check_type(argname="argument dcr_configuration", value=dcr_configuration, expected_type=type_hints["dcr_configuration"])
             check_type(argname="argument deletion_protection", value=deletion_protection, expected_type=type_hints["deletion_protection"])
             check_type(argname="argument device_configuration", value=device_configuration, expected_type=type_hints["device_configuration"])
             check_type(argname="argument email_authentication_message", value=email_authentication_message, expected_type=type_hints["email_authentication_message"])
@@ -12533,6 +13002,8 @@ class CfnUserPoolProps:
             self._values["alias_attributes"] = alias_attributes
         if auto_verified_attributes is not None:
             self._values["auto_verified_attributes"] = auto_verified_attributes
+        if dcr_configuration is not None:
+            self._values["dcr_configuration"] = dcr_configuration
         if deletion_protection is not None:
             self._values["deletion_protection"] = deletion_protection
         if device_configuration is not None:
@@ -12637,6 +13108,16 @@ class CfnUserPoolProps:
         '''
         result = self._values.get("auto_verified_attributes")
         return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+    @builtins.property
+    def dcr_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.DcrConfigurationProperty"]]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cognito-userpool.html#cfn-cognito-userpool-dcrconfiguration
+        '''
+        result = self._values.get("dcr_configuration")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.DcrConfigurationProperty"]], result)
 
     @builtins.property
     def deletion_protection(self) -> typing.Optional[builtins.str]:
@@ -13008,7 +13489,7 @@ class CfnUserPoolRegionalConfigurationAttachment(
             email_configuration=cognito.CfnUserPoolRegionalConfigurationAttachment.EmailConfigurationProperty(
                 configuration_set="configurationSet",
                 email_sending_account="emailSendingAccount",
-                from="from",
+                from_="from",
                 reply_to_email_address="replyToEmailAddress",
                 source_arn="sourceArn"
             ),
@@ -13439,7 +13920,7 @@ class CfnUserPoolRegionalConfigurationAttachment(
                 email_configuration_property = cognito.CfnUserPoolRegionalConfigurationAttachment.EmailConfigurationProperty(
                     configuration_set="configurationSet",
                     email_sending_account="emailSendingAccount",
-                    from="from",
+                    from_="from",
                     reply_to_email_address="replyToEmailAddress",
                     source_arn="sourceArn"
                 )
@@ -14242,7 +14723,7 @@ class CfnUserPoolRegionalConfigurationAttachmentProps:
                 email_configuration=cognito.CfnUserPoolRegionalConfigurationAttachment.EmailConfigurationProperty(
                     configuration_set="configurationSet",
                     email_sending_account="emailSendingAccount",
-                    from="from",
+                    from_="from",
                     reply_to_email_address="replyToEmailAddress",
                     source_arn="sourceArn"
                 ),
@@ -15086,7 +15567,7 @@ class CfnUserPoolRiskConfigurationAttachment(
                         html_body="htmlBody",
                         text_body="textBody"
                     ),
-                    from="from",
+                    from_="from",
                     mfa_email=cognito.CfnUserPoolRiskConfigurationAttachment.NotifyEmailTypeProperty(
                         subject="subject",
         
@@ -15541,7 +16022,7 @@ class CfnUserPoolRiskConfigurationAttachment(
                             html_body="htmlBody",
                             text_body="textBody"
                         ),
-                        from="from",
+                        from_="from",
                         mfa_email=cognito.CfnUserPoolRiskConfigurationAttachment.NotifyEmailTypeProperty(
                             subject="subject",
                 
@@ -15789,7 +16270,7 @@ class CfnUserPoolRiskConfigurationAttachment(
                         html_body="htmlBody",
                         text_body="textBody"
                     ),
-                    from="from",
+                    from_="from",
                     mfa_email=cognito.CfnUserPoolRiskConfigurationAttachment.NotifyEmailTypeProperty(
                         subject="subject",
                 
@@ -16152,7 +16633,7 @@ class CfnUserPoolRiskConfigurationAttachmentProps:
                             html_body="htmlBody",
                             text_body="textBody"
                         ),
-                        from="from",
+                        from_="from",
                         mfa_email=cognito.CfnUserPoolRiskConfigurationAttachment.NotifyEmailTypeProperty(
                             subject="subject",
             
@@ -18243,7 +18724,7 @@ class EmailSettings:
             from aws_cdk import aws_cognito as cognito
             
             email_settings = cognito.EmailSettings(
-                from="from",
+                from_="from",
                 reply_to="replyTo"
             )
         '''
@@ -23846,7 +24327,7 @@ class UserPoolEmailConfig:
             user_pool_email_config = cognito.UserPoolEmailConfig(
                 configuration_set="configurationSet",
                 email_sending_account="emailSendingAccount",
-                from="from",
+                from_="from",
                 reply_to_email_address="replyToEmailAddress",
                 source_arn="sourceArn"
             )
@@ -27999,6 +28480,8 @@ __all__ = [
     "AutoVerifiedAttrs",
     "BaseUrlOptions",
     "BooleanAttribute",
+    "CfnCIMDPolicy",
+    "CfnCIMDPolicyProps",
     "CfnIdentityPool",
     "CfnIdentityPoolPrincipalTag",
     "CfnIdentityPoolPrincipalTagProps",
@@ -28196,6 +28679,78 @@ def _typecheckingstub__d7fb7225ae10a05ff7664a35abd96c1ef10430ed4dad8308ba28708c6
 def _typecheckingstub__108bae0fda2d22e93d38a433ec7ec439788ef3214362d7282ce6bfca76e72635(
     *,
     fips: typing.Optional[builtins.bool] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6d04163e8f635bb583116cc6cce1999a6d66e6ef9beda38cee750e867fe7fe78(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    client_id: builtins.str,
+    policy_name: builtins.str,
+    url_patterns: typing.Sequence[builtins.str],
+    user_pool_id: builtins.str,
+    cache_duration: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7b0dbb8384fcabfc4138b3bff078dd9894edd478813947002f936aefef0d7b86(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0822758c6daa88a9d51c9c51de183280aab53529d90bdd1de1964fad4682a87d(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0b95e7ec58e422f2f9f69ce5cb4362b31f4c9eec26935e6f3213adceeabff168(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1e6a3bc9f70c8efffb26f4c30b494f85ae85c9e9ec32d82246c3a601e9746fc4(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9a3cf87409e316d15ddf19b747f9798bf9da7e49133583720f8d282b3fdf0870(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9492c8e0b6144a43a6a0ddfeffba7d6eaad757d101c1967fed97f1464fa9e6c5(
+    value: typing.List[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__468312a11f95f20bfae3c1b98cef679e9123c94aae2fbce65b4c77c4a0f911c3(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__979c8a4e219640fb5f74bcf7f22d956252c7448e6833859eeeb04fb3178abcd7(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1753177bfa4980f3b89eb48f78fb965434c0e5c55fd6e8c3c62a4cf276c0a051(
+    *,
+    client_id: builtins.str,
+    policy_name: builtins.str,
+    url_patterns: typing.Sequence[builtins.str],
+    user_pool_id: builtins.str,
+    cache_duration: typing.Optional[jsii.Number] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -28774,6 +29329,7 @@ def _typecheckingstub__32d20f28e2758f9a461380e2ed5d06233baf0f45541047ba837f26ebc
     admin_create_user_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.AdminCreateUserConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     alias_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
     auto_verified_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
+    dcr_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.DcrConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     deletion_protection: typing.Optional[builtins.str] = None,
     device_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.DeviceConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     email_authentication_message: typing.Optional[builtins.str] = None,
@@ -28872,6 +29428,12 @@ def _typecheckingstub__cc3f2402f4f88736f7b230549074e49d6aee20281b90dbeeb4a0bb5c0
 
 def _typecheckingstub__67b5b672ef087a1ed7f05991df5c156df67b6c51d144847ad452e5f52c4bcbe5(
     value: typing.Optional[typing.List[builtins.str]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1c61197607f9ec47ac74ef8aa95f68846516d8bad8217afd9a34f7445dd77456(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnUserPool.DcrConfigurationProperty]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -29073,6 +29635,17 @@ def _typecheckingstub__a5d7a0658af79be04111d251e361312d42c0f9017a17b247a2d1638cc
     *,
     lambda_arn: typing.Optional[builtins.str] = None,
     lambda_version: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7133b5dfde0380608c45683f6caa06e97bc26a9a9349fb07521ab7f4a4babf7e(
+    *,
+    allowed_scopes: typing.Optional[typing.Sequence[builtins.str]] = None,
+    authenticated_grant_types: typing.Optional[typing.Sequence[builtins.str]] = None,
+    enable_status: typing.Optional[builtins.str] = None,
+    open_dcr_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    open_dcr_grant_types: typing.Optional[typing.Sequence[builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -29839,6 +30412,7 @@ def _typecheckingstub__00bbdbd31eb8d7342ce9883d0851b853acf61f6b243c0aa4323c025da
     admin_create_user_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.AdminCreateUserConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     alias_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
     auto_verified_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
+    dcr_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.DcrConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     deletion_protection: typing.Optional[builtins.str] = None,
     device_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.DeviceConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     email_authentication_message: typing.Optional[builtins.str] = None,

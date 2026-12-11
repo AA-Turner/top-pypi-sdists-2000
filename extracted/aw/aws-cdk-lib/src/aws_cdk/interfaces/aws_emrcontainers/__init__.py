@@ -93,18 +93,12 @@ class IEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Endpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Endpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="endpointRef")
     def endpoint_ref(self) -> "EndpointReference":
-        '''(experimental) A reference to a Endpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Endpoint resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Endpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Endpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_emrcontainers.IEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="endpointRef")
     def endpoint_ref(self) -> "EndpointReference":
-        '''(experimental) A reference to a Endpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Endpoint resource.'''
         return typing.cast("EndpointReference", jsii.get(self, "endpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IJobTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a JobTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a JobTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="jobTemplateRef")
     def job_template_ref(self) -> "JobTemplateReference":
-        '''(experimental) A reference to a JobTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a JobTemplate resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IJobTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a JobTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a JobTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_emrcontainers.IJobTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="jobTemplateRef")
     def job_template_ref(self) -> "JobTemplateReference":
-        '''(experimental) A reference to a JobTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a JobTemplate resource.'''
         return typing.cast("JobTemplateReference", jsii.get(self, "jobTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -185,18 +161,12 @@ class ISecurityConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SecurityConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SecurityConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="securityConfigurationRef")
     def security_configuration_ref(self) -> "SecurityConfigurationReference":
-        '''(experimental) A reference to a SecurityConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SecurityConfiguration resource.'''
         ...
 
 
@@ -204,20 +174,14 @@ class _ISecurityConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SecurityConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SecurityConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_emrcontainers.ISecurityConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="securityConfigurationRef")
     def security_configuration_ref(self) -> "SecurityConfigurationReference":
-        '''(experimental) A reference to a SecurityConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SecurityConfiguration resource.'''
         return typing.cast("SecurityConfigurationReference", jsii.get(self, "securityConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -232,18 +196,12 @@ class IVirtualClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VirtualCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VirtualCluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="virtualClusterRef")
     def virtual_cluster_ref(self) -> "VirtualClusterReference":
-        '''(experimental) A reference to a VirtualCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VirtualCluster resource.'''
         ...
 
 
@@ -251,20 +209,14 @@ class _IVirtualClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VirtualCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VirtualCluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_emrcontainers.IVirtualClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="virtualClusterRef")
     def virtual_cluster_ref(self) -> "VirtualClusterReference":
-        '''(experimental) A reference to a VirtualCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VirtualCluster resource.'''
         return typing.cast("VirtualClusterReference", jsii.get(self, "virtualClusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

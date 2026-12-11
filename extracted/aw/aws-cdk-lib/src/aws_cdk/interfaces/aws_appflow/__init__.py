@@ -240,18 +240,12 @@ class IConnectorProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConnectorProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConnectorProfile.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectorProfileRef")
     def connector_profile_ref(self) -> "ConnectorProfileReference":
-        '''(experimental) A reference to a ConnectorProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConnectorProfile resource.'''
         ...
 
 
@@ -259,20 +253,14 @@ class _IConnectorProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConnectorProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConnectorProfile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appflow.IConnectorProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectorProfileRef")
     def connector_profile_ref(self) -> "ConnectorProfileReference":
-        '''(experimental) A reference to a ConnectorProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConnectorProfile resource.'''
         return typing.cast("ConnectorProfileReference", jsii.get(self, "connectorProfileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -285,18 +273,12 @@ class IConnectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connector.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectorRef")
     def connector_ref(self) -> "ConnectorReference":
-        '''(experimental) A reference to a Connector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connector resource.'''
         ...
 
 
@@ -304,20 +286,14 @@ class _IConnectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appflow.IConnectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectorRef")
     def connector_ref(self) -> "ConnectorReference":
-        '''(experimental) A reference to a Connector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connector resource.'''
         return typing.cast("ConnectorReference", jsii.get(self, "connectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -330,18 +306,12 @@ class IFlowRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Flow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Flow.'''
 
     @builtins.property
     @jsii.member(jsii_name="flowRef")
     def flow_ref(self) -> "FlowReference":
-        '''(experimental) A reference to a Flow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Flow resource.'''
         ...
 
 
@@ -349,20 +319,14 @@ class _IFlowRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Flow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Flow.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appflow.IFlowRef"
 
     @builtins.property
     @jsii.member(jsii_name="flowRef")
     def flow_ref(self) -> "FlowReference":
-        '''(experimental) A reference to a Flow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Flow resource.'''
         return typing.cast("FlowReference", jsii.get(self, "flowRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

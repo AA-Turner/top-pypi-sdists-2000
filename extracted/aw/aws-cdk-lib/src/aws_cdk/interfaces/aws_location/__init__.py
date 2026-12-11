@@ -172,18 +172,12 @@ class IAPIKeyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a APIKey.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a APIKey.'''
 
     @builtins.property
     @jsii.member(jsii_name="apiKeyRef")
     def api_key_ref(self) -> "APIKeyReference":
-        '''(experimental) A reference to a APIKey resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a APIKey resource.'''
         ...
 
 
@@ -191,20 +185,14 @@ class _IAPIKeyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a APIKey.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a APIKey.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_location.IAPIKeyRef"
 
     @builtins.property
     @jsii.member(jsii_name="apiKeyRef")
     def api_key_ref(self) -> "APIKeyReference":
-        '''(experimental) A reference to a APIKey resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a APIKey resource.'''
         return typing.cast("APIKeyReference", jsii.get(self, "apiKeyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -217,18 +205,12 @@ class IGeofenceCollectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GeofenceCollection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GeofenceCollection.'''
 
     @builtins.property
     @jsii.member(jsii_name="geofenceCollectionRef")
     def geofence_collection_ref(self) -> "GeofenceCollectionReference":
-        '''(experimental) A reference to a GeofenceCollection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GeofenceCollection resource.'''
         ...
 
 
@@ -236,20 +218,14 @@ class _IGeofenceCollectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GeofenceCollection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GeofenceCollection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_location.IGeofenceCollectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="geofenceCollectionRef")
     def geofence_collection_ref(self) -> "GeofenceCollectionReference":
-        '''(experimental) A reference to a GeofenceCollection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GeofenceCollection resource.'''
         return typing.cast("GeofenceCollectionReference", jsii.get(self, "geofenceCollectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -262,18 +238,12 @@ class IMapRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Map.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Map.'''
 
     @builtins.property
     @jsii.member(jsii_name="mapRef")
     def map_ref(self) -> "MapReference":
-        '''(experimental) A reference to a Map resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Map resource.'''
         ...
 
 
@@ -281,20 +251,14 @@ class _IMapRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Map.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Map.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_location.IMapRef"
 
     @builtins.property
     @jsii.member(jsii_name="mapRef")
     def map_ref(self) -> "MapReference":
-        '''(experimental) A reference to a Map resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Map resource.'''
         return typing.cast("MapReference", jsii.get(self, "mapRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -307,18 +271,12 @@ class IPlaceIndexRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PlaceIndex.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PlaceIndex.'''
 
     @builtins.property
     @jsii.member(jsii_name="placeIndexRef")
     def place_index_ref(self) -> "PlaceIndexReference":
-        '''(experimental) A reference to a PlaceIndex resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PlaceIndex resource.'''
         ...
 
 
@@ -326,20 +284,14 @@ class _IPlaceIndexRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PlaceIndex.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PlaceIndex.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_location.IPlaceIndexRef"
 
     @builtins.property
     @jsii.member(jsii_name="placeIndexRef")
     def place_index_ref(self) -> "PlaceIndexReference":
-        '''(experimental) A reference to a PlaceIndex resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PlaceIndex resource.'''
         return typing.cast("PlaceIndexReference", jsii.get(self, "placeIndexRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -352,18 +304,12 @@ class IRouteCalculatorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RouteCalculator.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RouteCalculator.'''
 
     @builtins.property
     @jsii.member(jsii_name="routeCalculatorRef")
     def route_calculator_ref(self) -> "RouteCalculatorReference":
-        '''(experimental) A reference to a RouteCalculator resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RouteCalculator resource.'''
         ...
 
 
@@ -371,20 +317,14 @@ class _IRouteCalculatorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RouteCalculator.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RouteCalculator.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_location.IRouteCalculatorRef"
 
     @builtins.property
     @jsii.member(jsii_name="routeCalculatorRef")
     def route_calculator_ref(self) -> "RouteCalculatorReference":
-        '''(experimental) A reference to a RouteCalculator resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RouteCalculator resource.'''
         return typing.cast("RouteCalculatorReference", jsii.get(self, "routeCalculatorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -397,18 +337,12 @@ class ITrackerConsumerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrackerConsumer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrackerConsumer.'''
 
     @builtins.property
     @jsii.member(jsii_name="trackerConsumerRef")
     def tracker_consumer_ref(self) -> "TrackerConsumerReference":
-        '''(experimental) A reference to a TrackerConsumer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrackerConsumer resource.'''
         ...
 
 
@@ -416,20 +350,14 @@ class _ITrackerConsumerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrackerConsumer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrackerConsumer.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_location.ITrackerConsumerRef"
 
     @builtins.property
     @jsii.member(jsii_name="trackerConsumerRef")
     def tracker_consumer_ref(self) -> "TrackerConsumerReference":
-        '''(experimental) A reference to a TrackerConsumer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrackerConsumer resource.'''
         return typing.cast("TrackerConsumerReference", jsii.get(self, "trackerConsumerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -442,18 +370,12 @@ class ITrackerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Tracker.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Tracker.'''
 
     @builtins.property
     @jsii.member(jsii_name="trackerRef")
     def tracker_ref(self) -> "TrackerReference":
-        '''(experimental) A reference to a Tracker resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Tracker resource.'''
         ...
 
 
@@ -461,20 +383,14 @@ class _ITrackerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Tracker.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Tracker.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_location.ITrackerRef"
 
     @builtins.property
     @jsii.member(jsii_name="trackerRef")
     def tracker_ref(self) -> "TrackerReference":
-        '''(experimental) A reference to a Tracker resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Tracker resource.'''
         return typing.cast("TrackerReference", jsii.get(self, "trackerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -17,23 +17,154 @@ This module is part of the [AWS Cloud Development Kit](https://github.com/aws/aw
 import aws_cdk.aws_observabilityadmin as observabilityadmin
 ```
 
-<!--BEGIN CFNONLY DISCLAIMER-->
-
-There are no official hand-written ([L2](https://docs.aws.amazon.com/cdk/latest/guide/constructs.html#constructs_lib)) constructs for this service yet. Here are some suggestions on how to proceed:
-
-* Search [Construct Hub for ObservabilityAdmin construct libraries](https://constructs.dev/search?q=observabilityadmin)
-* Use the automatically generated [L1](https://docs.aws.amazon.com/cdk/latest/guide/constructs.html#constructs_l1_using) constructs, in the same way you would use [the CloudFormation AWS::ObservabilityAdmin resources](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/AWS_ObservabilityAdmin.html) directly.
-
-<!--BEGIN CFNONLY DISCLAIMER-->
-
-There are no hand-written ([L2](https://docs.aws.amazon.com/cdk/latest/guide/constructs.html#constructs_lib)) constructs for this service yet.
-However, you can still use the automatically generated [L1](https://docs.aws.amazon.com/cdk/latest/guide/constructs.html#constructs_l1_using) constructs, and use this service exactly as you would using CloudFormation directly.
-
 For more information on the resources and properties available for this service, see the [CloudFormation documentation for AWS::ObservabilityAdmin](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/AWS_ObservabilityAdmin.html).
 
 (Read the [CDK Contributing Guide](https://github.com/aws/aws-cdk/blob/main/CONTRIBUTING.md) and submit an RFC if you are interested in contributing to this construct library.)
 
-<!--END CFNONLY DISCLAIMER-->
+## Dataset integrations
+
+A dataset integration lets CloudWatch Logs forward the logs and traces of an account and Region into the CloudWatch Dataset of
+that account and Region, where CloudWatch Omni spaces read them. The integration has one setting: the execution role that
+CloudWatch Logs assumes to read your log groups and write records into the Dataset.
+
+An account and Region have at most one dataset integration, and forwarding stays in that account and Region.
+
+See [Send telemetry to CloudWatch Omni](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/omni-send-telemetry.html)
+for the service behavior.
+
+### Creating a dataset integration
+
+The `DatasetIntegration` construct turns on forwarding for the account and Region of its stack. All props are optional.
+
+```python
+observabilityadmin.DatasetIntegration(self, "DatasetIntegration")
+```
+
+This creates the execution role that CloudWatch Logs assumes. Only `logs.amazonaws.com` can assume the role, and only on
+behalf of the dataset integration in the stack's account and Region (the `aws:SourceAccount` and `aws:SourceArn`
+conditions, see [IAM role behavior](#iam-role-behavior)). The role allows `logs:IntegrateWithDataset` on every log group in
+the stack's account and Region, so every log group there is forwarded, and `cloudwatch:PutRecords` on the account's Dataset
+in that Region, which writes the records into the Dataset. The construct passes the role to the integration and creates the
+integration after the role's policy.
+
+### Choosing which log groups are forwarded
+
+The `logGroups` prop selects the log groups that are forwarded, and the `excludeLogGroups` prop removes log groups from that
+selection. The dataset integration resource has no log group setting: the execution role's `logs:IntegrateWithDataset`
+permissions decide which log groups forward, and the construct writes those permissions for you.
+
+```python
+# app_log_group: logs.ILogGroupRef
+# audit_log_group: logs.ILogGroupRef
+
+
+observabilityadmin.DatasetIntegration(self, "DatasetIntegration",
+    log_groups=observabilityadmin.LogGroupSelection.from_log_groups([app_log_group, audit_log_group])
+)
+```
+
+`LogGroupSelection.all()` is the default for `logGroups`. It allows `logs:IntegrateWithDataset` on
+`arn:<partition>:logs:<region>:<account>:log-group:*`. `LogGroupSelection.fromLogGroups()` allows it on
+`arn:<partition>:logs:<region>:<account>:log-group:<log group name>` for each log group, and the log groups must be in the
+account and Region. `LogGroupSelection.fromNamePrefixes()` allows it on `log-group:<prefix>*` for each prefix.
+
+To forward every log group except some, keep the default and set `excludeLogGroups`:
+
+```python
+observabilityadmin.DatasetIntegration(self, "DatasetIntegration",
+    exclude_log_groups=observabilityadmin.LogGroupSelection.from_name_prefixes(["/aws/lambda/test-"])
+)
+```
+
+`excludeLogGroups` adds a statement to the execution role that denies `logs:IntegrateWithDataset` on the selected log
+groups. An explicit deny overrides any allow (see [Policy evaluation
+logic](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html)), so an excluded log group
+is not forwarded even when another statement on the role allows it, such as one added with `addToRolePolicy()`. For each log
+group of `fromLogGroups()`, the statement names both `log-group:<log group name>` and `log-group:<log group name>:*`. A name
+prefix ends with `*`, which matches both forms. Each excluded log group adds two ARNs to the role's policy, and [IAM limits
+the size of a role's policies](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html), so use name
+prefixes for long lists. `excludeLogGroups` cannot be `LogGroupSelection.all()`.
+
+### Using your own execution role
+
+Pass `role` to use an execution role that you manage. The prop accepts `iam.IRoleRef & iam.IGrantable`, so any `iam.IRole`
+works.
+
+```python
+role = iam.Role(self, "ForwardingRole",
+    assumed_by=observabilityadmin.DatasetIntegration.execution_role_principal(self)
+)
+
+observabilityadmin.DatasetIntegration(self, "DatasetIntegration", role=role)
+```
+
+When you supply a role that can be modified, the construct adds the same permissions as for a role it creates:
+`cloudwatch:PutRecords`, `logs:IntegrateWithDataset` for the log groups in `logGroups` (every log group in the account when
+you omit it), the statement that denies it for `excludeLogGroups`, and the key statement when you set
+`datasetEncryptionKey`. For a role that cannot be modified, such as one imported with `mutable: false`, the construct adds
+none of these statements, and the role must already carry them.
+
+### IAM role behavior
+
+The execution role trusts `logs.amazonaws.com` on two conditions: `aws:SourceAccount` equals the stack's account, and
+`aws:SourceArn` matches `arn:<partition>:observabilityadmin:<region>:<account>:dataset-integration/default`, the ARN of the
+stack's account and Region's dataset integration. A role trusts the integration of one Region only, so a Region needs its
+own execution role. `DatasetIntegration.executionRolePrincipal()` returns this principal, so a role you define yourself can
+trust the same principal.
+
+Use `addToRolePolicy()` to add more statements to the execution role.
+
+### Datasets encrypted with a customer managed key
+
+When the Dataset is encrypted with a customer managed key, pass the key as `datasetEncryptionKey`.
+
+```python
+# key: kms.IKeyRef
+
+
+observabilityadmin.DatasetIntegration(self, "DatasetIntegration",
+    dataset_encryption_key=key
+)
+```
+
+The construct grants the execution role `kms:Decrypt` on the key, with two conditions from [Data encryption in CloudWatch
+Omni](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/omni-data-encryption-in-cloudwatch-omni.html):
+`kms:EncryptionContext:aws:cloudwatch:arn` equal to the Dataset ARN, and `kms:ViaService` equal to
+`cloudwatch.<region>.amazonaws.com`. It does not change the Dataset's encryption or the key policy. The key policy must let
+IAM policies grant access to the key, as the default `kms.Key` policy does, or it must allow the execution role directly.
+
+### Referencing a dataset integration
+
+```python
+# role: iam.IRole
+
+
+by_arn = observabilityadmin.DatasetIntegration.from_dataset_integration_arn(self, "ByArn", "arn:aws:observabilityadmin:us-east-1:123456789012:dataset-integration/default")
+
+with_role = observabilityadmin.DatasetIntegration.from_dataset_integration_attributes(self, "WithRole",
+    dataset_integration_arn="arn:aws:observabilityadmin:us-east-1:123456789012:dataset-integration/default",
+    role=role
+)
+```
+
+A reference without a role has no execution role to change, so `addToRolePolicy()` adds a warning instead.
+
+### Dataset integration removal and replacement
+
+The integration uses the CloudFormation default and is deleted with the stack. Deleting the integration stops all forwarding
+in the account and Region. To keep forwarding when the stack is deleted, retain the integration.
+
+```python
+integration = observabilityadmin.DatasetIntegration(self, "DatasetIntegration")
+integration.apply_removal_policy(RemovalPolicy.RETAIN)
+```
+
+> **Warning:** An account and Region can have only one dataset integration. The construct throws when an app defines two
+> integrations in the same stack, or in two stacks with the same account and Region. Creating a second one in the account
+> fails at deployment with a `ConflictException`. Changing the construct ID, or moving the construct in the tree, gives the
+> integration a new logical ID. The deployment is then expected to fail with a conflict, because CloudFormation creates the
+> new integration before it deletes the old one. If an integration was created in the console, delete it before the stack
+> creates one.
 '''
 from __future__ import annotations
 
@@ -68,11 +199,19 @@ class _LazyImport:
 if typing.TYPE_CHECKING:
 
     import aws_cdk as _aws_cdk_0cae9daa
+    import aws_cdk.aws_iam as _aws_iam_1f54b5e8
+    import aws_cdk.interfaces.aws_iam as _aws_iam_632e20f6
+    import aws_cdk.interfaces.aws_kms as _aws_kms_18db7412
+    import aws_cdk.interfaces.aws_logs as _aws_logs_8e99d4be
     import aws_cdk.interfaces.aws_observabilityadmin as _aws_observabilityadmin_3e93009d
     import constructs as _constructs_77d1e7e8
 else:
 
     _aws_cdk_0cae9daa = _LazyImport("aws_cdk")
+    _aws_iam_1f54b5e8 = _LazyImport("aws_cdk.aws_iam")
+    _aws_iam_632e20f6 = _LazyImport("aws_cdk.interfaces.aws_iam")
+    _aws_kms_18db7412 = _LazyImport("aws_cdk.interfaces.aws_kms")
+    _aws_logs_8e99d4be = _LazyImport("aws_cdk.interfaces.aws_logs")
     _aws_observabilityadmin_3e93009d = _LazyImport("aws_cdk.interfaces.aws_observabilityadmin")
     _constructs_77d1e7e8 = _LazyImport("constructs")
 
@@ -7671,6 +7810,548 @@ class CfnTelemetryRuleProps:
         )
 
 
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_observabilityadmin.DatasetIntegrationAttributes",
+    jsii_struct_bases=[],
+    name_mapping={"dataset_integration_arn": "datasetIntegrationArn", "role": "role"},
+)
+class DatasetIntegrationAttributes:
+    def __init__(
+        self,
+        *,
+        dataset_integration_arn: builtins.str,
+        role: typing.Optional['_IRoleRef_IGrantable'] = None,
+    ) -> None:
+        '''Attributes for referencing an existing dataset integration.
+
+        :param dataset_integration_arn: The ARN of the dataset integration.
+        :param role: The execution role that the dataset integration uses. Default: - no role
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # role: iam.IRole
+            
+            
+            by_arn = observabilityadmin.DatasetIntegration.from_dataset_integration_arn(self, "ByArn", "arn:aws:observabilityadmin:us-east-1:123456789012:dataset-integration/default")
+            
+            with_role = observabilityadmin.DatasetIntegration.from_dataset_integration_attributes(self, "WithRole",
+                dataset_integration_arn="arn:aws:observabilityadmin:us-east-1:123456789012:dataset-integration/default",
+                role=role
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__de436d5c0cfc1f395916ec53764d59ce21b721bb42a4befd30192d68b4b5494d)
+            check_type(argname="argument dataset_integration_arn", value=dataset_integration_arn, expected_type=type_hints["dataset_integration_arn"])
+            check_type(argname="argument role", value=role, expected_type=type_hints["role"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "dataset_integration_arn": dataset_integration_arn,
+        }
+        if role is not None:
+            self._values["role"] = role
+
+    @builtins.property
+    def dataset_integration_arn(self) -> builtins.str:
+        '''The ARN of the dataset integration.'''
+        result = self._values.get("dataset_integration_arn")
+        assert result is not None, "Required property 'dataset_integration_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def role(self) -> typing.Optional['_IRoleRef_IGrantable']:
+        '''The execution role that the dataset integration uses.
+
+        :default: - no role
+        '''
+        result = self._values.get("role")
+        return typing.cast(typing.Optional['_IRoleRef_IGrantable'], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "DatasetIntegrationAttributes(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_observabilityadmin.DatasetIntegrationProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "dataset_encryption_key": "datasetEncryptionKey",
+        "exclude_log_groups": "excludeLogGroups",
+        "log_groups": "logGroups",
+        "role": "role",
+        "tags": "tags",
+    },
+)
+class DatasetIntegrationProps:
+    def __init__(
+        self,
+        *,
+        dataset_encryption_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
+        exclude_log_groups: typing.Optional["LogGroupSelection"] = None,
+        log_groups: typing.Optional["LogGroupSelection"] = None,
+        role: typing.Optional['_IRoleRef_IGrantable'] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''Properties for a dataset integration.
+
+        :param dataset_encryption_key: The customer managed key that the Dataset is encrypted with. The construct grants the execution role access to this key. It does not change the Dataset's encryption. Default: - no key permissions are added
+        :param exclude_log_groups: Log groups that are never forwarded, even when ``logGroups`` selects them. The construct adds a statement that denies ``logs:IntegrateWithDataset`` on them to the execution role. Must not be ``LogGroupSelection.all()``. Default: - no log groups are excluded
+        :param log_groups: The log groups that are forwarded, apart from those in ``excludeLogGroups``. The selection shapes the execution role's identity policy; the dataset integration resource itself has no log group setting. Default: - every log group in the stack's account and Region, for the role that the construct creates and for a supplied role that it can modify.
+        :param role: The execution role that CloudWatch Logs assumes to forward logs and traces into the Dataset. It must let ``logs.amazonaws.com`` assume it on behalf of this integration, for example by trusting the principal that ``DatasetIntegration.executionRolePrincipal()`` returns. Default: - a role is created
+        :param tags: Tags for the dataset integration. Default: - no tags
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # key: kms.IKeyRef
+            
+            
+            observabilityadmin.DatasetIntegration(self, "DatasetIntegration",
+                dataset_encryption_key=key
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__64a8d7de5ee83eace79d7b1d9dffc652849d7cb22e524bedae421e878bf13aaa)
+            check_type(argname="argument dataset_encryption_key", value=dataset_encryption_key, expected_type=type_hints["dataset_encryption_key"])
+            check_type(argname="argument exclude_log_groups", value=exclude_log_groups, expected_type=type_hints["exclude_log_groups"])
+            check_type(argname="argument log_groups", value=log_groups, expected_type=type_hints["log_groups"])
+            check_type(argname="argument role", value=role, expected_type=type_hints["role"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {}
+        if dataset_encryption_key is not None:
+            self._values["dataset_encryption_key"] = dataset_encryption_key
+        if exclude_log_groups is not None:
+            self._values["exclude_log_groups"] = exclude_log_groups
+        if log_groups is not None:
+            self._values["log_groups"] = log_groups
+        if role is not None:
+            self._values["role"] = role
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def dataset_encryption_key(self) -> typing.Optional["_aws_kms_18db7412.IKeyRef"]:
+        '''The customer managed key that the Dataset is encrypted with.
+
+        The construct grants the execution role access to this key. It does not change the
+        Dataset's encryption.
+
+        :default: - no key permissions are added
+        '''
+        result = self._values.get("dataset_encryption_key")
+        return typing.cast(typing.Optional["_aws_kms_18db7412.IKeyRef"], result)
+
+    @builtins.property
+    def exclude_log_groups(self) -> typing.Optional["LogGroupSelection"]:
+        '''Log groups that are never forwarded, even when ``logGroups`` selects them.
+
+        The construct adds a statement that denies ``logs:IntegrateWithDataset`` on them to the
+        execution role. Must not be ``LogGroupSelection.all()``.
+
+        :default: - no log groups are excluded
+        '''
+        result = self._values.get("exclude_log_groups")
+        return typing.cast(typing.Optional["LogGroupSelection"], result)
+
+    @builtins.property
+    def log_groups(self) -> typing.Optional["LogGroupSelection"]:
+        '''The log groups that are forwarded, apart from those in ``excludeLogGroups``.
+
+        The selection shapes the execution role's identity policy; the dataset integration resource
+        itself has no log group setting.
+
+        :default:
+
+        - every log group in the stack's account and Region, for the role that the construct
+        creates and for a supplied role that it can modify.
+        '''
+        result = self._values.get("log_groups")
+        return typing.cast(typing.Optional["LogGroupSelection"], result)
+
+    @builtins.property
+    def role(self) -> typing.Optional['_IRoleRef_IGrantable']:
+        '''The execution role that CloudWatch Logs assumes to forward logs and traces into the Dataset.
+
+        It must let ``logs.amazonaws.com`` assume it on behalf of this integration, for example by
+        trusting the principal that ``DatasetIntegration.executionRolePrincipal()`` returns.
+
+        :default: - a role is created
+        '''
+        result = self._values.get("role")
+        return typing.cast(typing.Optional['_IRoleRef_IGrantable'], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Tags for the dataset integration.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "DatasetIntegrationProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.aws_observabilityadmin.IDatasetIntegration")
+class IDatasetIntegration(
+    _aws_cdk_0cae9daa.IResource,
+    _aws_observabilityadmin_3e93009d.IDatasetIntegrationRef,
+    _aws_iam_1f54b5e8.IGrantable,
+    typing_extensions.Protocol,
+):
+    '''A CloudWatch dataset integration, defined in this app or referenced.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="datasetIntegrationArn")
+    def dataset_integration_arn(self) -> builtins.str:
+        '''The ARN of the dataset integration.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="role")
+    def role(self) -> typing.Optional["_aws_iam_632e20f6.IRoleRef"]:
+        '''The execution role that CloudWatch Logs assumes to forward logs and traces.
+
+        Undefined for a referenced integration without a role.
+        '''
+        ...
+
+    @jsii.member(jsii_name="addToRolePolicy")
+    def add_to_role_policy(
+        self,
+        statement: "_aws_iam_1f54b5e8.PolicyStatement",
+    ) -> None:
+        '''Adds a statement to the execution role's identity policy.
+
+        Adds nothing when there is no role or the role cannot be modified.
+
+        :param statement: -
+        '''
+        ...
+
+
+class _IDatasetIntegrationProxy(
+    jsii.proxy_for(_aws_cdk_0cae9daa.IResource), # type: ignore[misc]
+    jsii.proxy_for(_aws_observabilityadmin_3e93009d.IDatasetIntegrationRef), # type: ignore[misc]
+    jsii.proxy_for(_aws_iam_1f54b5e8.IGrantable), # type: ignore[misc]
+):
+    '''A CloudWatch dataset integration, defined in this app or referenced.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.aws_observabilityadmin.IDatasetIntegration"
+
+    @builtins.property
+    @jsii.member(jsii_name="datasetIntegrationArn")
+    def dataset_integration_arn(self) -> builtins.str:
+        '''The ARN of the dataset integration.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "datasetIntegrationArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="role")
+    def role(self) -> typing.Optional["_aws_iam_632e20f6.IRoleRef"]:
+        '''The execution role that CloudWatch Logs assumes to forward logs and traces.
+
+        Undefined for a referenced integration without a role.
+        '''
+        return typing.cast(typing.Optional["_aws_iam_632e20f6.IRoleRef"], jsii.get(self, "role"))
+
+    @jsii.member(jsii_name="addToRolePolicy")
+    def add_to_role_policy(
+        self,
+        statement: "_aws_iam_1f54b5e8.PolicyStatement",
+    ) -> None:
+        '''Adds a statement to the execution role's identity policy.
+
+        Adds nothing when there is no role or the role cannot be modified.
+
+        :param statement: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c35befe0d5b91a7e0b82999cb57ac3914c0e386c0b8bbee3608ad334079fcaaf)
+            check_type(argname="argument statement", value=statement, expected_type=type_hints["statement"])
+        return typing.cast(None, jsii.invoke(self, "addToRolePolicy", [statement]))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IDatasetIntegration).__jsii_proxy_class__ = lambda : _IDatasetIntegrationProxy
+
+
+class LogGroupSelection(
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_observabilityadmin.LogGroupSelection",
+):
+    '''A set of log groups, for the ``logGroups`` and ``excludeLogGroups`` props of a dataset integration.
+
+    A selection only shapes the identity policy of the integration's execution role: the
+    integration forwards the log groups that the role may call ``logs:IntegrateWithDataset`` on.
+
+    :exampleMetadata: infused
+
+    Example::
+
+        # app_log_group: logs.ILogGroupRef
+        # audit_log_group: logs.ILogGroupRef
+        
+        
+        observabilityadmin.DatasetIntegration(self, "DatasetIntegration",
+            log_groups=observabilityadmin.LogGroupSelection.from_log_groups([app_log_group, audit_log_group])
+        )
+    '''
+
+    @jsii.member(jsii_name="all")
+    @builtins.classmethod
+    def all(cls) -> "LogGroupSelection":
+        '''Every log group in the account and Region of the dataset integration's stack.'''
+        return typing.cast("LogGroupSelection", jsii.sinvoke(cls, "all", []))
+
+    @jsii.member(jsii_name="fromLogGroups")
+    @builtins.classmethod
+    def from_log_groups(
+        cls,
+        log_groups: typing.Sequence["_aws_logs_8e99d4be.ILogGroupRef"],
+    ) -> "LogGroupSelection":
+        '''These log groups.
+
+        They must be in the account and Region of the dataset integration's stack.
+
+        :param log_groups: the log groups, at least one.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2f0112b933a2436fa8dc7f7c3ab735c0d4d31c925d93e03a23765ed8380baa00)
+            check_type(argname="argument log_groups", value=log_groups, expected_type=type_hints["log_groups"])
+        return typing.cast("LogGroupSelection", jsii.sinvoke(cls, "fromLogGroups", [log_groups]))
+
+    @jsii.member(jsii_name="fromNamePrefixes")
+    @builtins.classmethod
+    def from_name_prefixes(
+        cls,
+        prefixes: typing.Sequence[builtins.str],
+    ) -> "LogGroupSelection":
+        '''Log groups whose names start with one of these prefixes.
+
+        :param prefixes: the name prefixes, at least one, none of them empty. Each prefix may be a token, but the list itself must not be.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__3e88b5ef4be96c040a5af0923f2e1ae15e6fd35fb318c24fc1a9a98d003704b4)
+            check_type(argname="argument prefixes", value=prefixes, expected_type=type_hints["prefixes"])
+        return typing.cast("LogGroupSelection", jsii.sinvoke(cls, "fromNamePrefixes", [prefixes]))
+
+
+@jsii.implements(IDatasetIntegration)
+class DatasetIntegration(
+    _aws_cdk_0cae9daa.Resource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_observabilityadmin.DatasetIntegration",
+):
+    '''Forwards logs and traces from CloudWatch Logs into the CloudWatch Dataset of the account and Region.
+
+    An account and Region have at most one dataset integration.
+
+    :resource: AWS::ObservabilityAdmin::DatasetIntegration
+    :stateless: true
+    :exampleMetadata: infused
+
+    Example::
+
+        integration = observabilityadmin.DatasetIntegration(self, "DatasetIntegration")
+        integration.apply_removal_policy(RemovalPolicy.RETAIN)
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        dataset_encryption_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
+        exclude_log_groups: typing.Optional["LogGroupSelection"] = None,
+        log_groups: typing.Optional["LogGroupSelection"] = None,
+        role: typing.Optional['_IRoleRef_IGrantable'] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''
+        :param scope: -
+        :param id: -
+        :param dataset_encryption_key: The customer managed key that the Dataset is encrypted with. The construct grants the execution role access to this key. It does not change the Dataset's encryption. Default: - no key permissions are added
+        :param exclude_log_groups: Log groups that are never forwarded, even when ``logGroups`` selects them. The construct adds a statement that denies ``logs:IntegrateWithDataset`` on them to the execution role. Must not be ``LogGroupSelection.all()``. Default: - no log groups are excluded
+        :param log_groups: The log groups that are forwarded, apart from those in ``excludeLogGroups``. The selection shapes the execution role's identity policy; the dataset integration resource itself has no log group setting. Default: - every log group in the stack's account and Region, for the role that the construct creates and for a supplied role that it can modify.
+        :param role: The execution role that CloudWatch Logs assumes to forward logs and traces into the Dataset. It must let ``logs.amazonaws.com`` assume it on behalf of this integration, for example by trusting the principal that ``DatasetIntegration.executionRolePrincipal()`` returns. Default: - a role is created
+        :param tags: Tags for the dataset integration. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__fa7a9cb68d5c03c8272c0253b1bd52ff6a129f30b96e5fb7478596af33b16c61)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = DatasetIntegrationProps(
+            dataset_encryption_key=dataset_encryption_key,
+            exclude_log_groups=exclude_log_groups,
+            log_groups=log_groups,
+            role=role,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="executionRolePrincipal")
+    @builtins.classmethod
+    def execution_role_principal(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+    ) -> "_aws_iam_1f54b5e8.IPrincipal":
+        '''The principal that an execution role must trust.
+
+        ``logs.amazonaws.com``, with an ``aws:SourceAccount`` condition for the account of the scope's
+        stack and an ``aws:SourceArn`` condition for the dataset integration of that account and Region.
+
+        :param scope: a construct in the stack whose account and Region the role is used in.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__507c931f3135adf6fa004bdba575aedf2543b82dca3ab1ea5125842936a90a91)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+        return typing.cast("_aws_iam_1f54b5e8.IPrincipal", jsii.sinvoke(cls, "executionRolePrincipal", [scope]))
+
+    @jsii.member(jsii_name="fromDatasetIntegrationArn")
+    @builtins.classmethod
+    def from_dataset_integration_arn(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        dataset_integration_arn: builtins.str,
+    ) -> "IDatasetIntegration":
+        '''Reference an existing dataset integration by its ARN.
+
+        The reference has no execution role, so ``addToRolePolicy()`` adds nothing.
+
+        :param scope: -
+        :param id: -
+        :param dataset_integration_arn: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2aa9b017a32006d72dbf74fd357c029f33d874f53596c00b522c7ef631faab22)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument dataset_integration_arn", value=dataset_integration_arn, expected_type=type_hints["dataset_integration_arn"])
+        return typing.cast("IDatasetIntegration", jsii.sinvoke(cls, "fromDatasetIntegrationArn", [scope, id, dataset_integration_arn]))
+
+    @jsii.member(jsii_name="fromDatasetIntegrationAttributes")
+    @builtins.classmethod
+    def from_dataset_integration_attributes(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        dataset_integration_arn: builtins.str,
+        role: typing.Optional['_IRoleRef_IGrantable'] = None,
+    ) -> "IDatasetIntegration":
+        '''Reference an existing dataset integration by its attributes.
+
+        :param scope: -
+        :param id: -
+        :param dataset_integration_arn: The ARN of the dataset integration.
+        :param role: The execution role that the dataset integration uses. Default: - no role
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6724e90e61f707699ec2a7e4811bd87b940433fdf665cc852094ab2489e4968f)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        attrs = DatasetIntegrationAttributes(
+            dataset_integration_arn=dataset_integration_arn, role=role
+        )
+
+        return typing.cast("IDatasetIntegration", jsii.sinvoke(cls, "fromDatasetIntegrationAttributes", [scope, id, attrs]))
+
+    @jsii.member(jsii_name="addToRolePolicy")
+    def add_to_role_policy(
+        self,
+        statement: "_aws_iam_1f54b5e8.PolicyStatement",
+    ) -> None:
+        '''Adds a statement to the execution role's identity policy.
+
+        Adds nothing when the role cannot be modified. The integration is created after the policy.
+
+        :param statement: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1c04077a105d6741ccc7c68189db4b0f319a4c3a443aaade817888db1a3b473b)
+            check_type(argname="argument statement", value=statement, expected_type=type_hints["statement"])
+        return typing.cast(None, jsii.invoke(self, "addToRolePolicy", [statement]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="PROPERTY_INJECTION_ID")
+    @builtins.classmethod
+    def PROPERTY_INJECTION_ID(cls) -> builtins.str:
+        '''Uniquely identifies this class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "PROPERTY_INJECTION_ID"))
+
+    @builtins.property
+    @jsii.member(jsii_name="datasetIntegrationArn")
+    def dataset_integration_arn(self) -> builtins.str:
+        '''The ARN of the dataset integration.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "datasetIntegrationArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="datasetIntegrationCreatedAt")
+    def dataset_integration_created_at(self) -> builtins.str:
+        '''The time the dataset integration was created, in ISO 8601 format.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "datasetIntegrationCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="datasetIntegrationRef")
+    def dataset_integration_ref(
+        self,
+    ) -> "_aws_observabilityadmin_3e93009d.DatasetIntegrationReference":
+        '''A reference to a DatasetIntegration resource.'''
+        return typing.cast("_aws_observabilityadmin_3e93009d.DatasetIntegrationReference", jsii.get(self, "datasetIntegrationRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="datasetIntegrationUpdatedAt")
+    def dataset_integration_updated_at(self) -> builtins.str:
+        '''The time the dataset integration was last updated, in ISO 8601 format.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "datasetIntegrationUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="grantPrincipal")
+    def grant_principal(self) -> "_aws_iam_1f54b5e8.IPrincipal":
+        '''The execution role's principal.'''
+        return typing.cast("_aws_iam_1f54b5e8.IPrincipal", jsii.get(self, "grantPrincipal"))
+
+    @builtins.property
+    @jsii.member(jsii_name="role")
+    def role(self) -> typing.Optional["_aws_iam_632e20f6.IRoleRef"]:
+        '''The execution role in use: the one passed in ``role``, or the one the construct created.'''
+        return typing.cast(typing.Optional["_aws_iam_632e20f6.IRoleRef"], jsii.get(self, "role"))
+
+
 __all__ = [
     "CfnDatasetIntegration",
     "CfnDatasetIntegrationProps",
@@ -7686,6 +8367,11 @@ __all__ = [
     "CfnTelemetryPipelinesProps",
     "CfnTelemetryRule",
     "CfnTelemetryRuleProps",
+    "DatasetIntegration",
+    "DatasetIntegrationAttributes",
+    "DatasetIntegrationProps",
+    "IDatasetIntegration",
+    "LogGroupSelection",
 ]
 
 publication.publish()
@@ -8556,3 +9242,89 @@ def _typecheckingstub__7455cb845b044ed569a8ec8407abf811920062f00d1e54ad191e90dc9
 ) -> None:
     """Type checking stubs"""
     pass
+
+def _typecheckingstub__de436d5c0cfc1f395916ec53764d59ce21b721bb42a4befd30192d68b4b5494d(
+    *,
+    dataset_integration_arn: builtins.str,
+    role: typing.Optional['_IRoleRef_IGrantable'] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__64a8d7de5ee83eace79d7b1d9dffc652849d7cb22e524bedae421e878bf13aaa(
+    *,
+    dataset_encryption_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
+    exclude_log_groups: typing.Optional[LogGroupSelection] = None,
+    log_groups: typing.Optional[LogGroupSelection] = None,
+    role: typing.Optional['_IRoleRef_IGrantable'] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c35befe0d5b91a7e0b82999cb57ac3914c0e386c0b8bbee3608ad334079fcaaf(
+    statement: _aws_iam_1f54b5e8.PolicyStatement,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2f0112b933a2436fa8dc7f7c3ab735c0d4d31c925d93e03a23765ed8380baa00(
+    log_groups: typing.Sequence[_aws_logs_8e99d4be.ILogGroupRef],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3e88b5ef4be96c040a5af0923f2e1ae15e6fd35fb318c24fc1a9a98d003704b4(
+    prefixes: typing.Sequence[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__fa7a9cb68d5c03c8272c0253b1bd52ff6a129f30b96e5fb7478596af33b16c61(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    dataset_encryption_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
+    exclude_log_groups: typing.Optional[LogGroupSelection] = None,
+    log_groups: typing.Optional[LogGroupSelection] = None,
+    role: typing.Optional['_IRoleRef_IGrantable'] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__507c931f3135adf6fa004bdba575aedf2543b82dca3ab1ea5125842936a90a91(
+    scope: _constructs_77d1e7e8.Construct,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2aa9b017a32006d72dbf74fd357c029f33d874f53596c00b522c7ef631faab22(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    dataset_integration_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6724e90e61f707699ec2a7e4811bd87b940433fdf665cc852094ab2489e4968f(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    dataset_integration_arn: builtins.str,
+    role: typing.Optional['_IRoleRef_IGrantable'] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1c04077a105d6741ccc7c68189db4b0f319a4c3a443aaade817888db1a3b473b(
+    statement: _aws_iam_1f54b5e8.PolicyStatement,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+class _IRoleRef_IGrantable(_aws_iam_632e20f6.IRoleRef, _aws_iam_1f54b5e8.IGrantable, typing_extensions.Protocol):
+    pass
+
+for cls in [IDatasetIntegration, _IRoleRef_IGrantable]:
+    typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

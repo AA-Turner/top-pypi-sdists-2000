@@ -456,18 +456,12 @@ class IClusterParameterGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterParameterGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterParameterGroupRef")
     def cluster_parameter_group_ref(self) -> "ClusterParameterGroupReference":
-        '''(experimental) A reference to a ClusterParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterParameterGroup resource.'''
         ...
 
 
@@ -475,20 +469,14 @@ class _IClusterParameterGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterParameterGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IClusterParameterGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterParameterGroupRef")
     def cluster_parameter_group_ref(self) -> "ClusterParameterGroupReference":
-        '''(experimental) A reference to a ClusterParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterParameterGroup resource.'''
         return typing.cast("ClusterParameterGroupReference", jsii.get(self, "clusterParameterGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -501,18 +489,12 @@ class IClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         ...
 
 
@@ -520,20 +502,14 @@ class _IClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         return typing.cast("ClusterReference", jsii.get(self, "clusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -548,20 +524,14 @@ class IClusterSecurityGroupIngressRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterSecurityGroupIngress.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterSecurityGroupIngress.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterSecurityGroupIngressRef")
     def cluster_security_group_ingress_ref(
         self,
     ) -> "ClusterSecurityGroupIngressReference":
-        '''(experimental) A reference to a ClusterSecurityGroupIngress resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterSecurityGroupIngress resource.'''
         ...
 
 
@@ -569,10 +539,7 @@ class _IClusterSecurityGroupIngressRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterSecurityGroupIngress.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterSecurityGroupIngress.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IClusterSecurityGroupIngressRef"
 
@@ -581,10 +548,7 @@ class _IClusterSecurityGroupIngressRefProxy(
     def cluster_security_group_ingress_ref(
         self,
     ) -> "ClusterSecurityGroupIngressReference":
-        '''(experimental) A reference to a ClusterSecurityGroupIngress resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterSecurityGroupIngress resource.'''
         return typing.cast("ClusterSecurityGroupIngressReference", jsii.get(self, "clusterSecurityGroupIngressRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -599,18 +563,12 @@ class IClusterSecurityGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterSecurityGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterSecurityGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterSecurityGroupRef")
     def cluster_security_group_ref(self) -> "ClusterSecurityGroupReference":
-        '''(experimental) A reference to a ClusterSecurityGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterSecurityGroup resource.'''
         ...
 
 
@@ -618,20 +576,14 @@ class _IClusterSecurityGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterSecurityGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterSecurityGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IClusterSecurityGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterSecurityGroupRef")
     def cluster_security_group_ref(self) -> "ClusterSecurityGroupReference":
-        '''(experimental) A reference to a ClusterSecurityGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterSecurityGroup resource.'''
         return typing.cast("ClusterSecurityGroupReference", jsii.get(self, "clusterSecurityGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -644,18 +596,12 @@ class IClusterSubnetGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterSubnetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterSubnetGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterSubnetGroupRef")
     def cluster_subnet_group_ref(self) -> "ClusterSubnetGroupReference":
-        '''(experimental) A reference to a ClusterSubnetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterSubnetGroup resource.'''
         ...
 
 
@@ -663,20 +609,14 @@ class _IClusterSubnetGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterSubnetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterSubnetGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IClusterSubnetGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterSubnetGroupRef")
     def cluster_subnet_group_ref(self) -> "ClusterSubnetGroupReference":
-        '''(experimental) A reference to a ClusterSubnetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterSubnetGroup resource.'''
         return typing.cast("ClusterSubnetGroupReference", jsii.get(self, "clusterSubnetGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -689,18 +629,12 @@ class IEndpointAccessRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EndpointAccess.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EndpointAccess.'''
 
     @builtins.property
     @jsii.member(jsii_name="endpointAccessRef")
     def endpoint_access_ref(self) -> "EndpointAccessReference":
-        '''(experimental) A reference to a EndpointAccess resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EndpointAccess resource.'''
         ...
 
 
@@ -708,20 +642,14 @@ class _IEndpointAccessRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EndpointAccess.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EndpointAccess.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IEndpointAccessRef"
 
     @builtins.property
     @jsii.member(jsii_name="endpointAccessRef")
     def endpoint_access_ref(self) -> "EndpointAccessReference":
-        '''(experimental) A reference to a EndpointAccess resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EndpointAccess resource.'''
         return typing.cast("EndpointAccessReference", jsii.get(self, "endpointAccessRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -736,18 +664,12 @@ class IEndpointAuthorizationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EndpointAuthorization.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EndpointAuthorization.'''
 
     @builtins.property
     @jsii.member(jsii_name="endpointAuthorizationRef")
     def endpoint_authorization_ref(self) -> "EndpointAuthorizationReference":
-        '''(experimental) A reference to a EndpointAuthorization resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EndpointAuthorization resource.'''
         ...
 
 
@@ -755,20 +677,14 @@ class _IEndpointAuthorizationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EndpointAuthorization.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EndpointAuthorization.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IEndpointAuthorizationRef"
 
     @builtins.property
     @jsii.member(jsii_name="endpointAuthorizationRef")
     def endpoint_authorization_ref(self) -> "EndpointAuthorizationReference":
-        '''(experimental) A reference to a EndpointAuthorization resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EndpointAuthorization resource.'''
         return typing.cast("EndpointAuthorizationReference", jsii.get(self, "endpointAuthorizationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -781,18 +697,12 @@ class IEventSubscriptionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventSubscription.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventSubscription.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventSubscriptionRef")
     def event_subscription_ref(self) -> "EventSubscriptionReference":
-        '''(experimental) A reference to a EventSubscription resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventSubscription resource.'''
         ...
 
 
@@ -800,20 +710,14 @@ class _IEventSubscriptionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventSubscription.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventSubscription.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IEventSubscriptionRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventSubscriptionRef")
     def event_subscription_ref(self) -> "EventSubscriptionReference":
-        '''(experimental) A reference to a EventSubscription resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventSubscription resource.'''
         return typing.cast("EventSubscriptionReference", jsii.get(self, "eventSubscriptionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -826,18 +730,12 @@ class IIntegrationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Integration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Integration.'''
 
     @builtins.property
     @jsii.member(jsii_name="integrationRef")
     def integration_ref(self) -> "IntegrationReference":
-        '''(experimental) A reference to a Integration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Integration resource.'''
         ...
 
 
@@ -845,20 +743,14 @@ class _IIntegrationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Integration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Integration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IIntegrationRef"
 
     @builtins.property
     @jsii.member(jsii_name="integrationRef")
     def integration_ref(self) -> "IntegrationReference":
-        '''(experimental) A reference to a Integration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Integration resource.'''
         return typing.cast("IntegrationReference", jsii.get(self, "integrationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -871,18 +763,12 @@ class IQEV2IdcApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QEV2IdcApplication.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QEV2IdcApplication.'''
 
     @builtins.property
     @jsii.member(jsii_name="qev2IdcApplicationRef")
     def qev2_idc_application_ref(self) -> "QEV2IdcApplicationReference":
-        '''(experimental) A reference to a QEV2IdcApplication resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QEV2IdcApplication resource.'''
         ...
 
 
@@ -890,20 +776,14 @@ class _IQEV2IdcApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QEV2IdcApplication.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QEV2IdcApplication.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IQEV2IdcApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="qev2IdcApplicationRef")
     def qev2_idc_application_ref(self) -> "QEV2IdcApplicationReference":
-        '''(experimental) A reference to a QEV2IdcApplication resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QEV2IdcApplication resource.'''
         return typing.cast("QEV2IdcApplicationReference", jsii.get(self, "qev2IdcApplicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -918,18 +798,12 @@ class IRedshiftIdcApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RedshiftIdcApplication.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RedshiftIdcApplication.'''
 
     @builtins.property
     @jsii.member(jsii_name="redshiftIdcApplicationRef")
     def redshift_idc_application_ref(self) -> "RedshiftIdcApplicationReference":
-        '''(experimental) A reference to a RedshiftIdcApplication resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RedshiftIdcApplication resource.'''
         ...
 
 
@@ -937,20 +811,14 @@ class _IRedshiftIdcApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RedshiftIdcApplication.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RedshiftIdcApplication.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IRedshiftIdcApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="redshiftIdcApplicationRef")
     def redshift_idc_application_ref(self) -> "RedshiftIdcApplicationReference":
-        '''(experimental) A reference to a RedshiftIdcApplication resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RedshiftIdcApplication resource.'''
         return typing.cast("RedshiftIdcApplicationReference", jsii.get(self, "redshiftIdcApplicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -963,18 +831,12 @@ class IScheduledActionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScheduledAction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScheduledAction.'''
 
     @builtins.property
     @jsii.member(jsii_name="scheduledActionRef")
     def scheduled_action_ref(self) -> "ScheduledActionReference":
-        '''(experimental) A reference to a ScheduledAction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScheduledAction resource.'''
         ...
 
 
@@ -982,20 +844,14 @@ class _IScheduledActionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScheduledAction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScheduledAction.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IScheduledActionRef"
 
     @builtins.property
     @jsii.member(jsii_name="scheduledActionRef")
     def scheduled_action_ref(self) -> "ScheduledActionReference":
-        '''(experimental) A reference to a ScheduledAction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScheduledAction resource.'''
         return typing.cast("ScheduledActionReference", jsii.get(self, "scheduledActionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1008,18 +864,12 @@ class ISnapshotCopyGrantRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SnapshotCopyGrant.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SnapshotCopyGrant.'''
 
     @builtins.property
     @jsii.member(jsii_name="snapshotCopyGrantRef")
     def snapshot_copy_grant_ref(self) -> "SnapshotCopyGrantReference":
-        '''(experimental) A reference to a SnapshotCopyGrant resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SnapshotCopyGrant resource.'''
         ...
 
 
@@ -1027,20 +877,14 @@ class _ISnapshotCopyGrantRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SnapshotCopyGrant.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SnapshotCopyGrant.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.ISnapshotCopyGrantRef"
 
     @builtins.property
     @jsii.member(jsii_name="snapshotCopyGrantRef")
     def snapshot_copy_grant_ref(self) -> "SnapshotCopyGrantReference":
-        '''(experimental) A reference to a SnapshotCopyGrant resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SnapshotCopyGrant resource.'''
         return typing.cast("SnapshotCopyGrantReference", jsii.get(self, "snapshotCopyGrantRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1053,18 +897,12 @@ class ISnapshotRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Snapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Snapshot.'''
 
     @builtins.property
     @jsii.member(jsii_name="snapshotRef")
     def snapshot_ref(self) -> "SnapshotReference":
-        '''(experimental) A reference to a Snapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Snapshot resource.'''
         ...
 
 
@@ -1072,20 +910,14 @@ class _ISnapshotRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Snapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Snapshot.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.ISnapshotRef"
 
     @builtins.property
     @jsii.member(jsii_name="snapshotRef")
     def snapshot_ref(self) -> "SnapshotReference":
-        '''(experimental) A reference to a Snapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Snapshot resource.'''
         return typing.cast("SnapshotReference", jsii.get(self, "snapshotRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1098,18 +930,12 @@ class ISnapshotScheduleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SnapshotSchedule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SnapshotSchedule.'''
 
     @builtins.property
     @jsii.member(jsii_name="snapshotScheduleRef")
     def snapshot_schedule_ref(self) -> "SnapshotScheduleReference":
-        '''(experimental) A reference to a SnapshotSchedule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SnapshotSchedule resource.'''
         ...
 
 
@@ -1117,20 +943,14 @@ class _ISnapshotScheduleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SnapshotSchedule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SnapshotSchedule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.ISnapshotScheduleRef"
 
     @builtins.property
     @jsii.member(jsii_name="snapshotScheduleRef")
     def snapshot_schedule_ref(self) -> "SnapshotScheduleReference":
-        '''(experimental) A reference to a SnapshotSchedule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SnapshotSchedule resource.'''
         return typing.cast("SnapshotScheduleReference", jsii.get(self, "snapshotScheduleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1143,18 +963,12 @@ class IUsageLimitRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UsageLimit.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UsageLimit.'''
 
     @builtins.property
     @jsii.member(jsii_name="usageLimitRef")
     def usage_limit_ref(self) -> "UsageLimitReference":
-        '''(experimental) A reference to a UsageLimit resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UsageLimit resource.'''
         ...
 
 
@@ -1162,20 +976,14 @@ class _IUsageLimitRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UsageLimit.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UsageLimit.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_redshift.IUsageLimitRef"
 
     @builtins.property
     @jsii.member(jsii_name="usageLimitRef")
     def usage_limit_ref(self) -> "UsageLimitReference":
-        '''(experimental) A reference to a UsageLimit resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UsageLimit resource.'''
         return typing.cast("UsageLimitReference", jsii.get(self, "usageLimitRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

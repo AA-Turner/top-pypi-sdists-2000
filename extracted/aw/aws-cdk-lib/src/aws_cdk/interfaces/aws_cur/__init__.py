@@ -44,18 +44,12 @@ class IReportDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReportDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReportDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="reportDefinitionRef")
     def report_definition_ref(self) -> "ReportDefinitionReference":
-        '''(experimental) A reference to a ReportDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReportDefinition resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IReportDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReportDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReportDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cur.IReportDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="reportDefinitionRef")
     def report_definition_ref(self) -> "ReportDefinitionReference":
-        '''(experimental) A reference to a ReportDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReportDefinition resource.'''
         return typing.cast("ReportDefinitionReference", jsii.get(self, "reportDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

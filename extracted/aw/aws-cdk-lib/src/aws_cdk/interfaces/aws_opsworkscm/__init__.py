@@ -44,18 +44,12 @@ class IServerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Server.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Server.'''
 
     @builtins.property
     @jsii.member(jsii_name="serverRef")
     def server_ref(self) -> "ServerReference":
-        '''(experimental) A reference to a Server resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Server resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IServerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Server.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Server.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_opsworkscm.IServerRef"
 
     @builtins.property
     @jsii.member(jsii_name="serverRef")
     def server_ref(self) -> "ServerReference":
-        '''(experimental) A reference to a Server resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Server resource.'''
         return typing.cast("ServerReference", jsii.get(self, "serverRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

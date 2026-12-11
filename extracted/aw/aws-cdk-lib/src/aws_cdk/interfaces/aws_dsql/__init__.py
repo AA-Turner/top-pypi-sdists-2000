@@ -93,18 +93,12 @@ class IClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_dsql.IClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         return typing.cast("ClusterReference", jsii.get(self, "clusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

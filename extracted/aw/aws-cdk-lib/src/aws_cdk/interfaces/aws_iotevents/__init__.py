@@ -110,18 +110,12 @@ class IAlarmModelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AlarmModel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AlarmModel.'''
 
     @builtins.property
     @jsii.member(jsii_name="alarmModelRef")
     def alarm_model_ref(self) -> "AlarmModelReference":
-        '''(experimental) A reference to a AlarmModel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AlarmModel resource.'''
         ...
 
 
@@ -129,20 +123,14 @@ class _IAlarmModelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AlarmModel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AlarmModel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotevents.IAlarmModelRef"
 
     @builtins.property
     @jsii.member(jsii_name="alarmModelRef")
     def alarm_model_ref(self) -> "AlarmModelReference":
-        '''(experimental) A reference to a AlarmModel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AlarmModel resource.'''
         return typing.cast("AlarmModelReference", jsii.get(self, "alarmModelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -155,18 +143,12 @@ class IDetectorModelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DetectorModel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DetectorModel.'''
 
     @builtins.property
     @jsii.member(jsii_name="detectorModelRef")
     def detector_model_ref(self) -> "DetectorModelReference":
-        '''(experimental) A reference to a DetectorModel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DetectorModel resource.'''
         ...
 
 
@@ -174,20 +156,14 @@ class _IDetectorModelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DetectorModel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DetectorModel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotevents.IDetectorModelRef"
 
     @builtins.property
     @jsii.member(jsii_name="detectorModelRef")
     def detector_model_ref(self) -> "DetectorModelReference":
-        '''(experimental) A reference to a DetectorModel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DetectorModel resource.'''
         return typing.cast("DetectorModelReference", jsii.get(self, "detectorModelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -200,18 +176,12 @@ class IInputRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Input.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Input.'''
 
     @builtins.property
     @jsii.member(jsii_name="inputRef")
     def input_ref(self) -> "InputReference":
-        '''(experimental) A reference to a Input resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Input resource.'''
         ...
 
 
@@ -219,20 +189,14 @@ class _IInputRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Input.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Input.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotevents.IInputRef"
 
     @builtins.property
     @jsii.member(jsii_name="inputRef")
     def input_ref(self) -> "InputReference":
-        '''(experimental) A reference to a Input resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Input resource.'''
         return typing.cast("InputReference", jsii.get(self, "inputRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

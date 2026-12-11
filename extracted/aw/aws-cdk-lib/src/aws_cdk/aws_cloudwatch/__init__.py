@@ -404,6 +404,41 @@ Please note that it is **not possible** to:
   used to evaluate the Alarm doesn't have a `SampleCount` field anymore ("[When CloudWatch evaluates alarms, periods are aggregated into single data points](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Create-alarm-on-metric-math-expression.html)"). The result is that the Alarm cannot evaluate at all.
 * Create a cross-Region alarm ([source](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Cross-Account-Cross-Region.html)).
 
+### Alarm warm-up periods
+
+A warm-up period delays alarm evaluation after an alarm is created. This reduces noise while a new
+resource or service starts to publish data: during warm-up the alarm stays in `INSUFFICIENT_DATA` and
+does not perform alarm actions. By default the warm-up ends early as soon as enough metric data is
+available to fill the evaluation window (`period` x `evaluationPeriods`); set
+`onlyStartEvaluatingAfterWarmUpPeriodEnds` to wait for the whole warm-up period instead.
+
+```python
+# fn: lambda.Function
+
+
+cloudwatch.Alarm(self, "Alarm",
+    metric=fn.metric_errors(),
+    threshold=100,
+    evaluation_periods=2,
+    warm_up_configuration=cloudwatch.AlarmWarmUpConfiguration(
+        warm_up_period=Duration.minutes(10),
+        only_start_evaluating_after_warm_up_period_ends=True
+    )
+)
+```
+
+`warmUpPeriod` must be a whole number of minutes between 1 minute and 2 days (2880 minutes).
+
+Warm-up applies once, when the alarm is created. Changing `warmUpConfiguration` on an alarm that is still
+in its warm-up period changes or ends the warm-up; other updates to the alarm leave the warm-up in progress.
+Adding or changing `warmUpConfiguration` on an alarm whose warm-up has already ended updates the stored
+configuration but does not start a new warm-up period.
+
+Warm-up is available for metric alarms, including metric math, Metrics Insights queries (with or without
+`GROUP BY`) and `AnomalyDetectionAlarm`. It is not available for `PromQLAlarm` or `CompositeAlarm`.
+See [Alarm warm-up periods](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-warm-up.html)
+in the CloudWatch User Guide.
+
 ### Alarm Actions
 
 To add actions to an alarm, use the integration classes from the
@@ -456,7 +491,7 @@ alarm_rule = cloudwatch.AlarmRule.any_of(
     cloudwatch.AlarmRule.all_of(
         cloudwatch.AlarmRule.any_of(alarm1,
             cloudwatch.AlarmRule.from_alarm(alarm2, cloudwatch.AlarmState.OK), alarm3),
-        cloudwatch.AlarmRule.not(cloudwatch.AlarmRule.from_alarm(alarm4, cloudwatch.AlarmState.INSUFFICIENT_DATA)),
+        cloudwatch.AlarmRule.not_(cloudwatch.AlarmRule.from_alarm(alarm4, cloudwatch.AlarmState.INSUFFICIENT_DATA)),
         # AT_LEAST with count: at least 2 of these alarms must be in ALARM state
         cloudwatch.AlarmRule.at_least(cloudwatch.AlarmState.ALARM,
             operands=[alarm1, alarm2, alarm3],
@@ -498,6 +533,40 @@ my_composite_alarm.add_ok_action(on_ok_action)
 
 In the provided example, if `actionsSuppressor` is in `ALARM` state, `onAlarmAction` won't be triggered even if `myCompositeAlarm` goes into `ALARM` state.
 Similar, if `actionsSuppressor` is in `ALARM` state and `myCompositeAlarm` goes from `ALARM` into `OK` state, `onOkAction` won't be triggered.
+
+### Wall clock evaluation windows
+
+By default, an alarm evaluates the most recent data points as they arrive (a *sliding window*).
+You can instead align the evaluated range to fixed clock boundaries that match the alarm's period,
+such as the top of the hour, midnight, or the start of the calendar week (a *wall clock window*).
+Choose a wall clock window when monitoring is tied to a business or calendar period; it also avoids
+false alarms that can occur when events span rolling window boundaries.
+
+```python
+# metric: cloudwatch.Metric
+
+
+cloudwatch.Alarm(self, "WallClockAlarm",
+    metric=metric.with_(period=Duration.hours(1)),
+    threshold=100,
+    evaluation_periods=1,
+    evaluation_window=cloudwatch.EvaluationWindow.wall_clock_window(time_zone=TimeZone.AMERICA_NEW_YORK)
+)
+```
+
+The optional `timeZone` determines where the clock boundaries fall. Use a predefined IANA zone such as
+`TimeZone.AMERICA_NEW_YORK` or `TimeZone.ASIA_KOLKATA`, or `TimeZone.of()` with a fixed UTC offset
+(`'+05:30'`, `'-08:00'`, `'Z'`) or an offset-prefixed identifier (`'UTC+05:30'`, `'GMT-08:00'`); the
+offset must be a multiple of 5 minutes. Only IANA zones follow daylight saving time transitions. If not
+specified, UTC is used. `EvaluationWindow.slidingWindow()` selects the default behavior explicitly.
+
+Wall clock windows work with single-metric alarms, metric math alarms, Metrics Insights alarms,
+and anomaly detection alarms. They are not available for high-resolution alarms, composite alarms,
+or PromQL alarms, and all metric periods must be one of 1 minute, 5 minutes, 1 hour, 1 day, or
+1 week. For Metrics Insights alarms, CloudWatch reserves one extra period to align a wall clock
+window, so `period x (evaluationPeriods + 1)` must be 3 hours or less (a 1-hour period allows at most
+2 evaluation periods). See [Alarm evaluation window](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-evaluation-window.html)
+in the CloudWatch User Guide.
 
 ### A note on units
 
@@ -711,7 +780,7 @@ dashboard.add_widgets(cloudwatch.GraphWidget(
 
     left=[execution_count_metric],
 
-    right=[error_count_metric.with(
+    right=[error_count_metric.with_(
         statistic=cloudwatch.Stats.AVERAGE,
         label="Error rate",
         color=cloudwatch.Color.GREEN
@@ -1292,6 +1361,175 @@ dashboard.add_widgets(cloudwatch.LogQueryWidget(
     ]
 ))
 ```
+
+## CloudWatch Omni
+
+[CloudWatch Omni](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-omni.html) is an observability
+experience for applications and AI agents that users reach through a sign-in URL, with identities they already have in IAM
+or IAM Identity Center. Its resources form a tree: a domain configures sign-in, and the spaces under a domain give access to
+the telemetry of one account and Region.
+
+### Domains
+
+A domain is the root of CloudWatch Omni in an account. Users reach it at two URLs: one based on the domain ID,
+`https://<domain-id>.cloudwatch-omni.global.app.aws`, and one based on the domain name,
+`https://<domain-name>.cloudwatch-omni.global.app.aws`. `identityProviders` sets how users sign in: with IAM users and
+roles, through IAM Identity Center, or both. An account has at most one domain across all Regions.
+
+```python
+domain = cloudwatch.Domain(self, "Domain",
+    domain_name="observability",
+    identity_providers=[cloudwatch.IdentityProvider.IAM],
+    tags={"Team": "observability"}
+)
+
+# The ID-based URL of the domain
+CfnOutput(self, "DomainUrl", value=domain.domain_endpoint_url)
+```
+
+Sign-in through IAM Identity Center needs the Identity Center instance. Give it by ARN, or pass an L1 `CfnInstance`
+with `IdentityCenterInstance.fromInstance()`:
+
+```python
+cloudwatch.Domain(self, "Domain",
+    domain_name="observability",
+    identity_providers=[cloudwatch.IdentityProvider.IDC, cloudwatch.IdentityProvider.IAM],
+    identity_center_instance=cloudwatch.IdentityCenterInstance.from_instance_arn("arn:aws:sso:::instance/ssoins-1a2b3c4d5e6f7a8b")
+)
+```
+
+`IdentityProvider.of()` names a provider that has no static member yet.
+
+By default the domain is retained when it is removed from the stack. Set `removalPolicy: RemovalPolicy.DESTROY` to delete it
+with the stack.
+
+To reference an existing domain, use `Domain.fromDomainArn()`, or `Domain.fromDomainId()` when only the ID is known. A domain
+referenced by ID has no known ARN, and reading its `domainArn` throws.
+
+```python
+by_arn = cloudwatch.Domain.from_domain_arn(self, "ByArn", "arn:aws:cloudwatch:us-east-1:123456789012:domain/d-abc456")
+by_id = cloudwatch.Domain.from_domain_id(self, "ById", "d-abc456")
+```
+
+### Spaces
+
+A space gives access to the telemetry of the account and Region it is created in, and controls who can see it. A domain can
+contain many spaces, but an account has at most one space per Region, so teams that need separate spaces use separate
+accounts or Regions.
+
+A space names its domain with a `DomainIdentifier`. Pass a domain from the same app with `DomainIdentifier.fromDomain()`:
+
+```python
+# domain: cloudwatch.Domain
+
+
+space = cloudwatch.Space(self, "Space",
+    domain=cloudwatch.DomainIdentifier.from_domain(domain),
+    space_name="observability",
+    tags={"Team": "observability"}
+)
+```
+
+In a member account of an organization, the space belongs to the organization domain that the management account created.
+That domain is defined in another app, so use its ID. `DomainIdentifier.fromDomainForOrganization()` takes an organization
+domain defined in the same app, such as a `CfnDomainForOrganization`. The management account itself cannot create a space
+in its organization domain.
+
+```python
+space = cloudwatch.Space(self, "Space",
+    domain=cloudwatch.DomainIdentifier.from_domain_id("d-abc456"),
+    space_name="payments"
+)
+```
+
+Every space defined in the app knows its domain ID, as `space.domainId`.
+
+#### Data access role
+
+CloudWatch Omni assumes the space's data access role when it gives the space's users access to telemetry. When
+`dataAccessRole` is omitted, the construct creates a role that trusts `cloudwatch.amazonaws.com` for `sts:AssumeRole`,
+`sts:TagSession`, `sts:SetSourceIdentity` and `sts:SetContext`, on the condition that `aws:SourceAccount` is the stack's
+account, and attaches the AWS managed policy `CloudWatchOmniSpaceAccessPolicy`. A role you supply needs the same trust and
+permissions. The role is available as `space.dataAccessRole`.
+
+```python
+# domain: cloudwatch.Domain
+
+
+cloudwatch.Space(self, "Space",
+    domain=cloudwatch.DomainIdentifier.from_domain(domain),
+    space_name="observability",
+    data_access_role=iam.Role.from_role_arn(self, "DataAccessRole", "arn:aws:iam::123456789012:role/MySpaceDataAccessRole")
+)
+```
+
+`agentCoreEvaluationRole` sets the role that Amazon Bedrock AgentCore assumes to evaluate the space's agent telemetry. The
+construct never creates or changes this role; see the AgentCore
+[evaluations prerequisites](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/evaluations-prerequisites.html) for
+the trust policy it needs.
+
+The identity that deploys the stack passes the space's roles to the service, so it needs `iam:PassRole` on the data access
+role (with `iam:PassedToService` equal to `cloudwatch.amazonaws.com`) and, if set, on the evaluation role (with
+`iam:PassedToService` equal to `bedrock-agentcore.amazonaws.com`). The default CDK bootstrap execution role already allows
+this.
+
+#### Encryption
+
+By default a space is encrypted with an AWS owned key. Set `encryptionKey` to use a customer managed key:
+
+```python
+# domain: cloudwatch.Domain
+
+
+key = kms.Key(self, "Key")
+
+cloudwatch.Space(self, "Space",
+    domain=cloudwatch.DomainIdentifier.from_domain(domain),
+    space_name="observability",
+    encryption_key=key
+)
+```
+
+For a key defined in the app, the construct:
+
+* adds a key-policy statement that allows `cloudwatch.amazonaws.com` to call `kms:Decrypt` and `kms:GenerateDataKey`, on the
+  conditions that `aws:SourceAccount` is the stack's account and that both `aws:SourceArn` and the encryption context key
+  `aws:cloudwatch:arn` match `arn:<partition>:cloudwatch:<region>:<account>:space/*`;
+* allows the data access role to call `kms:Decrypt` and `kms:GenerateDataKey` on the key through
+  `cloudwatch.<region>.amazonaws.com`, for the same encryption context; a role imported with `mutable: false` gets no
+  statement for an L2 key, so grant it these permissions yourself;
+* tags the key with `cw-omni=true`, so that the key permissions in `CloudWatchOmniSpaceAccessPolicy` apply to it.
+
+`encryptionKey` must be a key, not an alias. An L1 `CfnKey` must have an explicit `keyPolicy` that keeps account access,
+because adding the statements replaces the default key policy. For a referenced key, such as one from
+`kms.Key.fromKeyArn()`, the construct changes nothing: add these statements and the tag to the key yourself. The identity that deploys the stack also needs `kms:DescribeKey`, `kms:Decrypt` and
+`kms:GenerateDataKey` on the key, which the default key policy allows to the account.
+
+Removing `encryptionKey` from an existing space moves the space to an AWS owned key in the same deployment, and removes the
+key-policy statements, the role statement and the tag that the construct added.
+
+#### Removal and replacement
+
+By default the space is retained when it is removed from the stack or the stack is deleted. Set
+`removalPolicy: RemovalPolicy.DESTROY` to delete it with the stack.
+
+The space's `domain` and `dataAccessRole` are create-only. CloudFormation replaces a space by creating the new space before
+it deletes the old one, and an account has at most one space per Region, so changing either of them, including switching
+between the default data access role and a role you supply, fails the deployment and rolls it back, and the old space
+stays as it was. To move a space to another domain or data access role, delete the space in one deployment and create it
+again in the next. Deleting a space deletes everything in it, such as its dashboards, alerts, access profiles and access
+grants.
+
+To reference an existing space, use `Space.fromSpaceArn()`, or `Space.fromSpaceAttributes()` to also give its domain ID,
+which an access grant on the space needs:
+
+```python
+by_arn = cloudwatch.Space.from_space_arn(self, "ByArn", "arn:aws:cloudwatch:us-east-1:123456789012:space/abcd1234-5678-90ab-cdef-1234567890ab")
+with_domain = cloudwatch.Space.from_space_attributes(self, "WithDomain",
+    space_arn="arn:aws:cloudwatch:us-east-1:123456789012:space/abcd1234-5678-90ab-cdef-1234567890ab",
+    domain_id="d-abc456"
+)
+```
 '''
 from __future__ import annotations
 
@@ -1331,7 +1569,9 @@ if typing.TYPE_CHECKING:
     import aws_cdk.interfaces.aws_cloudwatch as _aws_cloudwatch_70717108
     import aws_cdk.interfaces.aws_iam as _aws_iam_632e20f6
     import aws_cdk.interfaces.aws_kinesisfirehose as _aws_kinesisfirehose_0487cfc9
+    import aws_cdk.interfaces.aws_kms as _aws_kms_18db7412
     import aws_cdk.interfaces.aws_sns as _aws_sns_c06cc191
+    import aws_cdk.interfaces.aws_sso as _aws_sso_f1373af7
     import constructs as _constructs_77d1e7e8
 else:
 
@@ -1341,7 +1581,9 @@ else:
     _aws_iam_1f54b5e8 = _LazyImport("aws_cdk.aws_iam")
     _aws_iam_632e20f6 = _LazyImport("aws_cdk.interfaces.aws_iam")
     _aws_kinesisfirehose_0487cfc9 = _LazyImport("aws_cdk.interfaces.aws_kinesisfirehose")
+    _aws_kms_18db7412 = _LazyImport("aws_cdk.interfaces.aws_kms")
     _aws_sns_c06cc191 = _LazyImport("aws_cdk.interfaces.aws_sns")
+    _aws_sso_f1373af7 = _LazyImport("aws_cdk.interfaces.aws_sso")
     _constructs_77d1e7e8 = _LazyImport("constructs")
 
 
@@ -2135,6 +2377,92 @@ class AlarmStatusWidgetSortBy(enum.Enum):
 
 
 @jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.AlarmWarmUpConfiguration",
+    jsii_struct_bases=[],
+    name_mapping={
+        "warm_up_period": "warmUpPeriod",
+        "only_start_evaluating_after_warm_up_period_ends": "onlyStartEvaluatingAfterWarmUpPeriodEnds",
+    },
+)
+class AlarmWarmUpConfiguration:
+    def __init__(
+        self,
+        *,
+        warm_up_period: "_aws_cdk_0cae9daa.Duration",
+        only_start_evaluating_after_warm_up_period_ends: typing.Optional[builtins.bool] = None,
+    ) -> None:
+        '''The warm-up configuration for an alarm.
+
+        A warm-up period keeps a newly created alarm in ``INSUFFICIENT_DATA``, without performing alarm
+        actions, until the period ends or enough metric data is available. Warm-up applies once, when the
+        alarm is created; changing ``warmUpConfiguration`` while the alarm is still warming up changes or
+        ends the warm-up, and changing it after the warm-up has ended does not start a new one.
+
+        :param warm_up_period: The length of the warm-up period, as a whole number of minutes between 1 minute and 2 days.
+        :param only_start_evaluating_after_warm_up_period_ends: Whether the alarm must wait for the full warm-up period before it starts evaluating. When false, the alarm starts evaluating as soon as it has enough metric data to fill its evaluation window. Default: false
+
+        :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-warm-up.html
+        :exampleMetadata: infused
+
+        Example::
+
+            # fn: lambda.Function
+            
+            
+            cloudwatch.Alarm(self, "Alarm",
+                metric=fn.metric_errors(),
+                threshold=100,
+                evaluation_periods=2,
+                warm_up_configuration=cloudwatch.AlarmWarmUpConfiguration(
+                    warm_up_period=Duration.minutes(10),
+                    only_start_evaluating_after_warm_up_period_ends=True
+                )
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__238b3e139db3d132ae8f829d1e2ec925d0c0c532ae90586eb31c37be0eaa83e4)
+            check_type(argname="argument warm_up_period", value=warm_up_period, expected_type=type_hints["warm_up_period"])
+            check_type(argname="argument only_start_evaluating_after_warm_up_period_ends", value=only_start_evaluating_after_warm_up_period_ends, expected_type=type_hints["only_start_evaluating_after_warm_up_period_ends"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "warm_up_period": warm_up_period,
+        }
+        if only_start_evaluating_after_warm_up_period_ends is not None:
+            self._values["only_start_evaluating_after_warm_up_period_ends"] = only_start_evaluating_after_warm_up_period_ends
+
+    @builtins.property
+    def warm_up_period(self) -> "_aws_cdk_0cae9daa.Duration":
+        '''The length of the warm-up period, as a whole number of minutes between 1 minute and 2 days.'''
+        result = self._values.get("warm_up_period")
+        assert result is not None, "Required property 'warm_up_period' is missing"
+        return typing.cast("_aws_cdk_0cae9daa.Duration", result)
+
+    @builtins.property
+    def only_start_evaluating_after_warm_up_period_ends(
+        self,
+    ) -> typing.Optional[builtins.bool]:
+        '''Whether the alarm must wait for the full warm-up period before it starts evaluating.
+
+        When false, the alarm starts evaluating as soon as it has enough metric data to fill its
+        evaluation window.
+
+        :default: false
+        '''
+        result = self._values.get("only_start_evaluating_after_warm_up_period_ends")
+        return typing.cast(typing.Optional[builtins.bool], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "AlarmWarmUpConfiguration(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
     jsii_type="aws-cdk-lib.aws_cloudwatch.AnomalyDetectionAlarmProps",
     jsii_struct_bases=[],
     name_mapping={
@@ -2146,10 +2474,12 @@ class AlarmStatusWidgetSortBy(enum.Enum):
         "comparison_operator": "comparisonOperator",
         "datapoints_to_alarm": "datapointsToAlarm",
         "evaluate_low_sample_count_percentile": "evaluateLowSampleCountPercentile",
+        "evaluation_window": "evaluationWindow",
         "period": "period",
         "statistic": "statistic",
         "std_devs": "stdDevs",
         "treat_missing_data": "treatMissingData",
+        "warm_up_configuration": "warmUpConfiguration",
     },
 )
 class AnomalyDetectionAlarmProps:
@@ -2164,10 +2494,12 @@ class AnomalyDetectionAlarmProps:
         comparison_operator: typing.Optional["ComparisonOperator"] = None,
         datapoints_to_alarm: typing.Optional[jsii.Number] = None,
         evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+        evaluation_window: typing.Optional["EvaluationWindow"] = None,
         period: typing.Optional["_aws_cdk_0cae9daa.Duration"] = None,
         statistic: typing.Optional[builtins.str] = None,
         std_devs: typing.Optional[jsii.Number] = None,
         treat_missing_data: typing.Optional["TreatMissingData"] = None,
+        warm_up_configuration: typing.Optional[typing.Union["AlarmWarmUpConfiguration", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> None:
         '''Properties for Anomaly Detection Alarms.
 
@@ -2179,10 +2511,12 @@ class AnomalyDetectionAlarmProps:
         :param comparison_operator: Comparison operator to use to check if metric is breaching. Must be one of the anomaly detection operators: - LESS_THAN_LOWER_OR_GREATER_THAN_UPPER_THRESHOLD - GREATER_THAN_UPPER_THRESHOLD - LESS_THAN_LOWER_THRESHOLD Default: LESS_THAN_LOWER_OR_GREATER_THAN_UPPER_THRESHOLD
         :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
+        :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param period: (deprecated) The period over which the specified statistic is applied. Cannot be used with ``MathExpression`` objects. Default: - The period from the metric
         :param statistic: (deprecated) What function to use for aggregating. Can be one of the following: - "Minimum" | "min" - "Maximum" | "max" - "Average" | "avg" - "Sum" | "sum" - "SampleCount | "n" - "pNN.NN" Cannot be used with ``MathExpression`` objects. Default: - The statistic from the metric
         :param std_devs: The number of standard deviations to use for the anomaly detection band. The higher the value, the wider the band. - Must be greater than 0. A value of 0 or negative values would not make sense in the context of calculating standard deviations. - There is no strict maximum value defined, as standard deviations can theoretically extend infinitely. However, in practice, values beyond 5 or 6 standard deviations are rarely used, as they would result in an extremely wide anomaly detection band, potentially missing significant anomalies. Default: 2
         :param treat_missing_data: Sets how this alarm is to handle missing data points. Default: TreatMissingData.Missing
+        :param warm_up_configuration: The warm-up configuration for the alarm. A warm-up period keeps a newly created alarm in ``INSUFFICIENT_DATA``, without performing alarm actions, until the period ends or enough metric data is available. Default: - No warm-up period
 
         :exampleMetadata: infused
 
@@ -2208,6 +2542,8 @@ class AnomalyDetectionAlarmProps:
                 alarm_description="Alarm when metric is outside the expected band"
             )
         '''
+        if isinstance(warm_up_configuration, dict):
+            warm_up_configuration = AlarmWarmUpConfiguration(**warm_up_configuration)
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__d770d314ce70d6c9f6003c8d6c5aa5cc35a2de931e79a5b71b5612d03298011d)
             check_type(argname="argument evaluation_periods", value=evaluation_periods, expected_type=type_hints["evaluation_periods"])
@@ -2218,10 +2554,12 @@ class AnomalyDetectionAlarmProps:
             check_type(argname="argument comparison_operator", value=comparison_operator, expected_type=type_hints["comparison_operator"])
             check_type(argname="argument datapoints_to_alarm", value=datapoints_to_alarm, expected_type=type_hints["datapoints_to_alarm"])
             check_type(argname="argument evaluate_low_sample_count_percentile", value=evaluate_low_sample_count_percentile, expected_type=type_hints["evaluate_low_sample_count_percentile"])
+            check_type(argname="argument evaluation_window", value=evaluation_window, expected_type=type_hints["evaluation_window"])
             check_type(argname="argument period", value=period, expected_type=type_hints["period"])
             check_type(argname="argument statistic", value=statistic, expected_type=type_hints["statistic"])
             check_type(argname="argument std_devs", value=std_devs, expected_type=type_hints["std_devs"])
             check_type(argname="argument treat_missing_data", value=treat_missing_data, expected_type=type_hints["treat_missing_data"])
+            check_type(argname="argument warm_up_configuration", value=warm_up_configuration, expected_type=type_hints["warm_up_configuration"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "evaluation_periods": evaluation_periods,
             "metric": metric,
@@ -2238,6 +2576,8 @@ class AnomalyDetectionAlarmProps:
             self._values["datapoints_to_alarm"] = datapoints_to_alarm
         if evaluate_low_sample_count_percentile is not None:
             self._values["evaluate_low_sample_count_percentile"] = evaluate_low_sample_count_percentile
+        if evaluation_window is not None:
+            self._values["evaluation_window"] = evaluation_window
         if period is not None:
             self._values["period"] = period
         if statistic is not None:
@@ -2246,6 +2586,8 @@ class AnomalyDetectionAlarmProps:
             self._values["std_devs"] = std_devs
         if treat_missing_data is not None:
             self._values["treat_missing_data"] = treat_missing_data
+        if warm_up_configuration is not None:
+            self._values["warm_up_configuration"] = warm_up_configuration
 
     @builtins.property
     def evaluation_periods(self) -> jsii.Number:
@@ -2334,6 +2676,21 @@ class AnomalyDetectionAlarmProps:
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
+    def evaluation_window(self) -> typing.Optional["EvaluationWindow"]:
+        '''The evaluation window the alarm uses to select the range of metric data it evaluates.
+
+        Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock
+        boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the
+        default behavior of evaluating the most recent data points as they arrive.
+
+        :default: - The alarm uses a sliding window.
+
+        :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-evaluation-window.html
+        '''
+        result = self._values.get("evaluation_window")
+        return typing.cast(typing.Optional["EvaluationWindow"], result)
+
+    @builtins.property
     def period(self) -> typing.Optional["_aws_cdk_0cae9daa.Duration"]:
         '''(deprecated) The period over which the specified statistic is applied.
 
@@ -2395,6 +2752,20 @@ class AnomalyDetectionAlarmProps:
         result = self._values.get("treat_missing_data")
         return typing.cast(typing.Optional["TreatMissingData"], result)
 
+    @builtins.property
+    def warm_up_configuration(self) -> typing.Optional["AlarmWarmUpConfiguration"]:
+        '''The warm-up configuration for the alarm.
+
+        A warm-up period keeps a newly created alarm in ``INSUFFICIENT_DATA``, without performing alarm
+        actions, until the period ends or enough metric data is available.
+
+        :default: - No warm-up period
+
+        :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-warm-up.html
+        '''
+        result = self._values.get("warm_up_configuration")
+        return typing.cast(typing.Optional["AlarmWarmUpConfiguration"], result)
+
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
 
@@ -2438,7 +2809,7 @@ class AtLeastOptions:
                 cloudwatch.AlarmRule.all_of(
                     cloudwatch.AlarmRule.any_of(alarm1,
                         cloudwatch.AlarmRule.from_alarm(alarm2, cloudwatch.AlarmState.OK), alarm3),
-                    cloudwatch.AlarmRule.not(cloudwatch.AlarmRule.from_alarm(alarm4, cloudwatch.AlarmState.INSUFFICIENT_DATA)),
+                    cloudwatch.AlarmRule.not_(cloudwatch.AlarmRule.from_alarm(alarm4, cloudwatch.AlarmState.INSUFFICIENT_DATA)),
                     # AT_LEAST with count: at least 2 of these alarms must be in ALARM state
                     cloudwatch.AlarmRule.at_least(cloudwatch.AlarmState.ALARM,
                         operands=[alarm1, alarm2, alarm3],
@@ -2520,7 +2891,7 @@ class AtLeastThreshold(
             cloudwatch.AlarmRule.all_of(
                 cloudwatch.AlarmRule.any_of(alarm1,
                     cloudwatch.AlarmRule.from_alarm(alarm2, cloudwatch.AlarmState.OK), alarm3),
-                cloudwatch.AlarmRule.not(cloudwatch.AlarmRule.from_alarm(alarm4, cloudwatch.AlarmState.INSUFFICIENT_DATA)),
+                cloudwatch.AlarmRule.not_(cloudwatch.AlarmRule.from_alarm(alarm4, cloudwatch.AlarmState.INSUFFICIENT_DATA)),
                 # AT_LEAST with count: at least 2 of these alarms must be in ALARM state
                 cloudwatch.AlarmRule.at_least(cloudwatch.AlarmState.ALARM,
                     operands=[alarm1, alarm2, alarm3],
@@ -7218,7 +7589,7 @@ class CfnAlert(
 ):
     '''Resource Type definition for AWS::CloudWatch::Alert.
 
-    An alert runs a SQL or PromQL query in a CloudWatch Omni space on a fixed interval, compares the result against warning and critical thresholds, and sends notifications to Amazon SNS topics or integrations when its state changes.
+    An alert runs a SQL or PromQL query in a CloudWatch Omni space on a fixed interval, or reads the burn rate or error budget of a service level objective (SLO), compares the result against warning and critical thresholds, and sends notifications to Amazon SNS topics or integrations, or requests an investigation, when its state changes.
 
     :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudwatch-alert.html
     :cloudformationResource: AWS::CloudWatch::Alert
@@ -7235,6 +7606,35 @@ class CfnAlert(
             name="name",
             profile_id="profileId",
             rule=cloudwatch.CfnAlert.RuleProperty(
+                slo_rule=cloudwatch.CfnAlert.SloRuleProperty(
+                    condition=cloudwatch.CfnAlert.SloAlertConditionProperty(
+                        burn_rate=cloudwatch.CfnAlert.SloBurnRateConditionProperty(
+                            window_minutes=123,
+        
+                            # the properties below are optional
+                            critical_threshold=123,
+                            short_window_minutes=123,
+                            warning_threshold=123
+                        ),
+                        error_budget=cloudwatch.CfnAlert.SloErrorBudgetConditionProperty(
+                            critical_threshold=123,
+                            warning_threshold=123
+                        )
+                    ),
+                    evaluation=cloudwatch.CfnAlert.SloEvaluationProperty(
+                        interval_seconds=123,
+        
+                        # the properties below are optional
+                        pending_duration_seconds=123,
+                        recovery_duration_seconds=123
+                    ),
+                    slo_id="sloId",
+        
+                    # the properties below are optional
+                    no_data=cloudwatch.CfnAlert.NoDataProperty(
+                        treat_as="treatAs"
+                    )
+                ),
                 telemetry_rule=cloudwatch.CfnAlert.TelemetryRuleProperty(
                     condition=cloudwatch.CfnAlert.ConditionProperty(
                         comparator="comparator",
@@ -7307,7 +7707,7 @@ class CfnAlert(
         :param id: Construct identifier for this resource (unique in its scope).
         :param name: The display name of the alert. Names don't need to be unique within a space; the alert is identified by AlertId.
         :param profile_id: The ID of the access profile the alert uses to run its query and send notifications.
-        :param rule: The rule that defines how the alert is evaluated.
+        :param rule: The rule that defines how the alert is evaluated. Specify exactly one of TelemetryRule and SloRule. An alert cannot change from one to the other: an update that does so fails. To change the kind, give the alert a new logical ID, so that CloudFormation creates a new alert and deletes the old one.
         :param space_id: The ID of the space to create the alert in. Changing this value replaces the alert.
         :param description: A description of the alert.
         :param notification_rules: The notification rules that determine when and where notifications are sent.
@@ -8020,16 +8420,20 @@ class CfnAlert(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_cloudwatch.CfnAlert.RuleProperty",
         jsii_struct_bases=[],
-        name_mapping={"telemetry_rule": "telemetryRule"},
+        name_mapping={"slo_rule": "sloRule", "telemetry_rule": "telemetryRule"},
     )
     class RuleProperty:
         def __init__(
             self,
             *,
-            telemetry_rule: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAlert.TelemetryRuleProperty", typing.Dict[builtins.str, typing.Any]]],
+            slo_rule: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAlert.SloRuleProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            telemetry_rule: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAlert.TelemetryRuleProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''The rule that defines how the alert is evaluated.
 
+            Specify exactly one of TelemetryRule and SloRule. An alert cannot change from one to the other: an update that does so fails. To change the kind, give the alert a new logical ID, so that CloudFormation creates a new alert and deletes the old one.
+
+            :param slo_rule: A rule on the burn rate or the error budget of a service level objective (SLO) in the same space as the alert.
             :param telemetry_rule: A rule that queries telemetry, evaluates the result against a condition, and sets how missing data is handled.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-rule.html
@@ -8042,6 +8446,35 @@ class CfnAlert(
                 from aws_cdk import aws_cloudwatch as cloudwatch
                 
                 rule_property = cloudwatch.CfnAlert.RuleProperty(
+                    slo_rule=cloudwatch.CfnAlert.SloRuleProperty(
+                        condition=cloudwatch.CfnAlert.SloAlertConditionProperty(
+                            burn_rate=cloudwatch.CfnAlert.SloBurnRateConditionProperty(
+                                window_minutes=123,
+                
+                                # the properties below are optional
+                                critical_threshold=123,
+                                short_window_minutes=123,
+                                warning_threshold=123
+                            ),
+                            error_budget=cloudwatch.CfnAlert.SloErrorBudgetConditionProperty(
+                                critical_threshold=123,
+                                warning_threshold=123
+                            )
+                        ),
+                        evaluation=cloudwatch.CfnAlert.SloEvaluationProperty(
+                            interval_seconds=123,
+                
+                            # the properties below are optional
+                            pending_duration_seconds=123,
+                            recovery_duration_seconds=123
+                        ),
+                        slo_id="sloId",
+                
+                        # the properties below are optional
+                        no_data=cloudwatch.CfnAlert.NoDataProperty(
+                            treat_as="treatAs"
+                        )
+                    ),
                     telemetry_rule=cloudwatch.CfnAlert.TelemetryRuleProperty(
                         condition=cloudwatch.CfnAlert.ConditionProperty(
                             comparator="comparator",
@@ -8071,22 +8504,35 @@ class CfnAlert(
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__9df6f67c44bdb3c4c570d2994ca4cb58234771a589b31585591eee02f78e96ac)
+                check_type(argname="argument slo_rule", value=slo_rule, expected_type=type_hints["slo_rule"])
                 check_type(argname="argument telemetry_rule", value=telemetry_rule, expected_type=type_hints["telemetry_rule"])
-            self._values: typing.Dict[builtins.str, typing.Any] = {
-                "telemetry_rule": telemetry_rule,
-            }
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if slo_rule is not None:
+                self._values["slo_rule"] = slo_rule
+            if telemetry_rule is not None:
+                self._values["telemetry_rule"] = telemetry_rule
+
+        @builtins.property
+        def slo_rule(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.SloRuleProperty"]]:
+            '''A rule on the burn rate or the error budget of a service level objective (SLO) in the same space as the alert.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-rule.html#cfn-cloudwatch-alert-rule-slorule
+            '''
+            result = self._values.get("slo_rule")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.SloRuleProperty"]], result)
 
         @builtins.property
         def telemetry_rule(
             self,
-        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.TelemetryRuleProperty"]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.TelemetryRuleProperty"]]:
             '''A rule that queries telemetry, evaluates the result against a condition, and sets how missing data is handled.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-rule.html#cfn-cloudwatch-alert-rule-telemetryrule
             '''
             result = self._values.get("telemetry_rule")
-            assert result is not None, "Required property 'telemetry_rule' is missing"
-            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.TelemetryRuleProperty"], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.TelemetryRuleProperty"]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -8096,6 +8542,532 @@ class CfnAlert(
 
         def __repr__(self) -> str:
             return "RuleProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudwatch.CfnAlert.SloAlertConditionProperty",
+        jsii_struct_bases=[],
+        name_mapping={"burn_rate": "burnRate", "error_budget": "errorBudget"},
+    )
+    class SloAlertConditionProperty:
+        def __init__(
+            self,
+            *,
+            burn_rate: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAlert.SloBurnRateConditionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            error_budget: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAlert.SloErrorBudgetConditionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''What changes the alert's state.
+
+            Specify exactly one of BurnRate and ErrorBudget.
+
+            :param burn_rate: A burn-rate condition. With one window, the burn rate over WindowMinutes is compared with the thresholds. With ShortWindowMinutes as well, the lower of the two burn rates is compared, so the alert changes state only when both windows breach. Specify at least one of WarningThreshold and CriticalThreshold. Each is breached at or above its value.
+            :param error_budget: An error-budget condition on the share of the error budget used over the SLO's window, from 0 to 1. Specify at least one of WarningThreshold and CriticalThreshold. Each is breached at or above its value. A CriticalThreshold of 1 is breached when the SLO misses its target.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloalertcondition.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudwatch as cloudwatch
+                
+                slo_alert_condition_property = cloudwatch.CfnAlert.SloAlertConditionProperty(
+                    burn_rate=cloudwatch.CfnAlert.SloBurnRateConditionProperty(
+                        window_minutes=123,
+                
+                        # the properties below are optional
+                        critical_threshold=123,
+                        short_window_minutes=123,
+                        warning_threshold=123
+                    ),
+                    error_budget=cloudwatch.CfnAlert.SloErrorBudgetConditionProperty(
+                        critical_threshold=123,
+                        warning_threshold=123
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__6328a0546f57e4b44b55f635f8c090efe4aba9632077fdd56d06757451a354c4)
+                check_type(argname="argument burn_rate", value=burn_rate, expected_type=type_hints["burn_rate"])
+                check_type(argname="argument error_budget", value=error_budget, expected_type=type_hints["error_budget"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if burn_rate is not None:
+                self._values["burn_rate"] = burn_rate
+            if error_budget is not None:
+                self._values["error_budget"] = error_budget
+
+        @builtins.property
+        def burn_rate(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.SloBurnRateConditionProperty"]]:
+            '''A burn-rate condition.
+
+            With one window, the burn rate over WindowMinutes is compared with the thresholds. With ShortWindowMinutes as well, the lower of the two burn rates is compared, so the alert changes state only when both windows breach. Specify at least one of WarningThreshold and CriticalThreshold. Each is breached at or above its value.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloalertcondition.html#cfn-cloudwatch-alert-sloalertcondition-burnrate
+            '''
+            result = self._values.get("burn_rate")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.SloBurnRateConditionProperty"]], result)
+
+        @builtins.property
+        def error_budget(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.SloErrorBudgetConditionProperty"]]:
+            '''An error-budget condition on the share of the error budget used over the SLO's window, from 0 to 1.
+
+            Specify at least one of WarningThreshold and CriticalThreshold. Each is breached at or above its value. A CriticalThreshold of 1 is breached when the SLO misses its target.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloalertcondition.html#cfn-cloudwatch-alert-sloalertcondition-errorbudget
+            '''
+            result = self._values.get("error_budget")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.SloErrorBudgetConditionProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SloAlertConditionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudwatch.CfnAlert.SloBurnRateConditionProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "window_minutes": "windowMinutes",
+            "critical_threshold": "criticalThreshold",
+            "short_window_minutes": "shortWindowMinutes",
+            "warning_threshold": "warningThreshold",
+        },
+    )
+    class SloBurnRateConditionProperty:
+        def __init__(
+            self,
+            *,
+            window_minutes: jsii.Number,
+            critical_threshold: typing.Optional[jsii.Number] = None,
+            short_window_minutes: typing.Optional[jsii.Number] = None,
+            warning_threshold: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''A burn-rate condition.
+
+            With one window, the burn rate over WindowMinutes is compared with the thresholds. With ShortWindowMinutes as well, the lower of the two burn rates is compared, so the alert changes state only when both windows breach. Specify at least one of WarningThreshold and CriticalThreshold. Each is breached at or above its value.
+
+            :param window_minutes: The burn-rate window, in minutes. A multiple of 5, from 5 through 10080 (7 days). WindowMinutes x 60 must be at least Evaluation IntervalSeconds.
+            :param critical_threshold: The alert is CRITICAL when the burn rate reaches this multiple of the sustainable rate. Greater than 0, and greater than WarningThreshold when both are set.
+            :param short_window_minutes: The short window of a pair, in minutes. A multiple of 5, from 5 through 10080, and shorter than WindowMinutes. Omit for a single window. Recommended pairs: 60/5, 360/30, 1440/60 and 4320/360.
+            :param warning_threshold: The alert is WARNING when the burn rate reaches this multiple of the sustainable rate. Greater than 0.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloburnratecondition.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudwatch as cloudwatch
+                
+                slo_burn_rate_condition_property = cloudwatch.CfnAlert.SloBurnRateConditionProperty(
+                    window_minutes=123,
+                
+                    # the properties below are optional
+                    critical_threshold=123,
+                    short_window_minutes=123,
+                    warning_threshold=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__89f487647fd52a76a5eb0e599fdb26d29ededb6208e056eb2ba15ed0ece705b3)
+                check_type(argname="argument window_minutes", value=window_minutes, expected_type=type_hints["window_minutes"])
+                check_type(argname="argument critical_threshold", value=critical_threshold, expected_type=type_hints["critical_threshold"])
+                check_type(argname="argument short_window_minutes", value=short_window_minutes, expected_type=type_hints["short_window_minutes"])
+                check_type(argname="argument warning_threshold", value=warning_threshold, expected_type=type_hints["warning_threshold"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "window_minutes": window_minutes,
+            }
+            if critical_threshold is not None:
+                self._values["critical_threshold"] = critical_threshold
+            if short_window_minutes is not None:
+                self._values["short_window_minutes"] = short_window_minutes
+            if warning_threshold is not None:
+                self._values["warning_threshold"] = warning_threshold
+
+        @builtins.property
+        def window_minutes(self) -> jsii.Number:
+            '''The burn-rate window, in minutes.
+
+            A multiple of 5, from 5 through 10080 (7 days). WindowMinutes x 60 must be at least Evaluation IntervalSeconds.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloburnratecondition.html#cfn-cloudwatch-alert-sloburnratecondition-windowminutes
+            '''
+            result = self._values.get("window_minutes")
+            assert result is not None, "Required property 'window_minutes' is missing"
+            return typing.cast(jsii.Number, result)
+
+        @builtins.property
+        def critical_threshold(self) -> typing.Optional[jsii.Number]:
+            '''The alert is CRITICAL when the burn rate reaches this multiple of the sustainable rate.
+
+            Greater than 0, and greater than WarningThreshold when both are set.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloburnratecondition.html#cfn-cloudwatch-alert-sloburnratecondition-criticalthreshold
+            '''
+            result = self._values.get("critical_threshold")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def short_window_minutes(self) -> typing.Optional[jsii.Number]:
+            '''The short window of a pair, in minutes.
+
+            A multiple of 5, from 5 through 10080, and shorter than WindowMinutes. Omit for a single window. Recommended pairs: 60/5, 360/30, 1440/60 and 4320/360.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloburnratecondition.html#cfn-cloudwatch-alert-sloburnratecondition-shortwindowminutes
+            '''
+            result = self._values.get("short_window_minutes")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def warning_threshold(self) -> typing.Optional[jsii.Number]:
+            '''The alert is WARNING when the burn rate reaches this multiple of the sustainable rate.
+
+            Greater than 0.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloburnratecondition.html#cfn-cloudwatch-alert-sloburnratecondition-warningthreshold
+            '''
+            result = self._values.get("warning_threshold")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SloBurnRateConditionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudwatch.CfnAlert.SloErrorBudgetConditionProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "critical_threshold": "criticalThreshold",
+            "warning_threshold": "warningThreshold",
+        },
+    )
+    class SloErrorBudgetConditionProperty:
+        def __init__(
+            self,
+            *,
+            critical_threshold: typing.Optional[jsii.Number] = None,
+            warning_threshold: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''An error-budget condition on the share of the error budget used over the SLO's window, from 0 to 1.
+
+            Specify at least one of WarningThreshold and CriticalThreshold. Each is breached at or above its value. A CriticalThreshold of 1 is breached when the SLO misses its target.
+
+            :param critical_threshold: The alert is CRITICAL when the used share reaches this value. Greater than 0, at most 1, and greater than WarningThreshold when both are set.
+            :param warning_threshold: The alert is WARNING when the used share reaches this value. Greater than 0, at most 1.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloerrorbudgetcondition.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudwatch as cloudwatch
+                
+                slo_error_budget_condition_property = cloudwatch.CfnAlert.SloErrorBudgetConditionProperty(
+                    critical_threshold=123,
+                    warning_threshold=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__b85f53afd9aeb31c3d48ebf7345e328473f4d4d03d9d651e82d13b767ac4fcbc)
+                check_type(argname="argument critical_threshold", value=critical_threshold, expected_type=type_hints["critical_threshold"])
+                check_type(argname="argument warning_threshold", value=warning_threshold, expected_type=type_hints["warning_threshold"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if critical_threshold is not None:
+                self._values["critical_threshold"] = critical_threshold
+            if warning_threshold is not None:
+                self._values["warning_threshold"] = warning_threshold
+
+        @builtins.property
+        def critical_threshold(self) -> typing.Optional[jsii.Number]:
+            '''The alert is CRITICAL when the used share reaches this value.
+
+            Greater than 0, at most 1, and greater than WarningThreshold when both are set.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloerrorbudgetcondition.html#cfn-cloudwatch-alert-sloerrorbudgetcondition-criticalthreshold
+            '''
+            result = self._values.get("critical_threshold")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def warning_threshold(self) -> typing.Optional[jsii.Number]:
+            '''The alert is WARNING when the used share reaches this value.
+
+            Greater than 0, at most 1.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloerrorbudgetcondition.html#cfn-cloudwatch-alert-sloerrorbudgetcondition-warningthreshold
+            '''
+            result = self._values.get("warning_threshold")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SloErrorBudgetConditionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudwatch.CfnAlert.SloEvaluationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "interval_seconds": "intervalSeconds",
+            "pending_duration_seconds": "pendingDurationSeconds",
+            "recovery_duration_seconds": "recoveryDurationSeconds",
+        },
+    )
+    class SloEvaluationProperty:
+        def __init__(
+            self,
+            *,
+            interval_seconds: jsii.Number,
+            pending_duration_seconds: typing.Optional[jsii.Number] = None,
+            recovery_duration_seconds: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''How often the alert is evaluated, and how long a change must last before the state changes.
+
+            :param interval_seconds: The time between evaluations, in seconds. Valid values: 60, 120, 300, 600, 900, 1800, 3600.
+            :param pending_duration_seconds: How long a threshold breach must last before the alert changes state, in seconds. Must be a multiple of IntervalSeconds. 0 changes state immediately.
+            :param recovery_duration_seconds: How long the result must stay within its thresholds before the alert returns to OK, in seconds. Must be a multiple of IntervalSeconds. 0 returns to OK immediately.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloevaluation.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudwatch as cloudwatch
+                
+                slo_evaluation_property = cloudwatch.CfnAlert.SloEvaluationProperty(
+                    interval_seconds=123,
+                
+                    # the properties below are optional
+                    pending_duration_seconds=123,
+                    recovery_duration_seconds=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__9afaa4fc2d29362058dc02aa9c4237b89efd63c10224568f92188562673d5063)
+                check_type(argname="argument interval_seconds", value=interval_seconds, expected_type=type_hints["interval_seconds"])
+                check_type(argname="argument pending_duration_seconds", value=pending_duration_seconds, expected_type=type_hints["pending_duration_seconds"])
+                check_type(argname="argument recovery_duration_seconds", value=recovery_duration_seconds, expected_type=type_hints["recovery_duration_seconds"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "interval_seconds": interval_seconds,
+            }
+            if pending_duration_seconds is not None:
+                self._values["pending_duration_seconds"] = pending_duration_seconds
+            if recovery_duration_seconds is not None:
+                self._values["recovery_duration_seconds"] = recovery_duration_seconds
+
+        @builtins.property
+        def interval_seconds(self) -> jsii.Number:
+            '''The time between evaluations, in seconds.
+
+            Valid values: 60, 120, 300, 600, 900, 1800, 3600.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloevaluation.html#cfn-cloudwatch-alert-sloevaluation-intervalseconds
+            '''
+            result = self._values.get("interval_seconds")
+            assert result is not None, "Required property 'interval_seconds' is missing"
+            return typing.cast(jsii.Number, result)
+
+        @builtins.property
+        def pending_duration_seconds(self) -> typing.Optional[jsii.Number]:
+            '''How long a threshold breach must last before the alert changes state, in seconds.
+
+            Must be a multiple of IntervalSeconds. 0 changes state immediately.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloevaluation.html#cfn-cloudwatch-alert-sloevaluation-pendingdurationseconds
+            '''
+            result = self._values.get("pending_duration_seconds")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def recovery_duration_seconds(self) -> typing.Optional[jsii.Number]:
+            '''How long the result must stay within its thresholds before the alert returns to OK, in seconds.
+
+            Must be a multiple of IntervalSeconds. 0 returns to OK immediately.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-sloevaluation.html#cfn-cloudwatch-alert-sloevaluation-recoverydurationseconds
+            '''
+            result = self._values.get("recovery_duration_seconds")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SloEvaluationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudwatch.CfnAlert.SloRuleProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "condition": "condition",
+            "evaluation": "evaluation",
+            "slo_id": "sloId",
+            "no_data": "noData",
+        },
+    )
+    class SloRuleProperty:
+        def __init__(
+            self,
+            *,
+            condition: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAlert.SloAlertConditionProperty", typing.Dict[builtins.str, typing.Any]]],
+            evaluation: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAlert.SloEvaluationProperty", typing.Dict[builtins.str, typing.Any]]],
+            slo_id: builtins.str,
+            no_data: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAlert.NoDataProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''A rule on the burn rate or the error budget of a service level objective (SLO) in the same space as the alert.
+
+            :param condition: What changes the alert's state. Specify exactly one of BurnRate and ErrorBudget.
+            :param evaluation: How often the alert is evaluated, and how long a change must last before the state changes.
+            :param slo_id: The ID of the SLO. It must be in the same space as the alert.
+            :param no_data: How the alert behaves when an evaluation returns no data. If omitted, the alert reports NODATA.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-slorule.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudwatch as cloudwatch
+                
+                slo_rule_property = cloudwatch.CfnAlert.SloRuleProperty(
+                    condition=cloudwatch.CfnAlert.SloAlertConditionProperty(
+                        burn_rate=cloudwatch.CfnAlert.SloBurnRateConditionProperty(
+                            window_minutes=123,
+                
+                            # the properties below are optional
+                            critical_threshold=123,
+                            short_window_minutes=123,
+                            warning_threshold=123
+                        ),
+                        error_budget=cloudwatch.CfnAlert.SloErrorBudgetConditionProperty(
+                            critical_threshold=123,
+                            warning_threshold=123
+                        )
+                    ),
+                    evaluation=cloudwatch.CfnAlert.SloEvaluationProperty(
+                        interval_seconds=123,
+                
+                        # the properties below are optional
+                        pending_duration_seconds=123,
+                        recovery_duration_seconds=123
+                    ),
+                    slo_id="sloId",
+                
+                    # the properties below are optional
+                    no_data=cloudwatch.CfnAlert.NoDataProperty(
+                        treat_as="treatAs"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__97bf33fde6df3da2b78aeee9d214bab400a650fea3aca2c80d7c4a9230c3fd4b)
+                check_type(argname="argument condition", value=condition, expected_type=type_hints["condition"])
+                check_type(argname="argument evaluation", value=evaluation, expected_type=type_hints["evaluation"])
+                check_type(argname="argument slo_id", value=slo_id, expected_type=type_hints["slo_id"])
+                check_type(argname="argument no_data", value=no_data, expected_type=type_hints["no_data"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "condition": condition,
+                "evaluation": evaluation,
+                "slo_id": slo_id,
+            }
+            if no_data is not None:
+                self._values["no_data"] = no_data
+
+        @builtins.property
+        def condition(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.SloAlertConditionProperty"]:
+            '''What changes the alert's state.
+
+            Specify exactly one of BurnRate and ErrorBudget.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-slorule.html#cfn-cloudwatch-alert-slorule-condition
+            '''
+            result = self._values.get("condition")
+            assert result is not None, "Required property 'condition' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.SloAlertConditionProperty"], result)
+
+        @builtins.property
+        def evaluation(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.SloEvaluationProperty"]:
+            '''How often the alert is evaluated, and how long a change must last before the state changes.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-slorule.html#cfn-cloudwatch-alert-slorule-evaluation
+            '''
+            result = self._values.get("evaluation")
+            assert result is not None, "Required property 'evaluation' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.SloEvaluationProperty"], result)
+
+        @builtins.property
+        def slo_id(self) -> builtins.str:
+            '''The ID of the SLO.
+
+            It must be in the same space as the alert.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-slorule.html#cfn-cloudwatch-alert-slorule-sloid
+            '''
+            result = self._values.get("slo_id")
+            assert result is not None, "Required property 'slo_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def no_data(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.NoDataProperty"]]:
+            '''How the alert behaves when an evaluation returns no data.
+
+            If omitted, the alert reports NODATA.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-slorule.html#cfn-cloudwatch-alert-slorule-nodata
+            '''
+            result = self._values.get("no_data")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.NoDataProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SloRuleProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -8114,9 +9086,9 @@ class CfnAlert(
         ) -> None:
             '''Where the notification is sent.
 
-            :param arn: The ARN of the target. For sns, the ARN of the Amazon SNS topic. For slack and pagerduty, the ARN of a CloudWatch Omni integration.
-            :param type: The target type. Valid values: sns, slack, pagerduty.
-            :param metadata: Settings specific to the target, as key-value pairs (up to 20). The keys depend on the integration type. Not used for sns targets.
+            :param arn: The ARN of the target. For sns, the ARN of the Amazon SNS topic. For slack and pagerduty, the ARN of a CloudWatch Omni integration. For investigation, the ARN of an external agent integration in the same account and Region; the rule's StateValues must list one or more of WARNING, CRITICAL and NODATA.
+            :param type: The target type. Valid values: sns, slack, pagerduty, investigation.
+            :param metadata: Settings specific to the target, as key-value pairs (up to 20). The keys depend on the integration type. Not used for sns and investigation targets.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-target.html
             :exampleMetadata: fixture=_generated
@@ -8153,7 +9125,7 @@ class CfnAlert(
         def arn(self) -> builtins.str:
             '''The ARN of the target.
 
-            For sns, the ARN of the Amazon SNS topic. For slack and pagerduty, the ARN of a CloudWatch Omni integration.
+            For sns, the ARN of the Amazon SNS topic. For slack and pagerduty, the ARN of a CloudWatch Omni integration. For investigation, the ARN of an external agent integration in the same account and Region; the rule's StateValues must list one or more of WARNING, CRITICAL and NODATA.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-target.html#cfn-cloudwatch-alert-target-arn
             '''
@@ -8165,7 +9137,7 @@ class CfnAlert(
         def type(self) -> builtins.str:
             '''The target type.
 
-            Valid values: sns, slack, pagerduty.
+            Valid values: sns, slack, pagerduty, investigation.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-target.html#cfn-cloudwatch-alert-target-type
             '''
@@ -8179,7 +9151,7 @@ class CfnAlert(
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]]:
             '''Settings specific to the target, as key-value pairs (up to 20).
 
-            The keys depend on the integration type. Not used for sns targets.
+            The keys depend on the integration type. Not used for sns and investigation targets.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alert-target.html#cfn-cloudwatch-alert-target-metadata
             '''
@@ -8423,7 +9395,7 @@ class CfnAlertProps:
 
         :param name: The display name of the alert. Names don't need to be unique within a space; the alert is identified by AlertId.
         :param profile_id: The ID of the access profile the alert uses to run its query and send notifications.
-        :param rule: The rule that defines how the alert is evaluated.
+        :param rule: The rule that defines how the alert is evaluated. Specify exactly one of TelemetryRule and SloRule. An alert cannot change from one to the other: an update that does so fails. To change the kind, give the alert a new logical ID, so that CloudFormation creates a new alert and deletes the old one.
         :param space_id: The ID of the space to create the alert in. Changing this value replaces the alert.
         :param description: A description of the alert.
         :param notification_rules: The notification rules that determine when and where notifications are sent.
@@ -8444,6 +9416,35 @@ class CfnAlertProps:
                 name="name",
                 profile_id="profileId",
                 rule=cloudwatch.CfnAlert.RuleProperty(
+                    slo_rule=cloudwatch.CfnAlert.SloRuleProperty(
+                        condition=cloudwatch.CfnAlert.SloAlertConditionProperty(
+                            burn_rate=cloudwatch.CfnAlert.SloBurnRateConditionProperty(
+                                window_minutes=123,
+            
+                                # the properties below are optional
+                                critical_threshold=123,
+                                short_window_minutes=123,
+                                warning_threshold=123
+                            ),
+                            error_budget=cloudwatch.CfnAlert.SloErrorBudgetConditionProperty(
+                                critical_threshold=123,
+                                warning_threshold=123
+                            )
+                        ),
+                        evaluation=cloudwatch.CfnAlert.SloEvaluationProperty(
+                            interval_seconds=123,
+            
+                            # the properties below are optional
+                            pending_duration_seconds=123,
+                            recovery_duration_seconds=123
+                        ),
+                        slo_id="sloId",
+            
+                        # the properties below are optional
+                        no_data=cloudwatch.CfnAlert.NoDataProperty(
+                            treat_as="treatAs"
+                        )
+                    ),
                     telemetry_rule=cloudwatch.CfnAlert.TelemetryRuleProperty(
                         condition=cloudwatch.CfnAlert.ConditionProperty(
                             comparator="comparator",
@@ -8547,6 +9548,8 @@ class CfnAlertProps:
         self,
     ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlert.RuleProperty"]:
         '''The rule that defines how the alert is evaluated.
+
+        Specify exactly one of TelemetryRule and SloRule. An alert cannot change from one to the other: an update that does so fails. To change the kind, give the alert a new logical ID, so that CloudFormation creates a new alert and deletes the old one.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudwatch-alert.html#cfn-cloudwatch-alert-rule
         '''
@@ -13029,6 +14032,1018 @@ class CfnDomainProps:
 
     def __repr__(self) -> str:
         return "CfnDomainProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_cloudwatch_70717108.IExperimentRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnExperiment(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.CfnExperiment",
+):
+    '''Resource Type definition for AWS::CloudWatch::Experiment.
+
+    An experiment evaluates a fixed target, such as an AI agent, over a series of runs. Each run tests a version of the target against a dataset's cases and is scored by evaluators. The experiment fixes the target and the type; its name, description and configuration can be updated.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudwatch-experiment.html
+    :cloudformationResource: AWS::CloudWatch::Experiment
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_cloudwatch as cloudwatch
+        
+        # custom: Any
+        
+        cfn_experiment = cloudwatch.CfnExperiment(self, "MyCfnExperiment",
+            experiment_config=cloudwatch.CfnExperiment.ExperimentConfigProperty(
+                dataset=cloudwatch.CfnExperiment.DatasetExperimentConfigProperty(
+                    execution_role_arn="executionRoleArn",
+                    results_log_group="resultsLogGroup",
+        
+                    # the properties below are optional
+                    collect_trace_stats=False,
+                    trace_log_groups=["traceLogGroups"]
+                )
+            ),
+            experiment_type="experimentType",
+            target=cloudwatch.CfnExperiment.ExperimentTargetProperty(
+                definition=cloudwatch.CfnExperiment.TargetDefinitionProperty(
+                    agent_core_runtime=cloudwatch.CfnExperiment.AgentCoreRuntimeDefinitionProperty(
+                        runtime_arn="runtimeArn"
+                    ),
+                    custom=custom,
+                    https_endpoint=cloudwatch.CfnExperiment.HttpsEndpointDefinitionProperty(
+                        base_url="baseUrl"
+                    )
+                ),
+                environment="environment",
+                service_name="serviceName",
+        
+                # the properties below are optional
+                name="name"
+            ),
+        
+            # the properties below are optional
+            description="description",
+            name="name",
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        experiment_config: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExperiment.ExperimentConfigProperty", typing.Dict[builtins.str, typing.Any]]],
+        experiment_type: builtins.str,
+        target: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExperiment.ExperimentTargetProperty", typing.Dict[builtins.str, typing.Any]]],
+        description: typing.Optional[builtins.str] = None,
+        name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::CloudWatch::Experiment``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param experiment_config: The configuration for an experiment's type. Set exactly one member, matching ExperimentType.
+        :param experiment_type: The type of the experiment, which determines what its runs test the target against. Cannot be changed after the experiment is created.
+        :param target: The target that an experiment tests. Each run specifies the version of the target it tests.
+        :param description: A description of the experiment. Up to 1,024 characters, with no control characters.
+        :param name: The name of the experiment, 1 to 256 characters with no control characters.
+        :param tags: An array of key-value pairs to apply to this resource.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__348e419e6b770ead70783a5a987ed95873b4776a834f1cc86b65b671740037db)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnExperimentProps(
+            experiment_config=experiment_config,
+            experiment_type=experiment_type,
+            target=target,
+            description=description,
+            name=name,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForExperiment")
+    @builtins.classmethod
+    def arn_for_experiment(
+        cls,
+        resource: "_aws_cloudwatch_70717108.IExperimentRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f597a5a1026a85353a2250db2e79a02b19dbfd82e4ce55f1b10edc5316a362dc)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForExperiment", [resource]))
+
+    @jsii.member(jsii_name="isCfnExperiment")
+    @builtins.classmethod
+    def is_cfn_experiment(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnExperiment.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ffae262d7874d1319e24f48adee8f9c208f02c4cd9eae7ff1db7487eed5ac6d1)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnExperiment", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__cea516f59b738dc175827621bd305c0339b20886625cc3e1bf35157ed696ab16)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8fa9451cc0f7d18053a7d7a7d3ac34396ae38b20058834154d74d4b4ba3c6c11)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrArn")
+    def attr_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the experiment.
+
+        :cloudformationAttribute: Arn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrCreatedAt")
+    def attr_created_at(self) -> builtins.str:
+        '''The time the experiment was created, in ISO 8601 format (UTC).
+
+        :cloudformationAttribute: CreatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrExperimentId")
+    def attr_experiment_id(self) -> builtins.str:
+        '''The ID of the experiment, generated by the service when the experiment is created: "exp-" followed by 26 characters.
+
+        :cloudformationAttribute: ExperimentId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrExperimentId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUpdatedAt")
+    def attr_updated_at(self) -> builtins.str:
+        '''The time the experiment was last updated, in ISO 8601 format (UTC).
+
+        :cloudformationAttribute: UpdatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="experimentRef")
+    def experiment_ref(self) -> "_aws_cloudwatch_70717108.ExperimentReference":
+        '''A reference to a Experiment resource.'''
+        return typing.cast("_aws_cloudwatch_70717108.ExperimentReference", jsii.get(self, "experimentRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="experimentConfig")
+    def experiment_config(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.ExperimentConfigProperty"]:
+        '''The configuration for an experiment's type.'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.ExperimentConfigProperty"], jsii.get(self, "experimentConfig"))
+
+    @experiment_config.setter
+    def experiment_config(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.ExperimentConfigProperty"],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__88105b7281d4e0beb3be1ef0ddc8c2093f001a6e5df20d366fc615823aad8dab)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "experimentConfig", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="experimentType")
+    def experiment_type(self) -> builtins.str:
+        '''The type of the experiment, which determines what its runs test the target against.'''
+        return typing.cast(builtins.str, jsii.get(self, "experimentType"))
+
+    @experiment_type.setter
+    def experiment_type(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c4462d1a984805629471a20df7e37bef7b3ba5cf6e4c0ffcb6b523c3f0839eb2)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "experimentType", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="target")
+    def target(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.ExperimentTargetProperty"]:
+        '''The target that an experiment tests.'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.ExperimentTargetProperty"], jsii.get(self, "target"))
+
+    @target.setter
+    def target(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.ExperimentTargetProperty"],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6eda8b46e3d654d16c89b80b399d57c3fd8fc40593128c896a2b20db7de51d5c)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "target", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="description")
+    def description(self) -> typing.Optional[builtins.str]:
+        '''A description of the experiment.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "description"))
+
+    @description.setter
+    def description(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__87e1f9561e70561ff6b911d529b1fb6ac34f7e16c286ea4307914d56295cc47c)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "description", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="name")
+    def name(self) -> typing.Optional[builtins.str]:
+        '''The name of the experiment, 1 to 256 characters with no control characters.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "name"))
+
+    @name.setter
+    def name(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__60c8115fb21b9e3d5bbb4ebcf6d90d2188fa6ba2e5e2edfcd2ff9b40f0278c2b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "name", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''An array of key-value pairs to apply to this resource.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ad8466304e56d32099f22c4e230b814bef6adc8c080b56ff884ae367c705aeca)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudwatch.CfnExperiment.AgentCoreRuntimeDefinitionProperty",
+        jsii_struct_bases=[],
+        name_mapping={"runtime_arn": "runtimeArn"},
+    )
+    class AgentCoreRuntimeDefinitionProperty:
+        def __init__(self, *, runtime_arn: builtins.str) -> None:
+            '''An AgentCore Runtime target.
+
+            Each run specifies one of its endpoints.
+
+            :param runtime_arn: The ARN of the AgentCore Runtime.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-agentcoreruntimedefinition.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudwatch as cloudwatch
+                
+                agent_core_runtime_definition_property = cloudwatch.CfnExperiment.AgentCoreRuntimeDefinitionProperty(
+                    runtime_arn="runtimeArn"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__2867f0514efafd2efecd58bdf24fc8af6e7be5e9399c65a74b13093e38f6d540)
+                check_type(argname="argument runtime_arn", value=runtime_arn, expected_type=type_hints["runtime_arn"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "runtime_arn": runtime_arn,
+            }
+
+        @builtins.property
+        def runtime_arn(self) -> builtins.str:
+            '''The ARN of the AgentCore Runtime.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-agentcoreruntimedefinition.html#cfn-cloudwatch-experiment-agentcoreruntimedefinition-runtimearn
+            '''
+            result = self._values.get("runtime_arn")
+            assert result is not None, "Required property 'runtime_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AgentCoreRuntimeDefinitionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudwatch.CfnExperiment.DatasetExperimentConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "execution_role_arn": "executionRoleArn",
+            "results_log_group": "resultsLogGroup",
+            "collect_trace_stats": "collectTraceStats",
+            "trace_log_groups": "traceLogGroups",
+        },
+    )
+    class DatasetExperimentConfigProperty:
+        def __init__(
+            self,
+            *,
+            execution_role_arn: builtins.str,
+            results_log_group: builtins.str,
+            collect_trace_stats: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            trace_log_groups: typing.Optional[typing.Sequence[builtins.str]] = None,
+        ) -> None:
+            '''Configuration for a DATASET experiment, whose runs test the target against a dataset's cases.
+
+            :param execution_role_arn: The ARN of the IAM role that the service assumes to perform hosted runs and write run records. The role's trust policy must allow the CloudWatch service principal to assume it, with conditions on the experiment's account (aws:SourceAccount) and ARN (aws:SourceArn).
+            :param results_log_group: The name of a Standard-class log group in the account for run results, starting with /aws/cloudwatch/experiments/. Each run writes to its own log stream in it.
+            :param collect_trace_stats: Whether to collect statistics from the target's spans after each run ends. When true, the execution role needs telemetry query permissions, and the queries are billed to the account.
+            :param trace_log_groups: The log groups that contain the target's spans, if they are not in aws/spans.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-datasetexperimentconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudwatch as cloudwatch
+                
+                dataset_experiment_config_property = cloudwatch.CfnExperiment.DatasetExperimentConfigProperty(
+                    execution_role_arn="executionRoleArn",
+                    results_log_group="resultsLogGroup",
+                
+                    # the properties below are optional
+                    collect_trace_stats=False,
+                    trace_log_groups=["traceLogGroups"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__619f1921e6c4096ed9389bec9a097dbe30ae7a753e32fdf5b0d9ec16db9d3be1)
+                check_type(argname="argument execution_role_arn", value=execution_role_arn, expected_type=type_hints["execution_role_arn"])
+                check_type(argname="argument results_log_group", value=results_log_group, expected_type=type_hints["results_log_group"])
+                check_type(argname="argument collect_trace_stats", value=collect_trace_stats, expected_type=type_hints["collect_trace_stats"])
+                check_type(argname="argument trace_log_groups", value=trace_log_groups, expected_type=type_hints["trace_log_groups"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "execution_role_arn": execution_role_arn,
+                "results_log_group": results_log_group,
+            }
+            if collect_trace_stats is not None:
+                self._values["collect_trace_stats"] = collect_trace_stats
+            if trace_log_groups is not None:
+                self._values["trace_log_groups"] = trace_log_groups
+
+        @builtins.property
+        def execution_role_arn(self) -> builtins.str:
+            '''The ARN of the IAM role that the service assumes to perform hosted runs and write run records.
+
+            The role's trust policy must allow the CloudWatch service principal to assume it, with conditions on the experiment's account (aws:SourceAccount) and ARN (aws:SourceArn).
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-datasetexperimentconfig.html#cfn-cloudwatch-experiment-datasetexperimentconfig-executionrolearn
+            '''
+            result = self._values.get("execution_role_arn")
+            assert result is not None, "Required property 'execution_role_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def results_log_group(self) -> builtins.str:
+            '''The name of a Standard-class log group in the account for run results, starting with /aws/cloudwatch/experiments/.
+
+            Each run writes to its own log stream in it.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-datasetexperimentconfig.html#cfn-cloudwatch-experiment-datasetexperimentconfig-resultsloggroup
+            '''
+            result = self._values.get("results_log_group")
+            assert result is not None, "Required property 'results_log_group' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def collect_trace_stats(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Whether to collect statistics from the target's spans after each run ends.
+
+            When true, the execution role needs telemetry query permissions, and the queries are billed to the account.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-datasetexperimentconfig.html#cfn-cloudwatch-experiment-datasetexperimentconfig-collecttracestats
+            '''
+            result = self._values.get("collect_trace_stats")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        @builtins.property
+        def trace_log_groups(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The log groups that contain the target's spans, if they are not in aws/spans.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-datasetexperimentconfig.html#cfn-cloudwatch-experiment-datasetexperimentconfig-traceloggroups
+            '''
+            result = self._values.get("trace_log_groups")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DatasetExperimentConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudwatch.CfnExperiment.ExperimentConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={"dataset": "dataset"},
+    )
+    class ExperimentConfigProperty:
+        def __init__(
+            self,
+            *,
+            dataset: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExperiment.DatasetExperimentConfigProperty", typing.Dict[builtins.str, typing.Any]]],
+        ) -> None:
+            '''The configuration for an experiment's type.
+
+            Set exactly one member, matching ExperimentType.
+
+            :param dataset: Configuration for a DATASET experiment, whose runs test the target against a dataset's cases.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-experimentconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudwatch as cloudwatch
+                
+                experiment_config_property = cloudwatch.CfnExperiment.ExperimentConfigProperty(
+                    dataset=cloudwatch.CfnExperiment.DatasetExperimentConfigProperty(
+                        execution_role_arn="executionRoleArn",
+                        results_log_group="resultsLogGroup",
+                
+                        # the properties below are optional
+                        collect_trace_stats=False,
+                        trace_log_groups=["traceLogGroups"]
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__9df22fb1c7e2a195cc1dce4e2ff89eb692d3dfb6f5cc1e80cb3eeab537126cac)
+                check_type(argname="argument dataset", value=dataset, expected_type=type_hints["dataset"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "dataset": dataset,
+            }
+
+        @builtins.property
+        def dataset(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.DatasetExperimentConfigProperty"]:
+            '''Configuration for a DATASET experiment, whose runs test the target against a dataset's cases.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-experimentconfig.html#cfn-cloudwatch-experiment-experimentconfig-dataset
+            '''
+            result = self._values.get("dataset")
+            assert result is not None, "Required property 'dataset' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.DatasetExperimentConfigProperty"], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ExperimentConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudwatch.CfnExperiment.ExperimentTargetProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "definition": "definition",
+            "environment": "environment",
+            "service_name": "serviceName",
+            "name": "name",
+        },
+    )
+    class ExperimentTargetProperty:
+        def __init__(
+            self,
+            *,
+            definition: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExperiment.TargetDefinitionProperty", typing.Dict[builtins.str, typing.Any]]],
+            environment: builtins.str,
+            service_name: builtins.str,
+            name: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The target that an experiment tests.
+
+            Each run specifies the version of the target it tests.
+
+            :param definition: The kind of target, with its identity. Set exactly one member.
+            :param environment: The environment the target runs in, for example beta or prod. Copied, with ServiceName, into every case and run record.
+            :param service_name: The service.name of the target's spans. Copied, with Environment, into every case and run record. Control characters, apostrophes and backslashes are not allowed.
+            :param name: A display name for the target.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-experimenttarget.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudwatch as cloudwatch
+                
+                # custom: Any
+                
+                experiment_target_property = cloudwatch.CfnExperiment.ExperimentTargetProperty(
+                    definition=cloudwatch.CfnExperiment.TargetDefinitionProperty(
+                        agent_core_runtime=cloudwatch.CfnExperiment.AgentCoreRuntimeDefinitionProperty(
+                            runtime_arn="runtimeArn"
+                        ),
+                        custom=custom,
+                        https_endpoint=cloudwatch.CfnExperiment.HttpsEndpointDefinitionProperty(
+                            base_url="baseUrl"
+                        )
+                    ),
+                    environment="environment",
+                    service_name="serviceName",
+                
+                    # the properties below are optional
+                    name="name"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__8f86942b0fc9f9a43c9970f3875ae7ef7dff0e4e7daf426ebe7ca228de96b05b)
+                check_type(argname="argument definition", value=definition, expected_type=type_hints["definition"])
+                check_type(argname="argument environment", value=environment, expected_type=type_hints["environment"])
+                check_type(argname="argument service_name", value=service_name, expected_type=type_hints["service_name"])
+                check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "definition": definition,
+                "environment": environment,
+                "service_name": service_name,
+            }
+            if name is not None:
+                self._values["name"] = name
+
+        @builtins.property
+        def definition(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.TargetDefinitionProperty"]:
+            '''The kind of target, with its identity.
+
+            Set exactly one member.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-experimenttarget.html#cfn-cloudwatch-experiment-experimenttarget-definition
+            '''
+            result = self._values.get("definition")
+            assert result is not None, "Required property 'definition' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.TargetDefinitionProperty"], result)
+
+        @builtins.property
+        def environment(self) -> builtins.str:
+            '''The environment the target runs in, for example beta or prod.
+
+            Copied, with ServiceName, into every case and run record.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-experimenttarget.html#cfn-cloudwatch-experiment-experimenttarget-environment
+            '''
+            result = self._values.get("environment")
+            assert result is not None, "Required property 'environment' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def service_name(self) -> builtins.str:
+            '''The service.name of the target's spans. Copied, with Environment, into every case and run record. Control characters, apostrophes and backslashes are not allowed.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-experimenttarget.html#cfn-cloudwatch-experiment-experimenttarget-servicename
+            '''
+            result = self._values.get("service_name")
+            assert result is not None, "Required property 'service_name' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def name(self) -> typing.Optional[builtins.str]:
+            '''A display name for the target.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-experimenttarget.html#cfn-cloudwatch-experiment-experimenttarget-name
+            '''
+            result = self._values.get("name")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ExperimentTargetProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudwatch.CfnExperiment.HttpsEndpointDefinitionProperty",
+        jsii_struct_bases=[],
+        name_mapping={"base_url": "baseUrl"},
+    )
+    class HttpsEndpointDefinitionProperty:
+        def __init__(self, *, base_url: builtins.str) -> None:
+            '''A service target reached over HTTPS.
+
+            :param base_url: The base URL of the service. Must use https:// and cannot include userinfo, a query, or a fragment.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-httpsendpointdefinition.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudwatch as cloudwatch
+                
+                https_endpoint_definition_property = cloudwatch.CfnExperiment.HttpsEndpointDefinitionProperty(
+                    base_url="baseUrl"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__8a6797501b4c532a07e2bfd65301043df307c130038a3d9e6efcf34ba9bced43)
+                check_type(argname="argument base_url", value=base_url, expected_type=type_hints["base_url"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "base_url": base_url,
+            }
+
+        @builtins.property
+        def base_url(self) -> builtins.str:
+            '''The base URL of the service.
+
+            Must use https:// and cannot include userinfo, a query, or a fragment.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-httpsendpointdefinition.html#cfn-cloudwatch-experiment-httpsendpointdefinition-baseurl
+            '''
+            result = self._values.get("base_url")
+            assert result is not None, "Required property 'base_url' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "HttpsEndpointDefinitionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudwatch.CfnExperiment.TargetDefinitionProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "agent_core_runtime": "agentCoreRuntime",
+            "custom": "custom",
+            "https_endpoint": "httpsEndpoint",
+        },
+    )
+    class TargetDefinitionProperty:
+        def __init__(
+            self,
+            *,
+            agent_core_runtime: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExperiment.AgentCoreRuntimeDefinitionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            custom: typing.Any = None,
+            https_endpoint: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExperiment.HttpsEndpointDefinitionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''The kind of target, with its identity.
+
+            Set exactly one member.
+
+            :param agent_core_runtime: An AgentCore Runtime target. Each run specifies one of its endpoints.
+            :param custom: Any other target, such as a prompt, a model, or a script. Used by runs reported from your own code.
+            :param https_endpoint: A service target reached over HTTPS.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-targetdefinition.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudwatch as cloudwatch
+                
+                # custom: Any
+                
+                target_definition_property = cloudwatch.CfnExperiment.TargetDefinitionProperty(
+                    agent_core_runtime=cloudwatch.CfnExperiment.AgentCoreRuntimeDefinitionProperty(
+                        runtime_arn="runtimeArn"
+                    ),
+                    custom=custom,
+                    https_endpoint=cloudwatch.CfnExperiment.HttpsEndpointDefinitionProperty(
+                        base_url="baseUrl"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__14343c4c1b54da8474c77df0df709711d3c6a8a18288c9d9cc49a4b9c178b9db)
+                check_type(argname="argument agent_core_runtime", value=agent_core_runtime, expected_type=type_hints["agent_core_runtime"])
+                check_type(argname="argument custom", value=custom, expected_type=type_hints["custom"])
+                check_type(argname="argument https_endpoint", value=https_endpoint, expected_type=type_hints["https_endpoint"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if agent_core_runtime is not None:
+                self._values["agent_core_runtime"] = agent_core_runtime
+            if custom is not None:
+                self._values["custom"] = custom
+            if https_endpoint is not None:
+                self._values["https_endpoint"] = https_endpoint
+
+        @builtins.property
+        def agent_core_runtime(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.AgentCoreRuntimeDefinitionProperty"]]:
+            '''An AgentCore Runtime target.
+
+            Each run specifies one of its endpoints.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-targetdefinition.html#cfn-cloudwatch-experiment-targetdefinition-agentcoreruntime
+            '''
+            result = self._values.get("agent_core_runtime")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.AgentCoreRuntimeDefinitionProperty"]], result)
+
+        @builtins.property
+        def custom(self) -> typing.Any:
+            '''Any other target, such as a prompt, a model, or a script.
+
+            Used by runs reported from your own code.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-targetdefinition.html#cfn-cloudwatch-experiment-targetdefinition-custom
+            '''
+            result = self._values.get("custom")
+            return typing.cast(typing.Any, result)
+
+        @builtins.property
+        def https_endpoint(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.HttpsEndpointDefinitionProperty"]]:
+            '''A service target reached over HTTPS.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-experiment-targetdefinition.html#cfn-cloudwatch-experiment-targetdefinition-httpsendpoint
+            '''
+            result = self._values.get("https_endpoint")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.HttpsEndpointDefinitionProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "TargetDefinitionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.CfnExperimentProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "experiment_config": "experimentConfig",
+        "experiment_type": "experimentType",
+        "target": "target",
+        "description": "description",
+        "name": "name",
+        "tags": "tags",
+    },
+)
+class CfnExperimentProps:
+    def __init__(
+        self,
+        *,
+        experiment_config: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExperiment.ExperimentConfigProperty", typing.Dict[builtins.str, typing.Any]]],
+        experiment_type: builtins.str,
+        target: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExperiment.ExperimentTargetProperty", typing.Dict[builtins.str, typing.Any]]],
+        description: typing.Optional[builtins.str] = None,
+        name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnExperiment``.
+
+        :param experiment_config: The configuration for an experiment's type. Set exactly one member, matching ExperimentType.
+        :param experiment_type: The type of the experiment, which determines what its runs test the target against. Cannot be changed after the experiment is created.
+        :param target: The target that an experiment tests. Each run specifies the version of the target it tests.
+        :param description: A description of the experiment. Up to 1,024 characters, with no control characters.
+        :param name: The name of the experiment, 1 to 256 characters with no control characters.
+        :param tags: An array of key-value pairs to apply to this resource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudwatch-experiment.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_cloudwatch as cloudwatch
+            
+            # custom: Any
+            
+            cfn_experiment_props = cloudwatch.CfnExperimentProps(
+                experiment_config=cloudwatch.CfnExperiment.ExperimentConfigProperty(
+                    dataset=cloudwatch.CfnExperiment.DatasetExperimentConfigProperty(
+                        execution_role_arn="executionRoleArn",
+                        results_log_group="resultsLogGroup",
+            
+                        # the properties below are optional
+                        collect_trace_stats=False,
+                        trace_log_groups=["traceLogGroups"]
+                    )
+                ),
+                experiment_type="experimentType",
+                target=cloudwatch.CfnExperiment.ExperimentTargetProperty(
+                    definition=cloudwatch.CfnExperiment.TargetDefinitionProperty(
+                        agent_core_runtime=cloudwatch.CfnExperiment.AgentCoreRuntimeDefinitionProperty(
+                            runtime_arn="runtimeArn"
+                        ),
+                        custom=custom,
+                        https_endpoint=cloudwatch.CfnExperiment.HttpsEndpointDefinitionProperty(
+                            base_url="baseUrl"
+                        )
+                    ),
+                    environment="environment",
+                    service_name="serviceName",
+            
+                    # the properties below are optional
+                    name="name"
+                ),
+            
+                # the properties below are optional
+                description="description",
+                name="name",
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f2309f7bf6c0781a7594025e66ea3f1580b3818e4f27d3c1a3d5aa22b3842876)
+            check_type(argname="argument experiment_config", value=experiment_config, expected_type=type_hints["experiment_config"])
+            check_type(argname="argument experiment_type", value=experiment_type, expected_type=type_hints["experiment_type"])
+            check_type(argname="argument target", value=target, expected_type=type_hints["target"])
+            check_type(argname="argument description", value=description, expected_type=type_hints["description"])
+            check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "experiment_config": experiment_config,
+            "experiment_type": experiment_type,
+            "target": target,
+        }
+        if description is not None:
+            self._values["description"] = description
+        if name is not None:
+            self._values["name"] = name
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def experiment_config(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.ExperimentConfigProperty"]:
+        '''The configuration for an experiment's type.
+
+        Set exactly one member, matching ExperimentType.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudwatch-experiment.html#cfn-cloudwatch-experiment-experimentconfig
+        '''
+        result = self._values.get("experiment_config")
+        assert result is not None, "Required property 'experiment_config' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.ExperimentConfigProperty"], result)
+
+    @builtins.property
+    def experiment_type(self) -> builtins.str:
+        '''The type of the experiment, which determines what its runs test the target against.
+
+        Cannot be changed after the experiment is created.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudwatch-experiment.html#cfn-cloudwatch-experiment-experimenttype
+        '''
+        result = self._values.get("experiment_type")
+        assert result is not None, "Required property 'experiment_type' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def target(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.ExperimentTargetProperty"]:
+        '''The target that an experiment tests.
+
+        Each run specifies the version of the target it tests.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudwatch-experiment.html#cfn-cloudwatch-experiment-target
+        '''
+        result = self._values.get("target")
+        assert result is not None, "Required property 'target' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExperiment.ExperimentTargetProperty"], result)
+
+    @builtins.property
+    def description(self) -> typing.Optional[builtins.str]:
+        '''A description of the experiment.
+
+        Up to 1,024 characters, with no control characters.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudwatch-experiment.html#cfn-cloudwatch-experiment-description
+        '''
+        result = self._values.get("description")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def name(self) -> typing.Optional[builtins.str]:
+        '''The name of the experiment, 1 to 256 characters with no control characters.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudwatch-experiment.html#cfn-cloudwatch-experiment-name
+        '''
+        result = self._values.get("name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''An array of key-value pairs to apply to this resource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudwatch-experiment.html#cfn-cloudwatch-experiment-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnExperimentProps(%s)" % ", ".join(
             k + "=" + repr(v) for k, v in self._values.items()
         )
 
@@ -19160,7 +21175,9 @@ class CompositeAlarmProps:
         "comparison_operator": "comparisonOperator",
         "datapoints_to_alarm": "datapointsToAlarm",
         "evaluate_low_sample_count_percentile": "evaluateLowSampleCountPercentile",
+        "evaluation_window": "evaluationWindow",
         "treat_missing_data": "treatMissingData",
+        "warm_up_configuration": "warmUpConfiguration",
     },
 )
 class CreateAlarmOptions:
@@ -19175,7 +21192,9 @@ class CreateAlarmOptions:
         comparison_operator: typing.Optional["ComparisonOperator"] = None,
         datapoints_to_alarm: typing.Optional[jsii.Number] = None,
         evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+        evaluation_window: typing.Optional["EvaluationWindow"] = None,
         treat_missing_data: typing.Optional["TreatMissingData"] = None,
+        warm_up_configuration: typing.Optional[typing.Union["AlarmWarmUpConfiguration", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> None:
         '''Properties needed to make an alarm from a metric.
 
@@ -19187,7 +21206,9 @@ class CreateAlarmOptions:
         :param comparison_operator: Comparison to use to check if metric is breaching. Default: GreaterThanOrEqualToThreshold
         :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
+        :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param treat_missing_data: Sets how this alarm is to handle missing data points. Default: TreatMissingData.Missing
+        :param warm_up_configuration: The warm-up configuration for the alarm. A warm-up period keeps a newly created alarm in ``INSUFFICIENT_DATA``, without performing alarm actions, until the period ends or enough metric data is available. Default: - No warm-up period
 
         :exampleMetadata: infused
 
@@ -19215,6 +21236,8 @@ class CreateAlarmOptions:
                 period=Duration.minutes(5)
             )
         '''
+        if isinstance(warm_up_configuration, dict):
+            warm_up_configuration = AlarmWarmUpConfiguration(**warm_up_configuration)
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__91617a8a8e9f459ae82e35cee9e72d7bc0040c89e7759483900a64aadd24ca0b)
             check_type(argname="argument evaluation_periods", value=evaluation_periods, expected_type=type_hints["evaluation_periods"])
@@ -19225,7 +21248,9 @@ class CreateAlarmOptions:
             check_type(argname="argument comparison_operator", value=comparison_operator, expected_type=type_hints["comparison_operator"])
             check_type(argname="argument datapoints_to_alarm", value=datapoints_to_alarm, expected_type=type_hints["datapoints_to_alarm"])
             check_type(argname="argument evaluate_low_sample_count_percentile", value=evaluate_low_sample_count_percentile, expected_type=type_hints["evaluate_low_sample_count_percentile"])
+            check_type(argname="argument evaluation_window", value=evaluation_window, expected_type=type_hints["evaluation_window"])
             check_type(argname="argument treat_missing_data", value=treat_missing_data, expected_type=type_hints["treat_missing_data"])
+            check_type(argname="argument warm_up_configuration", value=warm_up_configuration, expected_type=type_hints["warm_up_configuration"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "evaluation_periods": evaluation_periods,
             "threshold": threshold,
@@ -19242,8 +21267,12 @@ class CreateAlarmOptions:
             self._values["datapoints_to_alarm"] = datapoints_to_alarm
         if evaluate_low_sample_count_percentile is not None:
             self._values["evaluate_low_sample_count_percentile"] = evaluate_low_sample_count_percentile
+        if evaluation_window is not None:
+            self._values["evaluation_window"] = evaluation_window
         if treat_missing_data is not None:
             self._values["treat_missing_data"] = treat_missing_data
+        if warm_up_configuration is not None:
+            self._values["warm_up_configuration"] = warm_up_configuration
 
     @builtins.property
     def evaluation_periods(self) -> jsii.Number:
@@ -19322,6 +21351,21 @@ class CreateAlarmOptions:
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
+    def evaluation_window(self) -> typing.Optional["EvaluationWindow"]:
+        '''The evaluation window the alarm uses to select the range of metric data it evaluates.
+
+        Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock
+        boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the
+        default behavior of evaluating the most recent data points as they arrive.
+
+        :default: - The alarm uses a sliding window.
+
+        :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-evaluation-window.html
+        '''
+        result = self._values.get("evaluation_window")
+        return typing.cast(typing.Optional["EvaluationWindow"], result)
+
+    @builtins.property
     def treat_missing_data(self) -> typing.Optional["TreatMissingData"]:
         '''Sets how this alarm is to handle missing data points.
 
@@ -19329,6 +21373,20 @@ class CreateAlarmOptions:
         '''
         result = self._values.get("treat_missing_data")
         return typing.cast(typing.Optional["TreatMissingData"], result)
+
+    @builtins.property
+    def warm_up_configuration(self) -> typing.Optional["AlarmWarmUpConfiguration"]:
+        '''The warm-up configuration for the alarm.
+
+        A warm-up period keeps a newly created alarm in ``INSUFFICIENT_DATA``, without performing alarm
+        actions, until the period ends or enough metric data is available.
+
+        :default: - No warm-up period
+
+        :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-warm-up.html
+        '''
+        result = self._values.get("warm_up_configuration")
+        return typing.cast(typing.Optional["AlarmWarmUpConfiguration"], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -20240,6 +22298,262 @@ class Dimension:
         )
 
 
+class DomainIdentifier(
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.DomainIdentifier",
+):
+    '''The CloudWatch Omni domain that a space belongs to: an account domain or an organization domain.
+
+    :exampleMetadata: infused
+
+    Example::
+
+        # domain: cloudwatch.Domain
+        
+        
+        space = cloudwatch.Space(self, "Space",
+            domain=cloudwatch.DomainIdentifier.from_domain(domain),
+            space_name="observability",
+            tags={"Team": "observability"}
+        )
+    '''
+
+    @jsii.member(jsii_name="fromDomain")
+    @builtins.classmethod
+    def from_domain(
+        cls,
+        domain: "_aws_cloudwatch_70717108.IDomainRef",
+    ) -> "DomainIdentifier":
+        '''An account domain: a ``Domain``, a ``CfnDomain``, or an imported domain.
+
+        :param domain: the domain.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__913b096d7335fc80e6f6f6a82fd6794b28440af945287e42c514bff72dd0ef18)
+            check_type(argname="argument domain", value=domain, expected_type=type_hints["domain"])
+        return typing.cast("DomainIdentifier", jsii.sinvoke(cls, "fromDomain", [domain]))
+
+    @jsii.member(jsii_name="fromDomainForOrganization")
+    @builtins.classmethod
+    def from_domain_for_organization(
+        cls,
+        domain: "_aws_cloudwatch_70717108.IDomainForOrganizationRef",
+    ) -> "DomainIdentifier":
+        '''An organization domain: a ``CfnDomainForOrganization`` or another organization domain reference.
+
+        :param domain: the organization domain.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f93b1fb21e521226399ebdb81b2f11e6dfe50aa9aba5613b7f4de6f113622d00)
+            check_type(argname="argument domain", value=domain, expected_type=type_hints["domain"])
+        return typing.cast("DomainIdentifier", jsii.sinvoke(cls, "fromDomainForOrganization", [domain]))
+
+    @jsii.member(jsii_name="fromDomainId")
+    @builtins.classmethod
+    def from_domain_id(cls, domain_id: builtins.str) -> "DomainIdentifier":
+        '''A domain by ID, for example a domain defined in another app or created in the console.
+
+        :param domain_id: the ID of the domain, for example ``d-abc456``.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__3145a944a7c02c42a58496e6f91f1a290a859a210ad95d53f57ff6945a864271)
+            check_type(argname="argument domain_id", value=domain_id, expected_type=type_hints["domain_id"])
+        return typing.cast("DomainIdentifier", jsii.sinvoke(cls, "fromDomainId", [domain_id]))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainId")
+    def domain_id(self) -> builtins.str:
+        '''The ID of the domain, the CloudFormation ``DomainId`` value.'''
+        return typing.cast(builtins.str, jsii.get(self, "domainId"))
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.DomainProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "domain_name": "domainName",
+        "identity_providers": "identityProviders",
+        "identity_center_instance": "identityCenterInstance",
+        "removal_policy": "removalPolicy",
+        "tags": "tags",
+    },
+)
+class DomainProps:
+    def __init__(
+        self,
+        *,
+        domain_name: builtins.str,
+        identity_providers: typing.Sequence["IdentityProvider"],
+        identity_center_instance: typing.Optional["IdentityCenterInstance"] = None,
+        removal_policy: typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''Properties for a CloudWatch Omni domain.
+
+        :param domain_name: The name of the domain, 3 to 63 lowercase letters, digits and single hyphens. Users can also reach the domain at ``https://<domain-name>.cloudwatch-omni.global.app.aws``. Updatable in place.
+        :param identity_providers: How users sign in to the domain. One or two providers.
+        :param identity_center_instance: The IAM Identity Center instance users sign in through. Required when ``identityProviders`` includes ``IdentityProvider.IDC``. Default: - no Identity Center instance
+        :param removal_policy: What happens to the domain when it is removed from the stack or replaced. Default: RemovalPolicy.RETAIN
+        :param tags: Tags for the domain. Updatable in place. Default: - no tags
+
+        :exampleMetadata: infused
+
+        Example::
+
+            domain = cloudwatch.Domain(self, "Domain",
+                domain_name="observability",
+                identity_providers=[cloudwatch.IdentityProvider.IAM],
+                tags={"Team": "observability"}
+            )
+            
+            # The ID-based URL of the domain
+            CfnOutput(self, "DomainUrl", value=domain.domain_endpoint_url)
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7ff4618ebb2950ed1a164c69f1eb0c7dda60fc8fb3fc45a2a2ffe8439b4f67c5)
+            check_type(argname="argument domain_name", value=domain_name, expected_type=type_hints["domain_name"])
+            check_type(argname="argument identity_providers", value=identity_providers, expected_type=type_hints["identity_providers"])
+            check_type(argname="argument identity_center_instance", value=identity_center_instance, expected_type=type_hints["identity_center_instance"])
+            check_type(argname="argument removal_policy", value=removal_policy, expected_type=type_hints["removal_policy"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "domain_name": domain_name,
+            "identity_providers": identity_providers,
+        }
+        if identity_center_instance is not None:
+            self._values["identity_center_instance"] = identity_center_instance
+        if removal_policy is not None:
+            self._values["removal_policy"] = removal_policy
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def domain_name(self) -> builtins.str:
+        '''The name of the domain, 3 to 63 lowercase letters, digits and single hyphens.
+
+        Users can also reach the domain at ``https://<domain-name>.cloudwatch-omni.global.app.aws``.
+        Updatable in place.
+        '''
+        result = self._values.get("domain_name")
+        assert result is not None, "Required property 'domain_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def identity_providers(self) -> typing.List["IdentityProvider"]:
+        '''How users sign in to the domain.
+
+        One or two providers.
+        '''
+        result = self._values.get("identity_providers")
+        assert result is not None, "Required property 'identity_providers' is missing"
+        return typing.cast(typing.List["IdentityProvider"], result)
+
+    @builtins.property
+    def identity_center_instance(self) -> typing.Optional["IdentityCenterInstance"]:
+        '''The IAM Identity Center instance users sign in through.
+
+        Required when ``identityProviders`` includes ``IdentityProvider.IDC``.
+
+        :default: - no Identity Center instance
+        '''
+        result = self._values.get("identity_center_instance")
+        return typing.cast(typing.Optional["IdentityCenterInstance"], result)
+
+    @builtins.property
+    def removal_policy(self) -> typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"]:
+        '''What happens to the domain when it is removed from the stack or replaced.
+
+        :default: RemovalPolicy.RETAIN
+        '''
+        result = self._values.get("removal_policy")
+        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Tags for the domain.
+
+        Updatable in place.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "DomainProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+class EvaluationWindow(
+    metaclass=jsii.JSIIAbstractClass,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.EvaluationWindow",
+):
+    '''The evaluation window an alarm uses to select the range of metric data it evaluates.
+
+    :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-evaluation-window.html
+    :exampleMetadata: infused
+
+    Example::
+
+        # metric: cloudwatch.Metric
+        
+        
+        cloudwatch.Alarm(self, "WallClockAlarm",
+            metric=metric.with_(period=Duration.hours(1)),
+            threshold=100,
+            evaluation_periods=1,
+            evaluation_window=cloudwatch.EvaluationWindow.wall_clock_window(time_zone=TimeZone.AMERICA_NEW_YORK)
+        )
+    '''
+
+    def __init__(self) -> None:
+        jsii.create(self.__class__, self, [])
+
+    @jsii.member(jsii_name="slidingWindow")
+    @builtins.classmethod
+    def sliding_window(cls) -> "EvaluationWindow":
+        '''Evaluate the most recent data points as they arrive (the default behavior).
+
+        The evaluated range slides forward continuously with the arrival of new data.
+        Omitting the evaluation window has the same effect.
+        '''
+        return typing.cast("EvaluationWindow", jsii.sinvoke(cls, "slidingWindow", []))
+
+    @jsii.member(jsii_name="wallClockWindow")
+    @builtins.classmethod
+    def wall_clock_window(
+        cls,
+        *,
+        time_zone: typing.Optional["_aws_cdk_0cae9daa.TimeZone"] = None,
+    ) -> "EvaluationWindow":
+        '''Align the evaluated range to fixed clock boundaries that match the alarm's period.
+
+        For example the top of the hour, midnight, or the start of the calendar week, in the
+        given time zone (UTC by default).
+
+        :param time_zone: The time zone that determines where the clock boundaries fall. Use a predefined IANA zone (e.g. ``TimeZone.AMERICA_NEW_YORK``), or ``TimeZone.of()`` for a fixed UTC offset such as ``'+05:30'``. Default: - UTC
+
+        :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-evaluation-window.html#wall-clock-window
+        '''
+        options = WallClockWindowOptions(time_zone=time_zone)
+
+        return typing.cast("EvaluationWindow", jsii.sinvoke(cls, "wallClockWindow", [options]))
+
+
+class _EvaluationWindowProxy(EvaluationWindow):
+    pass
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the abstract class
+typing.cast(typing.Any, EvaluationWindow).__jsii_proxy_class__ = lambda : _EvaluationWindowProxy
+
+
 @jsii.enum(jsii_type="aws-cdk-lib.aws_cloudwatch.GraphWidgetView")
 class GraphWidgetView(enum.Enum):
     '''Types of view.
@@ -20512,6 +22826,89 @@ class _IAlarmRuleProxy:
 typing.cast(typing.Any, IAlarmRule).__jsii_proxy_class__ = lambda : _IAlarmRuleProxy
 
 
+@jsii.interface(jsii_type="aws-cdk-lib.aws_cloudwatch.IDomain")
+class IDomain(
+    _aws_cdk_0cae9daa.IResource,
+    _aws_cloudwatch_70717108.IDomainRef,
+    typing_extensions.Protocol,
+):
+    '''A CloudWatch Omni domain.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="domainArn")
+    def domain_arn(self) -> builtins.str:
+        '''The ARN of the domain.
+
+        Throws for a domain referenced by ID alone, whose ARN is not known.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainId")
+    def domain_id(self) -> builtins.str:
+        '''The ID of the domain, for example ``d-abc456``.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainEndpointUrl")
+    def domain_endpoint_url(self) -> typing.Optional[builtins.str]:
+        '''The URL of the domain, based on its ID, for example ``https://d-abc456.cloudwatch-omni.global.app.aws``.
+
+        Undefined for a referenced domain.
+
+        :attribute: true
+        '''
+        ...
+
+
+class _IDomainProxy(
+    jsii.proxy_for(_aws_cdk_0cae9daa.IResource), # type: ignore[misc]
+    jsii.proxy_for(_aws_cloudwatch_70717108.IDomainRef), # type: ignore[misc]
+):
+    '''A CloudWatch Omni domain.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.aws_cloudwatch.IDomain"
+
+    @builtins.property
+    @jsii.member(jsii_name="domainArn")
+    def domain_arn(self) -> builtins.str:
+        '''The ARN of the domain.
+
+        Throws for a domain referenced by ID alone, whose ARN is not known.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainId")
+    def domain_id(self) -> builtins.str:
+        '''The ID of the domain, for example ``d-abc456``.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainEndpointUrl")
+    def domain_endpoint_url(self) -> typing.Optional[builtins.str]:
+        '''The URL of the domain, based on its ID, for example ``https://d-abc456.cloudwatch-omni.global.app.aws``.
+
+        Undefined for a referenced domain.
+
+        :attribute: true
+        '''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "domainEndpointUrl"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IDomain).__jsii_proxy_class__ = lambda : _IDomainProxy
+
+
 @jsii.interface(jsii_type="aws-cdk-lib.aws_cloudwatch.IMetric")
 class IMetric(typing_extensions.Protocol):
     '''Interface for metrics.'''
@@ -20590,6 +22987,219 @@ class _IMetricProxy:
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, IMetric).__jsii_proxy_class__ = lambda : _IMetricProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.aws_cloudwatch.ISpace")
+class ISpace(
+    _aws_cdk_0cae9daa.IResource,
+    _aws_cloudwatch_70717108.ISpaceRef,
+    typing_extensions.Protocol,
+):
+    '''A CloudWatch Omni space.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceArn")
+    def space_arn(self) -> builtins.str:
+        '''The ARN of the space.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceCreatedAt")
+    def space_created_at(self) -> builtins.str:
+        '''The time the space was created.
+
+        Throws for a referenced space.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceId")
+    def space_id(self) -> builtins.str:
+        '''The ID of the space.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceOwnerAccountId")
+    def space_owner_account_id(self) -> builtins.str:
+        '''The ID of the account that owns the space.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceRegion")
+    def space_region(self) -> builtins.str:
+        '''The Region of the space.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceStatus")
+    def space_status(self) -> builtins.str:
+        '''The status of the space, for example ``ACTIVE``.
+
+        Throws for a referenced space.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceUpdatedAt")
+    def space_updated_at(self) -> builtins.str:
+        '''The time the space was last updated.
+
+        Throws for a referenced space.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="dataAccessRole")
+    def data_access_role(self) -> typing.Optional["_aws_iam_1f54b5e8.IRole"]:
+        '''The role that CloudWatch Omni assumes for the space's data access.
+
+        Undefined for a referenced space.
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainId")
+    def domain_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the domain that contains the space.
+
+        Undefined when it is not known, for a space referenced by ARN or without a ``domainId``.
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="encryptionKey")
+    def encryption_key(self) -> typing.Optional["_aws_kms_18db7412.IKeyRef"]:
+        '''The customer managed key of the space.
+
+        Undefined for an AWS owned key, or when it is not given on a referenced space.
+        '''
+        ...
+
+
+class _ISpaceProxy(
+    jsii.proxy_for(_aws_cdk_0cae9daa.IResource), # type: ignore[misc]
+    jsii.proxy_for(_aws_cloudwatch_70717108.ISpaceRef), # type: ignore[misc]
+):
+    '''A CloudWatch Omni space.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.aws_cloudwatch.ISpace"
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceArn")
+    def space_arn(self) -> builtins.str:
+        '''The ARN of the space.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceCreatedAt")
+    def space_created_at(self) -> builtins.str:
+        '''The time the space was created.
+
+        Throws for a referenced space.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceId")
+    def space_id(self) -> builtins.str:
+        '''The ID of the space.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceOwnerAccountId")
+    def space_owner_account_id(self) -> builtins.str:
+        '''The ID of the account that owns the space.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceOwnerAccountId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceRegion")
+    def space_region(self) -> builtins.str:
+        '''The Region of the space.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceRegion"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceStatus")
+    def space_status(self) -> builtins.str:
+        '''The status of the space, for example ``ACTIVE``.
+
+        Throws for a referenced space.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceUpdatedAt")
+    def space_updated_at(self) -> builtins.str:
+        '''The time the space was last updated.
+
+        Throws for a referenced space.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="dataAccessRole")
+    def data_access_role(self) -> typing.Optional["_aws_iam_1f54b5e8.IRole"]:
+        '''The role that CloudWatch Omni assumes for the space's data access.
+
+        Undefined for a referenced space.
+        '''
+        return typing.cast(typing.Optional["_aws_iam_1f54b5e8.IRole"], jsii.get(self, "dataAccessRole"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainId")
+    def domain_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the domain that contains the space.
+
+        Undefined when it is not known, for a space referenced by ARN or without a ``domainId``.
+        '''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "domainId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="encryptionKey")
+    def encryption_key(self) -> typing.Optional["_aws_kms_18db7412.IKeyRef"]:
+        '''The customer managed key of the space.
+
+        Undefined for an AWS owned key, or when it is not given on a referenced space.
+        '''
+        return typing.cast(typing.Optional["_aws_kms_18db7412.IKeyRef"], jsii.get(self, "encryptionKey"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, ISpace).__jsii_proxy_class__ = lambda : _ISpaceProxy
 
 
 @jsii.interface(jsii_type="aws-cdk-lib.aws_cloudwatch.IVariable")
@@ -20722,6 +23332,128 @@ class _IWidgetProxy:
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, IWidget).__jsii_proxy_class__ = lambda : _IWidgetProxy
+
+
+class IdentityCenterInstance(
+    metaclass=jsii.JSIIAbstractClass,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.IdentityCenterInstance",
+):
+    '''The IAM Identity Center instance that a CloudWatch Omni domain uses for sign-in.
+
+    :exampleMetadata: infused
+
+    Example::
+
+        cloudwatch.Domain(self, "Domain",
+            domain_name="observability",
+            identity_providers=[cloudwatch.IdentityProvider.IDC, cloudwatch.IdentityProvider.IAM],
+            identity_center_instance=cloudwatch.IdentityCenterInstance.from_instance_arn("arn:aws:sso:::instance/ssoins-1a2b3c4d5e6f7a8b")
+        )
+    '''
+
+    def __init__(self) -> None:
+        jsii.create(self.__class__, self, [])
+
+    @jsii.member(jsii_name="fromInstance")
+    @builtins.classmethod
+    def from_instance(
+        cls,
+        instance: "_aws_sso_f1373af7.IInstanceRef",
+    ) -> "IdentityCenterInstance":
+        '''An Identity Center instance given by a reference, such as an L1 ``CfnInstance``.
+
+        :param instance: the instance reference.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0b521902203382cdd1772e2f5f6b0454ca046011a6f2d39f9e88f59d754267bc)
+            check_type(argname="argument instance", value=instance, expected_type=type_hints["instance"])
+        return typing.cast("IdentityCenterInstance", jsii.sinvoke(cls, "fromInstance", [instance]))
+
+    @jsii.member(jsii_name="fromInstanceArn")
+    @builtins.classmethod
+    def from_instance_arn(cls, instance_arn: builtins.str) -> "IdentityCenterInstance":
+        '''An Identity Center instance given by its ARN.
+
+        :param instance_arn: the ARN of the instance, for example ``arn:aws:sso:::instance/ssoins-1a2b3c4d5e6f7a8b``.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__379670d758e192add4bb1db42708ce5cb6f7462c25c0d3baf0c3783df69acd18)
+            check_type(argname="argument instance_arn", value=instance_arn, expected_type=type_hints["instance_arn"])
+        return typing.cast("IdentityCenterInstance", jsii.sinvoke(cls, "fromInstanceArn", [instance_arn]))
+
+    @builtins.property
+    @jsii.member(jsii_name="instanceArn")
+    @abc.abstractmethod
+    def instance_arn(self) -> builtins.str:
+        '''The ARN of the instance.'''
+        ...
+
+
+class _IdentityCenterInstanceProxy(IdentityCenterInstance):
+    @builtins.property
+    @jsii.member(jsii_name="instanceArn")
+    def instance_arn(self) -> builtins.str:
+        '''The ARN of the instance.'''
+        return typing.cast(builtins.str, jsii.get(self, "instanceArn"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the abstract class
+typing.cast(typing.Any, IdentityCenterInstance).__jsii_proxy_class__ = lambda : _IdentityCenterInstanceProxy
+
+
+class IdentityProvider(
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.IdentityProvider",
+):
+    '''How users sign in to a CloudWatch Omni domain.
+
+    :exampleMetadata: infused
+
+    Example::
+
+        domain = cloudwatch.Domain(self, "Domain",
+            domain_name="observability",
+            identity_providers=[cloudwatch.IdentityProvider.IAM],
+            tags={"Team": "observability"}
+        )
+        
+        # The ID-based URL of the domain
+        CfnOutput(self, "DomainUrl", value=domain.domain_endpoint_url)
+    '''
+
+    @jsii.member(jsii_name="of")
+    @builtins.classmethod
+    def of(cls, value: builtins.str) -> "IdentityProvider":
+        '''An identity provider without a static member, for providers the service adds later.
+
+        :param value: the CloudFormation ``IdentityProviders`` value.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7aee35057d4d00184887f80152137ece4dcd9d846910c26eb72af011bdbb4aad)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        return typing.cast("IdentityProvider", jsii.sinvoke(cls, "of", [value]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="IAM")
+    @builtins.classmethod
+    def IAM(cls) -> "IdentityProvider":
+        '''Sign-in with IAM users and roles.'''
+        return typing.cast("IdentityProvider", jsii.sget(cls, "IAM"))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="IDC")
+    @builtins.classmethod
+    def IDC(cls) -> "IdentityProvider":
+        '''Sign-in through IAM Identity Center.
+
+        Requires an Identity Center instance on the domain.
+        '''
+        return typing.cast("IdentityProvider", jsii.sget(cls, "IDC"))
+
+    @builtins.property
+    @jsii.member(jsii_name="value")
+    def value(self) -> builtins.str:
+        '''The CloudFormation ``IdentityProviders`` value.'''
+        return typing.cast(builtins.str, jsii.get(self, "value"))
 
 
 @jsii.enum(jsii_type="aws-cdk-lib.aws_cloudwatch.LegendPosition")
@@ -21104,7 +23836,9 @@ class MathExpression(
         comparison_operator: typing.Optional["ComparisonOperator"] = None,
         datapoints_to_alarm: typing.Optional[jsii.Number] = None,
         evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+        evaluation_window: typing.Optional["EvaluationWindow"] = None,
         treat_missing_data: typing.Optional["TreatMissingData"] = None,
+        warm_up_configuration: typing.Optional[typing.Union["AlarmWarmUpConfiguration", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> "Alarm":
         '''Make a new Alarm for this metric.
 
@@ -21121,7 +23855,9 @@ class MathExpression(
         :param comparison_operator: Comparison to use to check if metric is breaching. Default: GreaterThanOrEqualToThreshold
         :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
+        :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param treat_missing_data: Sets how this alarm is to handle missing data points. Default: TreatMissingData.Missing
+        :param warm_up_configuration: The warm-up configuration for the alarm. A warm-up period keeps a newly created alarm in ``INSUFFICIENT_DATA``, without performing alarm actions, until the period ends or enough metric data is available. Default: - No warm-up period
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__2288caf1bef913802628b6170f42c00c75c6fb8a67ec2e269d8e950bb21fbe4b)
@@ -21136,7 +23872,9 @@ class MathExpression(
             comparison_operator=comparison_operator,
             datapoints_to_alarm=datapoints_to_alarm,
             evaluate_low_sample_count_percentile=evaluate_low_sample_count_percentile,
+            evaluation_window=evaluation_window,
             treat_missing_data=treat_missing_data,
+            warm_up_configuration=warm_up_configuration,
         )
 
         return typing.cast("Alarm", jsii.invoke(self, "createAlarm", [scope, id, props]))
@@ -21193,7 +23931,14 @@ class MathExpression(
     @builtins.property
     @jsii.member(jsii_name="period")
     def period(self) -> "_aws_cdk_0cae9daa.Duration":
-        '''Aggregation period of this metric.'''
+        '''The period over which the math expression's statistics are applied.
+
+        This period overrides the periods of all metrics in ``usingMetrics``.
+        When an input metric has a non-default period that differs from this one,
+        a ``CloudWatch:Math:MetricsPeriodsOverridden`` warning is reported when the
+        expression is used in an alarm or dashboard. Defaults to
+        ``Duration.minutes(5)`` when no period was given in the props.
+        '''
         return typing.cast("_aws_cdk_0cae9daa.Duration", jsii.get(self, "period"))
 
     @builtins.property
@@ -21830,7 +24575,9 @@ class Metric(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_cloudwatch.Metr
         comparison_operator: typing.Optional["ComparisonOperator"] = None,
         datapoints_to_alarm: typing.Optional[jsii.Number] = None,
         evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+        evaluation_window: typing.Optional["EvaluationWindow"] = None,
         treat_missing_data: typing.Optional["TreatMissingData"] = None,
+        warm_up_configuration: typing.Optional[typing.Union["AlarmWarmUpConfiguration", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> "Alarm":
         '''Make a new Alarm for this metric.
 
@@ -21847,7 +24594,9 @@ class Metric(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_cloudwatch.Metr
         :param comparison_operator: Comparison to use to check if metric is breaching. Default: GreaterThanOrEqualToThreshold
         :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
+        :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param treat_missing_data: Sets how this alarm is to handle missing data points. Default: TreatMissingData.Missing
+        :param warm_up_configuration: The warm-up configuration for the alarm. A warm-up period keeps a newly created alarm in ``INSUFFICIENT_DATA``, without performing alarm actions, until the period ends or enough metric data is available. Default: - No warm-up period
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__9d06465478bbcf4229dd841339de63538dcc33dff4d9dbdf0e5b10087b556a00)
@@ -21862,7 +24611,9 @@ class Metric(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_cloudwatch.Metr
             comparison_operator=comparison_operator,
             datapoints_to_alarm=datapoints_to_alarm,
             evaluate_low_sample_count_percentile=evaluate_low_sample_count_percentile,
+            evaluation_window=evaluation_window,
             treat_missing_data=treat_missing_data,
+            warm_up_configuration=warm_up_configuration,
         )
 
         return typing.cast("Alarm", jsii.invoke(self, "createAlarm", [scope, id, props]))
@@ -24471,6 +27222,482 @@ class SingleValueWidgetProps(MetricWidgetProps):
         )
 
 
+@jsii.implements(ISpace)
+class Space(
+    _aws_cdk_0cae9daa.Resource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.Space",
+):
+    '''A CloudWatch Omni space.
+
+    A space gives access to the telemetry of the account and Region it is created in. An account has
+    at most one space per Region.
+
+    :resource: AWS::CloudWatch::Space
+    :exampleMetadata: infused
+
+    Example::
+
+        # domain: cloudwatch.Domain
+        
+        
+        space = cloudwatch.Space(self, "Space",
+            domain=cloudwatch.DomainIdentifier.from_domain(domain),
+            space_name="observability",
+            tags={"Team": "observability"}
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        domain: "DomainIdentifier",
+        space_name: builtins.str,
+        agent_core_evaluation_role: typing.Optional["_aws_iam_632e20f6.IRoleRef"] = None,
+        data_access_role: typing.Optional['_IRoleRef_IGrantable'] = None,
+        encryption_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
+        removal_policy: typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''
+        :param scope: -
+        :param id: -
+        :param domain: The domain that contains the space: an account domain or an organization domain. Create-only. A change to it fails the deployment, because the replacement space is created before the old one is deleted and an account has at most one space per Region.
+        :param space_name: The name of the space, 3 to 64 lowercase letters, digits and single hyphens. Updatable in place.
+        :param agent_core_evaluation_role: The role that Amazon Bedrock AgentCore assumes for online evaluation of the space's telemetry. The construct passes the role through and does not change it. Updatable in place. Default: - no evaluation role
+        :param data_access_role: The role that CloudWatch Omni assumes for the space's data access. The role must trust ``cloudwatch.amazonaws.com`` and have the AWS managed policy ``CloudWatchOmniSpaceAccessPolicy`` or equivalent permissions. Create-only. A change to it, including between the default role and a supplied one, fails the deployment, because the replacement space is created before the old one is deleted and an account has at most one space per Region. Default: - a role trusted by ``cloudwatch.amazonaws.com`` for the stack's account, with ``CloudWatchOmniSpaceAccessPolicy`` attached
+        :param encryption_key: The customer managed key that encrypts the space's data. For a key defined in the app, the construct lets CloudWatch use the key through the key policy, grants the data access role the use of the key, and tags the key with ``cw-omni=true``. A referenced key gets none of these, and neither does a data access role imported with ``mutable: false`` for an L2 key. Must be a key, not an alias, and a ``CfnKey`` must have an explicit ``keyPolicy``. Removing the key from an existing space moves the space to an AWS owned key. Default: - an AWS owned key
+        :param removal_policy: What happens to the space when it is removed from the stack or the stack is deleted. Default: RemovalPolicy.RETAIN
+        :param tags: Tags for the space. Updatable in place. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__bc3b818a06ace2ea0839b6c46d3b17ead497c59880ae23657a5360c91b6c15b7)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = SpaceProps(
+            domain=domain,
+            space_name=space_name,
+            agent_core_evaluation_role=agent_core_evaluation_role,
+            data_access_role=data_access_role,
+            encryption_key=encryption_key,
+            removal_policy=removal_policy,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="fromSpaceArn")
+    @builtins.classmethod
+    def from_space_arn(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        space_arn: builtins.str,
+    ) -> "ISpace":
+        '''Reference an existing space by its ARN.
+
+        The domain ID of a space referenced this way is not known.
+
+        :param scope: The parent creating construct (usually ``this``).
+        :param id: The construct's name.
+        :param space_arn: The ARN of the space.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__77831d1fb222a242f60aa1e5bab2f41e343486781402bc9c810c8bbc1cb64153)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument space_arn", value=space_arn, expected_type=type_hints["space_arn"])
+        return typing.cast("ISpace", jsii.sinvoke(cls, "fromSpaceArn", [scope, id, space_arn]))
+
+    @jsii.member(jsii_name="fromSpaceAttributes")
+    @builtins.classmethod
+    def from_space_attributes(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        space_arn: builtins.str,
+        domain_id: typing.Optional[builtins.str] = None,
+        encryption_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
+    ) -> "ISpace":
+        '''Reference an existing space by its attributes.
+
+        :param scope: The parent creating construct (usually ``this``).
+        :param id: The construct's name.
+        :param space_arn: The ARN of the space.
+        :param domain_id: The ID of the domain that contains the space. Default: - the domain ID is not known
+        :param encryption_key: The customer managed key of the space. Default: - no key
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e0db8346d2d3d8dddbd2605f75e7da4680f3ee0957e8e5743ff818273d238717)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        attrs = SpaceAttributes(
+            space_arn=space_arn, domain_id=domain_id, encryption_key=encryption_key
+        )
+
+        return typing.cast("ISpace", jsii.sinvoke(cls, "fromSpaceAttributes", [scope, id, attrs]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="PROPERTY_INJECTION_ID")
+    @builtins.classmethod
+    def PROPERTY_INJECTION_ID(cls) -> builtins.str:
+        '''Uniquely identifies this class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "PROPERTY_INJECTION_ID"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceArn")
+    def space_arn(self) -> builtins.str:
+        '''The ARN of the space.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceCreatedAt")
+    def space_created_at(self) -> builtins.str:
+        '''The time the space was created.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceId")
+    def space_id(self) -> builtins.str:
+        '''The ID of the space.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceOwnerAccountId")
+    def space_owner_account_id(self) -> builtins.str:
+        '''The ID of the account that owns the space.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceOwnerAccountId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceRef")
+    def space_ref(self) -> "_aws_cloudwatch_70717108.SpaceReference":
+        '''A reference to a Space resource.'''
+        return typing.cast("_aws_cloudwatch_70717108.SpaceReference", jsii.get(self, "spaceRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceRegion")
+    def space_region(self) -> builtins.str:
+        '''The Region of the space.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceRegion"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceStatus")
+    def space_status(self) -> builtins.str:
+        '''The status of the space, for example ``ACTIVE``.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="spaceUpdatedAt")
+    def space_updated_at(self) -> builtins.str:
+        '''The time the space was last updated.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "spaceUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="dataAccessRole")
+    def data_access_role(self) -> typing.Optional["_aws_iam_1f54b5e8.IRole"]:
+        '''The role that CloudWatch Omni assumes for the space's data access: the default role or the ``dataAccessRole`` prop.
+
+        Always set on a space defined in the app. A supplied role that is not an ``iam.Role`` of this app
+        is exposed as an immutable ``iam.Role.fromRoleArn()`` reference.
+        '''
+        return typing.cast(typing.Optional["_aws_iam_1f54b5e8.IRole"], jsii.get(self, "dataAccessRole"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainId")
+    def domain_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the domain that contains the space.
+
+        Always set on a space defined in the app.
+        '''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "domainId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="encryptionKey")
+    def encryption_key(self) -> typing.Optional["_aws_kms_18db7412.IKeyRef"]:
+        '''The customer managed key of the space.'''
+        return typing.cast(typing.Optional["_aws_kms_18db7412.IKeyRef"], jsii.get(self, "encryptionKey"))
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.SpaceAttributes",
+    jsii_struct_bases=[],
+    name_mapping={
+        "space_arn": "spaceArn",
+        "domain_id": "domainId",
+        "encryption_key": "encryptionKey",
+    },
+)
+class SpaceAttributes:
+    def __init__(
+        self,
+        *,
+        space_arn: builtins.str,
+        domain_id: typing.Optional[builtins.str] = None,
+        encryption_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
+    ) -> None:
+        '''Attributes for referencing an existing space.
+
+        :param space_arn: The ARN of the space.
+        :param domain_id: The ID of the domain that contains the space. Default: - the domain ID is not known
+        :param encryption_key: The customer managed key of the space. Default: - no key
+
+        :exampleMetadata: infused
+
+        Example::
+
+            by_arn = cloudwatch.Space.from_space_arn(self, "ByArn", "arn:aws:cloudwatch:us-east-1:123456789012:space/abcd1234-5678-90ab-cdef-1234567890ab")
+            with_domain = cloudwatch.Space.from_space_attributes(self, "WithDomain",
+                space_arn="arn:aws:cloudwatch:us-east-1:123456789012:space/abcd1234-5678-90ab-cdef-1234567890ab",
+                domain_id="d-abc456"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__fab6bc1e0f2bd00cdd810d00c7eb9e4efe6e89253f77c35a23136c09fdda4053)
+            check_type(argname="argument space_arn", value=space_arn, expected_type=type_hints["space_arn"])
+            check_type(argname="argument domain_id", value=domain_id, expected_type=type_hints["domain_id"])
+            check_type(argname="argument encryption_key", value=encryption_key, expected_type=type_hints["encryption_key"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "space_arn": space_arn,
+        }
+        if domain_id is not None:
+            self._values["domain_id"] = domain_id
+        if encryption_key is not None:
+            self._values["encryption_key"] = encryption_key
+
+    @builtins.property
+    def space_arn(self) -> builtins.str:
+        '''The ARN of the space.'''
+        result = self._values.get("space_arn")
+        assert result is not None, "Required property 'space_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def domain_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the domain that contains the space.
+
+        :default: - the domain ID is not known
+        '''
+        result = self._values.get("domain_id")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def encryption_key(self) -> typing.Optional["_aws_kms_18db7412.IKeyRef"]:
+        '''The customer managed key of the space.
+
+        :default: - no key
+        '''
+        result = self._values.get("encryption_key")
+        return typing.cast(typing.Optional["_aws_kms_18db7412.IKeyRef"], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "SpaceAttributes(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.SpaceProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "domain": "domain",
+        "space_name": "spaceName",
+        "agent_core_evaluation_role": "agentCoreEvaluationRole",
+        "data_access_role": "dataAccessRole",
+        "encryption_key": "encryptionKey",
+        "removal_policy": "removalPolicy",
+        "tags": "tags",
+    },
+)
+class SpaceProps:
+    def __init__(
+        self,
+        *,
+        domain: "DomainIdentifier",
+        space_name: builtins.str,
+        agent_core_evaluation_role: typing.Optional["_aws_iam_632e20f6.IRoleRef"] = None,
+        data_access_role: typing.Optional['_IRoleRef_IGrantable'] = None,
+        encryption_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
+        removal_policy: typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''Properties for a CloudWatch Omni space.
+
+        :param domain: The domain that contains the space: an account domain or an organization domain. Create-only. A change to it fails the deployment, because the replacement space is created before the old one is deleted and an account has at most one space per Region.
+        :param space_name: The name of the space, 3 to 64 lowercase letters, digits and single hyphens. Updatable in place.
+        :param agent_core_evaluation_role: The role that Amazon Bedrock AgentCore assumes for online evaluation of the space's telemetry. The construct passes the role through and does not change it. Updatable in place. Default: - no evaluation role
+        :param data_access_role: The role that CloudWatch Omni assumes for the space's data access. The role must trust ``cloudwatch.amazonaws.com`` and have the AWS managed policy ``CloudWatchOmniSpaceAccessPolicy`` or equivalent permissions. Create-only. A change to it, including between the default role and a supplied one, fails the deployment, because the replacement space is created before the old one is deleted and an account has at most one space per Region. Default: - a role trusted by ``cloudwatch.amazonaws.com`` for the stack's account, with ``CloudWatchOmniSpaceAccessPolicy`` attached
+        :param encryption_key: The customer managed key that encrypts the space's data. For a key defined in the app, the construct lets CloudWatch use the key through the key policy, grants the data access role the use of the key, and tags the key with ``cw-omni=true``. A referenced key gets none of these, and neither does a data access role imported with ``mutable: false`` for an L2 key. Must be a key, not an alias, and a ``CfnKey`` must have an explicit ``keyPolicy``. Removing the key from an existing space moves the space to an AWS owned key. Default: - an AWS owned key
+        :param removal_policy: What happens to the space when it is removed from the stack or the stack is deleted. Default: RemovalPolicy.RETAIN
+        :param tags: Tags for the space. Updatable in place. Default: - no tags
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # domain: cloudwatch.Domain
+            
+            
+            space = cloudwatch.Space(self, "Space",
+                domain=cloudwatch.DomainIdentifier.from_domain(domain),
+                space_name="observability",
+                tags={"Team": "observability"}
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__72c4cfe202b8afddcf50ccc9154f6c70d35f6aeab817e034161075f558429a7f)
+            check_type(argname="argument domain", value=domain, expected_type=type_hints["domain"])
+            check_type(argname="argument space_name", value=space_name, expected_type=type_hints["space_name"])
+            check_type(argname="argument agent_core_evaluation_role", value=agent_core_evaluation_role, expected_type=type_hints["agent_core_evaluation_role"])
+            check_type(argname="argument data_access_role", value=data_access_role, expected_type=type_hints["data_access_role"])
+            check_type(argname="argument encryption_key", value=encryption_key, expected_type=type_hints["encryption_key"])
+            check_type(argname="argument removal_policy", value=removal_policy, expected_type=type_hints["removal_policy"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "domain": domain,
+            "space_name": space_name,
+        }
+        if agent_core_evaluation_role is not None:
+            self._values["agent_core_evaluation_role"] = agent_core_evaluation_role
+        if data_access_role is not None:
+            self._values["data_access_role"] = data_access_role
+        if encryption_key is not None:
+            self._values["encryption_key"] = encryption_key
+        if removal_policy is not None:
+            self._values["removal_policy"] = removal_policy
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def domain(self) -> "DomainIdentifier":
+        '''The domain that contains the space: an account domain or an organization domain.
+
+        Create-only. A change to it fails the deployment, because the replacement space is created
+        before the old one is deleted and an account has at most one space per Region.
+        '''
+        result = self._values.get("domain")
+        assert result is not None, "Required property 'domain' is missing"
+        return typing.cast("DomainIdentifier", result)
+
+    @builtins.property
+    def space_name(self) -> builtins.str:
+        '''The name of the space, 3 to 64 lowercase letters, digits and single hyphens.
+
+        Updatable in place.
+        '''
+        result = self._values.get("space_name")
+        assert result is not None, "Required property 'space_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def agent_core_evaluation_role(
+        self,
+    ) -> typing.Optional["_aws_iam_632e20f6.IRoleRef"]:
+        '''The role that Amazon Bedrock AgentCore assumes for online evaluation of the space's telemetry.
+
+        The construct passes the role through and does not change it. Updatable in place.
+
+        :default: - no evaluation role
+        '''
+        result = self._values.get("agent_core_evaluation_role")
+        return typing.cast(typing.Optional["_aws_iam_632e20f6.IRoleRef"], result)
+
+    @builtins.property
+    def data_access_role(self) -> typing.Optional['_IRoleRef_IGrantable']:
+        '''The role that CloudWatch Omni assumes for the space's data access.
+
+        The role must trust ``cloudwatch.amazonaws.com`` and have the AWS managed policy
+        ``CloudWatchOmniSpaceAccessPolicy`` or equivalent permissions.
+        Create-only. A change to it, including between the default role and a supplied one, fails the
+        deployment, because the replacement space is created before the old one is deleted and an
+        account has at most one space per Region.
+
+        :default:
+
+        - a role trusted by ``cloudwatch.amazonaws.com`` for the stack's account, with
+        ``CloudWatchOmniSpaceAccessPolicy`` attached
+        '''
+        result = self._values.get("data_access_role")
+        return typing.cast(typing.Optional['_IRoleRef_IGrantable'], result)
+
+    @builtins.property
+    def encryption_key(self) -> typing.Optional["_aws_kms_18db7412.IKeyRef"]:
+        '''The customer managed key that encrypts the space's data.
+
+        For a key defined in the app, the construct lets CloudWatch use the key through the key policy,
+        grants the data access role the use of the key, and tags the key with ``cw-omni=true``. A
+        referenced key gets none of these, and neither does a data access role imported with
+        ``mutable: false`` for an L2 key. Must be a key, not an alias, and a ``CfnKey`` must have an explicit
+        ``keyPolicy``.
+
+        Removing the key from an existing space moves the space to an AWS owned key.
+
+        :default: - an AWS owned key
+        '''
+        result = self._values.get("encryption_key")
+        return typing.cast(typing.Optional["_aws_kms_18db7412.IKeyRef"], result)
+
+    @builtins.property
+    def removal_policy(self) -> typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"]:
+        '''What happens to the space when it is removed from the stack or the stack is deleted.
+
+        :default: RemovalPolicy.RETAIN
+        '''
+        result = self._values.get("removal_policy")
+        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Tags for the space.
+
+        Updatable in place.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "SpaceProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(IWidget)
 class Spacer(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_cloudwatch.Spacer"):
     '''A widget that doesn't display anything but takes up space.
@@ -24686,7 +27913,7 @@ class Stats(
         
             left=[execution_count_metric],
         
-            right=[error_count_metric.with(
+            right=[error_count_metric.with_(
                 statistic=cloudwatch.Stats.AVERAGE,
                 label="Error rate",
                 color=cloudwatch.Color.GREEN
@@ -25736,7 +28963,7 @@ class TreatMissingData(enum.Enum):
         
         if fn.timeout:
             cloudwatch.Alarm(self, "MyAlarm",
-                metric=fn.metric_duration().with(
+                metric=fn.metric_duration().with_(
                     statistic="Maximum"
                 ),
                 evaluation_periods=1,
@@ -26233,6 +29460,68 @@ class VerticalShading(enum.Enum):
 
 
 @jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.WallClockWindowOptions",
+    jsii_struct_bases=[],
+    name_mapping={"time_zone": "timeZone"},
+)
+class WallClockWindowOptions:
+    def __init__(
+        self,
+        *,
+        time_zone: typing.Optional["_aws_cdk_0cae9daa.TimeZone"] = None,
+    ) -> None:
+        '''Options for a wall clock evaluation window.
+
+        :param time_zone: The time zone that determines where the clock boundaries fall. Use a predefined IANA zone (e.g. ``TimeZone.AMERICA_NEW_YORK``), or ``TimeZone.of()`` for a fixed UTC offset such as ``'+05:30'``. Default: - UTC
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # metric: cloudwatch.Metric
+            
+            
+            cloudwatch.Alarm(self, "WallClockAlarm",
+                metric=metric.with_(period=Duration.hours(1)),
+                threshold=100,
+                evaluation_periods=1,
+                evaluation_window=cloudwatch.EvaluationWindow.wall_clock_window(time_zone=TimeZone.AMERICA_NEW_YORK)
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__02de3d98e5044f164e9cb3d29fecb2058bf22aa558f5db9604381cfc7d41b361)
+            check_type(argname="argument time_zone", value=time_zone, expected_type=type_hints["time_zone"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {}
+        if time_zone is not None:
+            self._values["time_zone"] = time_zone
+
+    @builtins.property
+    def time_zone(self) -> typing.Optional["_aws_cdk_0cae9daa.TimeZone"]:
+        '''The time zone that determines where the clock boundaries fall.
+
+        Use a predefined IANA zone (e.g. ``TimeZone.AMERICA_NEW_YORK``), or ``TimeZone.of()`` for a
+        fixed UTC offset such as ``'+05:30'``.
+
+        :default: - UTC
+
+        :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-evaluation-window.html#wall-clock-timezone
+        '''
+        result = self._values.get("time_zone")
+        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.TimeZone"], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "WallClockWindowOptions(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
     jsii_type="aws-cdk-lib.aws_cloudwatch.YAxisProps",
     jsii_struct_bases=[],
     name_mapping={
@@ -26507,7 +29796,9 @@ class AlarmMuteRule(
         "comparison_operator": "comparisonOperator",
         "datapoints_to_alarm": "datapointsToAlarm",
         "evaluate_low_sample_count_percentile": "evaluateLowSampleCountPercentile",
+        "evaluation_window": "evaluationWindow",
         "treat_missing_data": "treatMissingData",
+        "warm_up_configuration": "warmUpConfiguration",
         "metric": "metric",
     },
 )
@@ -26523,7 +29814,9 @@ class AlarmProps(CreateAlarmOptions):
         comparison_operator: typing.Optional["ComparisonOperator"] = None,
         datapoints_to_alarm: typing.Optional[jsii.Number] = None,
         evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+        evaluation_window: typing.Optional["EvaluationWindow"] = None,
         treat_missing_data: typing.Optional["TreatMissingData"] = None,
+        warm_up_configuration: typing.Optional[typing.Union["AlarmWarmUpConfiguration", typing.Dict[builtins.str, typing.Any]]] = None,
         metric: "IMetric",
     ) -> None:
         '''Properties for Alarms.
@@ -26536,37 +29829,37 @@ class AlarmProps(CreateAlarmOptions):
         :param comparison_operator: Comparison to use to check if metric is breaching. Default: GreaterThanOrEqualToThreshold
         :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
+        :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param treat_missing_data: Sets how this alarm is to handle missing data points. Default: TreatMissingData.Missing
+        :param warm_up_configuration: The warm-up configuration for the alarm. A warm-up period keeps a newly created alarm in ``INSUFFICIENT_DATA``, without performing alarm actions, until the period ends or enough metric data is available. Default: - No warm-up period
         :param metric: The metric to add the alarm on. Metric objects can be obtained from most resources, or you can construct custom Metric objects by instantiating one.
 
         :exampleMetadata: infused
 
         Example::
 
-            # log_group: logs.LogGroup
+            import aws_cdk.aws_cloudwatch as cloudwatch
             
-            mf = logs.MetricFilter(self, "MetricFilter",
-                log_group=log_group,
-                metric_namespace="MyApp",
-                metric_name="Latency",
-                filter_pattern=logs.FilterPattern.exists("$.latency"),
-                metric_value="$.latency",
-                dimensions={
-                    "ErrorCode": "$.errorCode"
-                },
-                unit=cloudwatch.Unit.MILLISECONDS
+            # delivery_stream: firehose.DeliveryStream
+            
+            
+            # Alarm that triggers when the per-second average of incoming bytes exceeds 90% of the current service limit
+            incoming_bytes_percent_of_limit = cloudwatch.MathExpression(
+                expression="incomingBytes / 300 / bytePerSecLimit",
+                using_metrics={
+                    "incoming_bytes": delivery_stream.metric_incoming_bytes(statistic=cloudwatch.Statistic.SUM),
+                    "byte_per_sec_limit": delivery_stream.metric("BytesPerSecondLimit")
+                }
             )
             
-            # expose a metric from the metric filter
-            metric = mf.metric()
-            
-            # you can use the metric to create a new alarm
-            cloudwatch.Alarm(self, "alarm from metric filter",
-                metric=metric,
-                threshold=100,
-                evaluation_periods=2
+            cloudwatch.Alarm(self, "Alarm",
+                metric=incoming_bytes_percent_of_limit,
+                threshold=0.9,
+                evaluation_periods=3
             )
         '''
+        if isinstance(warm_up_configuration, dict):
+            warm_up_configuration = AlarmWarmUpConfiguration(**warm_up_configuration)
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__b2e7c873c118fbc1f6cf26e1bb5bd3d8549040c626a6450f2d686bb07b87266b)
             check_type(argname="argument evaluation_periods", value=evaluation_periods, expected_type=type_hints["evaluation_periods"])
@@ -26577,7 +29870,9 @@ class AlarmProps(CreateAlarmOptions):
             check_type(argname="argument comparison_operator", value=comparison_operator, expected_type=type_hints["comparison_operator"])
             check_type(argname="argument datapoints_to_alarm", value=datapoints_to_alarm, expected_type=type_hints["datapoints_to_alarm"])
             check_type(argname="argument evaluate_low_sample_count_percentile", value=evaluate_low_sample_count_percentile, expected_type=type_hints["evaluate_low_sample_count_percentile"])
+            check_type(argname="argument evaluation_window", value=evaluation_window, expected_type=type_hints["evaluation_window"])
             check_type(argname="argument treat_missing_data", value=treat_missing_data, expected_type=type_hints["treat_missing_data"])
+            check_type(argname="argument warm_up_configuration", value=warm_up_configuration, expected_type=type_hints["warm_up_configuration"])
             check_type(argname="argument metric", value=metric, expected_type=type_hints["metric"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "evaluation_periods": evaluation_periods,
@@ -26596,8 +29891,12 @@ class AlarmProps(CreateAlarmOptions):
             self._values["datapoints_to_alarm"] = datapoints_to_alarm
         if evaluate_low_sample_count_percentile is not None:
             self._values["evaluate_low_sample_count_percentile"] = evaluate_low_sample_count_percentile
+        if evaluation_window is not None:
+            self._values["evaluation_window"] = evaluation_window
         if treat_missing_data is not None:
             self._values["treat_missing_data"] = treat_missing_data
+        if warm_up_configuration is not None:
+            self._values["warm_up_configuration"] = warm_up_configuration
 
     @builtins.property
     def evaluation_periods(self) -> jsii.Number:
@@ -26676,6 +29975,21 @@ class AlarmProps(CreateAlarmOptions):
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
+    def evaluation_window(self) -> typing.Optional["EvaluationWindow"]:
+        '''The evaluation window the alarm uses to select the range of metric data it evaluates.
+
+        Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock
+        boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the
+        default behavior of evaluating the most recent data points as they arrive.
+
+        :default: - The alarm uses a sliding window.
+
+        :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-evaluation-window.html
+        '''
+        result = self._values.get("evaluation_window")
+        return typing.cast(typing.Optional["EvaluationWindow"], result)
+
+    @builtins.property
     def treat_missing_data(self) -> typing.Optional["TreatMissingData"]:
         '''Sets how this alarm is to handle missing data points.
 
@@ -26683,6 +29997,20 @@ class AlarmProps(CreateAlarmOptions):
         '''
         result = self._values.get("treat_missing_data")
         return typing.cast(typing.Optional["TreatMissingData"], result)
+
+    @builtins.property
+    def warm_up_configuration(self) -> typing.Optional["AlarmWarmUpConfiguration"]:
+        '''The warm-up configuration for the alarm.
+
+        A warm-up period keeps a newly created alarm in ``INSUFFICIENT_DATA``, without performing alarm
+        actions, until the period ends or enough metric data is available.
+
+        :default: - No warm-up period
+
+        :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-warm-up.html
+        '''
+        result = self._values.get("warm_up_configuration")
+        return typing.cast(typing.Optional["AlarmWarmUpConfiguration"], result)
 
     @builtins.property
     def metric(self) -> "IMetric":
@@ -27401,6 +30729,151 @@ class DashboardVariable(
     def to_json(self) -> typing.Any:
         '''Return the variable JSON for use in the dashboard.'''
         return typing.cast(typing.Any, jsii.invoke(self, "toJson", []))
+
+
+@jsii.implements(IDomain)
+class Domain(
+    _aws_cdk_0cae9daa.Resource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.Domain",
+):
+    '''A CloudWatch Omni domain.
+
+    A domain is the root of CloudWatch Omni in an account and configures how users sign in.
+    An account has at most one domain across all Regions.
+
+    :resource: AWS::CloudWatch::Domain
+    :exampleMetadata: infused
+
+    Example::
+
+        cloudwatch.Domain(self, "Domain",
+            domain_name="observability",
+            identity_providers=[cloudwatch.IdentityProvider.IDC, cloudwatch.IdentityProvider.IAM],
+            identity_center_instance=cloudwatch.IdentityCenterInstance.from_instance_arn("arn:aws:sso:::instance/ssoins-1a2b3c4d5e6f7a8b")
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        domain_name: builtins.str,
+        identity_providers: typing.Sequence["IdentityProvider"],
+        identity_center_instance: typing.Optional["IdentityCenterInstance"] = None,
+        removal_policy: typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''
+        :param scope: -
+        :param id: -
+        :param domain_name: The name of the domain, 3 to 63 lowercase letters, digits and single hyphens. Users can also reach the domain at ``https://<domain-name>.cloudwatch-omni.global.app.aws``. Updatable in place.
+        :param identity_providers: How users sign in to the domain. One or two providers.
+        :param identity_center_instance: The IAM Identity Center instance users sign in through. Required when ``identityProviders`` includes ``IdentityProvider.IDC``. Default: - no Identity Center instance
+        :param removal_policy: What happens to the domain when it is removed from the stack or replaced. Default: RemovalPolicy.RETAIN
+        :param tags: Tags for the domain. Updatable in place. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__deaf776bf6d6a3c697042e507fcf13680a146a8c39de32c52fd9472543f16a52)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = DomainProps(
+            domain_name=domain_name,
+            identity_providers=identity_providers,
+            identity_center_instance=identity_center_instance,
+            removal_policy=removal_policy,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="fromDomainArn")
+    @builtins.classmethod
+    def from_domain_arn(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        domain_arn: builtins.str,
+    ) -> "IDomain":
+        '''Reference an existing domain by its ARN.
+
+        :param scope: The parent creating construct (usually ``this``).
+        :param id: The construct's name.
+        :param domain_arn: The ARN of the domain.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__78b41406e822f7cd1c63edf7046640e15daa5c085c20c98dea2c7a6b7864426b)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument domain_arn", value=domain_arn, expected_type=type_hints["domain_arn"])
+        return typing.cast("IDomain", jsii.sinvoke(cls, "fromDomainArn", [scope, id, domain_arn]))
+
+    @jsii.member(jsii_name="fromDomainId")
+    @builtins.classmethod
+    def from_domain_id(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        domain_id: builtins.str,
+    ) -> "IDomain":
+        '''Reference an existing domain by its ID.
+
+        The ARN of a domain referenced this way is not known, so ``domainArn`` throws.
+        Use ``fromDomainArn`` when the ARN is needed.
+
+        :param scope: The parent creating construct (usually ``this``).
+        :param id: The construct's name.
+        :param domain_id: The ID of the domain, for example ``d-abc456``.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0d0a01ff2b8f63d25d1caf9f25c99fafac389e5e9ea04f03920c0b8695651376)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument domain_id", value=domain_id, expected_type=type_hints["domain_id"])
+        return typing.cast("IDomain", jsii.sinvoke(cls, "fromDomainId", [scope, id, domain_id]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="PROPERTY_INJECTION_ID")
+    @builtins.classmethod
+    def PROPERTY_INJECTION_ID(cls) -> builtins.str:
+        '''Uniquely identifies this class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "PROPERTY_INJECTION_ID"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainArn")
+    def domain_arn(self) -> builtins.str:
+        '''The ARN of the domain.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainId")
+    def domain_id(self) -> builtins.str:
+        '''The ID of the domain.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainRef")
+    def domain_ref(self) -> "_aws_cloudwatch_70717108.DomainReference":
+        '''A reference to a Domain resource.'''
+        return typing.cast("_aws_cloudwatch_70717108.DomainReference", jsii.get(self, "domainRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainEndpointUrl")
+    def domain_endpoint_url(self) -> typing.Optional[builtins.str]:
+        '''The URL of the domain, based on its ID, for example ``https://d-abc456.cloudwatch-omni.global.app.aws``.
+
+        Always set on a domain defined in the app.
+
+        :attribute: true
+        '''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "domainEndpointUrl"))
 
 
 class GaugeWidget(
@@ -29329,28 +32802,24 @@ class Alarm(
 
     Example::
 
-        # log_group: logs.LogGroup
+        import aws_cdk.aws_cloudwatch as cloudwatch
         
-        mf = logs.MetricFilter(self, "MetricFilter",
-            log_group=log_group,
-            metric_namespace="MyApp",
-            metric_name="Latency",
-            filter_pattern=logs.FilterPattern.exists("$.latency"),
-            metric_value="$.latency",
-            dimensions={
-                "ErrorCode": "$.errorCode"
-            },
-            unit=cloudwatch.Unit.MILLISECONDS
+        # delivery_stream: firehose.DeliveryStream
+        
+        
+        # Alarm that triggers when the per-second average of incoming bytes exceeds 90% of the current service limit
+        incoming_bytes_percent_of_limit = cloudwatch.MathExpression(
+            expression="incomingBytes / 300 / bytePerSecLimit",
+            using_metrics={
+                "incoming_bytes": delivery_stream.metric_incoming_bytes(statistic=cloudwatch.Statistic.SUM),
+                "byte_per_sec_limit": delivery_stream.metric("BytesPerSecondLimit")
+            }
         )
         
-        # expose a metric from the metric filter
-        metric = mf.metric()
-        
-        # you can use the metric to create a new alarm
-        cloudwatch.Alarm(self, "alarm from metric filter",
-            metric=metric,
-            threshold=100,
-            evaluation_periods=2
+        cloudwatch.Alarm(self, "Alarm",
+            metric=incoming_bytes_percent_of_limit,
+            threshold=0.9,
+            evaluation_periods=3
         )
     '''
 
@@ -29368,7 +32837,9 @@ class Alarm(
         comparison_operator: typing.Optional["ComparisonOperator"] = None,
         datapoints_to_alarm: typing.Optional[jsii.Number] = None,
         evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+        evaluation_window: typing.Optional["EvaluationWindow"] = None,
         treat_missing_data: typing.Optional["TreatMissingData"] = None,
+        warm_up_configuration: typing.Optional[typing.Union["AlarmWarmUpConfiguration", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> None:
         '''
         :param scope: -
@@ -29382,7 +32853,9 @@ class Alarm(
         :param comparison_operator: Comparison to use to check if metric is breaching. Default: GreaterThanOrEqualToThreshold
         :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
+        :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param treat_missing_data: Sets how this alarm is to handle missing data points. Default: TreatMissingData.Missing
+        :param warm_up_configuration: The warm-up configuration for the alarm. A warm-up period keeps a newly created alarm in ``INSUFFICIENT_DATA``, without performing alarm actions, until the period ends or enough metric data is available. Default: - No warm-up period
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__41e461c6171d2c06570e53eaf2dc07ca5b3d80e0feb2f773d23b3dd8e3826382)
@@ -29398,7 +32871,9 @@ class Alarm(
             comparison_operator=comparison_operator,
             datapoints_to_alarm=datapoints_to_alarm,
             evaluate_low_sample_count_percentile=evaluate_low_sample_count_percentile,
+            evaluation_window=evaluation_window,
             treat_missing_data=treat_missing_data,
+            warm_up_configuration=warm_up_configuration,
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
@@ -29572,10 +33047,12 @@ class AnomalyDetectionAlarm(
         comparison_operator: typing.Optional["ComparisonOperator"] = None,
         datapoints_to_alarm: typing.Optional[jsii.Number] = None,
         evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+        evaluation_window: typing.Optional["EvaluationWindow"] = None,
         period: typing.Optional["_aws_cdk_0cae9daa.Duration"] = None,
         statistic: typing.Optional[builtins.str] = None,
         std_devs: typing.Optional[jsii.Number] = None,
         treat_missing_data: typing.Optional["TreatMissingData"] = None,
+        warm_up_configuration: typing.Optional[typing.Union["AlarmWarmUpConfiguration", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> None:
         '''
         :param scope: -
@@ -29588,10 +33065,12 @@ class AnomalyDetectionAlarm(
         :param comparison_operator: Comparison operator to use to check if metric is breaching. Must be one of the anomaly detection operators: - LESS_THAN_LOWER_OR_GREATER_THAN_UPPER_THRESHOLD - GREATER_THAN_UPPER_THRESHOLD - LESS_THAN_LOWER_THRESHOLD Default: LESS_THAN_LOWER_OR_GREATER_THAN_UPPER_THRESHOLD
         :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
+        :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param period: (deprecated) The period over which the specified statistic is applied. Cannot be used with ``MathExpression`` objects. Default: - The period from the metric
         :param statistic: (deprecated) What function to use for aggregating. Can be one of the following: - "Minimum" | "min" - "Maximum" | "max" - "Average" | "avg" - "Sum" | "sum" - "SampleCount | "n" - "pNN.NN" Cannot be used with ``MathExpression`` objects. Default: - The statistic from the metric
         :param std_devs: The number of standard deviations to use for the anomaly detection band. The higher the value, the wider the band. - Must be greater than 0. A value of 0 or negative values would not make sense in the context of calculating standard deviations. - There is no strict maximum value defined, as standard deviations can theoretically extend infinitely. However, in practice, values beyond 5 or 6 standard deviations are rarely used, as they would result in an extremely wide anomaly detection band, potentially missing significant anomalies. Default: 2
         :param treat_missing_data: Sets how this alarm is to handle missing data points. Default: TreatMissingData.Missing
+        :param warm_up_configuration: The warm-up configuration for the alarm. A warm-up period keeps a newly created alarm in ``INSUFFICIENT_DATA``, without performing alarm actions, until the period ends or enough metric data is available. Default: - No warm-up period
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__a7086e47981f437b1862310e2c90e4c5bcd6054dc3450e46e526bc835a0fdda0)
@@ -29606,10 +33085,12 @@ class AnomalyDetectionAlarm(
             comparison_operator=comparison_operator,
             datapoints_to_alarm=datapoints_to_alarm,
             evaluate_low_sample_count_percentile=evaluate_low_sample_count_percentile,
+            evaluation_window=evaluation_window,
             period=period,
             statistic=statistic,
             std_devs=std_devs,
             treat_missing_data=treat_missing_data,
+            warm_up_configuration=warm_up_configuration,
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
@@ -29635,6 +33116,7 @@ __all__ = [
     "AlarmStatusWidget",
     "AlarmStatusWidgetProps",
     "AlarmStatusWidgetSortBy",
+    "AlarmWarmUpConfiguration",
     "AlarmWidget",
     "AlarmWidgetProps",
     "AnomalyDetectionAlarm",
@@ -29665,6 +33147,8 @@ __all__ = [
     "CfnDomainForOrganization",
     "CfnDomainForOrganizationProps",
     "CfnDomainProps",
+    "CfnExperiment",
+    "CfnExperimentProps",
     "CfnInsightRule",
     "CfnInsightRuleProps",
     "CfnIntegration",
@@ -29702,6 +33186,10 @@ __all__ = [
     "DashboardVariableOptions",
     "DefaultValue",
     "Dimension",
+    "Domain",
+    "DomainIdentifier",
+    "DomainProps",
+    "EvaluationWindow",
     "GaugeWidget",
     "GaugeWidgetProps",
     "GraphWidget",
@@ -29712,9 +33200,13 @@ __all__ = [
     "IAlarmAction",
     "IAlarmMuteRule",
     "IAlarmRule",
+    "IDomain",
     "IMetric",
+    "ISpace",
     "IVariable",
     "IWidget",
+    "IdentityCenterInstance",
+    "IdentityProvider",
     "LegendPosition",
     "LogQueryLanguage",
     "LogQueryVisualizationType",
@@ -29742,6 +33234,9 @@ __all__ = [
     "Shading",
     "SingleValueWidget",
     "SingleValueWidgetProps",
+    "Space",
+    "SpaceAttributes",
+    "SpaceProps",
     "Spacer",
     "SpacerProps",
     "Statistic",
@@ -29763,6 +33258,7 @@ __all__ = [
     "VariableValue",
     "VerticalAnnotation",
     "VerticalShading",
+    "WallClockWindowOptions",
     "YAxisProps",
 ]
 
@@ -29869,6 +33365,14 @@ def _typecheckingstub__b487d6400a85492ffe968131ec5a7294320f90cef90f0505f02beffc7
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__238b3e139db3d132ae8f829d1e2ec925d0c0c532ae90586eb31c37be0eaa83e4(
+    *,
+    warm_up_period: _aws_cdk_0cae9daa.Duration,
+    only_start_evaluating_after_warm_up_period_ends: typing.Optional[builtins.bool] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__d770d314ce70d6c9f6003c8d6c5aa5cc35a2de931e79a5b71b5612d03298011d(
     *,
     evaluation_periods: jsii.Number,
@@ -29879,10 +33383,12 @@ def _typecheckingstub__d770d314ce70d6c9f6003c8d6c5aa5cc35a2de931e79a5b71b5612d03
     comparison_operator: typing.Optional[ComparisonOperator] = None,
     datapoints_to_alarm: typing.Optional[jsii.Number] = None,
     evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+    evaluation_window: typing.Optional[EvaluationWindow] = None,
     period: typing.Optional[_aws_cdk_0cae9daa.Duration] = None,
     statistic: typing.Optional[builtins.str] = None,
     std_devs: typing.Optional[jsii.Number] = None,
     treat_missing_data: typing.Optional[TreatMissingData] = None,
+    warm_up_configuration: typing.Optional[typing.Union[AlarmWarmUpConfiguration, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -30743,7 +34249,53 @@ def _typecheckingstub__fa0af03079bf4ac991f39b7a1715cc4498751e8f9248ae8b4f2498d83
 
 def _typecheckingstub__9df6f67c44bdb3c4c570d2994ca4cb58234771a589b31585591eee02f78e96ac(
     *,
-    telemetry_rule: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAlert.TelemetryRuleProperty, typing.Dict[builtins.str, typing.Any]]],
+    slo_rule: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAlert.SloRuleProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    telemetry_rule: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAlert.TelemetryRuleProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6328a0546f57e4b44b55f635f8c090efe4aba9632077fdd56d06757451a354c4(
+    *,
+    burn_rate: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAlert.SloBurnRateConditionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    error_budget: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAlert.SloErrorBudgetConditionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__89f487647fd52a76a5eb0e599fdb26d29ededb6208e056eb2ba15ed0ece705b3(
+    *,
+    window_minutes: jsii.Number,
+    critical_threshold: typing.Optional[jsii.Number] = None,
+    short_window_minutes: typing.Optional[jsii.Number] = None,
+    warning_threshold: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b85f53afd9aeb31c3d48ebf7345e328473f4d4d03d9d651e82d13b767ac4fcbc(
+    *,
+    critical_threshold: typing.Optional[jsii.Number] = None,
+    warning_threshold: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9afaa4fc2d29362058dc02aa9c4237b89efd63c10224568f92188562673d5063(
+    *,
+    interval_seconds: jsii.Number,
+    pending_duration_seconds: typing.Optional[jsii.Number] = None,
+    recovery_duration_seconds: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__97bf33fde6df3da2b78aeee9d214bab400a650fea3aca2c80d7c4a9230c3fd4b(
+    *,
+    condition: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAlert.SloAlertConditionProperty, typing.Dict[builtins.str, typing.Any]]],
+    evaluation: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAlert.SloEvaluationProperty, typing.Dict[builtins.str, typing.Any]]],
+    slo_id: builtins.str,
+    no_data: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAlert.NoDataProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -31467,6 +35019,142 @@ def _typecheckingstub__ef42a8c8f536114ba9056d21669d9e09b958975fc725dddd88fb881e8
     identity_providers: typing.Sequence[builtins.str],
     name: builtins.str,
     identity_provider_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnDomain.IdentityProviderConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__348e419e6b770ead70783a5a987ed95873b4776a834f1cc86b65b671740037db(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    experiment_config: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExperiment.ExperimentConfigProperty, typing.Dict[builtins.str, typing.Any]]],
+    experiment_type: builtins.str,
+    target: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExperiment.ExperimentTargetProperty, typing.Dict[builtins.str, typing.Any]]],
+    description: typing.Optional[builtins.str] = None,
+    name: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f597a5a1026a85353a2250db2e79a02b19dbfd82e4ce55f1b10edc5316a362dc(
+    resource: _aws_cloudwatch_70717108.IExperimentRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ffae262d7874d1319e24f48adee8f9c208f02c4cd9eae7ff1db7487eed5ac6d1(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__cea516f59b738dc175827621bd305c0339b20886625cc3e1bf35157ed696ab16(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8fa9451cc0f7d18053a7d7a7d3ac34396ae38b20058834154d74d4b4ba3c6c11(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__88105b7281d4e0beb3be1ef0ddc8c2093f001a6e5df20d366fc615823aad8dab(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnExperiment.ExperimentConfigProperty],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c4462d1a984805629471a20df7e37bef7b3ba5cf6e4c0ffcb6b523c3f0839eb2(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6eda8b46e3d654d16c89b80b399d57c3fd8fc40593128c896a2b20db7de51d5c(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnExperiment.ExperimentTargetProperty],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__87e1f9561e70561ff6b911d529b1fb6ac34f7e16c286ea4307914d56295cc47c(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__60c8115fb21b9e3d5bbb4ebcf6d90d2188fa6ba2e5e2edfcd2ff9b40f0278c2b(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ad8466304e56d32099f22c4e230b814bef6adc8c080b56ff884ae367c705aeca(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2867f0514efafd2efecd58bdf24fc8af6e7be5e9399c65a74b13093e38f6d540(
+    *,
+    runtime_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__619f1921e6c4096ed9389bec9a097dbe30ae7a753e32fdf5b0d9ec16db9d3be1(
+    *,
+    execution_role_arn: builtins.str,
+    results_log_group: builtins.str,
+    collect_trace_stats: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    trace_log_groups: typing.Optional[typing.Sequence[builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9df22fb1c7e2a195cc1dce4e2ff89eb692d3dfb6f5cc1e80cb3eeab537126cac(
+    *,
+    dataset: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExperiment.DatasetExperimentConfigProperty, typing.Dict[builtins.str, typing.Any]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8f86942b0fc9f9a43c9970f3875ae7ef7dff0e4e7daf426ebe7ca228de96b05b(
+    *,
+    definition: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExperiment.TargetDefinitionProperty, typing.Dict[builtins.str, typing.Any]]],
+    environment: builtins.str,
+    service_name: builtins.str,
+    name: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8a6797501b4c532a07e2bfd65301043df307c130038a3d9e6efcf34ba9bced43(
+    *,
+    base_url: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__14343c4c1b54da8474c77df0df709711d3c6a8a18288c9d9cc49a4b9c178b9db(
+    *,
+    agent_core_runtime: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExperiment.AgentCoreRuntimeDefinitionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    custom: typing.Any = None,
+    https_endpoint: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExperiment.HttpsEndpointDefinitionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f2309f7bf6c0781a7594025e66ea3f1580b3818e4f27d3c1a3d5aa22b3842876(
+    *,
+    experiment_config: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExperiment.ExperimentConfigProperty, typing.Dict[builtins.str, typing.Any]]],
+    experiment_type: builtins.str,
+    target: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExperiment.ExperimentTargetProperty, typing.Dict[builtins.str, typing.Any]]],
+    description: typing.Optional[builtins.str] = None,
+    name: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -32491,7 +36179,9 @@ def _typecheckingstub__91617a8a8e9f459ae82e35cee9e72d7bc0040c89e7759483900a64aad
     comparison_operator: typing.Optional[ComparisonOperator] = None,
     datapoints_to_alarm: typing.Optional[jsii.Number] = None,
     evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+    evaluation_window: typing.Optional[EvaluationWindow] = None,
     treat_missing_data: typing.Optional[TreatMissingData] = None,
+    warm_up_configuration: typing.Optional[typing.Union[AlarmWarmUpConfiguration, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -32590,6 +36280,35 @@ def _typecheckingstub__f9f1a4bef1bc9e7080c21c9fd7656533f0a327837e2ebfcb35a0338ef
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__913b096d7335fc80e6f6f6a82fd6794b28440af945287e42c514bff72dd0ef18(
+    domain: _aws_cloudwatch_70717108.IDomainRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f93b1fb21e521226399ebdb81b2f11e6dfe50aa9aba5613b7f4de6f113622d00(
+    domain: _aws_cloudwatch_70717108.IDomainForOrganizationRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3145a944a7c02c42a58496e6f91f1a290a859a210ad95d53f57ff6945a864271(
+    domain_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7ff4618ebb2950ed1a164c69f1eb0c7dda60fc8fb3fc45a2a2ffe8439b4f67c5(
+    *,
+    domain_name: builtins.str,
+    identity_providers: typing.Sequence[IdentityProvider],
+    identity_center_instance: typing.Optional[IdentityCenterInstance] = None,
+    removal_policy: typing.Optional[_aws_cdk_0cae9daa.RemovalPolicy] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__590b09336dca786909b6d40a91a4108f1ce6787811718cd6151f7cd2d8e37be9(
     *,
     value: jsii.Number,
@@ -32611,6 +36330,24 @@ def _typecheckingstub__19a88cc904e70d7841abfa1406b71edcf34c316b173c37c2881e75702
 def _typecheckingstub__f09026a4cce4261b0c1f425d42f625c9bd8f0ba4495e11743f621a2cd44b00f8(
     x: jsii.Number,
     y: jsii.Number,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0b521902203382cdd1772e2f5f6b0454ca046011a6f2d39f9e88f59d754267bc(
+    instance: _aws_sso_f1373af7.IInstanceRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__379670d758e192add4bb1db42708ce5cb6f7462c25c0d3baf0c3783df69acd18(
+    instance_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7aee35057d4d00184887f80152137ece4dcd9d846910c26eb72af011bdbb4aad(
+    value: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -32643,7 +36380,9 @@ def _typecheckingstub__2288caf1bef913802628b6170f42c00c75c6fb8a67ec2e269d8e950bb
     comparison_operator: typing.Optional[ComparisonOperator] = None,
     datapoints_to_alarm: typing.Optional[jsii.Number] = None,
     evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+    evaluation_window: typing.Optional[EvaluationWindow] = None,
     treat_missing_data: typing.Optional[TreatMissingData] = None,
+    warm_up_configuration: typing.Optional[typing.Union[AlarmWarmUpConfiguration, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -32698,7 +36437,9 @@ def _typecheckingstub__9d06465478bbcf4229dd841339de63538dcc33dff4d9dbdf0e5b10087
     comparison_operator: typing.Optional[ComparisonOperator] = None,
     datapoints_to_alarm: typing.Optional[jsii.Number] = None,
     evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+    evaluation_window: typing.Optional[EvaluationWindow] = None,
     treat_missing_data: typing.Optional[TreatMissingData] = None,
+    warm_up_configuration: typing.Optional[typing.Union[AlarmWarmUpConfiguration, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -32885,6 +36626,62 @@ def _typecheckingstub__4596565f40195bdcc9fe939fa585a3bdf484f8a4a6817e427c6f9e1e4
     set_period_to_time_range: typing.Optional[builtins.bool] = None,
     sparkline: typing.Optional[builtins.bool] = None,
     start: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__bc3b818a06ace2ea0839b6c46d3b17ead497c59880ae23657a5360c91b6c15b7(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    domain: DomainIdentifier,
+    space_name: builtins.str,
+    agent_core_evaluation_role: typing.Optional[_aws_iam_632e20f6.IRoleRef] = None,
+    data_access_role: typing.Optional['_IRoleRef_IGrantable'] = None,
+    encryption_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
+    removal_policy: typing.Optional[_aws_cdk_0cae9daa.RemovalPolicy] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__77831d1fb222a242f60aa1e5bab2f41e343486781402bc9c810c8bbc1cb64153(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    space_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e0db8346d2d3d8dddbd2605f75e7da4680f3ee0957e8e5743ff818273d238717(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    space_arn: builtins.str,
+    domain_id: typing.Optional[builtins.str] = None,
+    encryption_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__fab6bc1e0f2bd00cdd810d00c7eb9e4efe6e89253f77c35a23136c09fdda4053(
+    *,
+    space_arn: builtins.str,
+    domain_id: typing.Optional[builtins.str] = None,
+    encryption_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__72c4cfe202b8afddcf50ccc9154f6c70d35f6aeab817e034161075f558429a7f(
+    *,
+    domain: DomainIdentifier,
+    space_name: builtins.str,
+    agent_core_evaluation_role: typing.Optional[_aws_iam_632e20f6.IRoleRef] = None,
+    data_access_role: typing.Optional['_IRoleRef_IGrantable'] = None,
+    encryption_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
+    removal_policy: typing.Optional[_aws_cdk_0cae9daa.RemovalPolicy] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -33082,6 +36879,13 @@ def _typecheckingstub__c903f8a4aafff9c3e6b2539c8372df8551aba4035bb4187c0e0930b0e
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__02de3d98e5044f164e9cb3d29fecb2058bf22aa558f5db9604381cfc7d41b361(
+    *,
+    time_zone: typing.Optional[_aws_cdk_0cae9daa.TimeZone] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__ec63852e8e70001b1e7a1554d96ad9ddb32bcfee6e3c022b5ba672bf9259a3be(
     *,
     label: typing.Optional[builtins.str] = None,
@@ -33140,7 +36944,9 @@ def _typecheckingstub__b2e7c873c118fbc1f6cf26e1bb5bd3d8549040c626a6450f2d686bb07
     comparison_operator: typing.Optional[ComparisonOperator] = None,
     datapoints_to_alarm: typing.Optional[jsii.Number] = None,
     evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+    evaluation_window: typing.Optional[EvaluationWindow] = None,
     treat_missing_data: typing.Optional[TreatMissingData] = None,
+    warm_up_configuration: typing.Optional[typing.Union[AlarmWarmUpConfiguration, typing.Dict[builtins.str, typing.Any]]] = None,
     metric: IMetric,
 ) -> None:
     """Type checking stubs"""
@@ -33220,6 +37026,35 @@ def _typecheckingstub__e6a944db25b0c1533973a41edef1a431615645e2f5fcbcc1e577c331d
 
 def _typecheckingstub__81266f4e20969db506e61dedc6af36fce6fe0f75af699f49b5c6f11f9225bef2(
     value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__deaf776bf6d6a3c697042e507fcf13680a146a8c39de32c52fd9472543f16a52(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    domain_name: builtins.str,
+    identity_providers: typing.Sequence[IdentityProvider],
+    identity_center_instance: typing.Optional[IdentityCenterInstance] = None,
+    removal_policy: typing.Optional[_aws_cdk_0cae9daa.RemovalPolicy] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__78b41406e822f7cd1c63edf7046640e15daa5c085c20c98dea2c7a6b7864426b(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    domain_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0d0a01ff2b8f63d25d1caf9f25c99fafac389e5e9ea04f03920c0b8695651376(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    domain_id: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -33448,7 +37283,9 @@ def _typecheckingstub__41e461c6171d2c06570e53eaf2dc07ca5b3d80e0feb2f773d23b3dd8e
     comparison_operator: typing.Optional[ComparisonOperator] = None,
     datapoints_to_alarm: typing.Optional[jsii.Number] = None,
     evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+    evaluation_window: typing.Optional[EvaluationWindow] = None,
     treat_missing_data: typing.Optional[TreatMissingData] = None,
+    warm_up_configuration: typing.Optional[typing.Union[AlarmWarmUpConfiguration, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -33487,13 +37324,18 @@ def _typecheckingstub__a7086e47981f437b1862310e2c90e4c5bcd6054dc3450e46e526bc835
     comparison_operator: typing.Optional[ComparisonOperator] = None,
     datapoints_to_alarm: typing.Optional[jsii.Number] = None,
     evaluate_low_sample_count_percentile: typing.Optional[builtins.str] = None,
+    evaluation_window: typing.Optional[EvaluationWindow] = None,
     period: typing.Optional[_aws_cdk_0cae9daa.Duration] = None,
     statistic: typing.Optional[builtins.str] = None,
     std_devs: typing.Optional[jsii.Number] = None,
     treat_missing_data: typing.Optional[TreatMissingData] = None,
+    warm_up_configuration: typing.Optional[typing.Union[AlarmWarmUpConfiguration, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
 
-for cls in [IAlarm, IAlarmAction, IAlarmMuteRule, IAlarmRule, IMetric, IVariable, IWidget]:
+class _IRoleRef_IGrantable(_aws_iam_632e20f6.IRoleRef, _aws_iam_1f54b5e8.IGrantable, typing_extensions.Protocol):
+    pass
+
+for cls in [IAlarm, IAlarmAction, IAlarmMuteRule, IAlarmRule, IDomain, IMetric, ISpace, IVariable, IWidget, _IRoleRef_IGrantable]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

@@ -299,18 +299,12 @@ class IFirewallConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="firewallConfigRef")
     def firewall_config_ref(self) -> "FirewallConfigReference":
-        '''(experimental) A reference to a FirewallConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallConfig resource.'''
         ...
 
 
@@ -318,20 +312,14 @@ class _IFirewallConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53resolver.IFirewallConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="firewallConfigRef")
     def firewall_config_ref(self) -> "FirewallConfigReference":
-        '''(experimental) A reference to a FirewallConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallConfig resource.'''
         return typing.cast("FirewallConfigReference", jsii.get(self, "firewallConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -346,18 +334,12 @@ class IFirewallDomainListRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallDomainList.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallDomainList.'''
 
     @builtins.property
     @jsii.member(jsii_name="firewallDomainListRef")
     def firewall_domain_list_ref(self) -> "FirewallDomainListReference":
-        '''(experimental) A reference to a FirewallDomainList resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallDomainList resource.'''
         ...
 
 
@@ -365,20 +347,14 @@ class _IFirewallDomainListRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallDomainList.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallDomainList.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53resolver.IFirewallDomainListRef"
 
     @builtins.property
     @jsii.member(jsii_name="firewallDomainListRef")
     def firewall_domain_list_ref(self) -> "FirewallDomainListReference":
-        '''(experimental) A reference to a FirewallDomainList resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallDomainList resource.'''
         return typing.cast("FirewallDomainListReference", jsii.get(self, "firewallDomainListRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -393,20 +369,14 @@ class IFirewallRuleGroupAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallRuleGroupAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallRuleGroupAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="firewallRuleGroupAssociationRef")
     def firewall_rule_group_association_ref(
         self,
     ) -> "FirewallRuleGroupAssociationReference":
-        '''(experimental) A reference to a FirewallRuleGroupAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallRuleGroupAssociation resource.'''
         ...
 
 
@@ -414,10 +384,7 @@ class _IFirewallRuleGroupAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallRuleGroupAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallRuleGroupAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53resolver.IFirewallRuleGroupAssociationRef"
 
@@ -426,10 +393,7 @@ class _IFirewallRuleGroupAssociationRefProxy(
     def firewall_rule_group_association_ref(
         self,
     ) -> "FirewallRuleGroupAssociationReference":
-        '''(experimental) A reference to a FirewallRuleGroupAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallRuleGroupAssociation resource.'''
         return typing.cast("FirewallRuleGroupAssociationReference", jsii.get(self, "firewallRuleGroupAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -444,18 +408,12 @@ class IFirewallRuleGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallRuleGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallRuleGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="firewallRuleGroupRef")
     def firewall_rule_group_ref(self) -> "FirewallRuleGroupReference":
-        '''(experimental) A reference to a FirewallRuleGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallRuleGroup resource.'''
         ...
 
 
@@ -463,20 +421,14 @@ class _IFirewallRuleGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallRuleGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallRuleGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53resolver.IFirewallRuleGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="firewallRuleGroupRef")
     def firewall_rule_group_ref(self) -> "FirewallRuleGroupReference":
-        '''(experimental) A reference to a FirewallRuleGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallRuleGroup resource.'''
         return typing.cast("FirewallRuleGroupReference", jsii.get(self, "firewallRuleGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -491,18 +443,12 @@ class IOutpostResolverRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OutpostResolver.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OutpostResolver.'''
 
     @builtins.property
     @jsii.member(jsii_name="outpostResolverRef")
     def outpost_resolver_ref(self) -> "OutpostResolverReference":
-        '''(experimental) A reference to a OutpostResolver resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OutpostResolver resource.'''
         ...
 
 
@@ -510,20 +456,14 @@ class _IOutpostResolverRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OutpostResolver.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OutpostResolver.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53resolver.IOutpostResolverRef"
 
     @builtins.property
     @jsii.member(jsii_name="outpostResolverRef")
     def outpost_resolver_ref(self) -> "OutpostResolverReference":
-        '''(experimental) A reference to a OutpostResolver resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OutpostResolver resource.'''
         return typing.cast("OutpostResolverReference", jsii.get(self, "outpostResolverRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -538,18 +478,12 @@ class IResolverConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="resolverConfigRef")
     def resolver_config_ref(self) -> "ResolverConfigReference":
-        '''(experimental) A reference to a ResolverConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverConfig resource.'''
         ...
 
 
@@ -557,20 +491,14 @@ class _IResolverConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53resolver.IResolverConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="resolverConfigRef")
     def resolver_config_ref(self) -> "ResolverConfigReference":
-        '''(experimental) A reference to a ResolverConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverConfig resource.'''
         return typing.cast("ResolverConfigReference", jsii.get(self, "resolverConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -585,18 +513,12 @@ class IResolverDNSSECConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverDNSSECConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverDNSSECConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="resolverDnssecConfigRef")
     def resolver_dnssec_config_ref(self) -> "ResolverDNSSECConfigReference":
-        '''(experimental) A reference to a ResolverDNSSECConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverDNSSECConfig resource.'''
         ...
 
 
@@ -604,20 +526,14 @@ class _IResolverDNSSECConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverDNSSECConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverDNSSECConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53resolver.IResolverDNSSECConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="resolverDnssecConfigRef")
     def resolver_dnssec_config_ref(self) -> "ResolverDNSSECConfigReference":
-        '''(experimental) A reference to a ResolverDNSSECConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverDNSSECConfig resource.'''
         return typing.cast("ResolverDNSSECConfigReference", jsii.get(self, "resolverDnssecConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -632,18 +548,12 @@ class IResolverEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="resolverEndpointRef")
     def resolver_endpoint_ref(self) -> "ResolverEndpointReference":
-        '''(experimental) A reference to a ResolverEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverEndpoint resource.'''
         ...
 
 
@@ -651,20 +561,14 @@ class _IResolverEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53resolver.IResolverEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="resolverEndpointRef")
     def resolver_endpoint_ref(self) -> "ResolverEndpointReference":
-        '''(experimental) A reference to a ResolverEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverEndpoint resource.'''
         return typing.cast("ResolverEndpointReference", jsii.get(self, "resolverEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -679,20 +583,14 @@ class IResolverQueryLoggingConfigAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverQueryLoggingConfigAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverQueryLoggingConfigAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="resolverQueryLoggingConfigAssociationRef")
     def resolver_query_logging_config_association_ref(
         self,
     ) -> "ResolverQueryLoggingConfigAssociationReference":
-        '''(experimental) A reference to a ResolverQueryLoggingConfigAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverQueryLoggingConfigAssociation resource.'''
         ...
 
 
@@ -700,10 +598,7 @@ class _IResolverQueryLoggingConfigAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverQueryLoggingConfigAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverQueryLoggingConfigAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53resolver.IResolverQueryLoggingConfigAssociationRef"
 
@@ -712,10 +607,7 @@ class _IResolverQueryLoggingConfigAssociationRefProxy(
     def resolver_query_logging_config_association_ref(
         self,
     ) -> "ResolverQueryLoggingConfigAssociationReference":
-        '''(experimental) A reference to a ResolverQueryLoggingConfigAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverQueryLoggingConfigAssociation resource.'''
         return typing.cast("ResolverQueryLoggingConfigAssociationReference", jsii.get(self, "resolverQueryLoggingConfigAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -730,20 +622,14 @@ class IResolverQueryLoggingConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverQueryLoggingConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverQueryLoggingConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="resolverQueryLoggingConfigRef")
     def resolver_query_logging_config_ref(
         self,
     ) -> "ResolverQueryLoggingConfigReference":
-        '''(experimental) A reference to a ResolverQueryLoggingConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverQueryLoggingConfig resource.'''
         ...
 
 
@@ -751,10 +637,7 @@ class _IResolverQueryLoggingConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverQueryLoggingConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverQueryLoggingConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53resolver.IResolverQueryLoggingConfigRef"
 
@@ -763,10 +646,7 @@ class _IResolverQueryLoggingConfigRefProxy(
     def resolver_query_logging_config_ref(
         self,
     ) -> "ResolverQueryLoggingConfigReference":
-        '''(experimental) A reference to a ResolverQueryLoggingConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverQueryLoggingConfig resource.'''
         return typing.cast("ResolverQueryLoggingConfigReference", jsii.get(self, "resolverQueryLoggingConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -781,18 +661,12 @@ class IResolverRuleAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverRuleAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverRuleAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="resolverRuleAssociationRef")
     def resolver_rule_association_ref(self) -> "ResolverRuleAssociationReference":
-        '''(experimental) A reference to a ResolverRuleAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverRuleAssociation resource.'''
         ...
 
 
@@ -800,20 +674,14 @@ class _IResolverRuleAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverRuleAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverRuleAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53resolver.IResolverRuleAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="resolverRuleAssociationRef")
     def resolver_rule_association_ref(self) -> "ResolverRuleAssociationReference":
-        '''(experimental) A reference to a ResolverRuleAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverRuleAssociation resource.'''
         return typing.cast("ResolverRuleAssociationReference", jsii.get(self, "resolverRuleAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -828,18 +696,12 @@ class IResolverRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="resolverRuleRef")
     def resolver_rule_ref(self) -> "ResolverRuleReference":
-        '''(experimental) A reference to a ResolverRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverRule resource.'''
         ...
 
 
@@ -847,20 +709,14 @@ class _IResolverRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResolverRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResolverRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53resolver.IResolverRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="resolverRuleRef")
     def resolver_rule_ref(self) -> "ResolverRuleReference":
-        '''(experimental) A reference to a ResolverRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResolverRule resource.'''
         return typing.cast("ResolverRuleReference", jsii.get(self, "resolverRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

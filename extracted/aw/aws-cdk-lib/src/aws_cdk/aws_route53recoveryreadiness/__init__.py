@@ -143,48 +143,6 @@ class CfnCell(
             check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
         return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForCell", [resource]))
 
-    @jsii.member(jsii_name="fromCellArn")
-    @builtins.classmethod
-    def from_cell_arn(
-        cls,
-        scope: "_constructs_77d1e7e8.Construct",
-        id: builtins.str,
-        arn: builtins.str,
-    ) -> "_aws_route53recoveryreadiness_65844590.ICellRef":
-        '''Creates a new ICellRef from an ARN.
-
-        :param scope: -
-        :param id: -
-        :param arn: -
-        '''
-        if __debug__:
-            type_hints = cached_type_hints(_typecheckingstub__6384526a3a16df29e41d1e0c5d9c81ec2669c9b7911801fdf4022e3a8b4f4956)
-            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
-            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
-            check_type(argname="argument arn", value=arn, expected_type=type_hints["arn"])
-        return typing.cast("_aws_route53recoveryreadiness_65844590.ICellRef", jsii.sinvoke(cls, "fromCellArn", [scope, id, arn]))
-
-    @jsii.member(jsii_name="fromCellName")
-    @builtins.classmethod
-    def from_cell_name(
-        cls,
-        scope: "_constructs_77d1e7e8.Construct",
-        id: builtins.str,
-        cell_name: builtins.str,
-    ) -> "_aws_route53recoveryreadiness_65844590.ICellRef":
-        '''Creates a new ICellRef from a cellName.
-
-        :param scope: -
-        :param id: -
-        :param cell_name: -
-        '''
-        if __debug__:
-            type_hints = cached_type_hints(_typecheckingstub__490cd1ec8bad2bbf8558d3345ceae28cce102a92e3ba7672076e995e2785050e)
-            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
-            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
-            check_type(argname="argument cell_name", value=cell_name, expected_type=type_hints["cell_name"])
-        return typing.cast("_aws_route53recoveryreadiness_65844590.ICellRef", jsii.sinvoke(cls, "fromCellName", [scope, id, cell_name]))
-
     @jsii.member(jsii_name="isCfnCell")
     @builtins.classmethod
     def is_cfn_cell(cls, x: typing.Any) -> builtins.bool:
@@ -1850,22 +1808,6 @@ def _typecheckingstub__13c868895ca08bff854c8fe7678338e1867e993f867d49908046cd6a1
 
 def _typecheckingstub__5904b606289a5ac3dfc427dba4339ab94fac01f3408a07a926189174c40178fd(
     resource: _aws_route53recoveryreadiness_65844590.ICellRef,
-) -> None:
-    """Type checking stubs"""
-    pass
-
-def _typecheckingstub__6384526a3a16df29e41d1e0c5d9c81ec2669c9b7911801fdf4022e3a8b4f4956(
-    scope: _constructs_77d1e7e8.Construct,
-    id: builtins.str,
-    arn: builtins.str,
-) -> None:
-    """Type checking stubs"""
-    pass
-
-def _typecheckingstub__490cd1ec8bad2bbf8558d3345ceae28cce102a92e3ba7672076e995e2785050e(
-    scope: _constructs_77d1e7e8.Construct,
-    id: builtins.str,
-    cell_name: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass

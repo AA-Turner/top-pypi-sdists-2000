@@ -21565,6 +21565,10 @@ class CfnEndpointConfig(
                     max_concurrent_invocations_per_instance=123
                 )
             ),
+            cross_region_traffic_config=sagemaker.CfnEndpointConfig.CrossRegionTrafficConfigProperty(
+                max_cross_region_percent_per_endpoint=123,
+                max_invocations_per_second_per_instance=123
+            ),
             data_capture_config=sagemaker.CfnEndpointConfig.DataCaptureConfigProperty(
                 capture_options=[sagemaker.CfnEndpointConfig.CaptureOptionProperty(
                     capture_mode="captureMode"
@@ -21702,6 +21706,7 @@ class CfnEndpointConfig(
         *,
         production_variants: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEndpointConfig.ProductionVariantProperty", typing.Dict[builtins.str, typing.Any]]]]],
         async_inference_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEndpointConfig.AsyncInferenceConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        cross_region_traffic_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEndpointConfig.CrossRegionTrafficConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         data_capture_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEndpointConfig.DataCaptureConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         enable_network_isolation: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         endpoint_config_name: typing.Optional[builtins.str] = None,
@@ -21719,6 +21724,7 @@ class CfnEndpointConfig(
         :param id: Construct identifier for this resource (unique in its scope).
         :param production_variants: A list of ``ProductionVariant`` objects, one for each model that you want to host at this endpoint.
         :param async_inference_config: Specifies configuration for how an endpoint performs asynchronous inference.
+        :param cross_region_traffic_config: Limits the requests per second that the endpoint accepts from other AWS Regions. The limit is MaxCrossRegionPercentPerEndpoint percent of MaxInvocationsPerSecondPerInstance multiplied by the number of InService instances, shared by all production variants and inference components of the endpoint. Requests from the endpoint's own Region are not counted. Not supported with serverless variants or AsyncInferenceConfig. If you don't specify it, requests from other Regions are not limited.
         :param data_capture_config: Specifies how to capture endpoint data for model monitor. The data capture configuration applies to all production variants hosted at the endpoint.
         :param enable_network_isolation: Sets whether all model containers deployed to the endpoint are isolated. If they are, no inbound or outbound network calls can be made to or from the model containers.
         :param endpoint_config_name: The name of the endpoint configuration.
@@ -21737,6 +21743,7 @@ class CfnEndpointConfig(
         props = CfnEndpointConfigProps(
             production_variants=production_variants,
             async_inference_config=async_inference_config,
+            cross_region_traffic_config=cross_region_traffic_config,
             data_capture_config=data_capture_config,
             enable_network_isolation=enable_network_isolation,
             endpoint_config_name=endpoint_config_name,
@@ -21883,6 +21890,24 @@ class CfnEndpointConfig(
             type_hints = cached_type_hints(_typecheckingstub__3d66437c5253334608419691e2755c084d9f098a57fe7460e997e14374a4394b)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "asyncInferenceConfig", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="crossRegionTrafficConfig")
+    def cross_region_traffic_config(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEndpointConfig.CrossRegionTrafficConfigProperty"]]:
+        '''Limits the requests per second that the endpoint accepts from other AWS Regions.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEndpointConfig.CrossRegionTrafficConfigProperty"]], jsii.get(self, "crossRegionTrafficConfig"))
+
+    @cross_region_traffic_config.setter
+    def cross_region_traffic_config(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEndpointConfig.CrossRegionTrafficConfigProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__340908ab594dd56b8d39360f0d388d377bc7a36764880308bb2964e7517a7e6d)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "crossRegionTrafficConfig", value)
 
     @builtins.property
     @jsii.member(jsii_name="dataCaptureConfig")
@@ -23382,6 +23407,86 @@ class CfnEndpointConfig(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_sagemaker.CfnEndpointConfig.CrossRegionTrafficConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "max_cross_region_percent_per_endpoint": "maxCrossRegionPercentPerEndpoint",
+            "max_invocations_per_second_per_instance": "maxInvocationsPerSecondPerInstance",
+        },
+    )
+    class CrossRegionTrafficConfigProperty:
+        def __init__(
+            self,
+            *,
+            max_cross_region_percent_per_endpoint: jsii.Number,
+            max_invocations_per_second_per_instance: jsii.Number,
+        ) -> None:
+            '''Limits the requests per second that the endpoint accepts from other AWS Regions.
+
+            The limit is MaxCrossRegionPercentPerEndpoint percent of MaxInvocationsPerSecondPerInstance multiplied by the number of InService instances, shared by all production variants and inference components of the endpoint. Requests from the endpoint's own Region are not counted. Not supported with serverless variants or AsyncInferenceConfig. If you don't specify it, requests from other Regions are not limited.
+
+            :param max_cross_region_percent_per_endpoint: The percentage of the endpoint's capacity (MaxInvocationsPerSecondPerInstance multiplied by the number of InService instances) that requests from other Regions can use. Valid values are 1 to 100.
+            :param max_invocations_per_second_per_instance: The number of invocations per second that one InService instance can serve, used to size the limit on requests from other Regions. One value applies to every production variant, whatever its instance type. Valid values are 1 to 10000.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-endpointconfig-crossregiontrafficconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_sagemaker as sagemaker
+                
+                cross_region_traffic_config_property = sagemaker.CfnEndpointConfig.CrossRegionTrafficConfigProperty(
+                    max_cross_region_percent_per_endpoint=123,
+                    max_invocations_per_second_per_instance=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__a5c0d1957f9ee585f28965c3cceeed2215a5dbf512994e8f35d08cf4162b1d0d)
+                check_type(argname="argument max_cross_region_percent_per_endpoint", value=max_cross_region_percent_per_endpoint, expected_type=type_hints["max_cross_region_percent_per_endpoint"])
+                check_type(argname="argument max_invocations_per_second_per_instance", value=max_invocations_per_second_per_instance, expected_type=type_hints["max_invocations_per_second_per_instance"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "max_cross_region_percent_per_endpoint": max_cross_region_percent_per_endpoint,
+                "max_invocations_per_second_per_instance": max_invocations_per_second_per_instance,
+            }
+
+        @builtins.property
+        def max_cross_region_percent_per_endpoint(self) -> jsii.Number:
+            '''The percentage of the endpoint's capacity (MaxInvocationsPerSecondPerInstance multiplied by the number of InService instances) that requests from other Regions can use.
+
+            Valid values are 1 to 100.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-endpointconfig-crossregiontrafficconfig.html#cfn-sagemaker-endpointconfig-crossregiontrafficconfig-maxcrossregionpercentperendpoint
+            '''
+            result = self._values.get("max_cross_region_percent_per_endpoint")
+            assert result is not None, "Required property 'max_cross_region_percent_per_endpoint' is missing"
+            return typing.cast(jsii.Number, result)
+
+        @builtins.property
+        def max_invocations_per_second_per_instance(self) -> jsii.Number:
+            '''The number of invocations per second that one InService instance can serve, used to size the limit on requests from other Regions.
+
+            One value applies to every production variant, whatever its instance type. Valid values are 1 to 10000.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-endpointconfig-crossregiontrafficconfig.html#cfn-sagemaker-endpointconfig-crossregiontrafficconfig-maxinvocationspersecondperinstance
+            '''
+            result = self._values.get("max_invocations_per_second_per_instance")
+            assert result is not None, "Required property 'max_invocations_per_second_per_instance' is missing"
+            return typing.cast(jsii.Number, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CrossRegionTrafficConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_sagemaker.CfnEndpointConfig.DataCaptureConfigProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -24783,6 +24888,7 @@ class CfnEndpointConfig(
     name_mapping={
         "production_variants": "productionVariants",
         "async_inference_config": "asyncInferenceConfig",
+        "cross_region_traffic_config": "crossRegionTrafficConfig",
         "data_capture_config": "dataCaptureConfig",
         "enable_network_isolation": "enableNetworkIsolation",
         "endpoint_config_name": "endpointConfigName",
@@ -24801,6 +24907,7 @@ class CfnEndpointConfigProps:
         *,
         production_variants: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEndpointConfig.ProductionVariantProperty", typing.Dict[builtins.str, typing.Any]]]]],
         async_inference_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEndpointConfig.AsyncInferenceConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        cross_region_traffic_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEndpointConfig.CrossRegionTrafficConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         data_capture_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEndpointConfig.DataCaptureConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         enable_network_isolation: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         endpoint_config_name: typing.Optional[builtins.str] = None,
@@ -24816,6 +24923,7 @@ class CfnEndpointConfigProps:
 
         :param production_variants: A list of ``ProductionVariant`` objects, one for each model that you want to host at this endpoint.
         :param async_inference_config: Specifies configuration for how an endpoint performs asynchronous inference.
+        :param cross_region_traffic_config: Limits the requests per second that the endpoint accepts from other AWS Regions. The limit is MaxCrossRegionPercentPerEndpoint percent of MaxInvocationsPerSecondPerInstance multiplied by the number of InService instances, shared by all production variants and inference components of the endpoint. Requests from the endpoint's own Region are not counted. Not supported with serverless variants or AsyncInferenceConfig. If you don't specify it, requests from other Regions are not limited.
         :param data_capture_config: Specifies how to capture endpoint data for model monitor. The data capture configuration applies to all production variants hosted at the endpoint.
         :param enable_network_isolation: Sets whether all model containers deployed to the endpoint are isolated. If they are, no inbound or outbound network calls can be made to or from the model containers.
         :param endpoint_config_name: The name of the endpoint configuration.
@@ -24915,6 +25023,10 @@ class CfnEndpointConfigProps:
                     client_config=sagemaker.CfnEndpointConfig.AsyncInferenceClientConfigProperty(
                         max_concurrent_invocations_per_instance=123
                     )
+                ),
+                cross_region_traffic_config=sagemaker.CfnEndpointConfig.CrossRegionTrafficConfigProperty(
+                    max_cross_region_percent_per_endpoint=123,
+                    max_invocations_per_second_per_instance=123
                 ),
                 data_capture_config=sagemaker.CfnEndpointConfig.DataCaptureConfigProperty(
                     capture_options=[sagemaker.CfnEndpointConfig.CaptureOptionProperty(
@@ -25049,6 +25161,7 @@ class CfnEndpointConfigProps:
             type_hints = cached_type_hints(_typecheckingstub__78ef2b9ddede793caaf7b19d01bb59252a5dbfeb2526319f7e6ad617b37c5814)
             check_type(argname="argument production_variants", value=production_variants, expected_type=type_hints["production_variants"])
             check_type(argname="argument async_inference_config", value=async_inference_config, expected_type=type_hints["async_inference_config"])
+            check_type(argname="argument cross_region_traffic_config", value=cross_region_traffic_config, expected_type=type_hints["cross_region_traffic_config"])
             check_type(argname="argument data_capture_config", value=data_capture_config, expected_type=type_hints["data_capture_config"])
             check_type(argname="argument enable_network_isolation", value=enable_network_isolation, expected_type=type_hints["enable_network_isolation"])
             check_type(argname="argument endpoint_config_name", value=endpoint_config_name, expected_type=type_hints["endpoint_config_name"])
@@ -25064,6 +25177,8 @@ class CfnEndpointConfigProps:
         }
         if async_inference_config is not None:
             self._values["async_inference_config"] = async_inference_config
+        if cross_region_traffic_config is not None:
+            self._values["cross_region_traffic_config"] = cross_region_traffic_config
         if data_capture_config is not None:
             self._values["data_capture_config"] = data_capture_config
         if enable_network_isolation is not None:
@@ -25107,6 +25222,19 @@ class CfnEndpointConfigProps:
         '''
         result = self._values.get("async_inference_config")
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEndpointConfig.AsyncInferenceConfigProperty"]], result)
+
+    @builtins.property
+    def cross_region_traffic_config(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEndpointConfig.CrossRegionTrafficConfigProperty"]]:
+        '''Limits the requests per second that the endpoint accepts from other AWS Regions.
+
+        The limit is MaxCrossRegionPercentPerEndpoint percent of MaxInvocationsPerSecondPerInstance multiplied by the number of InService instances, shared by all production variants and inference components of the endpoint. Requests from the endpoint's own Region are not counted. Not supported with serverless variants or AsyncInferenceConfig. If you don't specify it, requests from other Regions are not limited.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sagemaker-endpointconfig.html#cfn-sagemaker-endpointconfig-crossregiontrafficconfig
+        '''
+        result = self._values.get("cross_region_traffic_config")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEndpointConfig.CrossRegionTrafficConfigProperty"]], result)
 
     @builtins.property
     def data_capture_config(
@@ -25242,6 +25370,232 @@ class CfnEndpointConfigProps:
 
     def __repr__(self) -> str:
         return "CfnEndpointConfigProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_sagemaker_2f7a2e3e.IEndpointPolicyRef)
+class CfnEndpointPolicy(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_sagemaker.CfnEndpointPolicy",
+):
+    '''Resource Type definition for AWS::SageMaker::EndpointPolicy.
+
+    Attaches a resource policy to a SageMaker endpoint. The policy grants other AWS accounts access to the endpoint, for example through a SageMaker Inference Router. An endpoint has at most one resource policy, which is removed when the endpoint is deleted.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sagemaker-endpointpolicy.html
+    :cloudformationResource: AWS::SageMaker::EndpointPolicy
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_sagemaker as sagemaker
+        
+        # policy_document: Any
+        
+        cfn_endpoint_policy = sagemaker.CfnEndpointPolicy(self, "MyCfnEndpointPolicy",
+            endpoint_arn="endpointArn",
+            policy_document=policy_document
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        endpoint_arn: builtins.str,
+        policy_document: typing.Any,
+    ) -> None:
+        '''Create a new ``AWS::SageMaker::EndpointPolicy``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param endpoint_arn: The Amazon Resource Name (ARN) of the endpoint the policy is attached to. The endpoint must be in the same account and Region as the stack.
+        :param policy_document: The resource policy document, as a JSON object. The service returns the document in its canonical form, so specify principals as full ARNs (for example arn:aws:iam::111122223333:root) and keep the form the service returns, to avoid drift.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e38785437b6f8994f128ea9f9e9f443524e623312210f095311f26e94b409595)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnEndpointPolicyProps(
+            endpoint_arn=endpoint_arn, policy_document=policy_document
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="isCfnEndpointPolicy")
+    @builtins.classmethod
+    def is_cfn_endpoint_policy(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnEndpointPolicy.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__44404fca5f65cfe4ab76d852070d812593cb37d489115aae435983ea1ee73fe1)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnEndpointPolicy", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ac181d861b6918af2b919d7e97c50611e61f1d51ea9142aba05ad962d2855242)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c0f49daf9d285dcb87edac7674d0550c411c6af30dcf961eea67facac1c909c3)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrEndpointName")
+    def attr_endpoint_name(self) -> builtins.str:
+        '''The name of the endpoint the policy is attached to.
+
+        :cloudformationAttribute: EndpointName
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrEndpointName"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="endpointPolicyRef")
+    def endpoint_policy_ref(self) -> "_aws_sagemaker_2f7a2e3e.EndpointPolicyReference":
+        '''A reference to a EndpointPolicy resource.'''
+        return typing.cast("_aws_sagemaker_2f7a2e3e.EndpointPolicyReference", jsii.get(self, "endpointPolicyRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="endpointArn")
+    def endpoint_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the endpoint the policy is attached to.'''
+        return typing.cast(builtins.str, jsii.get(self, "endpointArn"))
+
+    @endpoint_arn.setter
+    def endpoint_arn(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9c9aaae9b15d546dd00ea3133fa34862637a4199a761a6f5ca043842ff27b0cc)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "endpointArn", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="policyDocument")
+    def policy_document(self) -> typing.Any:
+        '''The resource policy document, as a JSON object.'''
+        return typing.cast(typing.Any, jsii.get(self, "policyDocument"))
+
+    @policy_document.setter
+    def policy_document(self, value: typing.Any) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8743e4addabb1ef4caf37407f56c21b170476f6c94d71f348ede1dbde1e59577)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "policyDocument", value)
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_sagemaker.CfnEndpointPolicyProps",
+    jsii_struct_bases=[],
+    name_mapping={"endpoint_arn": "endpointArn", "policy_document": "policyDocument"},
+)
+class CfnEndpointPolicyProps:
+    def __init__(
+        self,
+        *,
+        endpoint_arn: builtins.str,
+        policy_document: typing.Any,
+    ) -> None:
+        '''Properties for defining a ``CfnEndpointPolicy``.
+
+        :param endpoint_arn: The Amazon Resource Name (ARN) of the endpoint the policy is attached to. The endpoint must be in the same account and Region as the stack.
+        :param policy_document: The resource policy document, as a JSON object. The service returns the document in its canonical form, so specify principals as full ARNs (for example arn:aws:iam::111122223333:root) and keep the form the service returns, to avoid drift.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sagemaker-endpointpolicy.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_sagemaker as sagemaker
+            
+            # policy_document: Any
+            
+            cfn_endpoint_policy_props = sagemaker.CfnEndpointPolicyProps(
+                endpoint_arn="endpointArn",
+                policy_document=policy_document
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ee026731cd837255cb9554b8b38b68c79620296fbfe726104d43361debed4b72)
+            check_type(argname="argument endpoint_arn", value=endpoint_arn, expected_type=type_hints["endpoint_arn"])
+            check_type(argname="argument policy_document", value=policy_document, expected_type=type_hints["policy_document"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "endpoint_arn": endpoint_arn,
+            "policy_document": policy_document,
+        }
+
+    @builtins.property
+    def endpoint_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the endpoint the policy is attached to.
+
+        The endpoint must be in the same account and Region as the stack.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sagemaker-endpointpolicy.html#cfn-sagemaker-endpointpolicy-endpointarn
+        '''
+        result = self._values.get("endpoint_arn")
+        assert result is not None, "Required property 'endpoint_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def policy_document(self) -> typing.Any:
+        '''The resource policy document, as a JSON object.
+
+        The service returns the document in its canonical form, so specify principals as full ARNs (for example arn:aws:iam::111122223333:root) and keep the form the service returns, to avoid drift.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sagemaker-endpointpolicy.html#cfn-sagemaker-endpointpolicy-policydocument
+        '''
+        result = self._values.get("policy_document")
+        assert result is not None, "Required property 'policy_document' is missing"
+        return typing.cast(typing.Any, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnEndpointPolicyProps(%s)" % ", ".join(
             k + "=" + repr(v) for k, v in self._values.items()
         )
 
@@ -34569,6 +34923,937 @@ class CfnInferenceExperimentProps:
 
     def __repr__(self) -> str:
         return "CfnInferenceExperimentProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_sagemaker_2f7a2e3e.IInferenceRouterRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnInferenceRouter(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_sagemaker.CfnInferenceRouter",
+):
+    '''Resource Type definition for AWS::SageMaker::InferenceRouter.
+
+    Creates a SageMaker Inference Router, a named entry point that routes inference requests for each routing target to one of its destination endpoints or inference components, which can be in other AWS Regions and accounts.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sagemaker-inferencerouter.html
+    :cloudformationResource: AWS::SageMaker::InferenceRouter
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_sagemaker as sagemaker
+        
+        cfn_inference_router = sagemaker.CfnInferenceRouter(self, "MyCfnInferenceRouter",
+            routing_targets=[sagemaker.CfnInferenceRouter.RoutingTargetProperty(
+                destinations=[sagemaker.CfnInferenceRouter.DestinationProperty(
+                    resource_arn="resourceArn"
+                )],
+                name="name",
+        
+                # the properties below are optional
+                async_inference_config=sagemaker.CfnInferenceRouter.AsyncInferenceConfigProperty(
+                    output_config=sagemaker.CfnInferenceRouter.AsyncInferenceOutputConfigProperty(
+                        s3_failure_path="s3FailurePath",
+                        s3_output_path="s3OutputPath",
+        
+                        # the properties below are optional
+                        kms_key_id="kmsKeyId",
+                        notification_config=sagemaker.CfnInferenceRouter.AsyncInferenceNotificationConfigProperty(
+                            error_topic="errorTopic",
+                            success_topic="successTopic"
+                        )
+                    ),
+        
+                    # the properties below are optional
+                    client_config=sagemaker.CfnInferenceRouter.AsyncInferenceClientConfigProperty(
+                        max_time_in_backlog_seconds=123
+                    )
+                ),
+                routing_preference="routingPreference"
+            )],
+        
+            # the properties below are optional
+            inference_router_name="inferenceRouterName",
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        routing_targets: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnInferenceRouter.RoutingTargetProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        inference_router_name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::SageMaker::InferenceRouter``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param routing_targets: The routing targets of the Inference Router. An update replaces the full list.
+        :param inference_router_name: The name of the Inference Router. Unique per account per Region, case-sensitive. If you don't specify a name, CloudFormation generates one.
+        :param tags: Tags to associate with the Inference Router.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e01adcf4204457038fdf3a2368e3cd2ea336b804717522afab8abb90f5206ce7)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnInferenceRouterProps(
+            routing_targets=routing_targets,
+            inference_router_name=inference_router_name,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForInferenceRouter")
+    @builtins.classmethod
+    def arn_for_inference_router(
+        cls,
+        resource: "_aws_sagemaker_2f7a2e3e.IInferenceRouterRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1843a26f19b175840a2951548974bb79ccbe51ca62043f4b33f26cc57c5a6dad)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForInferenceRouter", [resource]))
+
+    @jsii.member(jsii_name="isCfnInferenceRouter")
+    @builtins.classmethod
+    def is_cfn_inference_router(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnInferenceRouter.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__dd4e79660f1768fba6d78af20f2d4cd705f3a1ee56f15e8cebf609cb2081bf9c)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnInferenceRouter", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b5de18e7dccc753d5ccd2ea81472ec299775d598bd398462b8ec03700e34d8ed)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d524b63a818f95395b7a461255c208acce97279f41c8a9578b31d8e5ef528489)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrCreationTime")
+    def attr_creation_time(self) -> builtins.str:
+        '''The time when the Inference Router was created.
+
+        :cloudformationAttribute: CreationTime
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrCreationTime"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrInferenceRouterArn")
+    def attr_inference_router_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the Inference Router.
+
+        :cloudformationAttribute: InferenceRouterArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrInferenceRouterArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrLastModifiedTime")
+    def attr_last_modified_time(self) -> builtins.str:
+        '''The time when the Inference Router was last modified.
+
+        :cloudformationAttribute: LastModifiedTime
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrLastModifiedTime"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStatus")
+    def attr_status(self) -> builtins.str:
+        '''Where the Inference Router's most recent configuration write has got to.
+
+        Writes commit synchronously; propagation to the data plane is asynchronous.
+
+        :cloudformationAttribute: Status
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="inferenceRouterRef")
+    def inference_router_ref(
+        self,
+    ) -> "_aws_sagemaker_2f7a2e3e.InferenceRouterReference":
+        '''A reference to a InferenceRouter resource.'''
+        return typing.cast("_aws_sagemaker_2f7a2e3e.InferenceRouterReference", jsii.get(self, "inferenceRouterRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="routingTargets")
+    def routing_targets(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.RoutingTargetProperty"]]]:
+        '''The routing targets of the Inference Router.'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.RoutingTargetProperty"]]], jsii.get(self, "routingTargets"))
+
+    @routing_targets.setter
+    def routing_targets(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.RoutingTargetProperty"]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__76878b68eb2831585f893a9b69324cb5575ba3c7711360b680133078dff5d092)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "routingTargets", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="inferenceRouterName")
+    def inference_router_name(self) -> typing.Optional[builtins.str]:
+        '''The name of the Inference Router.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "inferenceRouterName"))
+
+    @inference_router_name.setter
+    def inference_router_name(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__745a18ab1dd26e1384d8fbef8f1671d265e237d345a10dd68c04b823c371c386)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "inferenceRouterName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''Tags to associate with the Inference Router.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7715313a6112039a546b2e5228b6db269260f5a4abbd513316f9037bc6f308bf)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_sagemaker.CfnInferenceRouter.AsyncInferenceClientConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={"max_time_in_backlog_seconds": "maxTimeInBacklogSeconds"},
+    )
+    class AsyncInferenceClientConfigProperty:
+        def __init__(
+            self,
+            *,
+            max_time_in_backlog_seconds: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''How the Inference Router submits a request to a destination.
+
+            :param max_time_in_backlog_seconds: How long, in seconds, a request can wait for a destination to pick it up before it expires. The default is 900.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferenceclientconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_sagemaker as sagemaker
+                
+                async_inference_client_config_property = sagemaker.CfnInferenceRouter.AsyncInferenceClientConfigProperty(
+                    max_time_in_backlog_seconds=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__3e081d69036d05a05fb420cb124dd830af29c910ef9b2f64791a88997bb489a7)
+                check_type(argname="argument max_time_in_backlog_seconds", value=max_time_in_backlog_seconds, expected_type=type_hints["max_time_in_backlog_seconds"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if max_time_in_backlog_seconds is not None:
+                self._values["max_time_in_backlog_seconds"] = max_time_in_backlog_seconds
+
+        @builtins.property
+        def max_time_in_backlog_seconds(self) -> typing.Optional[jsii.Number]:
+            '''How long, in seconds, a request can wait for a destination to pick it up before it expires.
+
+            The default is 900.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferenceclientconfig.html#cfn-sagemaker-inferencerouter-asyncinferenceclientconfig-maxtimeinbacklogseconds
+            '''
+            result = self._values.get("max_time_in_backlog_seconds")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AsyncInferenceClientConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_sagemaker.CfnInferenceRouter.AsyncInferenceConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "output_config": "outputConfig",
+            "client_config": "clientConfig",
+        },
+    )
+    class AsyncInferenceConfigProperty:
+        def __init__(
+            self,
+            *,
+            output_config: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnInferenceRouter.AsyncInferenceOutputConfigProperty", typing.Dict[builtins.str, typing.Any]]],
+            client_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnInferenceRouter.AsyncInferenceClientConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''Set this when the routing target's destinations are asynchronous inference endpoints.
+
+            A routing target without it serves real-time requests.
+
+            :param output_config: Where the results of asynchronous requests are written. Every destination of the routing target writes to these paths.
+            :param client_config: How the Inference Router submits a request to a destination.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferenceconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_sagemaker as sagemaker
+                
+                async_inference_config_property = sagemaker.CfnInferenceRouter.AsyncInferenceConfigProperty(
+                    output_config=sagemaker.CfnInferenceRouter.AsyncInferenceOutputConfigProperty(
+                        s3_failure_path="s3FailurePath",
+                        s3_output_path="s3OutputPath",
+                
+                        # the properties below are optional
+                        kms_key_id="kmsKeyId",
+                        notification_config=sagemaker.CfnInferenceRouter.AsyncInferenceNotificationConfigProperty(
+                            error_topic="errorTopic",
+                            success_topic="successTopic"
+                        )
+                    ),
+                
+                    # the properties below are optional
+                    client_config=sagemaker.CfnInferenceRouter.AsyncInferenceClientConfigProperty(
+                        max_time_in_backlog_seconds=123
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__6b9cdeaf98ec079f767758522c37702d34ebbfb9653d2c5fc626aa42948d4900)
+                check_type(argname="argument output_config", value=output_config, expected_type=type_hints["output_config"])
+                check_type(argname="argument client_config", value=client_config, expected_type=type_hints["client_config"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "output_config": output_config,
+            }
+            if client_config is not None:
+                self._values["client_config"] = client_config
+
+        @builtins.property
+        def output_config(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.AsyncInferenceOutputConfigProperty"]:
+            '''Where the results of asynchronous requests are written.
+
+            Every destination of the routing target writes to these paths.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferenceconfig.html#cfn-sagemaker-inferencerouter-asyncinferenceconfig-outputconfig
+            '''
+            result = self._values.get("output_config")
+            assert result is not None, "Required property 'output_config' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.AsyncInferenceOutputConfigProperty"], result)
+
+        @builtins.property
+        def client_config(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.AsyncInferenceClientConfigProperty"]]:
+            '''How the Inference Router submits a request to a destination.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferenceconfig.html#cfn-sagemaker-inferencerouter-asyncinferenceconfig-clientconfig
+            '''
+            result = self._values.get("client_config")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.AsyncInferenceClientConfigProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AsyncInferenceConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_sagemaker.CfnInferenceRouter.AsyncInferenceNotificationConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={"error_topic": "errorTopic", "success_topic": "successTopic"},
+    )
+    class AsyncInferenceNotificationConfigProperty:
+        def __init__(
+            self,
+            *,
+            error_topic: typing.Optional[builtins.str] = None,
+            success_topic: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The SNS topics the Inference Router publishes a completion to.
+
+            The notification carries the location of the result, not the result.
+
+            :param error_topic: The ARN of a standard (not FIFO) SNS topic to notify when a request fails. It can be in any Region.
+            :param success_topic: The ARN of a standard (not FIFO) SNS topic to notify when a request succeeds. It can be in any Region.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferencenotificationconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_sagemaker as sagemaker
+                
+                async_inference_notification_config_property = sagemaker.CfnInferenceRouter.AsyncInferenceNotificationConfigProperty(
+                    error_topic="errorTopic",
+                    success_topic="successTopic"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__8670c0397cede880c8ab94bff5a7f1f82555012fb0eb249f1cd907c4543075ee)
+                check_type(argname="argument error_topic", value=error_topic, expected_type=type_hints["error_topic"])
+                check_type(argname="argument success_topic", value=success_topic, expected_type=type_hints["success_topic"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if error_topic is not None:
+                self._values["error_topic"] = error_topic
+            if success_topic is not None:
+                self._values["success_topic"] = success_topic
+
+        @builtins.property
+        def error_topic(self) -> typing.Optional[builtins.str]:
+            '''The ARN of a standard (not FIFO) SNS topic to notify when a request fails.
+
+            It can be in any Region.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferencenotificationconfig.html#cfn-sagemaker-inferencerouter-asyncinferencenotificationconfig-errortopic
+            '''
+            result = self._values.get("error_topic")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def success_topic(self) -> typing.Optional[builtins.str]:
+            '''The ARN of a standard (not FIFO) SNS topic to notify when a request succeeds.
+
+            It can be in any Region.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferencenotificationconfig.html#cfn-sagemaker-inferencerouter-asyncinferencenotificationconfig-successtopic
+            '''
+            result = self._values.get("success_topic")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AsyncInferenceNotificationConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_sagemaker.CfnInferenceRouter.AsyncInferenceOutputConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "s3_failure_path": "s3FailurePath",
+            "s3_output_path": "s3OutputPath",
+            "kms_key_id": "kmsKeyId",
+            "notification_config": "notificationConfig",
+        },
+    )
+    class AsyncInferenceOutputConfigProperty:
+        def __init__(
+            self,
+            *,
+            s3_failure_path: builtins.str,
+            s3_output_path: builtins.str,
+            kms_key_id: typing.Optional[builtins.str] = None,
+            notification_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnInferenceRouter.AsyncInferenceNotificationConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''Where the results of asynchronous requests are written.
+
+            Every destination of the routing target writes to these paths.
+
+            :param s3_failure_path: The Amazon S3 location for failed requests. It can be in any Region and account.
+            :param s3_output_path: The Amazon S3 location for successful results. It can be in any Region and account.
+            :param kms_key_id: The AWS KMS key that encrypts the results. If any destination is in a different account or Region from the Inference Router, use a key ARN or an alias ARN.
+            :param notification_config: The SNS topics the Inference Router publishes a completion to. The notification carries the location of the result, not the result.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferenceoutputconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_sagemaker as sagemaker
+                
+                async_inference_output_config_property = sagemaker.CfnInferenceRouter.AsyncInferenceOutputConfigProperty(
+                    s3_failure_path="s3FailurePath",
+                    s3_output_path="s3OutputPath",
+                
+                    # the properties below are optional
+                    kms_key_id="kmsKeyId",
+                    notification_config=sagemaker.CfnInferenceRouter.AsyncInferenceNotificationConfigProperty(
+                        error_topic="errorTopic",
+                        success_topic="successTopic"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__b3acd43fbd6b2a6d84e5db96c3fec6251261d30daef7ed3491c149bda99e614e)
+                check_type(argname="argument s3_failure_path", value=s3_failure_path, expected_type=type_hints["s3_failure_path"])
+                check_type(argname="argument s3_output_path", value=s3_output_path, expected_type=type_hints["s3_output_path"])
+                check_type(argname="argument kms_key_id", value=kms_key_id, expected_type=type_hints["kms_key_id"])
+                check_type(argname="argument notification_config", value=notification_config, expected_type=type_hints["notification_config"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "s3_failure_path": s3_failure_path,
+                "s3_output_path": s3_output_path,
+            }
+            if kms_key_id is not None:
+                self._values["kms_key_id"] = kms_key_id
+            if notification_config is not None:
+                self._values["notification_config"] = notification_config
+
+        @builtins.property
+        def s3_failure_path(self) -> builtins.str:
+            '''The Amazon S3 location for failed requests.
+
+            It can be in any Region and account.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferenceoutputconfig.html#cfn-sagemaker-inferencerouter-asyncinferenceoutputconfig-s3failurepath
+            '''
+            result = self._values.get("s3_failure_path")
+            assert result is not None, "Required property 's3_failure_path' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def s3_output_path(self) -> builtins.str:
+            '''The Amazon S3 location for successful results.
+
+            It can be in any Region and account.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferenceoutputconfig.html#cfn-sagemaker-inferencerouter-asyncinferenceoutputconfig-s3outputpath
+            '''
+            result = self._values.get("s3_output_path")
+            assert result is not None, "Required property 's3_output_path' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def kms_key_id(self) -> typing.Optional[builtins.str]:
+            '''The AWS KMS key that encrypts the results.
+
+            If any destination is in a different account or Region from the Inference Router, use a key ARN or an alias ARN.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferenceoutputconfig.html#cfn-sagemaker-inferencerouter-asyncinferenceoutputconfig-kmskeyid
+            '''
+            result = self._values.get("kms_key_id")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def notification_config(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.AsyncInferenceNotificationConfigProperty"]]:
+            '''The SNS topics the Inference Router publishes a completion to.
+
+            The notification carries the location of the result, not the result.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-asyncinferenceoutputconfig.html#cfn-sagemaker-inferencerouter-asyncinferenceoutputconfig-notificationconfig
+            '''
+            result = self._values.get("notification_config")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.AsyncInferenceNotificationConfigProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AsyncInferenceOutputConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_sagemaker.CfnInferenceRouter.DestinationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"resource_arn": "resourceArn"},
+    )
+    class DestinationProperty:
+        def __init__(self, *, resource_arn: builtins.str) -> None:
+            '''One placement of a routing target's model.
+
+            ResourceArn is the destination's identity: changing it is a removal plus an addition.
+
+            :param resource_arn: The ARN of a SageMaker endpoint or inference component that serves the routing target. It can be in any Region and account within the Inference Router's partition.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-destination.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_sagemaker as sagemaker
+                
+                destination_property = sagemaker.CfnInferenceRouter.DestinationProperty(
+                    resource_arn="resourceArn"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__2b82060b28be669accae5e0aed0876b4f1828999111450ebff212487ca93ea2f)
+                check_type(argname="argument resource_arn", value=resource_arn, expected_type=type_hints["resource_arn"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "resource_arn": resource_arn,
+            }
+
+        @builtins.property
+        def resource_arn(self) -> builtins.str:
+            '''The ARN of a SageMaker endpoint or inference component that serves the routing target.
+
+            It can be in any Region and account within the Inference Router's partition.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-destination.html#cfn-sagemaker-inferencerouter-destination-resourcearn
+            '''
+            result = self._values.get("resource_arn")
+            assert result is not None, "Required property 'resource_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DestinationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_sagemaker.CfnInferenceRouter.RoutingTargetProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "destinations": "destinations",
+            "name": "name",
+            "async_inference_config": "asyncInferenceConfig",
+            "routing_preference": "routingPreference",
+        },
+    )
+    class RoutingTargetProperty:
+        def __init__(
+            self,
+            *,
+            destinations: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnInferenceRouter.DestinationProperty", typing.Dict[builtins.str, typing.Any]]]]],
+            name: builtins.str,
+            async_inference_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnInferenceRouter.AsyncInferenceConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            routing_preference: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''A named logical model within the Inference Router.
+
+            Callers pass Name on the inference request to select which model serves it.
+
+            :param destinations: The endpoints and inference components that serve this routing target.
+            :param name: The logical model name a caller passes at invoke time. Unique within an Inference Router.
+            :param async_inference_config: Set this when the routing target's destinations are asynchronous inference endpoints. A routing target without it serves real-time requests.
+            :param routing_preference: How the router prefers this routing target's destinations. LocalRegionFirst (the default) uses destinations in the router's Region first, then the others, each group in the order listed. InstancePoolOrder, for asynchronous routing targets only, tries destinations in order of the best instance pool they can serve from now. In both, degraded destinations are used after the others. If omitted, LocalRegionFirst is used and returned.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-routingtarget.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_sagemaker as sagemaker
+                
+                routing_target_property = sagemaker.CfnInferenceRouter.RoutingTargetProperty(
+                    destinations=[sagemaker.CfnInferenceRouter.DestinationProperty(
+                        resource_arn="resourceArn"
+                    )],
+                    name="name",
+                
+                    # the properties below are optional
+                    async_inference_config=sagemaker.CfnInferenceRouter.AsyncInferenceConfigProperty(
+                        output_config=sagemaker.CfnInferenceRouter.AsyncInferenceOutputConfigProperty(
+                            s3_failure_path="s3FailurePath",
+                            s3_output_path="s3OutputPath",
+                
+                            # the properties below are optional
+                            kms_key_id="kmsKeyId",
+                            notification_config=sagemaker.CfnInferenceRouter.AsyncInferenceNotificationConfigProperty(
+                                error_topic="errorTopic",
+                                success_topic="successTopic"
+                            )
+                        ),
+                
+                        # the properties below are optional
+                        client_config=sagemaker.CfnInferenceRouter.AsyncInferenceClientConfigProperty(
+                            max_time_in_backlog_seconds=123
+                        )
+                    ),
+                    routing_preference="routingPreference"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__5d5bcdccf89a4ec99af5a120d4db229fada0bfd1650ddd1639f557e4c40a8206)
+                check_type(argname="argument destinations", value=destinations, expected_type=type_hints["destinations"])
+                check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+                check_type(argname="argument async_inference_config", value=async_inference_config, expected_type=type_hints["async_inference_config"])
+                check_type(argname="argument routing_preference", value=routing_preference, expected_type=type_hints["routing_preference"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "destinations": destinations,
+                "name": name,
+            }
+            if async_inference_config is not None:
+                self._values["async_inference_config"] = async_inference_config
+            if routing_preference is not None:
+                self._values["routing_preference"] = routing_preference
+
+        @builtins.property
+        def destinations(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.DestinationProperty"]]]:
+            '''The endpoints and inference components that serve this routing target.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-routingtarget.html#cfn-sagemaker-inferencerouter-routingtarget-destinations
+            '''
+            result = self._values.get("destinations")
+            assert result is not None, "Required property 'destinations' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.DestinationProperty"]]], result)
+
+        @builtins.property
+        def name(self) -> builtins.str:
+            '''The logical model name a caller passes at invoke time.
+
+            Unique within an Inference Router.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-routingtarget.html#cfn-sagemaker-inferencerouter-routingtarget-name
+            '''
+            result = self._values.get("name")
+            assert result is not None, "Required property 'name' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def async_inference_config(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.AsyncInferenceConfigProperty"]]:
+            '''Set this when the routing target's destinations are asynchronous inference endpoints.
+
+            A routing target without it serves real-time requests.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-routingtarget.html#cfn-sagemaker-inferencerouter-routingtarget-asyncinferenceconfig
+            '''
+            result = self._values.get("async_inference_config")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.AsyncInferenceConfigProperty"]], result)
+
+        @builtins.property
+        def routing_preference(self) -> typing.Optional[builtins.str]:
+            '''How the router prefers this routing target's destinations.
+
+            LocalRegionFirst (the default) uses destinations in the router's Region first, then the others, each group in the order listed. InstancePoolOrder, for asynchronous routing targets only, tries destinations in order of the best instance pool they can serve from now. In both, degraded destinations are used after the others. If omitted, LocalRegionFirst is used and returned.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-inferencerouter-routingtarget.html#cfn-sagemaker-inferencerouter-routingtarget-routingpreference
+            '''
+            result = self._values.get("routing_preference")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "RoutingTargetProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_sagemaker.CfnInferenceRouterProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "routing_targets": "routingTargets",
+        "inference_router_name": "inferenceRouterName",
+        "tags": "tags",
+    },
+)
+class CfnInferenceRouterProps:
+    def __init__(
+        self,
+        *,
+        routing_targets: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnInferenceRouter.RoutingTargetProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        inference_router_name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnInferenceRouter``.
+
+        :param routing_targets: The routing targets of the Inference Router. An update replaces the full list.
+        :param inference_router_name: The name of the Inference Router. Unique per account per Region, case-sensitive. If you don't specify a name, CloudFormation generates one.
+        :param tags: Tags to associate with the Inference Router.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sagemaker-inferencerouter.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_sagemaker as sagemaker
+            
+            cfn_inference_router_props = sagemaker.CfnInferenceRouterProps(
+                routing_targets=[sagemaker.CfnInferenceRouter.RoutingTargetProperty(
+                    destinations=[sagemaker.CfnInferenceRouter.DestinationProperty(
+                        resource_arn="resourceArn"
+                    )],
+                    name="name",
+            
+                    # the properties below are optional
+                    async_inference_config=sagemaker.CfnInferenceRouter.AsyncInferenceConfigProperty(
+                        output_config=sagemaker.CfnInferenceRouter.AsyncInferenceOutputConfigProperty(
+                            s3_failure_path="s3FailurePath",
+                            s3_output_path="s3OutputPath",
+            
+                            # the properties below are optional
+                            kms_key_id="kmsKeyId",
+                            notification_config=sagemaker.CfnInferenceRouter.AsyncInferenceNotificationConfigProperty(
+                                error_topic="errorTopic",
+                                success_topic="successTopic"
+                            )
+                        ),
+            
+                        # the properties below are optional
+                        client_config=sagemaker.CfnInferenceRouter.AsyncInferenceClientConfigProperty(
+                            max_time_in_backlog_seconds=123
+                        )
+                    ),
+                    routing_preference="routingPreference"
+                )],
+            
+                # the properties below are optional
+                inference_router_name="inferenceRouterName",
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7ae429b499ecf3e8928c7e3cf9c521460dd5584880b87b68e8b52f57230aec33)
+            check_type(argname="argument routing_targets", value=routing_targets, expected_type=type_hints["routing_targets"])
+            check_type(argname="argument inference_router_name", value=inference_router_name, expected_type=type_hints["inference_router_name"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "routing_targets": routing_targets,
+        }
+        if inference_router_name is not None:
+            self._values["inference_router_name"] = inference_router_name
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def routing_targets(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.RoutingTargetProperty"]]]:
+        '''The routing targets of the Inference Router.
+
+        An update replaces the full list.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sagemaker-inferencerouter.html#cfn-sagemaker-inferencerouter-routingtargets
+        '''
+        result = self._values.get("routing_targets")
+        assert result is not None, "Required property 'routing_targets' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInferenceRouter.RoutingTargetProperty"]]], result)
+
+    @builtins.property
+    def inference_router_name(self) -> typing.Optional[builtins.str]:
+        '''The name of the Inference Router.
+
+        Unique per account per Region, case-sensitive. If you don't specify a name, CloudFormation generates one.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sagemaker-inferencerouter.html#cfn-sagemaker-inferencerouter-inferenceroutername
+        '''
+        result = self._values.get("inference_router_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''Tags to associate with the Inference Router.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sagemaker-inferencerouter.html#cfn-sagemaker-inferencerouter-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnInferenceRouterProps(%s)" % ", ".join(
             k + "=" + repr(v) for k, v in self._values.items()
         )
 
@@ -71916,6 +73201,8 @@ __all__ = [
     "CfnEndpoint",
     "CfnEndpointConfig",
     "CfnEndpointConfigProps",
+    "CfnEndpointPolicy",
+    "CfnEndpointPolicyProps",
     "CfnEndpointProps",
     "CfnExperiment",
     "CfnExperimentProps",
@@ -71937,6 +73224,8 @@ __all__ = [
     "CfnInferenceComponentProps",
     "CfnInferenceExperiment",
     "CfnInferenceExperimentProps",
+    "CfnInferenceRouter",
+    "CfnInferenceRouterProps",
     "CfnMlflowApp",
     "CfnMlflowAppProps",
     "CfnMlflowTrackingServer",
@@ -74621,6 +75910,7 @@ def _typecheckingstub__d5ec3761393d0c2344de58784b3017f7e1498d65c80ca0e29094c6171
     *,
     production_variants: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEndpointConfig.ProductionVariantProperty, typing.Dict[builtins.str, typing.Any]]]]],
     async_inference_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEndpointConfig.AsyncInferenceConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    cross_region_traffic_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEndpointConfig.CrossRegionTrafficConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     data_capture_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEndpointConfig.DataCaptureConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     enable_network_isolation: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     endpoint_config_name: typing.Optional[builtins.str] = None,
@@ -74667,6 +75957,12 @@ def _typecheckingstub__bfd9dbaba28aed3cd83027875322f2cbb70f3fea264bd0ad0c78e962c
 
 def _typecheckingstub__3d66437c5253334608419691e2755c084d9f098a57fe7460e997e14374a4394b(
     value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnEndpointConfig.AsyncInferenceConfigProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__340908ab594dd56b8d39360f0d388d377bc7a36764880308bb2964e7517a7e6d(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnEndpointConfig.CrossRegionTrafficConfigProperty]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -74850,6 +76146,14 @@ def _typecheckingstub__5628cda77e3c06ac2a105ce376069380b22370f2b52476a0451652fb1
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__a5c0d1957f9ee585f28965c3cceeed2215a5dbf512994e8f35d08cf4162b1d0d(
+    *,
+    max_cross_region_percent_per_endpoint: jsii.Number,
+    max_invocations_per_second_per_instance: jsii.Number,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__5f66371a559ba65ff125b2321cd8b6a93386ca97a2bbac0b89139668121914bb(
     *,
     capture_options: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEndpointConfig.CaptureOptionProperty, typing.Dict[builtins.str, typing.Any]]]]],
@@ -74967,6 +76271,7 @@ def _typecheckingstub__78ef2b9ddede793caaf7b19d01bb59252a5dbfeb2526319f7e6ad617b
     *,
     production_variants: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEndpointConfig.ProductionVariantProperty, typing.Dict[builtins.str, typing.Any]]]]],
     async_inference_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEndpointConfig.AsyncInferenceConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    cross_region_traffic_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEndpointConfig.CrossRegionTrafficConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     data_capture_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEndpointConfig.DataCaptureConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     enable_network_isolation: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     endpoint_config_name: typing.Optional[builtins.str] = None,
@@ -74977,6 +76282,54 @@ def _typecheckingstub__78ef2b9ddede793caaf7b19d01bb59252a5dbfeb2526319f7e6ad617b
     shadow_production_variants: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEndpointConfig.ProductionVariantProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     vpc_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEndpointConfig.VpcConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e38785437b6f8994f128ea9f9e9f443524e623312210f095311f26e94b409595(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    endpoint_arn: builtins.str,
+    policy_document: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__44404fca5f65cfe4ab76d852070d812593cb37d489115aae435983ea1ee73fe1(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ac181d861b6918af2b919d7e97c50611e61f1d51ea9142aba05ad962d2855242(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c0f49daf9d285dcb87edac7674d0550c411c6af30dcf961eea67facac1c909c3(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9c9aaae9b15d546dd00ea3133fa34862637a4199a761a6f5ca043842ff27b0cc(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8743e4addabb1ef4caf37407f56c21b170476f6c94d71f348ede1dbde1e59577(
+    value: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ee026731cd837255cb9554b8b38b68c79620296fbfe726104d43361debed4b72(
+    *,
+    endpoint_arn: builtins.str,
+    policy_document: typing.Any,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -76349,6 +77702,118 @@ def _typecheckingstub__92df73cfaf86dc9fd85986305f2cf4611dafd4cb962187062714c75ad
     schedule: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnInferenceExperiment.InferenceExperimentScheduleProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     shadow_mode_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnInferenceExperiment.ShadowModeConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     status_reason: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e01adcf4204457038fdf3a2368e3cd2ea336b804717522afab8abb90f5206ce7(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    routing_targets: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnInferenceRouter.RoutingTargetProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    inference_router_name: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1843a26f19b175840a2951548974bb79ccbe51ca62043f4b33f26cc57c5a6dad(
+    resource: _aws_sagemaker_2f7a2e3e.IInferenceRouterRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__dd4e79660f1768fba6d78af20f2d4cd705f3a1ee56f15e8cebf609cb2081bf9c(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b5de18e7dccc753d5ccd2ea81472ec299775d598bd398462b8ec03700e34d8ed(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d524b63a818f95395b7a461255c208acce97279f41c8a9578b31d8e5ef528489(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__76878b68eb2831585f893a9b69324cb5575ba3c7711360b680133078dff5d092(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnInferenceRouter.RoutingTargetProperty]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__745a18ab1dd26e1384d8fbef8f1671d265e237d345a10dd68c04b823c371c386(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7715313a6112039a546b2e5228b6db269260f5a4abbd513316f9037bc6f308bf(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3e081d69036d05a05fb420cb124dd830af29c910ef9b2f64791a88997bb489a7(
+    *,
+    max_time_in_backlog_seconds: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6b9cdeaf98ec079f767758522c37702d34ebbfb9653d2c5fc626aa42948d4900(
+    *,
+    output_config: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnInferenceRouter.AsyncInferenceOutputConfigProperty, typing.Dict[builtins.str, typing.Any]]],
+    client_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnInferenceRouter.AsyncInferenceClientConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8670c0397cede880c8ab94bff5a7f1f82555012fb0eb249f1cd907c4543075ee(
+    *,
+    error_topic: typing.Optional[builtins.str] = None,
+    success_topic: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b3acd43fbd6b2a6d84e5db96c3fec6251261d30daef7ed3491c149bda99e614e(
+    *,
+    s3_failure_path: builtins.str,
+    s3_output_path: builtins.str,
+    kms_key_id: typing.Optional[builtins.str] = None,
+    notification_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnInferenceRouter.AsyncInferenceNotificationConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2b82060b28be669accae5e0aed0876b4f1828999111450ebff212487ca93ea2f(
+    *,
+    resource_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5d5bcdccf89a4ec99af5a120d4db229fada0bfd1650ddd1639f557e4c40a8206(
+    *,
+    destinations: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnInferenceRouter.DestinationProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    name: builtins.str,
+    async_inference_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnInferenceRouter.AsyncInferenceConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    routing_preference: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7ae429b499ecf3e8928c7e3cf9c521460dd5584880b87b68e8b52f57230aec33(
+    *,
+    routing_targets: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnInferenceRouter.RoutingTargetProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    inference_router_name: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""

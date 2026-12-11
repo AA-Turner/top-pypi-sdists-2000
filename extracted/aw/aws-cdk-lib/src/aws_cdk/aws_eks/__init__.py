@@ -16701,7 +16701,7 @@ class ClusterAttributes:
         :param cluster_handler_security_group_id: A security group id to associate with the Cluster Handler's Lambdas. The Cluster Handler's Lambdas are responsible for calling AWS's EKS API. Default: - No security group.
         :param cluster_security_group_id: The cluster security group that was created by Amazon EKS for the cluster. Default: - if not specified ``cluster.clusterSecurityGroupId`` will throw an error
         :param ip_family: Specify which IP family is used to assign Kubernetes pod and service IP addresses. Default: - IpFamily.IP_V4
-        :param kubectl_environment: Environment variables to use when running ``kubectl`` against this cluster. Default: - no additional variables
+        :param kubectl_environment: Environment variables to use when running ``kubectl`` against this cluster. ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix and ignores any value given here. Default: - no additional variables
         :param kubectl_lambda_role: An IAM role that can perform kubectl operations against this cluster. The role should be mapped to the ``system:masters`` Kubernetes RBAC role. This role is directly passed to the lambda handler that sends Kube Ctl commands to the cluster. Default: - if not specified, the default role created by a lambda function will be used.
         :param kubectl_layer: An AWS Lambda Layer which includes ``kubectl`` and Helm. This layer is used by the kubectl handler to apply manifests and install helm charts. You must pick an appropriate releases of one of the ``@aws-cdk/layer-kubectl-vXX`` packages, that works with the version of Kubernetes you have chosen. The handler expects the layer to include the following executables:: /opt/helm/helm /opt/kubectl/kubectl Default: - No default layer will be provided
         :param kubectl_memory: Amount of memory to allocate to the provider's lambda function. Default: Size.gibibytes(1)
@@ -16888,6 +16888,9 @@ class ClusterAttributes:
         self,
     ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
         '''Environment variables to use when running ``kubectl`` against this cluster.
+
+        ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix
+        and ignores any value given here.
 
         :default: - no additional variables
         '''
@@ -19109,7 +19112,11 @@ class ICluster(
     def kubectl_environment(
         self,
     ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
-        '''Custom environment variables when running ``kubectl`` against this cluster.'''
+        '''Custom environment variables when running ``kubectl`` against this cluster.
+
+        ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix
+        and ignores any value given here.
+        '''
         ...
 
     @builtins.property
@@ -19495,7 +19502,11 @@ class _IClusterProxy(
     def kubectl_environment(
         self,
     ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
-        '''Custom environment variables when running ``kubectl`` against this cluster.'''
+        '''Custom environment variables when running ``kubectl`` against this cluster.
+
+        ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix
+        and ignores any value given here.
+        '''
         return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], jsii.get(self, "kubectlEnvironment"))
 
     @builtins.property
@@ -24485,7 +24496,7 @@ class Cluster(
         :param deletion_protection: The current deletion protection setting for the cluster. When true, deletion protection is enabled and the cluster cannot be deleted until protection is disabled. When false, the cluster can be deleted normally. This setting only applies to clusters in an active state. Default: - deletion protection is disabled
         :param endpoint_access: Configure access to the Kubernetes API server endpoint.. Default: EndpointAccess.PUBLIC_AND_PRIVATE
         :param ip_family: Specify which IP family is used to assign Kubernetes pod and service IP addresses. Default: - IpFamily.IP_V4
-        :param kubectl_environment: Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters. Default: - No environment variables.
+        :param kubectl_environment: Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters. ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix and ignores any value given here. Default: - No environment variables.
         :param kubectl_memory: Amount of memory to allocate to the provider's lambda function. Default: Size.gibibytes(1)
         :param masters_role: An IAM role that will be added to the ``system:masters`` Kubernetes RBAC group. Default: - no masters role.
         :param on_event_layer: An AWS Lambda Layer which includes the NPM dependency ``proxy-agent``. This layer is used by the onEvent handler to route AWS SDK requests through a proxy. By default, the provider will use the layer included in the "aws-lambda-layer-node-proxy-agent" SAR application which is available in all commercial regions. To deploy the layer locally define it in your app as follows:: const layer = new lambda.LayerVersion(this, 'proxy-agent-layer', { code: lambda.Code.fromAsset(`${__dirname}/layer.zip`), compatibleRuntimes: [lambda.Runtime.NODEJS_LATEST], }); Default: - a layer bundled with this module.
@@ -24595,7 +24606,7 @@ class Cluster(
         :param cluster_handler_security_group_id: A security group id to associate with the Cluster Handler's Lambdas. The Cluster Handler's Lambdas are responsible for calling AWS's EKS API. Default: - No security group.
         :param cluster_security_group_id: The cluster security group that was created by Amazon EKS for the cluster. Default: - if not specified ``cluster.clusterSecurityGroupId`` will throw an error
         :param ip_family: Specify which IP family is used to assign Kubernetes pod and service IP addresses. Default: - IpFamily.IP_V4
-        :param kubectl_environment: Environment variables to use when running ``kubectl`` against this cluster. Default: - no additional variables
+        :param kubectl_environment: Environment variables to use when running ``kubectl`` against this cluster. ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix and ignores any value given here. Default: - no additional variables
         :param kubectl_lambda_role: An IAM role that can perform kubectl operations against this cluster. The role should be mapped to the ``system:masters`` Kubernetes RBAC role. This role is directly passed to the lambda handler that sends Kube Ctl commands to the cluster. Default: - if not specified, the default role created by a lambda function will be used.
         :param kubectl_layer: An AWS Lambda Layer which includes ``kubectl`` and Helm. This layer is used by the kubectl handler to apply manifests and install helm charts. You must pick an appropriate releases of one of the ``@aws-cdk/layer-kubectl-vXX`` packages, that works with the version of Kubernetes you have chosen. The handler expects the layer to include the following executables:: /opt/helm/helm /opt/kubectl/kubectl Default: - No default layer will be provided
         :param kubectl_memory: Amount of memory to allocate to the provider's lambda function. Default: Size.gibibytes(1)
@@ -25590,7 +25601,7 @@ class ClusterOptions(CommonClusterOptions):
         :param deletion_protection: The current deletion protection setting for the cluster. When true, deletion protection is enabled and the cluster cannot be deleted until protection is disabled. When false, the cluster can be deleted normally. This setting only applies to clusters in an active state. Default: - deletion protection is disabled
         :param endpoint_access: Configure access to the Kubernetes API server endpoint.. Default: EndpointAccess.PUBLIC_AND_PRIVATE
         :param ip_family: Specify which IP family is used to assign Kubernetes pod and service IP addresses. Default: - IpFamily.IP_V4
-        :param kubectl_environment: Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters. Default: - No environment variables.
+        :param kubectl_environment: Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters. ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix and ignores any value given here. Default: - No environment variables.
         :param kubectl_memory: Amount of memory to allocate to the provider's lambda function. Default: Size.gibibytes(1)
         :param masters_role: An IAM role that will be added to the ``system:masters`` Kubernetes RBAC group. Default: - no masters role.
         :param on_event_layer: An AWS Lambda Layer which includes the NPM dependency ``proxy-agent``. This layer is used by the onEvent handler to route AWS SDK requests through a proxy. By default, the provider will use the layer included in the "aws-lambda-layer-node-proxy-agent" SAR application which is available in all commercial regions. To deploy the layer locally define it in your app as follows:: const layer = new lambda.LayerVersion(this, 'proxy-agent-layer', { code: lambda.Code.fromAsset(`${__dirname}/layer.zip`), compatibleRuntimes: [lambda.Runtime.NODEJS_LATEST], }); Default: - a layer bundled with this module.
@@ -26027,9 +26038,10 @@ class ClusterOptions(CommonClusterOptions):
     def kubectl_environment(
         self,
     ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
-        '''Environment variables for the kubectl execution.
+        '''Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters.
 
-        Only relevant for kubectl enabled clusters.
+        ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix
+        and ignores any value given here.
 
         :default: - No environment variables.
         '''
@@ -26296,7 +26308,7 @@ class ClusterProps(ClusterOptions):
         :param deletion_protection: The current deletion protection setting for the cluster. When true, deletion protection is enabled and the cluster cannot be deleted until protection is disabled. When false, the cluster can be deleted normally. This setting only applies to clusters in an active state. Default: - deletion protection is disabled
         :param endpoint_access: Configure access to the Kubernetes API server endpoint.. Default: EndpointAccess.PUBLIC_AND_PRIVATE
         :param ip_family: Specify which IP family is used to assign Kubernetes pod and service IP addresses. Default: - IpFamily.IP_V4
-        :param kubectl_environment: Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters. Default: - No environment variables.
+        :param kubectl_environment: Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters. ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix and ignores any value given here. Default: - No environment variables.
         :param kubectl_memory: Amount of memory to allocate to the provider's lambda function. Default: Size.gibibytes(1)
         :param masters_role: An IAM role that will be added to the ``system:masters`` Kubernetes RBAC group. Default: - no masters role.
         :param on_event_layer: An AWS Lambda Layer which includes the NPM dependency ``proxy-agent``. This layer is used by the onEvent handler to route AWS SDK requests through a proxy. By default, the provider will use the layer included in the "aws-lambda-layer-node-proxy-agent" SAR application which is available in all commercial regions. To deploy the layer locally define it in your app as follows:: const layer = new lambda.LayerVersion(this, 'proxy-agent-layer', { code: lambda.Code.fromAsset(`${__dirname}/layer.zip`), compatibleRuntimes: [lambda.Runtime.NODEJS_LATEST], }); Default: - a layer bundled with this module.
@@ -26690,9 +26702,10 @@ class ClusterProps(ClusterOptions):
     def kubectl_environment(
         self,
     ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
-        '''Environment variables for the kubectl execution.
+        '''Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters.
 
-        Only relevant for kubectl enabled clusters.
+        ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix
+        and ignores any value given here.
 
         :default: - No environment variables.
         '''
@@ -27010,7 +27023,7 @@ class FargateCluster(
         :param deletion_protection: The current deletion protection setting for the cluster. When true, deletion protection is enabled and the cluster cannot be deleted until protection is disabled. When false, the cluster can be deleted normally. This setting only applies to clusters in an active state. Default: - deletion protection is disabled
         :param endpoint_access: Configure access to the Kubernetes API server endpoint.. Default: EndpointAccess.PUBLIC_AND_PRIVATE
         :param ip_family: Specify which IP family is used to assign Kubernetes pod and service IP addresses. Default: - IpFamily.IP_V4
-        :param kubectl_environment: Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters. Default: - No environment variables.
+        :param kubectl_environment: Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters. ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix and ignores any value given here. Default: - No environment variables.
         :param kubectl_memory: Amount of memory to allocate to the provider's lambda function. Default: Size.gibibytes(1)
         :param masters_role: An IAM role that will be added to the ``system:masters`` Kubernetes RBAC group. Default: - no masters role.
         :param on_event_layer: An AWS Lambda Layer which includes the NPM dependency ``proxy-agent``. This layer is used by the onEvent handler to route AWS SDK requests through a proxy. By default, the provider will use the layer included in the "aws-lambda-layer-node-proxy-agent" SAR application which is available in all commercial regions. To deploy the layer locally define it in your app as follows:: const layer = new lambda.LayerVersion(this, 'proxy-agent-layer', { code: lambda.Code.fromAsset(`${__dirname}/layer.zip`), compatibleRuntimes: [lambda.Runtime.NODEJS_LATEST], }); Default: - a layer bundled with this module.
@@ -27186,7 +27199,7 @@ class FargateClusterProps(ClusterOptions):
         :param deletion_protection: The current deletion protection setting for the cluster. When true, deletion protection is enabled and the cluster cannot be deleted until protection is disabled. When false, the cluster can be deleted normally. This setting only applies to clusters in an active state. Default: - deletion protection is disabled
         :param endpoint_access: Configure access to the Kubernetes API server endpoint.. Default: EndpointAccess.PUBLIC_AND_PRIVATE
         :param ip_family: Specify which IP family is used to assign Kubernetes pod and service IP addresses. Default: - IpFamily.IP_V4
-        :param kubectl_environment: Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters. Default: - No environment variables.
+        :param kubectl_environment: Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters. ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix and ignores any value given here. Default: - No environment variables.
         :param kubectl_memory: Amount of memory to allocate to the provider's lambda function. Default: Size.gibibytes(1)
         :param masters_role: An IAM role that will be added to the ``system:masters`` Kubernetes RBAC group. Default: - no masters role.
         :param on_event_layer: An AWS Lambda Layer which includes the NPM dependency ``proxy-agent``. This layer is used by the onEvent handler to route AWS SDK requests through a proxy. By default, the provider will use the layer included in the "aws-lambda-layer-node-proxy-agent" SAR application which is available in all commercial regions. To deploy the layer locally define it in your app as follows:: const layer = new lambda.LayerVersion(this, 'proxy-agent-layer', { code: lambda.Code.fromAsset(`${__dirname}/layer.zip`), compatibleRuntimes: [lambda.Runtime.NODEJS_LATEST], }); Default: - a layer bundled with this module.
@@ -27551,9 +27564,10 @@ class FargateClusterProps(ClusterOptions):
     def kubectl_environment(
         self,
     ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
-        '''Environment variables for the kubectl execution.
+        '''Environment variables for the kubectl execution. Only relevant for kubectl enabled clusters.
 
-        Only relevant for kubectl enabled clusters.
+        ``AWS_URL_SUFFIX`` is reserved: the kubectl provider always sets it to the stack's URL suffix
+        and ignores any value given here.
 
         :default: - No environment variables.
         '''

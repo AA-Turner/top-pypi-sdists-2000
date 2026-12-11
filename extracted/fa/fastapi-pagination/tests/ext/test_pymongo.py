@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -65,7 +65,7 @@ class TestPymongo(_BasePymongoSuite, BasePaginationTestSuite):
     def app(self, builder, db_client, paginate_func):
         builder = builder.new()
 
-        @builder.both.default
+        @builder.both.default.optional
         async def route():
             return await maybe_async(paginate_func(db_client.test.users))
 
@@ -175,7 +175,7 @@ class TestPymongo(_BasePymongoSuite, BasePaginationTestSuite):
 
     @pytest.mark.asyncio(loop_scope="session")
     async def test_cursor_supports_bson_sort_values(self, cursor_collection, paginate_func):
-        base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        base = datetime(2026, 1, 1, tzinfo=UTC)
         await _replace(cursor_collection, [{"at": base + timedelta(days=i)} for i in range(4)])
         docs = await _paginate_all(paginate_func, cursor_collection, size=2, sort=[("at", 1)])
         # Default codec options read datetimes back as naive UTC.

@@ -163,18 +163,12 @@ class IChannelAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ChannelAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ChannelAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="channelAssociationRef")
     def channel_association_ref(self) -> "ChannelAssociationReference":
-        '''(experimental) A reference to a ChannelAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ChannelAssociation resource.'''
         ...
 
 
@@ -182,20 +176,14 @@ class _IChannelAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ChannelAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ChannelAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_notifications.IChannelAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="channelAssociationRef")
     def channel_association_ref(self) -> "ChannelAssociationReference":
-        '''(experimental) A reference to a ChannelAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ChannelAssociation resource.'''
         return typing.cast("ChannelAssociationReference", jsii.get(self, "channelAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -208,18 +196,12 @@ class IEventRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventRuleRef")
     def event_rule_ref(self) -> "EventRuleReference":
-        '''(experimental) A reference to a EventRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventRule resource.'''
         ...
 
 
@@ -227,20 +209,14 @@ class _IEventRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_notifications.IEventRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventRuleRef")
     def event_rule_ref(self) -> "EventRuleReference":
-        '''(experimental) A reference to a EventRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventRule resource.'''
         return typing.cast("EventRuleReference", jsii.get(self, "eventRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -255,20 +231,14 @@ class IManagedNotificationAccountContactAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ManagedNotificationAccountContactAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ManagedNotificationAccountContactAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="managedNotificationAccountContactAssociationRef")
     def managed_notification_account_contact_association_ref(
         self,
     ) -> "ManagedNotificationAccountContactAssociationReference":
-        '''(experimental) A reference to a ManagedNotificationAccountContactAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ManagedNotificationAccountContactAssociation resource.'''
         ...
 
 
@@ -276,10 +246,7 @@ class _IManagedNotificationAccountContactAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ManagedNotificationAccountContactAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ManagedNotificationAccountContactAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_notifications.IManagedNotificationAccountContactAssociationRef"
 
@@ -288,10 +255,7 @@ class _IManagedNotificationAccountContactAssociationRefProxy(
     def managed_notification_account_contact_association_ref(
         self,
     ) -> "ManagedNotificationAccountContactAssociationReference":
-        '''(experimental) A reference to a ManagedNotificationAccountContactAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ManagedNotificationAccountContactAssociation resource.'''
         return typing.cast("ManagedNotificationAccountContactAssociationReference", jsii.get(self, "managedNotificationAccountContactAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -306,20 +270,14 @@ class IManagedNotificationAdditionalChannelAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ManagedNotificationAdditionalChannelAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ManagedNotificationAdditionalChannelAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="managedNotificationAdditionalChannelAssociationRef")
     def managed_notification_additional_channel_association_ref(
         self,
     ) -> "ManagedNotificationAdditionalChannelAssociationReference":
-        '''(experimental) A reference to a ManagedNotificationAdditionalChannelAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ManagedNotificationAdditionalChannelAssociation resource.'''
         ...
 
 
@@ -327,10 +285,7 @@ class _IManagedNotificationAdditionalChannelAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ManagedNotificationAdditionalChannelAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ManagedNotificationAdditionalChannelAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_notifications.IManagedNotificationAdditionalChannelAssociationRef"
 
@@ -339,10 +294,7 @@ class _IManagedNotificationAdditionalChannelAssociationRefProxy(
     def managed_notification_additional_channel_association_ref(
         self,
     ) -> "ManagedNotificationAdditionalChannelAssociationReference":
-        '''(experimental) A reference to a ManagedNotificationAdditionalChannelAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ManagedNotificationAdditionalChannelAssociation resource.'''
         return typing.cast("ManagedNotificationAdditionalChannelAssociationReference", jsii.get(self, "managedNotificationAdditionalChannelAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -357,18 +309,12 @@ class INotificationConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotificationConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotificationConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="notificationConfigurationRef")
     def notification_configuration_ref(self) -> "NotificationConfigurationReference":
-        '''(experimental) A reference to a NotificationConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotificationConfiguration resource.'''
         ...
 
 
@@ -376,20 +322,14 @@ class _INotificationConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotificationConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotificationConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_notifications.INotificationConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="notificationConfigurationRef")
     def notification_configuration_ref(self) -> "NotificationConfigurationReference":
-        '''(experimental) A reference to a NotificationConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotificationConfiguration resource.'''
         return typing.cast("NotificationConfigurationReference", jsii.get(self, "notificationConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -404,18 +344,12 @@ class INotificationHubRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotificationHub.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotificationHub.'''
 
     @builtins.property
     @jsii.member(jsii_name="notificationHubRef")
     def notification_hub_ref(self) -> "NotificationHubReference":
-        '''(experimental) A reference to a NotificationHub resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotificationHub resource.'''
         ...
 
 
@@ -423,20 +357,14 @@ class _INotificationHubRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotificationHub.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotificationHub.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_notifications.INotificationHubRef"
 
     @builtins.property
     @jsii.member(jsii_name="notificationHubRef")
     def notification_hub_ref(self) -> "NotificationHubReference":
-        '''(experimental) A reference to a NotificationHub resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotificationHub resource.'''
         return typing.cast("NotificationHubReference", jsii.get(self, "notificationHubRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -451,20 +379,14 @@ class IOrganizationalUnitAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OrganizationalUnitAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OrganizationalUnitAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="organizationalUnitAssociationRef")
     def organizational_unit_association_ref(
         self,
     ) -> "OrganizationalUnitAssociationReference":
-        '''(experimental) A reference to a OrganizationalUnitAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OrganizationalUnitAssociation resource.'''
         ...
 
 
@@ -472,10 +394,7 @@ class _IOrganizationalUnitAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OrganizationalUnitAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OrganizationalUnitAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_notifications.IOrganizationalUnitAssociationRef"
 
@@ -484,10 +403,7 @@ class _IOrganizationalUnitAssociationRefProxy(
     def organizational_unit_association_ref(
         self,
     ) -> "OrganizationalUnitAssociationReference":
-        '''(experimental) A reference to a OrganizationalUnitAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OrganizationalUnitAssociation resource.'''
         return typing.cast("OrganizationalUnitAssociationReference", jsii.get(self, "organizationalUnitAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

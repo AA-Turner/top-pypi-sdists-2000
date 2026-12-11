@@ -77,6 +77,4566 @@ else:
     _constructs_77d1e7e8 = _LazyImport("constructs")
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_odb_a2fc65b3.IAutonomousDatabaseRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnAutonomousDatabase(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase",
+):
+    '''The AWS::ODB::AutonomousDatabase resource creates an Oracle Database@AWS Autonomous Database.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html
+    :cloudformationResource: AWS::ODB::AutonomousDatabase
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_odb as odb
+        
+        cfn_autonomous_database = odb.CfnAutonomousDatabase(self, "MyCfnAutonomousDatabase",
+            admin_password_source="adminPasswordSource",
+            admin_password_source_configuration=odb.CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty(
+                secret_arn="secretArn",
+        
+                # the properties below are optional
+                external_id_type="externalIdType",
+                iam_role_arn="iamRoleArn"
+            ),
+            allowlisted_ips=["allowlistedIps"],
+            autonomous_maintenance_schedule_type="autonomousMaintenanceScheduleType",
+            backup_retention_period_in_days=123,
+            byol_compute_count_limit=123,
+            character_set="characterSet",
+            compute_count=123,
+            cpu_core_count=123,
+            customer_contacts_to_send_to_oci=[odb.CfnAutonomousDatabase.CustomerContactProperty(
+                email="email"
+            )],
+            database_edition="databaseEdition",
+            data_storage_size_in_g_bs=123,
+            data_storage_size_in_t_bs=123,
+            db_name="dbName",
+            db_tools_details=[odb.CfnAutonomousDatabase.DatabaseToolProperty(
+                compute_count=123,
+                is_enabled=False,
+                max_idle_time_in_minutes=123,
+                name="name"
+            )],
+            db_version="dbVersion",
+            db_workload="dbWorkload",
+            display_name="displayName",
+            encryption_key_configuration=odb.CfnAutonomousDatabase.EncryptionKeyConfigurationProperty(
+                aws_encryption_key=odb.CfnAutonomousDatabase.AwsEncryptionKeyConfigurationProperty(
+                    external_id_type="externalIdType",
+                    iam_role_arn="iamRoleArn",
+                    kms_key_id="kmsKeyId"
+                )
+            ),
+            encryption_key_provider="encryptionKeyProvider",
+            is_auto_scaling_enabled=False,
+            is_auto_scaling_for_storage_enabled=False,
+            is_backup_retention_locked=False,
+            is_local_data_guard_enabled=False,
+            is_mtls_connection_required=False,
+            license_model="licenseModel",
+            local_adg_auto_failover_max_data_loss_limit=123,
+            long_term_backup_schedule=odb.CfnAutonomousDatabase.LongTermBackupScheduleProperty(
+                is_disabled=False,
+                repeat_cadence="repeatCadence",
+                retention_period_in_days=123,
+                time_of_backup="timeOfBackup"
+            ),
+            ncharacter_set="ncharacterSet",
+            odb_network_id="odbNetworkId",
+            open_mode="openMode",
+            permission_level="permissionLevel",
+            private_endpoint_ip="privateEndpointIp",
+            private_endpoint_label="privateEndpointLabel",
+            resource_pool_leader_id="resourcePoolLeaderId",
+            resource_pool_summary=odb.CfnAutonomousDatabase.ResourcePoolSummaryProperty(
+                is_disabled=False,
+                pool_size=123
+            ),
+            scheduled_operations=[odb.CfnAutonomousDatabase.ScheduledOperationDetailsProperty(
+                day_of_week="dayOfWeek",
+        
+                # the properties below are optional
+                scheduled_start_time="scheduledStartTime",
+                scheduled_stop_time="scheduledStopTime"
+            )],
+            source="source",
+            source_configuration=odb.CfnAutonomousDatabase.SourceConfigurationProperty(
+                clone_to_refreshable=odb.CfnAutonomousDatabase.CloneToRefreshableConfigurationProperty(
+                    source_autonomous_database_id="sourceAutonomousDatabaseId",
+        
+                    # the properties below are optional
+                    auto_refresh_frequency_in_seconds=123,
+                    auto_refresh_point_lag_in_seconds=123,
+                    clone_type="cloneType",
+                    open_mode="openMode",
+                    refreshable_mode="refreshableMode",
+                    time_of_auto_refresh_start="timeOfAutoRefreshStart"
+                ),
+                cross_region_data_guard=odb.CfnAutonomousDatabase.CrossRegionDataGuardConfigurationProperty(
+                    source_autonomous_database_arn="sourceAutonomousDatabaseArn"
+                ),
+                cross_region_disaster_recovery=odb.CfnAutonomousDatabase.CrossRegionDisasterRecoveryConfigurationProperty(
+                    remote_disaster_recovery_type="remoteDisasterRecoveryType",
+                    source_autonomous_database_arn="sourceAutonomousDatabaseArn",
+        
+                    # the properties below are optional
+                    is_replicate_automatic_backups=False
+                ),
+                database_clone=odb.CfnAutonomousDatabase.DatabaseCloneConfigurationProperty(
+                    clone_type="cloneType",
+                    source_autonomous_database_id="sourceAutonomousDatabaseId"
+                ),
+                point_in_time_restore=odb.CfnAutonomousDatabase.PointInTimeRestoreConfigurationProperty(
+                    clone_type="cloneType",
+                    source_autonomous_database_id="sourceAutonomousDatabaseId",
+        
+                    # the properties below are optional
+                    clone_table_space_list=[123],
+                    timestamp="timestamp",
+                    use_latest_available_backup_timestamp=False
+                ),
+                restore_from_backup=odb.CfnAutonomousDatabase.RestoreFromBackupConfigurationProperty(
+                    autonomous_database_backup_id="autonomousDatabaseBackupId",
+                    clone_type="cloneType",
+        
+                    # the properties below are optional
+                    clone_table_space_list=[123]
+                )
+            ),
+            standby_allowlisted_ips=["standbyAllowlistedIps"],
+            standby_allowlisted_ips_source="standbyAllowlistedIpsSource",
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        admin_password_source: typing.Optional[builtins.str] = None,
+        admin_password_source_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        allowlisted_ips: typing.Optional[typing.Sequence[builtins.str]] = None,
+        autonomous_maintenance_schedule_type: typing.Optional[builtins.str] = None,
+        backup_retention_period_in_days: typing.Optional[jsii.Number] = None,
+        byol_compute_count_limit: typing.Optional[jsii.Number] = None,
+        character_set: typing.Optional[builtins.str] = None,
+        compute_count: typing.Optional[jsii.Number] = None,
+        cpu_core_count: typing.Optional[jsii.Number] = None,
+        customer_contacts_to_send_to_oci: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.CustomerContactProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        database_edition: typing.Optional[builtins.str] = None,
+        data_storage_size_in_g_bs: typing.Optional[jsii.Number] = None,
+        data_storage_size_in_t_bs: typing.Optional[jsii.Number] = None,
+        db_name: typing.Optional[builtins.str] = None,
+        db_tools_details: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.DatabaseToolProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        db_version: typing.Optional[builtins.str] = None,
+        db_workload: typing.Optional[builtins.str] = None,
+        display_name: typing.Optional[builtins.str] = None,
+        encryption_key_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.EncryptionKeyConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        encryption_key_provider: typing.Optional[builtins.str] = None,
+        is_auto_scaling_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        is_auto_scaling_for_storage_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        is_backup_retention_locked: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        is_local_data_guard_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        is_mtls_connection_required: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        license_model: typing.Optional[builtins.str] = None,
+        local_adg_auto_failover_max_data_loss_limit: typing.Optional[jsii.Number] = None,
+        long_term_backup_schedule: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.LongTermBackupScheduleProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ncharacter_set: typing.Optional[builtins.str] = None,
+        odb_network_id: typing.Optional[builtins.str] = None,
+        open_mode: typing.Optional[builtins.str] = None,
+        permission_level: typing.Optional[builtins.str] = None,
+        private_endpoint_ip: typing.Optional[builtins.str] = None,
+        private_endpoint_label: typing.Optional[builtins.str] = None,
+        resource_pool_leader_id: typing.Optional[builtins.str] = None,
+        resource_pool_summary: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.ResourcePoolSummaryProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        scheduled_operations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.ScheduledOperationDetailsProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        source: typing.Optional[builtins.str] = None,
+        source_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.SourceConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        standby_allowlisted_ips: typing.Optional[typing.Sequence[builtins.str]] = None,
+        standby_allowlisted_ips_source: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::ODB::AutonomousDatabase``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param admin_password_source: The source of the ADMIN password. Only passwords stored in AWS Secrets Manager are supported through CloudFormation.
+        :param admin_password_source_configuration: The AWS Secrets Manager configuration for the ADMIN password.
+        :param allowlisted_ips: The client IP access control list (ACL).
+        :param autonomous_maintenance_schedule_type: The maintenance schedule type.
+        :param backup_retention_period_in_days: The retention period for automatic backups, in days.
+        :param byol_compute_count_limit: The maximum compute count that can be used with a bring-your-own-license model.
+        :param character_set: The character set for the Autonomous Database.
+        :param compute_count: The compute amount (ECPUs) available to the database.
+        :param cpu_core_count: The number of CPU cores (OCPUs) available to the database.
+        :param customer_contacts_to_send_to_oci: The contacts that receive maintenance notifications from Oracle.
+        :param database_edition: The Oracle Database edition that applies to the Autonomous Database.
+        :param data_storage_size_in_g_bs: The quantity of data in the database, in gigabytes.
+        :param data_storage_size_in_t_bs: The quantity of data in the database, in terabytes.
+        :param db_name: The database name.
+        :param db_tools_details: The database tools configuration.
+        :param db_version: A valid Oracle Database version for Autonomous Database.
+        :param db_workload: The Autonomous Database workload type.
+        :param display_name: The user-friendly name for the Autonomous Database.
+        :param encryption_key_configuration: The customer-managed encryption key configuration for the Autonomous Database.
+        :param encryption_key_provider: The provider of the encryption key for the Autonomous Database.
+        :param is_auto_scaling_enabled: Indicates whether compute auto scaling is enabled.
+        :param is_auto_scaling_for_storage_enabled: Indicates whether storage auto scaling is enabled.
+        :param is_backup_retention_locked: Indicates whether the backup retention period is locked.
+        :param is_local_data_guard_enabled: Indicates whether local Autonomous Data Guard is enabled.
+        :param is_mtls_connection_required: Indicates whether the Autonomous Database requires mTLS connections.
+        :param license_model: The Oracle license model that applies to the Autonomous Database.
+        :param local_adg_auto_failover_max_data_loss_limit: The maximum data loss limit, in seconds, for local Autonomous Data Guard automatic failover.
+        :param long_term_backup_schedule: The long-term backup schedule configuration.
+        :param ncharacter_set: The national character set for the Autonomous Database.
+        :param odb_network_id: The ID or ARN of the ODB network for the Autonomous Database.
+        :param open_mode: The open mode of the Autonomous Database.
+        :param permission_level: The permission level of the Autonomous Database.
+        :param private_endpoint_ip: The private endpoint IP address for the Autonomous Database.
+        :param private_endpoint_label: The private endpoint label for the Autonomous Database.
+        :param resource_pool_leader_id: The ID or ARN of the elastic resource pool leader.
+        :param resource_pool_summary: Summary information about the elastic resource pool.
+        :param scheduled_operations: The scheduled start and stop times for the Autonomous Database.
+        :param source: The source from which to create the Autonomous Database. NONE creates an empty database.
+        :param source_configuration: The source configuration used to create the Autonomous Database from an existing database, a backup, or a cross-Region peer. Specify exactly one member, matching the Source property.
+        :param standby_allowlisted_ips: The client IP access control list for the standby database.
+        :param standby_allowlisted_ips_source: The source of the standby access control list.
+        :param tags: The list of resource tags applied to the Autonomous Database.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__bfcf37411efdc98dece67631b15e12c454a4193a026e98e6c527fc9ae8fc312b)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnAutonomousDatabaseProps(
+            admin_password_source=admin_password_source,
+            admin_password_source_configuration=admin_password_source_configuration,
+            allowlisted_ips=allowlisted_ips,
+            autonomous_maintenance_schedule_type=autonomous_maintenance_schedule_type,
+            backup_retention_period_in_days=backup_retention_period_in_days,
+            byol_compute_count_limit=byol_compute_count_limit,
+            character_set=character_set,
+            compute_count=compute_count,
+            cpu_core_count=cpu_core_count,
+            customer_contacts_to_send_to_oci=customer_contacts_to_send_to_oci,
+            database_edition=database_edition,
+            data_storage_size_in_g_bs=data_storage_size_in_g_bs,
+            data_storage_size_in_t_bs=data_storage_size_in_t_bs,
+            db_name=db_name,
+            db_tools_details=db_tools_details,
+            db_version=db_version,
+            db_workload=db_workload,
+            display_name=display_name,
+            encryption_key_configuration=encryption_key_configuration,
+            encryption_key_provider=encryption_key_provider,
+            is_auto_scaling_enabled=is_auto_scaling_enabled,
+            is_auto_scaling_for_storage_enabled=is_auto_scaling_for_storage_enabled,
+            is_backup_retention_locked=is_backup_retention_locked,
+            is_local_data_guard_enabled=is_local_data_guard_enabled,
+            is_mtls_connection_required=is_mtls_connection_required,
+            license_model=license_model,
+            local_adg_auto_failover_max_data_loss_limit=local_adg_auto_failover_max_data_loss_limit,
+            long_term_backup_schedule=long_term_backup_schedule,
+            ncharacter_set=ncharacter_set,
+            odb_network_id=odb_network_id,
+            open_mode=open_mode,
+            permission_level=permission_level,
+            private_endpoint_ip=private_endpoint_ip,
+            private_endpoint_label=private_endpoint_label,
+            resource_pool_leader_id=resource_pool_leader_id,
+            resource_pool_summary=resource_pool_summary,
+            scheduled_operations=scheduled_operations,
+            source=source,
+            source_configuration=source_configuration,
+            standby_allowlisted_ips=standby_allowlisted_ips,
+            standby_allowlisted_ips_source=standby_allowlisted_ips_source,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForAutonomousDatabase")
+    @builtins.classmethod
+    def arn_for_autonomous_database(
+        cls,
+        resource: "_aws_odb_a2fc65b3.IAutonomousDatabaseRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__fe75eeeaf2d64425caaaba66857f2fa146576faf58b0f00b28b3b0e6c4500682)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForAutonomousDatabase", [resource]))
+
+    @jsii.member(jsii_name="isCfnAutonomousDatabase")
+    @builtins.classmethod
+    def is_cfn_autonomous_database(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnAutonomousDatabase.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__954baae5301f1e023214106ee527d2613179a57fc5ed7f66f4f87bf629788d59)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnAutonomousDatabase", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__fbdd602a2657fcb7a1cbecc34a5aad236f136b8a961e2f9cdb3ed964bdcad266)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__453df84e44fb5bc8f1a306fdc499c68ee045e972da4b8ea3e0fd424d1e8352d3)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrActualUsedDataStorageSizeInTBs")
+    def attr_actual_used_data_storage_size_in_t_bs(
+        self,
+    ) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The actual amount of storage used, in terabytes.
+
+        :cloudformationAttribute: ActualUsedDataStorageSizeInTBs
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrActualUsedDataStorageSizeInTBs"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrAllocatedStorageSizeInTBs")
+    def attr_allocated_storage_size_in_t_bs(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The amount of storage allocated, in terabytes.
+
+        :cloudformationAttribute: AllocatedStorageSizeInTBs
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrAllocatedStorageSizeInTBs"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrApexDetails")
+    def attr_apex_details(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''Oracle APEX Application Development details.
+
+        :cloudformationAttribute: ApexDetails
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrApexDetails"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrAutonomousDatabaseArn")
+    def attr_autonomous_database_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the Autonomous Database.
+
+        :cloudformationAttribute: AutonomousDatabaseArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrAutonomousDatabaseArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrAutonomousDatabaseId")
+    def attr_autonomous_database_id(self) -> builtins.str:
+        '''The unique identifier of the Autonomous Database.
+
+        :cloudformationAttribute: AutonomousDatabaseId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrAutonomousDatabaseId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrAvailabilityZone")
+    def attr_availability_zone(self) -> builtins.str:
+        '''The Availability Zone of the Autonomous Database.
+
+        :cloudformationAttribute: AvailabilityZone
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrAvailabilityZone"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrAvailabilityZoneId")
+    def attr_availability_zone_id(self) -> builtins.str:
+        '''The Availability Zone ID of the Autonomous Database.
+
+        :cloudformationAttribute: AvailabilityZoneId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrAvailabilityZoneId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrComputeModel")
+    def attr_compute_model(self) -> builtins.str:
+        '''The compute model of the Autonomous Database.
+
+        :cloudformationAttribute: ComputeModel
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrComputeModel"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrConnectionStringDetails")
+    def attr_connection_string_details(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The connection strings for the Autonomous Database.
+
+        :cloudformationAttribute: ConnectionStringDetails
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrConnectionStringDetails"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrConnectionUrls")
+    def attr_connection_urls(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The connection URLs for the Autonomous Database.
+
+        :cloudformationAttribute: ConnectionUrls
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrConnectionUrls"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrCreatedAt")
+    def attr_created_at(self) -> builtins.str:
+        '''The date and time when the Autonomous Database was created.
+
+        :cloudformationAttribute: CreatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrDatabaseManagementStatus")
+    def attr_database_management_status(self) -> builtins.str:
+        '''The status of Database Management.
+
+        :cloudformationAttribute: DatabaseManagementStatus
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrDatabaseManagementStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrDatabaseType")
+    def attr_database_type(self) -> builtins.str:
+        '''The type of the Autonomous Database.
+
+        :cloudformationAttribute: DatabaseType
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrDatabaseType"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrDataSafeStatus")
+    def attr_data_safe_status(self) -> builtins.str:
+        '''The status of the Data Safe registration.
+
+        :cloudformationAttribute: DataSafeStatus
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrDataSafeStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrFailedDataRecoveryInSeconds")
+    def attr_failed_data_recovery_in_seconds(self) -> jsii.Number:
+        '''The amount of data loss, in seconds, during the last failover.
+
+        :cloudformationAttribute: FailedDataRecoveryInSeconds
+        '''
+        return typing.cast(jsii.Number, jsii.get(self, "attrFailedDataRecoveryInSeconds"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrInMemoryAreaInGBs")
+    def attr_in_memory_area_in_g_bs(self) -> jsii.Number:
+        '''The size of the in-memory area, in GB.
+
+        :cloudformationAttribute: InMemoryAreaInGBs
+        '''
+        return typing.cast(jsii.Number, jsii.get(self, "attrInMemoryAreaInGBs"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrIsRefreshableClone")
+    def attr_is_refreshable_clone(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''Indicates whether the Autonomous Database is a refreshable clone.
+
+        A refreshable clone is created with Source CLONE_TO_REFRESHABLE.
+
+        :cloudformationAttribute: IsRefreshableClone
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrIsRefreshableClone"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrIsRemoteDataGuardEnabled")
+    def attr_is_remote_data_guard_enabled(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''Indicates whether remote Autonomous Data Guard is enabled.
+
+        :cloudformationAttribute: IsRemoteDataGuardEnabled
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrIsRemoteDataGuardEnabled"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrLocalDisasterRecoveryType")
+    def attr_local_disaster_recovery_type(self) -> builtins.str:
+        '''The local disaster recovery type.
+
+        :cloudformationAttribute: LocalDisasterRecoveryType
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrLocalDisasterRecoveryType"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrMemoryPerOracleComputeUnitInGBs")
+    def attr_memory_per_oracle_compute_unit_in_g_bs(self) -> jsii.Number:
+        '''The amount of memory per Oracle Compute Unit, in GB.
+
+        :cloudformationAttribute: MemoryPerOracleComputeUnitInGBs
+        '''
+        return typing.cast(jsii.Number, jsii.get(self, "attrMemoryPerOracleComputeUnitInGBs"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrNetServicesArchitecture")
+    def attr_net_services_architecture(self) -> builtins.str:
+        '''The net services architecture.
+
+        :cloudformationAttribute: NetServicesArchitecture
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrNetServicesArchitecture"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrOcid")
+    def attr_ocid(self) -> builtins.str:
+        '''The Oracle Cloud Identifier (OCID) of the Autonomous Database.
+
+        :cloudformationAttribute: Ocid
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrOcid"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrOciResourceAnchorName")
+    def attr_oci_resource_anchor_name(self) -> builtins.str:
+        '''The name of the OCI resource anchor.
+
+        :cloudformationAttribute: OciResourceAnchorName
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrOciResourceAnchorName"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrOciUrl")
+    def attr_oci_url(self) -> builtins.str:
+        '''The HTTPS link to the Autonomous Database in OCI.
+
+        :cloudformationAttribute: OciUrl
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrOciUrl"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrOdbNetworkArn")
+    def attr_odb_network_arn(self) -> builtins.str:
+        '''The ARN of the ODB network.
+
+        :cloudformationAttribute: OdbNetworkArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrOdbNetworkArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrOperationsInsightsStatus")
+    def attr_operations_insights_status(self) -> builtins.str:
+        '''The status of Operations Insights.
+
+        :cloudformationAttribute: OperationsInsightsStatus
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrOperationsInsightsStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrPeerDbIds")
+    def attr_peer_db_ids(self) -> typing.List[builtins.str]:
+        '''The IDs of the peer databases.
+
+        :cloudformationAttribute: PeerDbIds
+        '''
+        return typing.cast(typing.List[builtins.str], jsii.get(self, "attrPeerDbIds"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrPercentProgress")
+    def attr_percent_progress(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The progress of the current operation, as a percentage.
+
+        :cloudformationAttribute: PercentProgress
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrPercentProgress"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrPrivateEndpoint")
+    def attr_private_endpoint(self) -> builtins.str:
+        '''The private endpoint of the Autonomous Database.
+
+        :cloudformationAttribute: PrivateEndpoint
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrPrivateEndpoint"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrRefreshableMode")
+    def attr_refreshable_mode(self) -> builtins.str:
+        '''The refresh mode of a refreshable clone, set through SourceConfiguration.CloneToRefreshable.
+
+        :cloudformationAttribute: RefreshableMode
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrRefreshableMode"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrRefreshableStatus")
+    def attr_refreshable_status(self) -> builtins.str:
+        '''The refresh status of a refreshable clone.
+
+        :cloudformationAttribute: RefreshableStatus
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrRefreshableStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrRemoteDisasterRecoveryConfiguration")
+    def attr_remote_disaster_recovery_configuration(
+        self,
+    ) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The disaster recovery configuration.
+
+        :cloudformationAttribute: RemoteDisasterRecoveryConfiguration
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrRemoteDisasterRecoveryConfiguration"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrRole")
+    def attr_role(self) -> builtins.str:
+        '''The Data Guard role of the Autonomous Database.
+
+        :cloudformationAttribute: Role
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrRole"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrServiceConsoleUrl")
+    def attr_service_console_url(self) -> builtins.str:
+        '''The URL of the Service Console for the Autonomous Database.
+
+        :cloudformationAttribute: ServiceConsoleUrl
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrServiceConsoleUrl"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStandbyDb")
+    def attr_standby_db(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''Summary information about the standby database.
+
+        :cloudformationAttribute: StandbyDb
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrStandbyDb"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStatus")
+    def attr_status(self) -> builtins.str:
+        '''The current status of the Autonomous Database.
+
+        :cloudformationAttribute: Status
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStatusReason")
+    def attr_status_reason(self) -> builtins.str:
+        '''Additional information about the current status.
+
+        :cloudformationAttribute: StatusReason
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrStatusReason"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrTotalBackupStorageSizeInGBs")
+    def attr_total_backup_storage_size_in_g_bs(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The total backup storage used, in gigabytes.
+
+        :cloudformationAttribute: TotalBackupStorageSizeInGBs
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrTotalBackupStorageSizeInGBs"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUsedDataStorageSizeInGBs")
+    def attr_used_data_storage_size_in_g_bs(self) -> jsii.Number:
+        '''The amount of storage used, in gigabytes.
+
+        :cloudformationAttribute: UsedDataStorageSizeInGBs
+        '''
+        return typing.cast(jsii.Number, jsii.get(self, "attrUsedDataStorageSizeInGBs"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUsedDataStorageSizeInTBs")
+    def attr_used_data_storage_size_in_t_bs(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The amount of storage used, in terabytes.
+
+        :cloudformationAttribute: UsedDataStorageSizeInTBs
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrUsedDataStorageSizeInTBs"))
+
+    @builtins.property
+    @jsii.member(jsii_name="autonomousDatabaseRef")
+    def autonomous_database_ref(
+        self,
+    ) -> "_aws_odb_a2fc65b3.AutonomousDatabaseReference":
+        '''A reference to a AutonomousDatabase resource.'''
+        return typing.cast("_aws_odb_a2fc65b3.AutonomousDatabaseReference", jsii.get(self, "autonomousDatabaseRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="adminPasswordSource")
+    def admin_password_source(self) -> typing.Optional[builtins.str]:
+        '''The source of the ADMIN password.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "adminPasswordSource"))
+
+    @admin_password_source.setter
+    def admin_password_source(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__25fa0145e6c9666066b044c9fdbe37b11e28183c64c475ce3d0dec65886ff05c)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "adminPasswordSource", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="adminPasswordSourceConfiguration")
+    def admin_password_source_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty"]]:
+        '''The AWS Secrets Manager configuration for the ADMIN password.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty"]], jsii.get(self, "adminPasswordSourceConfiguration"))
+
+    @admin_password_source_configuration.setter
+    def admin_password_source_configuration(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__96730b326225fc81581b0fbd9f6ca902542ce06c12b5976377aad0cd8fb11931)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "adminPasswordSourceConfiguration", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="allowlistedIps")
+    def allowlisted_ips(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''The client IP access control list (ACL).'''
+        return typing.cast(typing.Optional[typing.List[builtins.str]], jsii.get(self, "allowlistedIps"))
+
+    @allowlisted_ips.setter
+    def allowlisted_ips(
+        self,
+        value: typing.Optional[typing.List[builtins.str]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f2645df4f4c94aace8cc506a90e7bb4b19a3bc27034221eb01b64827d367496d)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "allowlistedIps", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="autonomousMaintenanceScheduleType")
+    def autonomous_maintenance_schedule_type(self) -> typing.Optional[builtins.str]:
+        '''The maintenance schedule type.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "autonomousMaintenanceScheduleType"))
+
+    @autonomous_maintenance_schedule_type.setter
+    def autonomous_maintenance_schedule_type(
+        self,
+        value: typing.Optional[builtins.str],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__45b0def563972bb8254c6e33d9771b87c52835e7c7137a4e1c61a7f697c6d254)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "autonomousMaintenanceScheduleType", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="backupRetentionPeriodInDays")
+    def backup_retention_period_in_days(self) -> typing.Optional[jsii.Number]:
+        '''The retention period for automatic backups, in days.'''
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "backupRetentionPeriodInDays"))
+
+    @backup_retention_period_in_days.setter
+    def backup_retention_period_in_days(
+        self,
+        value: typing.Optional[jsii.Number],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a05e14a6792fea462a5cfae89ae6587af9de5fffb81f86dd0b55ca4fb467332e)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "backupRetentionPeriodInDays", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="byolComputeCountLimit")
+    def byol_compute_count_limit(self) -> typing.Optional[jsii.Number]:
+        '''The maximum compute count that can be used with a bring-your-own-license model.'''
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "byolComputeCountLimit"))
+
+    @byol_compute_count_limit.setter
+    def byol_compute_count_limit(self, value: typing.Optional[jsii.Number]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9fed3b714d5f88b1df6e8d53818598e609f7e377fd836fdc7c658f9763baa0b3)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "byolComputeCountLimit", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="characterSet")
+    def character_set(self) -> typing.Optional[builtins.str]:
+        '''The character set for the Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "characterSet"))
+
+    @character_set.setter
+    def character_set(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__66764396b9f4b117a0555f0ef8ea6797f620df2a754d6897e5ae7dfdfe9b67d3)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "characterSet", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="computeCount")
+    def compute_count(self) -> typing.Optional[jsii.Number]:
+        '''The compute amount (ECPUs) available to the database.'''
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "computeCount"))
+
+    @compute_count.setter
+    def compute_count(self, value: typing.Optional[jsii.Number]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__85732235363d01f7fb34c5129f331b8a42a2c89e549fe9a0e099bf39215e285f)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "computeCount", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="cpuCoreCount")
+    def cpu_core_count(self) -> typing.Optional[jsii.Number]:
+        '''The number of CPU cores (OCPUs) available to the database.'''
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "cpuCoreCount"))
+
+    @cpu_core_count.setter
+    def cpu_core_count(self, value: typing.Optional[jsii.Number]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__00be6497fc98cb7feb11721379106d57981c1ae1a1deb9f1f78fe7003255a439)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "cpuCoreCount", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="customerContactsToSendToOci")
+    def customer_contacts_to_send_to_oci(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.CustomerContactProperty"]]]]:
+        '''The contacts that receive maintenance notifications from Oracle.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.CustomerContactProperty"]]]], jsii.get(self, "customerContactsToSendToOci"))
+
+    @customer_contacts_to_send_to_oci.setter
+    def customer_contacts_to_send_to_oci(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.CustomerContactProperty"]]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b2067860c9d2212746eaf411cfc66eeb1789bc5d9bac5d708d4c90f59f25be7e)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "customerContactsToSendToOci", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="databaseEdition")
+    def database_edition(self) -> typing.Optional[builtins.str]:
+        '''The Oracle Database edition that applies to the Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "databaseEdition"))
+
+    @database_edition.setter
+    def database_edition(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1aea1efc775656b4e2a0d9e686e9ca61a8e0a87052db966036aed0d49561bc78)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "databaseEdition", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="dataStorageSizeInGBs")
+    def data_storage_size_in_g_bs(self) -> typing.Optional[jsii.Number]:
+        '''The quantity of data in the database, in gigabytes.'''
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "dataStorageSizeInGBs"))
+
+    @data_storage_size_in_g_bs.setter
+    def data_storage_size_in_g_bs(self, value: typing.Optional[jsii.Number]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9d4bac442f9b78e00691fc6843b09510aaee9c28a53c767a88d7e1b13dee4d40)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "dataStorageSizeInGBs", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="dataStorageSizeInTBs")
+    def data_storage_size_in_t_bs(self) -> typing.Optional[jsii.Number]:
+        '''The quantity of data in the database, in terabytes.'''
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "dataStorageSizeInTBs"))
+
+    @data_storage_size_in_t_bs.setter
+    def data_storage_size_in_t_bs(self, value: typing.Optional[jsii.Number]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__95fe8310765eb2c86d37302925194fb6f25f082e617b82bd1dea750e44a52641)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "dataStorageSizeInTBs", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="dbName")
+    def db_name(self) -> typing.Optional[builtins.str]:
+        '''The database name.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "dbName"))
+
+    @db_name.setter
+    def db_name(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f2879a294913fac44c6d454fed736ba25ae28863b8005f5adb45a2fcffa8fbc5)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "dbName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="dbToolsDetails")
+    def db_tools_details(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.DatabaseToolProperty"]]]]:
+        '''The database tools configuration.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.DatabaseToolProperty"]]]], jsii.get(self, "dbToolsDetails"))
+
+    @db_tools_details.setter
+    def db_tools_details(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.DatabaseToolProperty"]]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ba4f5762691548bf0fb26d4f6d71d3606b1efe2b1b83565a54e980c3da57b1ee)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "dbToolsDetails", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="dbVersion")
+    def db_version(self) -> typing.Optional[builtins.str]:
+        '''A valid Oracle Database version for Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "dbVersion"))
+
+    @db_version.setter
+    def db_version(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__17e510fc1fbf06f76077a99e4db19ae1e65af79fe552cf8019e91df5742c5521)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "dbVersion", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="dbWorkload")
+    def db_workload(self) -> typing.Optional[builtins.str]:
+        '''The Autonomous Database workload type.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "dbWorkload"))
+
+    @db_workload.setter
+    def db_workload(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__fde57eaa27ad861b5542dc425e1c4e54c94e39842b12043130f3a318f1d8c385)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "dbWorkload", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="displayName")
+    def display_name(self) -> typing.Optional[builtins.str]:
+        '''The user-friendly name for the Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "displayName"))
+
+    @display_name.setter
+    def display_name(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7d32820d974d75bc902a67c6eb6b1578b6ca1f5fa13653e3ac533fcfde6e9550)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "displayName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="encryptionKeyConfiguration")
+    def encryption_key_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.EncryptionKeyConfigurationProperty"]]:
+        '''The customer-managed encryption key configuration for the Autonomous Database.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.EncryptionKeyConfigurationProperty"]], jsii.get(self, "encryptionKeyConfiguration"))
+
+    @encryption_key_configuration.setter
+    def encryption_key_configuration(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.EncryptionKeyConfigurationProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4e93630a7866052ba898d3a330a2b9705808877d2e69585929c4ad60a3699665)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "encryptionKeyConfiguration", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="encryptionKeyProvider")
+    def encryption_key_provider(self) -> typing.Optional[builtins.str]:
+        '''The provider of the encryption key for the Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "encryptionKeyProvider"))
+
+    @encryption_key_provider.setter
+    def encryption_key_provider(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4525043c64fe0df38454c06c9408c87baa61567972d8544246ffac5d823c3861)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "encryptionKeyProvider", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="isAutoScalingEnabled")
+    def is_auto_scaling_enabled(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Indicates whether compute auto scaling is enabled.'''
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], jsii.get(self, "isAutoScalingEnabled"))
+
+    @is_auto_scaling_enabled.setter
+    def is_auto_scaling_enabled(
+        self,
+        value: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c2c5fe0b6cd0a773165d4e567884ea1846119a14c0207f6f4bd93da84d28a09e)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "isAutoScalingEnabled", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="isAutoScalingForStorageEnabled")
+    def is_auto_scaling_for_storage_enabled(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Indicates whether storage auto scaling is enabled.'''
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], jsii.get(self, "isAutoScalingForStorageEnabled"))
+
+    @is_auto_scaling_for_storage_enabled.setter
+    def is_auto_scaling_for_storage_enabled(
+        self,
+        value: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c577d5f1368d5c81d805c0258cbe68c06fddeb6c5cb2d360473d474d9426f86e)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "isAutoScalingForStorageEnabled", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="isBackupRetentionLocked")
+    def is_backup_retention_locked(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Indicates whether the backup retention period is locked.'''
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], jsii.get(self, "isBackupRetentionLocked"))
+
+    @is_backup_retention_locked.setter
+    def is_backup_retention_locked(
+        self,
+        value: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__206dda12538f26370ea74d4d933a7e141f52ee1338e254c23782263f2e36fcc6)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "isBackupRetentionLocked", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="isLocalDataGuardEnabled")
+    def is_local_data_guard_enabled(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Indicates whether local Autonomous Data Guard is enabled.'''
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], jsii.get(self, "isLocalDataGuardEnabled"))
+
+    @is_local_data_guard_enabled.setter
+    def is_local_data_guard_enabled(
+        self,
+        value: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__798bfb9d04c1d37a793dd7aebcc4b83ea5b69ca90ab9129920121856e24e301f)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "isLocalDataGuardEnabled", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="isMtlsConnectionRequired")
+    def is_mtls_connection_required(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Indicates whether the Autonomous Database requires mTLS connections.'''
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], jsii.get(self, "isMtlsConnectionRequired"))
+
+    @is_mtls_connection_required.setter
+    def is_mtls_connection_required(
+        self,
+        value: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8bb5097206e833bcd8742cf5479fbdd95d01a82a29e4f5b53895297a8c7b0612)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "isMtlsConnectionRequired", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="licenseModel")
+    def license_model(self) -> typing.Optional[builtins.str]:
+        '''The Oracle license model that applies to the Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "licenseModel"))
+
+    @license_model.setter
+    def license_model(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__5120afe7ab461e648154cb72d8bb6f3ef5ca21dcdb691d4b1629e744d040407a)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "licenseModel", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="localAdgAutoFailoverMaxDataLossLimit")
+    def local_adg_auto_failover_max_data_loss_limit(
+        self,
+    ) -> typing.Optional[jsii.Number]:
+        '''The maximum data loss limit, in seconds, for local Autonomous Data Guard automatic failover.'''
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "localAdgAutoFailoverMaxDataLossLimit"))
+
+    @local_adg_auto_failover_max_data_loss_limit.setter
+    def local_adg_auto_failover_max_data_loss_limit(
+        self,
+        value: typing.Optional[jsii.Number],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7c600a46f838a4347d166195d2178e6c471661819bb7d2003f03e8faab811473)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "localAdgAutoFailoverMaxDataLossLimit", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="longTermBackupSchedule")
+    def long_term_backup_schedule(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.LongTermBackupScheduleProperty"]]:
+        '''The long-term backup schedule configuration.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.LongTermBackupScheduleProperty"]], jsii.get(self, "longTermBackupSchedule"))
+
+    @long_term_backup_schedule.setter
+    def long_term_backup_schedule(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.LongTermBackupScheduleProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__fb57ede24efe1d0c10d7436244de7e7a5dcdfb003d0399e7852f563a34701ed5)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "longTermBackupSchedule", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="ncharacterSet")
+    def ncharacter_set(self) -> typing.Optional[builtins.str]:
+        '''The national character set for the Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "ncharacterSet"))
+
+    @ncharacter_set.setter
+    def ncharacter_set(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d6304c37562ee9aad1fc6700e35ee0eaa53e10a3ca3ef2821a4291072c928c44)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "ncharacterSet", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="odbNetworkId")
+    def odb_network_id(self) -> typing.Optional[builtins.str]:
+        '''The ID or ARN of the ODB network for the Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "odbNetworkId"))
+
+    @odb_network_id.setter
+    def odb_network_id(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2e790c11788ee79baa3f1d7eb6c0391786368953303e2c489d192cadee8ce18e)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "odbNetworkId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="openMode")
+    def open_mode(self) -> typing.Optional[builtins.str]:
+        '''The open mode of the Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "openMode"))
+
+    @open_mode.setter
+    def open_mode(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__554037423303c26d40f63db8aa3ff5bc36ff430b1c81476c1db4ae5c0ea2aaab)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "openMode", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="permissionLevel")
+    def permission_level(self) -> typing.Optional[builtins.str]:
+        '''The permission level of the Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "permissionLevel"))
+
+    @permission_level.setter
+    def permission_level(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1e3170035eea5d1b6fd605f48e3c20f0e9c169ed68a07c8375f2e71db2b4d5fe)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "permissionLevel", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="privateEndpointIp")
+    def private_endpoint_ip(self) -> typing.Optional[builtins.str]:
+        '''The private endpoint IP address for the Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "privateEndpointIp"))
+
+    @private_endpoint_ip.setter
+    def private_endpoint_ip(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__843be9d8306f74653d2d9187d408e318de7ed54f94d4499c6fdc50b37caec37e)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "privateEndpointIp", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="privateEndpointLabel")
+    def private_endpoint_label(self) -> typing.Optional[builtins.str]:
+        '''The private endpoint label for the Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "privateEndpointLabel"))
+
+    @private_endpoint_label.setter
+    def private_endpoint_label(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c58e0ed3e40f38ad1737b8bded99fea849db0382908a5e66f526be07e380ee3b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "privateEndpointLabel", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="resourcePoolLeaderId")
+    def resource_pool_leader_id(self) -> typing.Optional[builtins.str]:
+        '''The ID or ARN of the elastic resource pool leader.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "resourcePoolLeaderId"))
+
+    @resource_pool_leader_id.setter
+    def resource_pool_leader_id(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__cccdf1f0f62e2f338b3a5e80c30cbe9993bcbe69fd1398178d07fc6f5ed53abe)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "resourcePoolLeaderId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="resourcePoolSummary")
+    def resource_pool_summary(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.ResourcePoolSummaryProperty"]]:
+        '''Summary information about the elastic resource pool.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.ResourcePoolSummaryProperty"]], jsii.get(self, "resourcePoolSummary"))
+
+    @resource_pool_summary.setter
+    def resource_pool_summary(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.ResourcePoolSummaryProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c8447a08f83b0840b9ae7cfd2cf9f3d38f10be5279f6299c75ae5925f363102c)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "resourcePoolSummary", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="scheduledOperations")
+    def scheduled_operations(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.ScheduledOperationDetailsProperty"]]]]:
+        '''The scheduled start and stop times for the Autonomous Database.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.ScheduledOperationDetailsProperty"]]]], jsii.get(self, "scheduledOperations"))
+
+    @scheduled_operations.setter
+    def scheduled_operations(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.ScheduledOperationDetailsProperty"]]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0135d36a74bf80ced751b9c4e7c4911ff52eb0f0b2f412432ba6de53a9058c42)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "scheduledOperations", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="source")
+    def source(self) -> typing.Optional[builtins.str]:
+        '''The source from which to create the Autonomous Database.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "source"))
+
+    @source.setter
+    def source(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b854f3b60cb40a3060d25b5385efb67a8158401a5f0e02434f6d594b241a4e97)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "source", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="sourceConfiguration")
+    def source_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.SourceConfigurationProperty"]]:
+        '''The source configuration used to create the Autonomous Database from an existing database, a backup, or a cross-Region peer.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.SourceConfigurationProperty"]], jsii.get(self, "sourceConfiguration"))
+
+    @source_configuration.setter
+    def source_configuration(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.SourceConfigurationProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0a543bf30486887e8629fb2f37a61a4feeb14e8c9c27d8d86f23c585fb85d068)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "sourceConfiguration", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="standbyAllowlistedIps")
+    def standby_allowlisted_ips(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''The client IP access control list for the standby database.'''
+        return typing.cast(typing.Optional[typing.List[builtins.str]], jsii.get(self, "standbyAllowlistedIps"))
+
+    @standby_allowlisted_ips.setter
+    def standby_allowlisted_ips(
+        self,
+        value: typing.Optional[typing.List[builtins.str]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a69b107ddcd5c7009fbdf123e2993c0013c366d01b53c6f13fd4c40647e18ff6)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "standbyAllowlistedIps", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="standbyAllowlistedIpsSource")
+    def standby_allowlisted_ips_source(self) -> typing.Optional[builtins.str]:
+        '''The source of the standby access control list.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "standbyAllowlistedIpsSource"))
+
+    @standby_allowlisted_ips_source.setter
+    def standby_allowlisted_ips_source(
+        self,
+        value: typing.Optional[builtins.str],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b86d07212dd85c77b8f0230b1381d14939051b122b3b7606edad5b98e3c890ee)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "standbyAllowlistedIpsSource", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''The list of resource tags applied to the Autonomous Database.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__67c51cffb5590644b1e00fec2c19bff2866462f1afe972c80da061032c770e3c)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "secret_arn": "secretArn",
+            "external_id_type": "externalIdType",
+            "iam_role_arn": "iamRoleArn",
+        },
+    )
+    class AdminPasswordSourceConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            secret_arn: builtins.str,
+            external_id_type: typing.Optional[builtins.str] = None,
+            iam_role_arn: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The AWS Secrets Manager configuration for the ADMIN password.
+
+            :param secret_arn: The ARN of the AWS Secrets Manager secret that contains the ADMIN password.
+            :param external_id_type: The type of external ID used for the role assumption.
+            :param iam_role_arn: The ARN of the IAM role that grants access to the secret.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-adminpasswordsourceconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                admin_password_source_configuration_property = odb.CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty(
+                    secret_arn="secretArn",
+                
+                    # the properties below are optional
+                    external_id_type="externalIdType",
+                    iam_role_arn="iamRoleArn"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__68be300f258d53bb774aeb1c62377cecf37500178ca8543e7b731ef359776dd2)
+                check_type(argname="argument secret_arn", value=secret_arn, expected_type=type_hints["secret_arn"])
+                check_type(argname="argument external_id_type", value=external_id_type, expected_type=type_hints["external_id_type"])
+                check_type(argname="argument iam_role_arn", value=iam_role_arn, expected_type=type_hints["iam_role_arn"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "secret_arn": secret_arn,
+            }
+            if external_id_type is not None:
+                self._values["external_id_type"] = external_id_type
+            if iam_role_arn is not None:
+                self._values["iam_role_arn"] = iam_role_arn
+
+        @builtins.property
+        def secret_arn(self) -> builtins.str:
+            '''The ARN of the AWS Secrets Manager secret that contains the ADMIN password.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-adminpasswordsourceconfiguration.html#cfn-odb-autonomousdatabase-adminpasswordsourceconfiguration-secretarn
+            '''
+            result = self._values.get("secret_arn")
+            assert result is not None, "Required property 'secret_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def external_id_type(self) -> typing.Optional[builtins.str]:
+            '''The type of external ID used for the role assumption.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-adminpasswordsourceconfiguration.html#cfn-odb-autonomousdatabase-adminpasswordsourceconfiguration-externalidtype
+            '''
+            result = self._values.get("external_id_type")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def iam_role_arn(self) -> typing.Optional[builtins.str]:
+            '''The ARN of the IAM role that grants access to the secret.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-adminpasswordsourceconfiguration.html#cfn-odb-autonomousdatabase-adminpasswordsourceconfiguration-iamrolearn
+            '''
+            result = self._values.get("iam_role_arn")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AdminPasswordSourceConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.AutonomousDatabaseApexProperty",
+        jsii_struct_bases=[],
+        name_mapping={"apex_version": "apexVersion", "ords_version": "ordsVersion"},
+    )
+    class AutonomousDatabaseApexProperty:
+        def __init__(
+            self,
+            *,
+            apex_version: typing.Optional[builtins.str] = None,
+            ords_version: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Oracle APEX Application Development details.
+
+            :param apex_version: The Oracle APEX version.
+            :param ords_version: The Oracle REST Data Services (ORDS) version.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseapex.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                autonomous_database_apex_property = odb.CfnAutonomousDatabase.AutonomousDatabaseApexProperty(
+                    apex_version="apexVersion",
+                    ords_version="ordsVersion"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__8f6d946e0678c915c9eeb448bb6f46f7edf895f754f2c4dc706c26f396628fb2)
+                check_type(argname="argument apex_version", value=apex_version, expected_type=type_hints["apex_version"])
+                check_type(argname="argument ords_version", value=ords_version, expected_type=type_hints["ords_version"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if apex_version is not None:
+                self._values["apex_version"] = apex_version
+            if ords_version is not None:
+                self._values["ords_version"] = ords_version
+
+        @builtins.property
+        def apex_version(self) -> typing.Optional[builtins.str]:
+            '''The Oracle APEX version.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseapex.html#cfn-odb-autonomousdatabase-autonomousdatabaseapex-apexversion
+            '''
+            result = self._values.get("apex_version")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def ords_version(self) -> typing.Optional[builtins.str]:
+            '''The Oracle REST Data Services (ORDS) version.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseapex.html#cfn-odb-autonomousdatabase-autonomousdatabaseapex-ordsversion
+            '''
+            result = self._values.get("ords_version")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AutonomousDatabaseApexProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.AutonomousDatabaseConnectionStringsProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "dedicated": "dedicated",
+            "high": "high",
+            "low": "low",
+            "medium": "medium",
+        },
+    )
+    class AutonomousDatabaseConnectionStringsProperty:
+        def __init__(
+            self,
+            *,
+            dedicated: typing.Optional[builtins.str] = None,
+            high: typing.Optional[builtins.str] = None,
+            low: typing.Optional[builtins.str] = None,
+            medium: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The connection strings for the Autonomous Database.
+
+            :param dedicated: The dedicated connection string.
+            :param high: The high connection string.
+            :param low: The low connection string.
+            :param medium: The medium connection string.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseconnectionstrings.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                autonomous_database_connection_strings_property = odb.CfnAutonomousDatabase.AutonomousDatabaseConnectionStringsProperty(
+                    dedicated="dedicated",
+                    high="high",
+                    low="low",
+                    medium="medium"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__01577fb6e8db6343b94ab0c0baa66bd6f6bd29a3dbcb7b74ec49090fdab9c7ff)
+                check_type(argname="argument dedicated", value=dedicated, expected_type=type_hints["dedicated"])
+                check_type(argname="argument high", value=high, expected_type=type_hints["high"])
+                check_type(argname="argument low", value=low, expected_type=type_hints["low"])
+                check_type(argname="argument medium", value=medium, expected_type=type_hints["medium"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if dedicated is not None:
+                self._values["dedicated"] = dedicated
+            if high is not None:
+                self._values["high"] = high
+            if low is not None:
+                self._values["low"] = low
+            if medium is not None:
+                self._values["medium"] = medium
+
+        @builtins.property
+        def dedicated(self) -> typing.Optional[builtins.str]:
+            '''The dedicated connection string.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseconnectionstrings.html#cfn-odb-autonomousdatabase-autonomousdatabaseconnectionstrings-dedicated
+            '''
+            result = self._values.get("dedicated")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def high(self) -> typing.Optional[builtins.str]:
+            '''The high connection string.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseconnectionstrings.html#cfn-odb-autonomousdatabase-autonomousdatabaseconnectionstrings-high
+            '''
+            result = self._values.get("high")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def low(self) -> typing.Optional[builtins.str]:
+            '''The low connection string.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseconnectionstrings.html#cfn-odb-autonomousdatabase-autonomousdatabaseconnectionstrings-low
+            '''
+            result = self._values.get("low")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def medium(self) -> typing.Optional[builtins.str]:
+            '''The medium connection string.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseconnectionstrings.html#cfn-odb-autonomousdatabase-autonomousdatabaseconnectionstrings-medium
+            '''
+            result = self._values.get("medium")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AutonomousDatabaseConnectionStringsProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.AutonomousDatabaseConnectionUrlsProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "apex_url": "apexUrl",
+            "graph_studio_url": "graphStudioUrl",
+            "machine_learning_notebook_url": "machineLearningNotebookUrl",
+            "mongo_db_url": "mongoDbUrl",
+            "ords_url": "ordsUrl",
+            "sql_dev_web_url": "sqlDevWebUrl",
+        },
+    )
+    class AutonomousDatabaseConnectionUrlsProperty:
+        def __init__(
+            self,
+            *,
+            apex_url: typing.Optional[builtins.str] = None,
+            graph_studio_url: typing.Optional[builtins.str] = None,
+            machine_learning_notebook_url: typing.Optional[builtins.str] = None,
+            mongo_db_url: typing.Optional[builtins.str] = None,
+            ords_url: typing.Optional[builtins.str] = None,
+            sql_dev_web_url: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The connection URLs for the Autonomous Database.
+
+            :param apex_url: The Oracle Application Express (APEX) URL.
+            :param graph_studio_url: The Graph Studio URL.
+            :param machine_learning_notebook_url: The Machine Learning Notebook URL.
+            :param mongo_db_url: The MongoDB API URL.
+            :param ords_url: The Oracle REST Data Services (ORDS) URL.
+            :param sql_dev_web_url: The SQL Developer Web URL.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseconnectionurls.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                autonomous_database_connection_urls_property = odb.CfnAutonomousDatabase.AutonomousDatabaseConnectionUrlsProperty(
+                    apex_url="apexUrl",
+                    graph_studio_url="graphStudioUrl",
+                    machine_learning_notebook_url="machineLearningNotebookUrl",
+                    mongo_db_url="mongoDbUrl",
+                    ords_url="ordsUrl",
+                    sql_dev_web_url="sqlDevWebUrl"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__a0814937d59c18c9de22efe71c17323e190eea6af8ee8bb37c7755f5ac79a183)
+                check_type(argname="argument apex_url", value=apex_url, expected_type=type_hints["apex_url"])
+                check_type(argname="argument graph_studio_url", value=graph_studio_url, expected_type=type_hints["graph_studio_url"])
+                check_type(argname="argument machine_learning_notebook_url", value=machine_learning_notebook_url, expected_type=type_hints["machine_learning_notebook_url"])
+                check_type(argname="argument mongo_db_url", value=mongo_db_url, expected_type=type_hints["mongo_db_url"])
+                check_type(argname="argument ords_url", value=ords_url, expected_type=type_hints["ords_url"])
+                check_type(argname="argument sql_dev_web_url", value=sql_dev_web_url, expected_type=type_hints["sql_dev_web_url"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if apex_url is not None:
+                self._values["apex_url"] = apex_url
+            if graph_studio_url is not None:
+                self._values["graph_studio_url"] = graph_studio_url
+            if machine_learning_notebook_url is not None:
+                self._values["machine_learning_notebook_url"] = machine_learning_notebook_url
+            if mongo_db_url is not None:
+                self._values["mongo_db_url"] = mongo_db_url
+            if ords_url is not None:
+                self._values["ords_url"] = ords_url
+            if sql_dev_web_url is not None:
+                self._values["sql_dev_web_url"] = sql_dev_web_url
+
+        @builtins.property
+        def apex_url(self) -> typing.Optional[builtins.str]:
+            '''The Oracle Application Express (APEX) URL.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseconnectionurls.html#cfn-odb-autonomousdatabase-autonomousdatabaseconnectionurls-apexurl
+            '''
+            result = self._values.get("apex_url")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def graph_studio_url(self) -> typing.Optional[builtins.str]:
+            '''The Graph Studio URL.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseconnectionurls.html#cfn-odb-autonomousdatabase-autonomousdatabaseconnectionurls-graphstudiourl
+            '''
+            result = self._values.get("graph_studio_url")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def machine_learning_notebook_url(self) -> typing.Optional[builtins.str]:
+            '''The Machine Learning Notebook URL.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseconnectionurls.html#cfn-odb-autonomousdatabase-autonomousdatabaseconnectionurls-machinelearningnotebookurl
+            '''
+            result = self._values.get("machine_learning_notebook_url")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def mongo_db_url(self) -> typing.Optional[builtins.str]:
+            '''The MongoDB API URL.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseconnectionurls.html#cfn-odb-autonomousdatabase-autonomousdatabaseconnectionurls-mongodburl
+            '''
+            result = self._values.get("mongo_db_url")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def ords_url(self) -> typing.Optional[builtins.str]:
+            '''The Oracle REST Data Services (ORDS) URL.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseconnectionurls.html#cfn-odb-autonomousdatabase-autonomousdatabaseconnectionurls-ordsurl
+            '''
+            result = self._values.get("ords_url")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def sql_dev_web_url(self) -> typing.Optional[builtins.str]:
+            '''The SQL Developer Web URL.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-autonomousdatabaseconnectionurls.html#cfn-odb-autonomousdatabase-autonomousdatabaseconnectionurls-sqldevweburl
+            '''
+            result = self._values.get("sql_dev_web_url")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AutonomousDatabaseConnectionUrlsProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.AwsEncryptionKeyConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "external_id_type": "externalIdType",
+            "iam_role_arn": "iamRoleArn",
+            "kms_key_id": "kmsKeyId",
+        },
+    )
+    class AwsEncryptionKeyConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            external_id_type: typing.Optional[builtins.str] = None,
+            iam_role_arn: typing.Optional[builtins.str] = None,
+            kms_key_id: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The AWS KMS encryption key configuration for the Autonomous Database.
+
+            :param external_id_type: The type of external ID used for the role assumption.
+            :param iam_role_arn: The ARN of the IAM role that grants access to the AWS KMS key.
+            :param kms_key_id: The ID or ARN of the AWS KMS key.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-awsencryptionkeyconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                aws_encryption_key_configuration_property = odb.CfnAutonomousDatabase.AwsEncryptionKeyConfigurationProperty(
+                    external_id_type="externalIdType",
+                    iam_role_arn="iamRoleArn",
+                    kms_key_id="kmsKeyId"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__f01316b31d2651819e5df6b7c86d6f87eb92cf104800d9c1f95564c51c29e985)
+                check_type(argname="argument external_id_type", value=external_id_type, expected_type=type_hints["external_id_type"])
+                check_type(argname="argument iam_role_arn", value=iam_role_arn, expected_type=type_hints["iam_role_arn"])
+                check_type(argname="argument kms_key_id", value=kms_key_id, expected_type=type_hints["kms_key_id"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if external_id_type is not None:
+                self._values["external_id_type"] = external_id_type
+            if iam_role_arn is not None:
+                self._values["iam_role_arn"] = iam_role_arn
+            if kms_key_id is not None:
+                self._values["kms_key_id"] = kms_key_id
+
+        @builtins.property
+        def external_id_type(self) -> typing.Optional[builtins.str]:
+            '''The type of external ID used for the role assumption.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-awsencryptionkeyconfiguration.html#cfn-odb-autonomousdatabase-awsencryptionkeyconfiguration-externalidtype
+            '''
+            result = self._values.get("external_id_type")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def iam_role_arn(self) -> typing.Optional[builtins.str]:
+            '''The ARN of the IAM role that grants access to the AWS KMS key.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-awsencryptionkeyconfiguration.html#cfn-odb-autonomousdatabase-awsencryptionkeyconfiguration-iamrolearn
+            '''
+            result = self._values.get("iam_role_arn")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def kms_key_id(self) -> typing.Optional[builtins.str]:
+            '''The ID or ARN of the AWS KMS key.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-awsencryptionkeyconfiguration.html#cfn-odb-autonomousdatabase-awsencryptionkeyconfiguration-kmskeyid
+            '''
+            result = self._values.get("kms_key_id")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AwsEncryptionKeyConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.CloneToRefreshableConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "source_autonomous_database_id": "sourceAutonomousDatabaseId",
+            "auto_refresh_frequency_in_seconds": "autoRefreshFrequencyInSeconds",
+            "auto_refresh_point_lag_in_seconds": "autoRefreshPointLagInSeconds",
+            "clone_type": "cloneType",
+            "open_mode": "openMode",
+            "refreshable_mode": "refreshableMode",
+            "time_of_auto_refresh_start": "timeOfAutoRefreshStart",
+        },
+    )
+    class CloneToRefreshableConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            source_autonomous_database_id: builtins.str,
+            auto_refresh_frequency_in_seconds: typing.Optional[jsii.Number] = None,
+            auto_refresh_point_lag_in_seconds: typing.Optional[jsii.Number] = None,
+            clone_type: typing.Optional[builtins.str] = None,
+            open_mode: typing.Optional[builtins.str] = None,
+            refreshable_mode: typing.Optional[builtins.str] = None,
+            time_of_auto_refresh_start: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Configuration for creating a refreshable clone.
+
+            :param source_autonomous_database_id: The ID or ARN of the source Autonomous Database.
+            :param auto_refresh_frequency_in_seconds: The frequency of automatic refresh, in seconds.
+            :param auto_refresh_point_lag_in_seconds: The maximum lag for automatic refresh, in seconds.
+            :param clone_type: The type of clone to create.
+            :param open_mode: The open mode of the clone.
+            :param refreshable_mode: The refresh mode of the clone.
+            :param time_of_auto_refresh_start: The time at which automatic refresh starts.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-clonetorefreshableconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                clone_to_refreshable_configuration_property = odb.CfnAutonomousDatabase.CloneToRefreshableConfigurationProperty(
+                    source_autonomous_database_id="sourceAutonomousDatabaseId",
+                
+                    # the properties below are optional
+                    auto_refresh_frequency_in_seconds=123,
+                    auto_refresh_point_lag_in_seconds=123,
+                    clone_type="cloneType",
+                    open_mode="openMode",
+                    refreshable_mode="refreshableMode",
+                    time_of_auto_refresh_start="timeOfAutoRefreshStart"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__a42eecb2a5a4a96c3ac7ce938f91565fd418e620cbc7cd796158c03774958cde)
+                check_type(argname="argument source_autonomous_database_id", value=source_autonomous_database_id, expected_type=type_hints["source_autonomous_database_id"])
+                check_type(argname="argument auto_refresh_frequency_in_seconds", value=auto_refresh_frequency_in_seconds, expected_type=type_hints["auto_refresh_frequency_in_seconds"])
+                check_type(argname="argument auto_refresh_point_lag_in_seconds", value=auto_refresh_point_lag_in_seconds, expected_type=type_hints["auto_refresh_point_lag_in_seconds"])
+                check_type(argname="argument clone_type", value=clone_type, expected_type=type_hints["clone_type"])
+                check_type(argname="argument open_mode", value=open_mode, expected_type=type_hints["open_mode"])
+                check_type(argname="argument refreshable_mode", value=refreshable_mode, expected_type=type_hints["refreshable_mode"])
+                check_type(argname="argument time_of_auto_refresh_start", value=time_of_auto_refresh_start, expected_type=type_hints["time_of_auto_refresh_start"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "source_autonomous_database_id": source_autonomous_database_id,
+            }
+            if auto_refresh_frequency_in_seconds is not None:
+                self._values["auto_refresh_frequency_in_seconds"] = auto_refresh_frequency_in_seconds
+            if auto_refresh_point_lag_in_seconds is not None:
+                self._values["auto_refresh_point_lag_in_seconds"] = auto_refresh_point_lag_in_seconds
+            if clone_type is not None:
+                self._values["clone_type"] = clone_type
+            if open_mode is not None:
+                self._values["open_mode"] = open_mode
+            if refreshable_mode is not None:
+                self._values["refreshable_mode"] = refreshable_mode
+            if time_of_auto_refresh_start is not None:
+                self._values["time_of_auto_refresh_start"] = time_of_auto_refresh_start
+
+        @builtins.property
+        def source_autonomous_database_id(self) -> builtins.str:
+            '''The ID or ARN of the source Autonomous Database.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-clonetorefreshableconfiguration.html#cfn-odb-autonomousdatabase-clonetorefreshableconfiguration-sourceautonomousdatabaseid
+            '''
+            result = self._values.get("source_autonomous_database_id")
+            assert result is not None, "Required property 'source_autonomous_database_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def auto_refresh_frequency_in_seconds(self) -> typing.Optional[jsii.Number]:
+            '''The frequency of automatic refresh, in seconds.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-clonetorefreshableconfiguration.html#cfn-odb-autonomousdatabase-clonetorefreshableconfiguration-autorefreshfrequencyinseconds
+            '''
+            result = self._values.get("auto_refresh_frequency_in_seconds")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def auto_refresh_point_lag_in_seconds(self) -> typing.Optional[jsii.Number]:
+            '''The maximum lag for automatic refresh, in seconds.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-clonetorefreshableconfiguration.html#cfn-odb-autonomousdatabase-clonetorefreshableconfiguration-autorefreshpointlaginseconds
+            '''
+            result = self._values.get("auto_refresh_point_lag_in_seconds")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def clone_type(self) -> typing.Optional[builtins.str]:
+            '''The type of clone to create.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-clonetorefreshableconfiguration.html#cfn-odb-autonomousdatabase-clonetorefreshableconfiguration-clonetype
+            '''
+            result = self._values.get("clone_type")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def open_mode(self) -> typing.Optional[builtins.str]:
+            '''The open mode of the clone.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-clonetorefreshableconfiguration.html#cfn-odb-autonomousdatabase-clonetorefreshableconfiguration-openmode
+            '''
+            result = self._values.get("open_mode")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def refreshable_mode(self) -> typing.Optional[builtins.str]:
+            '''The refresh mode of the clone.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-clonetorefreshableconfiguration.html#cfn-odb-autonomousdatabase-clonetorefreshableconfiguration-refreshablemode
+            '''
+            result = self._values.get("refreshable_mode")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def time_of_auto_refresh_start(self) -> typing.Optional[builtins.str]:
+            '''The time at which automatic refresh starts.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-clonetorefreshableconfiguration.html#cfn-odb-autonomousdatabase-clonetorefreshableconfiguration-timeofautorefreshstart
+            '''
+            result = self._values.get("time_of_auto_refresh_start")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CloneToRefreshableConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.CrossRegionDataGuardConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"source_autonomous_database_arn": "sourceAutonomousDatabaseArn"},
+    )
+    class CrossRegionDataGuardConfigurationProperty:
+        def __init__(self, *, source_autonomous_database_arn: builtins.str) -> None:
+            '''Configuration for creating a cross-Region Autonomous Data Guard standby.
+
+            :param source_autonomous_database_arn: The ARN of the source Autonomous Database.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-crossregiondataguardconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                cross_region_data_guard_configuration_property = odb.CfnAutonomousDatabase.CrossRegionDataGuardConfigurationProperty(
+                    source_autonomous_database_arn="sourceAutonomousDatabaseArn"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__732aa04c897d84e783a53ff01bcff073169dfbdc479731e92baa3ec428b00d28)
+                check_type(argname="argument source_autonomous_database_arn", value=source_autonomous_database_arn, expected_type=type_hints["source_autonomous_database_arn"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "source_autonomous_database_arn": source_autonomous_database_arn,
+            }
+
+        @builtins.property
+        def source_autonomous_database_arn(self) -> builtins.str:
+            '''The ARN of the source Autonomous Database.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-crossregiondataguardconfiguration.html#cfn-odb-autonomousdatabase-crossregiondataguardconfiguration-sourceautonomousdatabasearn
+            '''
+            result = self._values.get("source_autonomous_database_arn")
+            assert result is not None, "Required property 'source_autonomous_database_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CrossRegionDataGuardConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.CrossRegionDisasterRecoveryConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "remote_disaster_recovery_type": "remoteDisasterRecoveryType",
+            "source_autonomous_database_arn": "sourceAutonomousDatabaseArn",
+            "is_replicate_automatic_backups": "isReplicateAutomaticBackups",
+        },
+    )
+    class CrossRegionDisasterRecoveryConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            remote_disaster_recovery_type: builtins.str,
+            source_autonomous_database_arn: builtins.str,
+            is_replicate_automatic_backups: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        ) -> None:
+            '''Configuration for creating a cross-Region disaster recovery peer.
+
+            :param remote_disaster_recovery_type: The type of disaster recovery.
+            :param source_autonomous_database_arn: The ARN of the source Autonomous Database.
+            :param is_replicate_automatic_backups: Indicates whether automatic backups are replicated to the peer.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-crossregiondisasterrecoveryconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                cross_region_disaster_recovery_configuration_property = odb.CfnAutonomousDatabase.CrossRegionDisasterRecoveryConfigurationProperty(
+                    remote_disaster_recovery_type="remoteDisasterRecoveryType",
+                    source_autonomous_database_arn="sourceAutonomousDatabaseArn",
+                
+                    # the properties below are optional
+                    is_replicate_automatic_backups=False
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__efda20261e9bbbfe9a16bf6b060d1101ed2fdaa4e882cfd0058ec4271880d8cd)
+                check_type(argname="argument remote_disaster_recovery_type", value=remote_disaster_recovery_type, expected_type=type_hints["remote_disaster_recovery_type"])
+                check_type(argname="argument source_autonomous_database_arn", value=source_autonomous_database_arn, expected_type=type_hints["source_autonomous_database_arn"])
+                check_type(argname="argument is_replicate_automatic_backups", value=is_replicate_automatic_backups, expected_type=type_hints["is_replicate_automatic_backups"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "remote_disaster_recovery_type": remote_disaster_recovery_type,
+                "source_autonomous_database_arn": source_autonomous_database_arn,
+            }
+            if is_replicate_automatic_backups is not None:
+                self._values["is_replicate_automatic_backups"] = is_replicate_automatic_backups
+
+        @builtins.property
+        def remote_disaster_recovery_type(self) -> builtins.str:
+            '''The type of disaster recovery.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-crossregiondisasterrecoveryconfiguration.html#cfn-odb-autonomousdatabase-crossregiondisasterrecoveryconfiguration-remotedisasterrecoverytype
+            '''
+            result = self._values.get("remote_disaster_recovery_type")
+            assert result is not None, "Required property 'remote_disaster_recovery_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def source_autonomous_database_arn(self) -> builtins.str:
+            '''The ARN of the source Autonomous Database.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-crossregiondisasterrecoveryconfiguration.html#cfn-odb-autonomousdatabase-crossregiondisasterrecoveryconfiguration-sourceautonomousdatabasearn
+            '''
+            result = self._values.get("source_autonomous_database_arn")
+            assert result is not None, "Required property 'source_autonomous_database_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def is_replicate_automatic_backups(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Indicates whether automatic backups are replicated to the peer.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-crossregiondisasterrecoveryconfiguration.html#cfn-odb-autonomousdatabase-crossregiondisasterrecoveryconfiguration-isreplicateautomaticbackups
+            '''
+            result = self._values.get("is_replicate_automatic_backups")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CrossRegionDisasterRecoveryConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.CustomerContactProperty",
+        jsii_struct_bases=[],
+        name_mapping={"email": "email"},
+    )
+    class CustomerContactProperty:
+        def __init__(self, *, email: typing.Optional[builtins.str] = None) -> None:
+            '''A contact to receive notification from Oracle about maintenance updates.
+
+            :param email: The email address of the contact.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-customercontact.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                customer_contact_property = odb.CfnAutonomousDatabase.CustomerContactProperty(
+                    email="email"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__744d88d9ab3e8093ae6ce85cec2471dc879e030799d7fe426fcf713b0ee429cf)
+                check_type(argname="argument email", value=email, expected_type=type_hints["email"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if email is not None:
+                self._values["email"] = email
+
+        @builtins.property
+        def email(self) -> typing.Optional[builtins.str]:
+            '''The email address of the contact.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-customercontact.html#cfn-odb-autonomousdatabase-customercontact-email
+            '''
+            result = self._values.get("email")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CustomerContactProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.DatabaseCloneConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "clone_type": "cloneType",
+            "source_autonomous_database_id": "sourceAutonomousDatabaseId",
+        },
+    )
+    class DatabaseCloneConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            clone_type: builtins.str,
+            source_autonomous_database_id: builtins.str,
+        ) -> None:
+            '''Configuration for cloning an existing Autonomous Database.
+
+            :param clone_type: The type of clone to create.
+            :param source_autonomous_database_id: The ID or ARN of the source Autonomous Database to clone from.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-databasecloneconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                database_clone_configuration_property = odb.CfnAutonomousDatabase.DatabaseCloneConfigurationProperty(
+                    clone_type="cloneType",
+                    source_autonomous_database_id="sourceAutonomousDatabaseId"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__062a6cb1443bd1eaf8faeaa3dc93f668f4a91ad42451899601fd80b42f8e1a9b)
+                check_type(argname="argument clone_type", value=clone_type, expected_type=type_hints["clone_type"])
+                check_type(argname="argument source_autonomous_database_id", value=source_autonomous_database_id, expected_type=type_hints["source_autonomous_database_id"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "clone_type": clone_type,
+                "source_autonomous_database_id": source_autonomous_database_id,
+            }
+
+        @builtins.property
+        def clone_type(self) -> builtins.str:
+            '''The type of clone to create.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-databasecloneconfiguration.html#cfn-odb-autonomousdatabase-databasecloneconfiguration-clonetype
+            '''
+            result = self._values.get("clone_type")
+            assert result is not None, "Required property 'clone_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def source_autonomous_database_id(self) -> builtins.str:
+            '''The ID or ARN of the source Autonomous Database to clone from.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-databasecloneconfiguration.html#cfn-odb-autonomousdatabase-databasecloneconfiguration-sourceautonomousdatabaseid
+            '''
+            result = self._values.get("source_autonomous_database_id")
+            assert result is not None, "Required property 'source_autonomous_database_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DatabaseCloneConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.DatabaseStandbySummaryProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "lag_time_in_seconds": "lagTimeInSeconds",
+            "status": "status",
+            "status_reason": "statusReason",
+        },
+    )
+    class DatabaseStandbySummaryProperty:
+        def __init__(
+            self,
+            *,
+            lag_time_in_seconds: typing.Optional[jsii.Number] = None,
+            status: typing.Optional[builtins.str] = None,
+            status_reason: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Summary information about the standby database.
+
+            :param lag_time_in_seconds: The lag time, in seconds.
+            :param status: The current status of the standby database.
+            :param status_reason: Additional information about the status.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-databasestandbysummary.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                database_standby_summary_property = odb.CfnAutonomousDatabase.DatabaseStandbySummaryProperty(
+                    lag_time_in_seconds=123,
+                    status="status",
+                    status_reason="statusReason"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__accf17674391956b07f53ef85e10f580b07654713035e27a5750ec51453424bc)
+                check_type(argname="argument lag_time_in_seconds", value=lag_time_in_seconds, expected_type=type_hints["lag_time_in_seconds"])
+                check_type(argname="argument status", value=status, expected_type=type_hints["status"])
+                check_type(argname="argument status_reason", value=status_reason, expected_type=type_hints["status_reason"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if lag_time_in_seconds is not None:
+                self._values["lag_time_in_seconds"] = lag_time_in_seconds
+            if status is not None:
+                self._values["status"] = status
+            if status_reason is not None:
+                self._values["status_reason"] = status_reason
+
+        @builtins.property
+        def lag_time_in_seconds(self) -> typing.Optional[jsii.Number]:
+            '''The lag time, in seconds.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-databasestandbysummary.html#cfn-odb-autonomousdatabase-databasestandbysummary-lagtimeinseconds
+            '''
+            result = self._values.get("lag_time_in_seconds")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def status(self) -> typing.Optional[builtins.str]:
+            '''The current status of the standby database.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-databasestandbysummary.html#cfn-odb-autonomousdatabase-databasestandbysummary-status
+            '''
+            result = self._values.get("status")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def status_reason(self) -> typing.Optional[builtins.str]:
+            '''Additional information about the status.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-databasestandbysummary.html#cfn-odb-autonomousdatabase-databasestandbysummary-statusreason
+            '''
+            result = self._values.get("status_reason")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DatabaseStandbySummaryProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.DatabaseToolProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "compute_count": "computeCount",
+            "is_enabled": "isEnabled",
+            "max_idle_time_in_minutes": "maxIdleTimeInMinutes",
+            "name": "name",
+        },
+    )
+    class DatabaseToolProperty:
+        def __init__(
+            self,
+            *,
+            compute_count: typing.Optional[jsii.Number] = None,
+            is_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            max_idle_time_in_minutes: typing.Optional[jsii.Number] = None,
+            name: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Information about a database tool.
+
+            :param compute_count: The compute count for the tool.
+            :param is_enabled: Indicates whether the tool is enabled.
+            :param max_idle_time_in_minutes: The maximum idle time, in minutes.
+            :param name: The name of the database tool.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-databasetool.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                database_tool_property = odb.CfnAutonomousDatabase.DatabaseToolProperty(
+                    compute_count=123,
+                    is_enabled=False,
+                    max_idle_time_in_minutes=123,
+                    name="name"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__7aab5ac27f6a469944c5cbdfeb20abf0cc7f75990cfda9588a95b98c0fe01e36)
+                check_type(argname="argument compute_count", value=compute_count, expected_type=type_hints["compute_count"])
+                check_type(argname="argument is_enabled", value=is_enabled, expected_type=type_hints["is_enabled"])
+                check_type(argname="argument max_idle_time_in_minutes", value=max_idle_time_in_minutes, expected_type=type_hints["max_idle_time_in_minutes"])
+                check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if compute_count is not None:
+                self._values["compute_count"] = compute_count
+            if is_enabled is not None:
+                self._values["is_enabled"] = is_enabled
+            if max_idle_time_in_minutes is not None:
+                self._values["max_idle_time_in_minutes"] = max_idle_time_in_minutes
+            if name is not None:
+                self._values["name"] = name
+
+        @builtins.property
+        def compute_count(self) -> typing.Optional[jsii.Number]:
+            '''The compute count for the tool.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-databasetool.html#cfn-odb-autonomousdatabase-databasetool-computecount
+            '''
+            result = self._values.get("compute_count")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def is_enabled(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Indicates whether the tool is enabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-databasetool.html#cfn-odb-autonomousdatabase-databasetool-isenabled
+            '''
+            result = self._values.get("is_enabled")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        @builtins.property
+        def max_idle_time_in_minutes(self) -> typing.Optional[jsii.Number]:
+            '''The maximum idle time, in minutes.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-databasetool.html#cfn-odb-autonomousdatabase-databasetool-maxidletimeinminutes
+            '''
+            result = self._values.get("max_idle_time_in_minutes")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def name(self) -> typing.Optional[builtins.str]:
+            '''The name of the database tool.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-databasetool.html#cfn-odb-autonomousdatabase-databasetool-name
+            '''
+            result = self._values.get("name")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DatabaseToolProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.DisasterRecoveryConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "disaster_recovery_type": "disasterRecoveryType",
+            "is_replicate_automatic_backups": "isReplicateAutomaticBackups",
+            "is_snapshot_standby": "isSnapshotStandby",
+        },
+    )
+    class DisasterRecoveryConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            disaster_recovery_type: typing.Optional[builtins.str] = None,
+            is_replicate_automatic_backups: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            is_snapshot_standby: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        ) -> None:
+            '''The disaster recovery configuration.
+
+            :param disaster_recovery_type: The type of disaster recovery.
+            :param is_replicate_automatic_backups: Indicates whether automatic backups are replicated.
+            :param is_snapshot_standby: Indicates whether the standby is a snapshot standby.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-disasterrecoveryconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                disaster_recovery_configuration_property = odb.CfnAutonomousDatabase.DisasterRecoveryConfigurationProperty(
+                    disaster_recovery_type="disasterRecoveryType",
+                    is_replicate_automatic_backups=False,
+                    is_snapshot_standby=False
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__e083ea6bb6543526c7acdcc42147b4351b8f6c6f143fed191d9998afdd35d432)
+                check_type(argname="argument disaster_recovery_type", value=disaster_recovery_type, expected_type=type_hints["disaster_recovery_type"])
+                check_type(argname="argument is_replicate_automatic_backups", value=is_replicate_automatic_backups, expected_type=type_hints["is_replicate_automatic_backups"])
+                check_type(argname="argument is_snapshot_standby", value=is_snapshot_standby, expected_type=type_hints["is_snapshot_standby"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if disaster_recovery_type is not None:
+                self._values["disaster_recovery_type"] = disaster_recovery_type
+            if is_replicate_automatic_backups is not None:
+                self._values["is_replicate_automatic_backups"] = is_replicate_automatic_backups
+            if is_snapshot_standby is not None:
+                self._values["is_snapshot_standby"] = is_snapshot_standby
+
+        @builtins.property
+        def disaster_recovery_type(self) -> typing.Optional[builtins.str]:
+            '''The type of disaster recovery.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-disasterrecoveryconfiguration.html#cfn-odb-autonomousdatabase-disasterrecoveryconfiguration-disasterrecoverytype
+            '''
+            result = self._values.get("disaster_recovery_type")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def is_replicate_automatic_backups(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Indicates whether automatic backups are replicated.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-disasterrecoveryconfiguration.html#cfn-odb-autonomousdatabase-disasterrecoveryconfiguration-isreplicateautomaticbackups
+            '''
+            result = self._values.get("is_replicate_automatic_backups")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        @builtins.property
+        def is_snapshot_standby(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Indicates whether the standby is a snapshot standby.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-disasterrecoveryconfiguration.html#cfn-odb-autonomousdatabase-disasterrecoveryconfiguration-issnapshotstandby
+            '''
+            result = self._values.get("is_snapshot_standby")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DisasterRecoveryConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.EncryptionKeyConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"aws_encryption_key": "awsEncryptionKey"},
+    )
+    class EncryptionKeyConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            aws_encryption_key: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.AwsEncryptionKeyConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''The customer-managed encryption key configuration for the Autonomous Database.
+
+            :param aws_encryption_key: The AWS KMS encryption key configuration for the Autonomous Database.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-encryptionkeyconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                encryption_key_configuration_property = odb.CfnAutonomousDatabase.EncryptionKeyConfigurationProperty(
+                    aws_encryption_key=odb.CfnAutonomousDatabase.AwsEncryptionKeyConfigurationProperty(
+                        external_id_type="externalIdType",
+                        iam_role_arn="iamRoleArn",
+                        kms_key_id="kmsKeyId"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__fe520ffb7516f16b0d31af5ea471ac8b173f3ec6d2725ca678e50696d11ea992)
+                check_type(argname="argument aws_encryption_key", value=aws_encryption_key, expected_type=type_hints["aws_encryption_key"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if aws_encryption_key is not None:
+                self._values["aws_encryption_key"] = aws_encryption_key
+
+        @builtins.property
+        def aws_encryption_key(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.AwsEncryptionKeyConfigurationProperty"]]:
+            '''The AWS KMS encryption key configuration for the Autonomous Database.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-encryptionkeyconfiguration.html#cfn-odb-autonomousdatabase-encryptionkeyconfiguration-awsencryptionkey
+            '''
+            result = self._values.get("aws_encryption_key")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.AwsEncryptionKeyConfigurationProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "EncryptionKeyConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.LongTermBackupScheduleProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "is_disabled": "isDisabled",
+            "repeat_cadence": "repeatCadence",
+            "retention_period_in_days": "retentionPeriodInDays",
+            "time_of_backup": "timeOfBackup",
+        },
+    )
+    class LongTermBackupScheduleProperty:
+        def __init__(
+            self,
+            *,
+            is_disabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            repeat_cadence: typing.Optional[builtins.str] = None,
+            retention_period_in_days: typing.Optional[jsii.Number] = None,
+            time_of_backup: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The long-term backup schedule configuration.
+
+            :param is_disabled: Indicates whether the long-term backup schedule is disabled.
+            :param repeat_cadence: The repeat cadence of the long-term backup schedule.
+            :param retention_period_in_days: The retention period, in days, for long-term backups.
+            :param time_of_backup: The time of the backup.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-longtermbackupschedule.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                long_term_backup_schedule_property = odb.CfnAutonomousDatabase.LongTermBackupScheduleProperty(
+                    is_disabled=False,
+                    repeat_cadence="repeatCadence",
+                    retention_period_in_days=123,
+                    time_of_backup="timeOfBackup"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__6da174344e6e49654e8086ef337a031b161bef767690e096a9c4029253832398)
+                check_type(argname="argument is_disabled", value=is_disabled, expected_type=type_hints["is_disabled"])
+                check_type(argname="argument repeat_cadence", value=repeat_cadence, expected_type=type_hints["repeat_cadence"])
+                check_type(argname="argument retention_period_in_days", value=retention_period_in_days, expected_type=type_hints["retention_period_in_days"])
+                check_type(argname="argument time_of_backup", value=time_of_backup, expected_type=type_hints["time_of_backup"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if is_disabled is not None:
+                self._values["is_disabled"] = is_disabled
+            if repeat_cadence is not None:
+                self._values["repeat_cadence"] = repeat_cadence
+            if retention_period_in_days is not None:
+                self._values["retention_period_in_days"] = retention_period_in_days
+            if time_of_backup is not None:
+                self._values["time_of_backup"] = time_of_backup
+
+        @builtins.property
+        def is_disabled(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Indicates whether the long-term backup schedule is disabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-longtermbackupschedule.html#cfn-odb-autonomousdatabase-longtermbackupschedule-isdisabled
+            '''
+            result = self._values.get("is_disabled")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        @builtins.property
+        def repeat_cadence(self) -> typing.Optional[builtins.str]:
+            '''The repeat cadence of the long-term backup schedule.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-longtermbackupschedule.html#cfn-odb-autonomousdatabase-longtermbackupschedule-repeatcadence
+            '''
+            result = self._values.get("repeat_cadence")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def retention_period_in_days(self) -> typing.Optional[jsii.Number]:
+            '''The retention period, in days, for long-term backups.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-longtermbackupschedule.html#cfn-odb-autonomousdatabase-longtermbackupschedule-retentionperiodindays
+            '''
+            result = self._values.get("retention_period_in_days")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def time_of_backup(self) -> typing.Optional[builtins.str]:
+            '''The time of the backup.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-longtermbackupschedule.html#cfn-odb-autonomousdatabase-longtermbackupschedule-timeofbackup
+            '''
+            result = self._values.get("time_of_backup")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "LongTermBackupScheduleProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.PointInTimeRestoreConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "clone_type": "cloneType",
+            "source_autonomous_database_id": "sourceAutonomousDatabaseId",
+            "clone_table_space_list": "cloneTableSpaceList",
+            "timestamp": "timestamp",
+            "use_latest_available_backup_timestamp": "useLatestAvailableBackupTimestamp",
+        },
+    )
+    class PointInTimeRestoreConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            clone_type: builtins.str,
+            source_autonomous_database_id: builtins.str,
+            clone_table_space_list: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
+            timestamp: typing.Optional[builtins.str] = None,
+            use_latest_available_backup_timestamp: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        ) -> None:
+            '''Configuration for creating an Autonomous Database from a point in time.
+
+            :param clone_type: The type of clone to create.
+            :param source_autonomous_database_id: The ID or ARN of the source Autonomous Database.
+            :param clone_table_space_list: The list of tablespace numbers to clone.
+            :param timestamp: The point in time to which the Autonomous Database is restored.
+            :param use_latest_available_backup_timestamp: Indicates whether to restore to the latest available backup timestamp.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-pointintimerestoreconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                point_in_time_restore_configuration_property = odb.CfnAutonomousDatabase.PointInTimeRestoreConfigurationProperty(
+                    clone_type="cloneType",
+                    source_autonomous_database_id="sourceAutonomousDatabaseId",
+                
+                    # the properties below are optional
+                    clone_table_space_list=[123],
+                    timestamp="timestamp",
+                    use_latest_available_backup_timestamp=False
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__17fb2a69950dd925f3839ebe1511b99df0941398916c752eda5cf5ce94d96607)
+                check_type(argname="argument clone_type", value=clone_type, expected_type=type_hints["clone_type"])
+                check_type(argname="argument source_autonomous_database_id", value=source_autonomous_database_id, expected_type=type_hints["source_autonomous_database_id"])
+                check_type(argname="argument clone_table_space_list", value=clone_table_space_list, expected_type=type_hints["clone_table_space_list"])
+                check_type(argname="argument timestamp", value=timestamp, expected_type=type_hints["timestamp"])
+                check_type(argname="argument use_latest_available_backup_timestamp", value=use_latest_available_backup_timestamp, expected_type=type_hints["use_latest_available_backup_timestamp"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "clone_type": clone_type,
+                "source_autonomous_database_id": source_autonomous_database_id,
+            }
+            if clone_table_space_list is not None:
+                self._values["clone_table_space_list"] = clone_table_space_list
+            if timestamp is not None:
+                self._values["timestamp"] = timestamp
+            if use_latest_available_backup_timestamp is not None:
+                self._values["use_latest_available_backup_timestamp"] = use_latest_available_backup_timestamp
+
+        @builtins.property
+        def clone_type(self) -> builtins.str:
+            '''The type of clone to create.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-pointintimerestoreconfiguration.html#cfn-odb-autonomousdatabase-pointintimerestoreconfiguration-clonetype
+            '''
+            result = self._values.get("clone_type")
+            assert result is not None, "Required property 'clone_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def source_autonomous_database_id(self) -> builtins.str:
+            '''The ID or ARN of the source Autonomous Database.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-pointintimerestoreconfiguration.html#cfn-odb-autonomousdatabase-pointintimerestoreconfiguration-sourceautonomousdatabaseid
+            '''
+            result = self._values.get("source_autonomous_database_id")
+            assert result is not None, "Required property 'source_autonomous_database_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def clone_table_space_list(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
+            '''The list of tablespace numbers to clone.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-pointintimerestoreconfiguration.html#cfn-odb-autonomousdatabase-pointintimerestoreconfiguration-clonetablespacelist
+            '''
+            result = self._values.get("clone_table_space_list")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
+
+        @builtins.property
+        def timestamp(self) -> typing.Optional[builtins.str]:
+            '''The point in time to which the Autonomous Database is restored.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-pointintimerestoreconfiguration.html#cfn-odb-autonomousdatabase-pointintimerestoreconfiguration-timestamp
+            '''
+            result = self._values.get("timestamp")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def use_latest_available_backup_timestamp(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Indicates whether to restore to the latest available backup timestamp.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-pointintimerestoreconfiguration.html#cfn-odb-autonomousdatabase-pointintimerestoreconfiguration-uselatestavailablebackuptimestamp
+            '''
+            result = self._values.get("use_latest_available_backup_timestamp")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "PointInTimeRestoreConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.ResourcePoolSummaryProperty",
+        jsii_struct_bases=[],
+        name_mapping={"is_disabled": "isDisabled", "pool_size": "poolSize"},
+    )
+    class ResourcePoolSummaryProperty:
+        def __init__(
+            self,
+            *,
+            is_disabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            pool_size: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''Summary information about the elastic resource pool.
+
+            :param is_disabled: Indicates whether the resource pool is disabled.
+            :param pool_size: The size of the resource pool.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-resourcepoolsummary.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                resource_pool_summary_property = odb.CfnAutonomousDatabase.ResourcePoolSummaryProperty(
+                    is_disabled=False,
+                    pool_size=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__8a8d0a79e4352e5d49588d7856573731c939565b6f4b41431b7fb03fb5ded0a4)
+                check_type(argname="argument is_disabled", value=is_disabled, expected_type=type_hints["is_disabled"])
+                check_type(argname="argument pool_size", value=pool_size, expected_type=type_hints["pool_size"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if is_disabled is not None:
+                self._values["is_disabled"] = is_disabled
+            if pool_size is not None:
+                self._values["pool_size"] = pool_size
+
+        @builtins.property
+        def is_disabled(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Indicates whether the resource pool is disabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-resourcepoolsummary.html#cfn-odb-autonomousdatabase-resourcepoolsummary-isdisabled
+            '''
+            result = self._values.get("is_disabled")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        @builtins.property
+        def pool_size(self) -> typing.Optional[jsii.Number]:
+            '''The size of the resource pool.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-resourcepoolsummary.html#cfn-odb-autonomousdatabase-resourcepoolsummary-poolsize
+            '''
+            result = self._values.get("pool_size")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ResourcePoolSummaryProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.RestoreFromBackupConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "autonomous_database_backup_id": "autonomousDatabaseBackupId",
+            "clone_type": "cloneType",
+            "clone_table_space_list": "cloneTableSpaceList",
+        },
+    )
+    class RestoreFromBackupConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            autonomous_database_backup_id: builtins.str,
+            clone_type: builtins.str,
+            clone_table_space_list: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
+        ) -> None:
+            '''Configuration for creating an Autonomous Database from a backup.
+
+            :param autonomous_database_backup_id: The ID or ARN of the Autonomous Database backup to restore from.
+            :param clone_type: The type of clone to create.
+            :param clone_table_space_list: The list of tablespace numbers to clone.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-restorefrombackupconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                restore_from_backup_configuration_property = odb.CfnAutonomousDatabase.RestoreFromBackupConfigurationProperty(
+                    autonomous_database_backup_id="autonomousDatabaseBackupId",
+                    clone_type="cloneType",
+                
+                    # the properties below are optional
+                    clone_table_space_list=[123]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__e6f09a0bc25f21e9789e4daef6c34969ab88de894e57df94868afa9151e6e69d)
+                check_type(argname="argument autonomous_database_backup_id", value=autonomous_database_backup_id, expected_type=type_hints["autonomous_database_backup_id"])
+                check_type(argname="argument clone_type", value=clone_type, expected_type=type_hints["clone_type"])
+                check_type(argname="argument clone_table_space_list", value=clone_table_space_list, expected_type=type_hints["clone_table_space_list"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "autonomous_database_backup_id": autonomous_database_backup_id,
+                "clone_type": clone_type,
+            }
+            if clone_table_space_list is not None:
+                self._values["clone_table_space_list"] = clone_table_space_list
+
+        @builtins.property
+        def autonomous_database_backup_id(self) -> builtins.str:
+            '''The ID or ARN of the Autonomous Database backup to restore from.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-restorefrombackupconfiguration.html#cfn-odb-autonomousdatabase-restorefrombackupconfiguration-autonomousdatabasebackupid
+            '''
+            result = self._values.get("autonomous_database_backup_id")
+            assert result is not None, "Required property 'autonomous_database_backup_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def clone_type(self) -> builtins.str:
+            '''The type of clone to create.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-restorefrombackupconfiguration.html#cfn-odb-autonomousdatabase-restorefrombackupconfiguration-clonetype
+            '''
+            result = self._values.get("clone_type")
+            assert result is not None, "Required property 'clone_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def clone_table_space_list(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
+            '''The list of tablespace numbers to clone.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-restorefrombackupconfiguration.html#cfn-odb-autonomousdatabase-restorefrombackupconfiguration-clonetablespacelist
+            '''
+            result = self._values.get("clone_table_space_list")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "RestoreFromBackupConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.ScheduledOperationDetailsProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "day_of_week": "dayOfWeek",
+            "scheduled_start_time": "scheduledStartTime",
+            "scheduled_stop_time": "scheduledStopTime",
+        },
+    )
+    class ScheduledOperationDetailsProperty:
+        def __init__(
+            self,
+            *,
+            day_of_week: builtins.str,
+            scheduled_start_time: typing.Optional[builtins.str] = None,
+            scheduled_stop_time: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The scheduling details for a scheduled start or stop of the Autonomous Database.
+
+            :param day_of_week: The day of the week for the scheduled operation.
+            :param scheduled_start_time: The scheduled start time, in hh:mm format.
+            :param scheduled_stop_time: The scheduled stop time, in hh:mm format.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-scheduledoperationdetails.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                scheduled_operation_details_property = odb.CfnAutonomousDatabase.ScheduledOperationDetailsProperty(
+                    day_of_week="dayOfWeek",
+                
+                    # the properties below are optional
+                    scheduled_start_time="scheduledStartTime",
+                    scheduled_stop_time="scheduledStopTime"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__d923f1838e670a207f98b44b976ac6e72a47d2dc8eb76e5bf25317d3d206185c)
+                check_type(argname="argument day_of_week", value=day_of_week, expected_type=type_hints["day_of_week"])
+                check_type(argname="argument scheduled_start_time", value=scheduled_start_time, expected_type=type_hints["scheduled_start_time"])
+                check_type(argname="argument scheduled_stop_time", value=scheduled_stop_time, expected_type=type_hints["scheduled_stop_time"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "day_of_week": day_of_week,
+            }
+            if scheduled_start_time is not None:
+                self._values["scheduled_start_time"] = scheduled_start_time
+            if scheduled_stop_time is not None:
+                self._values["scheduled_stop_time"] = scheduled_stop_time
+
+        @builtins.property
+        def day_of_week(self) -> builtins.str:
+            '''The day of the week for the scheduled operation.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-scheduledoperationdetails.html#cfn-odb-autonomousdatabase-scheduledoperationdetails-dayofweek
+            '''
+            result = self._values.get("day_of_week")
+            assert result is not None, "Required property 'day_of_week' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def scheduled_start_time(self) -> typing.Optional[builtins.str]:
+            '''The scheduled start time, in hh:mm format.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-scheduledoperationdetails.html#cfn-odb-autonomousdatabase-scheduledoperationdetails-scheduledstarttime
+            '''
+            result = self._values.get("scheduled_start_time")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def scheduled_stop_time(self) -> typing.Optional[builtins.str]:
+            '''The scheduled stop time, in hh:mm format.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-scheduledoperationdetails.html#cfn-odb-autonomousdatabase-scheduledoperationdetails-scheduledstoptime
+            '''
+            result = self._values.get("scheduled_stop_time")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ScheduledOperationDetailsProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabase.SourceConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "clone_to_refreshable": "cloneToRefreshable",
+            "cross_region_data_guard": "crossRegionDataGuard",
+            "cross_region_disaster_recovery": "crossRegionDisasterRecovery",
+            "database_clone": "databaseClone",
+            "point_in_time_restore": "pointInTimeRestore",
+            "restore_from_backup": "restoreFromBackup",
+        },
+    )
+    class SourceConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            clone_to_refreshable: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.CloneToRefreshableConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            cross_region_data_guard: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.CrossRegionDataGuardConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            cross_region_disaster_recovery: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.CrossRegionDisasterRecoveryConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            database_clone: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.DatabaseCloneConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            point_in_time_restore: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.PointInTimeRestoreConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            restore_from_backup: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.RestoreFromBackupConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''The source configuration used to create the Autonomous Database from an existing database, a backup, or a cross-Region peer.
+
+            Specify exactly one member, matching the Source property.
+
+            :param clone_to_refreshable: Configuration for creating a refreshable clone.
+            :param cross_region_data_guard: Configuration for creating a cross-Region Autonomous Data Guard standby.
+            :param cross_region_disaster_recovery: Configuration for creating a cross-Region disaster recovery peer.
+            :param database_clone: Configuration for cloning an existing Autonomous Database.
+            :param point_in_time_restore: Configuration for creating an Autonomous Database from a point in time.
+            :param restore_from_backup: Configuration for creating an Autonomous Database from a backup.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-sourceconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_odb as odb
+                
+                source_configuration_property = odb.CfnAutonomousDatabase.SourceConfigurationProperty(
+                    clone_to_refreshable=odb.CfnAutonomousDatabase.CloneToRefreshableConfigurationProperty(
+                        source_autonomous_database_id="sourceAutonomousDatabaseId",
+                
+                        # the properties below are optional
+                        auto_refresh_frequency_in_seconds=123,
+                        auto_refresh_point_lag_in_seconds=123,
+                        clone_type="cloneType",
+                        open_mode="openMode",
+                        refreshable_mode="refreshableMode",
+                        time_of_auto_refresh_start="timeOfAutoRefreshStart"
+                    ),
+                    cross_region_data_guard=odb.CfnAutonomousDatabase.CrossRegionDataGuardConfigurationProperty(
+                        source_autonomous_database_arn="sourceAutonomousDatabaseArn"
+                    ),
+                    cross_region_disaster_recovery=odb.CfnAutonomousDatabase.CrossRegionDisasterRecoveryConfigurationProperty(
+                        remote_disaster_recovery_type="remoteDisasterRecoveryType",
+                        source_autonomous_database_arn="sourceAutonomousDatabaseArn",
+                
+                        # the properties below are optional
+                        is_replicate_automatic_backups=False
+                    ),
+                    database_clone=odb.CfnAutonomousDatabase.DatabaseCloneConfigurationProperty(
+                        clone_type="cloneType",
+                        source_autonomous_database_id="sourceAutonomousDatabaseId"
+                    ),
+                    point_in_time_restore=odb.CfnAutonomousDatabase.PointInTimeRestoreConfigurationProperty(
+                        clone_type="cloneType",
+                        source_autonomous_database_id="sourceAutonomousDatabaseId",
+                
+                        # the properties below are optional
+                        clone_table_space_list=[123],
+                        timestamp="timestamp",
+                        use_latest_available_backup_timestamp=False
+                    ),
+                    restore_from_backup=odb.CfnAutonomousDatabase.RestoreFromBackupConfigurationProperty(
+                        autonomous_database_backup_id="autonomousDatabaseBackupId",
+                        clone_type="cloneType",
+                
+                        # the properties below are optional
+                        clone_table_space_list=[123]
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__33b907860872cc1d364326756214a08fc310bb9016a1712a1177890aebddbff5)
+                check_type(argname="argument clone_to_refreshable", value=clone_to_refreshable, expected_type=type_hints["clone_to_refreshable"])
+                check_type(argname="argument cross_region_data_guard", value=cross_region_data_guard, expected_type=type_hints["cross_region_data_guard"])
+                check_type(argname="argument cross_region_disaster_recovery", value=cross_region_disaster_recovery, expected_type=type_hints["cross_region_disaster_recovery"])
+                check_type(argname="argument database_clone", value=database_clone, expected_type=type_hints["database_clone"])
+                check_type(argname="argument point_in_time_restore", value=point_in_time_restore, expected_type=type_hints["point_in_time_restore"])
+                check_type(argname="argument restore_from_backup", value=restore_from_backup, expected_type=type_hints["restore_from_backup"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if clone_to_refreshable is not None:
+                self._values["clone_to_refreshable"] = clone_to_refreshable
+            if cross_region_data_guard is not None:
+                self._values["cross_region_data_guard"] = cross_region_data_guard
+            if cross_region_disaster_recovery is not None:
+                self._values["cross_region_disaster_recovery"] = cross_region_disaster_recovery
+            if database_clone is not None:
+                self._values["database_clone"] = database_clone
+            if point_in_time_restore is not None:
+                self._values["point_in_time_restore"] = point_in_time_restore
+            if restore_from_backup is not None:
+                self._values["restore_from_backup"] = restore_from_backup
+
+        @builtins.property
+        def clone_to_refreshable(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.CloneToRefreshableConfigurationProperty"]]:
+            '''Configuration for creating a refreshable clone.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-sourceconfiguration.html#cfn-odb-autonomousdatabase-sourceconfiguration-clonetorefreshable
+            '''
+            result = self._values.get("clone_to_refreshable")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.CloneToRefreshableConfigurationProperty"]], result)
+
+        @builtins.property
+        def cross_region_data_guard(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.CrossRegionDataGuardConfigurationProperty"]]:
+            '''Configuration for creating a cross-Region Autonomous Data Guard standby.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-sourceconfiguration.html#cfn-odb-autonomousdatabase-sourceconfiguration-crossregiondataguard
+            '''
+            result = self._values.get("cross_region_data_guard")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.CrossRegionDataGuardConfigurationProperty"]], result)
+
+        @builtins.property
+        def cross_region_disaster_recovery(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.CrossRegionDisasterRecoveryConfigurationProperty"]]:
+            '''Configuration for creating a cross-Region disaster recovery peer.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-sourceconfiguration.html#cfn-odb-autonomousdatabase-sourceconfiguration-crossregiondisasterrecovery
+            '''
+            result = self._values.get("cross_region_disaster_recovery")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.CrossRegionDisasterRecoveryConfigurationProperty"]], result)
+
+        @builtins.property
+        def database_clone(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.DatabaseCloneConfigurationProperty"]]:
+            '''Configuration for cloning an existing Autonomous Database.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-sourceconfiguration.html#cfn-odb-autonomousdatabase-sourceconfiguration-databaseclone
+            '''
+            result = self._values.get("database_clone")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.DatabaseCloneConfigurationProperty"]], result)
+
+        @builtins.property
+        def point_in_time_restore(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.PointInTimeRestoreConfigurationProperty"]]:
+            '''Configuration for creating an Autonomous Database from a point in time.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-sourceconfiguration.html#cfn-odb-autonomousdatabase-sourceconfiguration-pointintimerestore
+            '''
+            result = self._values.get("point_in_time_restore")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.PointInTimeRestoreConfigurationProperty"]], result)
+
+        @builtins.property
+        def restore_from_backup(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.RestoreFromBackupConfigurationProperty"]]:
+            '''Configuration for creating an Autonomous Database from a backup.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-autonomousdatabase-sourceconfiguration.html#cfn-odb-autonomousdatabase-sourceconfiguration-restorefrombackup
+            '''
+            result = self._values.get("restore_from_backup")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.RestoreFromBackupConfigurationProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SourceConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_odb_a2fc65b3.IAutonomousDatabaseBackupRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnAutonomousDatabaseBackup(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabaseBackup",
+):
+    '''A backup of an Oracle Database@AWS Autonomous Database.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabasebackup.html
+    :cloudformationResource: AWS::ODB::AutonomousDatabaseBackup
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_odb as odb
+        
+        cfn_autonomous_database_backup = odb.CfnAutonomousDatabaseBackup(self, "MyCfnAutonomousDatabaseBackup",
+            autonomous_database_id="autonomousDatabaseId",
+        
+            # the properties below are optional
+            display_name="displayName",
+            retention_period_in_days=123,
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        autonomous_database_id: builtins.str,
+        display_name: typing.Optional[builtins.str] = None,
+        retention_period_in_days: typing.Optional[jsii.Number] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::ODB::AutonomousDatabaseBackup``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param autonomous_database_id: The unique identifier of the Autonomous Database that the backup was created from.
+        :param display_name: The user-friendly name of the Autonomous Database backup.
+        :param retention_period_in_days: The retention period, in days, for the Autonomous Database backup.
+        :param tags: The list of resource tags applied to the Autonomous Database backup.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b8a78e81d33acc82bf828223b9c3725ab899b52fbadce7fb4111a2cab4aee8dd)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnAutonomousDatabaseBackupProps(
+            autonomous_database_id=autonomous_database_id,
+            display_name=display_name,
+            retention_period_in_days=retention_period_in_days,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForAutonomousDatabaseBackup")
+    @builtins.classmethod
+    def arn_for_autonomous_database_backup(
+        cls,
+        resource: "_aws_odb_a2fc65b3.IAutonomousDatabaseBackupRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9a6fd090df4223a944a5976c7e2e894dc7a7a4332dfd601b8a4ca0621f63c44a)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForAutonomousDatabaseBackup", [resource]))
+
+    @jsii.member(jsii_name="isCfnAutonomousDatabaseBackup")
+    @builtins.classmethod
+    def is_cfn_autonomous_database_backup(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnAutonomousDatabaseBackup.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__aaa805035a2d0c7786faa9bbca9b39c9c837f58f9d92800b9008e2360ce60f85)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnAutonomousDatabaseBackup", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4246a606c562ee1ebe5e5411fec703d2ec3cff280fe28da15d2a60f358096fea)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__975e1d150ce57863a6887ab9ec54eb0d1a97d1cd7f0bcebf9ad51627193ebd76)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrAutonomousDatabaseBackupArn")
+    def attr_autonomous_database_backup_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the Autonomous Database backup.
+
+        :cloudformationAttribute: AutonomousDatabaseBackupArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrAutonomousDatabaseBackupArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrAutonomousDatabaseBackupId")
+    def attr_autonomous_database_backup_id(self) -> builtins.str:
+        '''The unique identifier of the Autonomous Database backup.
+
+        :cloudformationAttribute: AutonomousDatabaseBackupId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrAutonomousDatabaseBackupId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrDbVersion")
+    def attr_db_version(self) -> builtins.str:
+        '''The Oracle Database software version of the Autonomous Database backup.
+
+        :cloudformationAttribute: DbVersion
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrDbVersion"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrIsAutomatic")
+    def attr_is_automatic(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''Indicates whether the backup was created automatically.
+
+        :cloudformationAttribute: IsAutomatic
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrIsAutomatic"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrOcid")
+    def attr_ocid(self) -> builtins.str:
+        '''The Oracle Cloud Identifier (OCID) of the Autonomous Database backup.
+
+        :cloudformationAttribute: Ocid
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrOcid"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrSizeInTBs")
+    def attr_size_in_t_bs(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The size of the Autonomous Database backup, in terabytes (TB).
+
+        :cloudformationAttribute: SizeInTBs
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrSizeInTBs"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStatus")
+    def attr_status(self) -> builtins.str:
+        '''The current status of the Autonomous Database backup.
+
+        :cloudformationAttribute: Status
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrTimeAvailableTill")
+    def attr_time_available_till(self) -> builtins.str:
+        '''The date and time until which the Autonomous Database backup is available for restore.
+
+        :cloudformationAttribute: TimeAvailableTill
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrTimeAvailableTill"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrTimeEnded")
+    def attr_time_ended(self) -> builtins.str:
+        '''The date and time when the Autonomous Database backup ended.
+
+        :cloudformationAttribute: TimeEnded
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrTimeEnded"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrTimeStarted")
+    def attr_time_started(self) -> builtins.str:
+        '''The date and time when the Autonomous Database backup started.
+
+        :cloudformationAttribute: TimeStarted
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrTimeStarted"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrType")
+    def attr_type(self) -> builtins.str:
+        '''The type of the Autonomous Database backup.
+
+        :cloudformationAttribute: Type
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrType"))
+
+    @builtins.property
+    @jsii.member(jsii_name="autonomousDatabaseBackupRef")
+    def autonomous_database_backup_ref(
+        self,
+    ) -> "_aws_odb_a2fc65b3.AutonomousDatabaseBackupReference":
+        '''A reference to a AutonomousDatabaseBackup resource.'''
+        return typing.cast("_aws_odb_a2fc65b3.AutonomousDatabaseBackupReference", jsii.get(self, "autonomousDatabaseBackupRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="autonomousDatabaseId")
+    def autonomous_database_id(self) -> builtins.str:
+        '''The unique identifier of the Autonomous Database that the backup was created from.'''
+        return typing.cast(builtins.str, jsii.get(self, "autonomousDatabaseId"))
+
+    @autonomous_database_id.setter
+    def autonomous_database_id(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__25513fadbfa7a5d3fc176ab8d8ea70bb77ac6cba08a77ae67c1706f76d1f1b98)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "autonomousDatabaseId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="displayName")
+    def display_name(self) -> typing.Optional[builtins.str]:
+        '''The user-friendly name of the Autonomous Database backup.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "displayName"))
+
+    @display_name.setter
+    def display_name(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b99508ce1ffaf7c549b7c31ecc1b9ecc213e4846c69c50593f4c07dc946b4ff9)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "displayName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="retentionPeriodInDays")
+    def retention_period_in_days(self) -> typing.Optional[jsii.Number]:
+        '''The retention period, in days, for the Autonomous Database backup.'''
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "retentionPeriodInDays"))
+
+    @retention_period_in_days.setter
+    def retention_period_in_days(self, value: typing.Optional[jsii.Number]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__cf3d7169332348213e15b12a82e76e394e1b114082acf7be9743dee6b63f6bc8)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "retentionPeriodInDays", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''The list of resource tags applied to the Autonomous Database backup.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2ab93399a40092cef60a1120f0ca7e7243252655f2ce2a29a4f9fac7ff9979d5)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabaseBackupProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "autonomous_database_id": "autonomousDatabaseId",
+        "display_name": "displayName",
+        "retention_period_in_days": "retentionPeriodInDays",
+        "tags": "tags",
+    },
+)
+class CfnAutonomousDatabaseBackupProps:
+    def __init__(
+        self,
+        *,
+        autonomous_database_id: builtins.str,
+        display_name: typing.Optional[builtins.str] = None,
+        retention_period_in_days: typing.Optional[jsii.Number] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnAutonomousDatabaseBackup``.
+
+        :param autonomous_database_id: The unique identifier of the Autonomous Database that the backup was created from.
+        :param display_name: The user-friendly name of the Autonomous Database backup.
+        :param retention_period_in_days: The retention period, in days, for the Autonomous Database backup.
+        :param tags: The list of resource tags applied to the Autonomous Database backup.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabasebackup.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_odb as odb
+            
+            cfn_autonomous_database_backup_props = odb.CfnAutonomousDatabaseBackupProps(
+                autonomous_database_id="autonomousDatabaseId",
+            
+                # the properties below are optional
+                display_name="displayName",
+                retention_period_in_days=123,
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a6115657fe497c5cbaccb49ce539f149d509f9ed6643e0f98870cd7b881615c1)
+            check_type(argname="argument autonomous_database_id", value=autonomous_database_id, expected_type=type_hints["autonomous_database_id"])
+            check_type(argname="argument display_name", value=display_name, expected_type=type_hints["display_name"])
+            check_type(argname="argument retention_period_in_days", value=retention_period_in_days, expected_type=type_hints["retention_period_in_days"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "autonomous_database_id": autonomous_database_id,
+        }
+        if display_name is not None:
+            self._values["display_name"] = display_name
+        if retention_period_in_days is not None:
+            self._values["retention_period_in_days"] = retention_period_in_days
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def autonomous_database_id(self) -> builtins.str:
+        '''The unique identifier of the Autonomous Database that the backup was created from.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabasebackup.html#cfn-odb-autonomousdatabasebackup-autonomousdatabaseid
+        '''
+        result = self._values.get("autonomous_database_id")
+        assert result is not None, "Required property 'autonomous_database_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def display_name(self) -> typing.Optional[builtins.str]:
+        '''The user-friendly name of the Autonomous Database backup.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabasebackup.html#cfn-odb-autonomousdatabasebackup-displayname
+        '''
+        result = self._values.get("display_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def retention_period_in_days(self) -> typing.Optional[jsii.Number]:
+        '''The retention period, in days, for the Autonomous Database backup.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabasebackup.html#cfn-odb-autonomousdatabasebackup-retentionperiodindays
+        '''
+        result = self._values.get("retention_period_in_days")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''The list of resource tags applied to the Autonomous Database backup.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabasebackup.html#cfn-odb-autonomousdatabasebackup-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnAutonomousDatabaseBackupProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_odb.CfnAutonomousDatabaseProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "admin_password_source": "adminPasswordSource",
+        "admin_password_source_configuration": "adminPasswordSourceConfiguration",
+        "allowlisted_ips": "allowlistedIps",
+        "autonomous_maintenance_schedule_type": "autonomousMaintenanceScheduleType",
+        "backup_retention_period_in_days": "backupRetentionPeriodInDays",
+        "byol_compute_count_limit": "byolComputeCountLimit",
+        "character_set": "characterSet",
+        "compute_count": "computeCount",
+        "cpu_core_count": "cpuCoreCount",
+        "customer_contacts_to_send_to_oci": "customerContactsToSendToOci",
+        "database_edition": "databaseEdition",
+        "data_storage_size_in_g_bs": "dataStorageSizeInGBs",
+        "data_storage_size_in_t_bs": "dataStorageSizeInTBs",
+        "db_name": "dbName",
+        "db_tools_details": "dbToolsDetails",
+        "db_version": "dbVersion",
+        "db_workload": "dbWorkload",
+        "display_name": "displayName",
+        "encryption_key_configuration": "encryptionKeyConfiguration",
+        "encryption_key_provider": "encryptionKeyProvider",
+        "is_auto_scaling_enabled": "isAutoScalingEnabled",
+        "is_auto_scaling_for_storage_enabled": "isAutoScalingForStorageEnabled",
+        "is_backup_retention_locked": "isBackupRetentionLocked",
+        "is_local_data_guard_enabled": "isLocalDataGuardEnabled",
+        "is_mtls_connection_required": "isMtlsConnectionRequired",
+        "license_model": "licenseModel",
+        "local_adg_auto_failover_max_data_loss_limit": "localAdgAutoFailoverMaxDataLossLimit",
+        "long_term_backup_schedule": "longTermBackupSchedule",
+        "ncharacter_set": "ncharacterSet",
+        "odb_network_id": "odbNetworkId",
+        "open_mode": "openMode",
+        "permission_level": "permissionLevel",
+        "private_endpoint_ip": "privateEndpointIp",
+        "private_endpoint_label": "privateEndpointLabel",
+        "resource_pool_leader_id": "resourcePoolLeaderId",
+        "resource_pool_summary": "resourcePoolSummary",
+        "scheduled_operations": "scheduledOperations",
+        "source": "source",
+        "source_configuration": "sourceConfiguration",
+        "standby_allowlisted_ips": "standbyAllowlistedIps",
+        "standby_allowlisted_ips_source": "standbyAllowlistedIpsSource",
+        "tags": "tags",
+    },
+)
+class CfnAutonomousDatabaseProps:
+    def __init__(
+        self,
+        *,
+        admin_password_source: typing.Optional[builtins.str] = None,
+        admin_password_source_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        allowlisted_ips: typing.Optional[typing.Sequence[builtins.str]] = None,
+        autonomous_maintenance_schedule_type: typing.Optional[builtins.str] = None,
+        backup_retention_period_in_days: typing.Optional[jsii.Number] = None,
+        byol_compute_count_limit: typing.Optional[jsii.Number] = None,
+        character_set: typing.Optional[builtins.str] = None,
+        compute_count: typing.Optional[jsii.Number] = None,
+        cpu_core_count: typing.Optional[jsii.Number] = None,
+        customer_contacts_to_send_to_oci: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.CustomerContactProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        database_edition: typing.Optional[builtins.str] = None,
+        data_storage_size_in_g_bs: typing.Optional[jsii.Number] = None,
+        data_storage_size_in_t_bs: typing.Optional[jsii.Number] = None,
+        db_name: typing.Optional[builtins.str] = None,
+        db_tools_details: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.DatabaseToolProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        db_version: typing.Optional[builtins.str] = None,
+        db_workload: typing.Optional[builtins.str] = None,
+        display_name: typing.Optional[builtins.str] = None,
+        encryption_key_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.EncryptionKeyConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        encryption_key_provider: typing.Optional[builtins.str] = None,
+        is_auto_scaling_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        is_auto_scaling_for_storage_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        is_backup_retention_locked: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        is_local_data_guard_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        is_mtls_connection_required: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        license_model: typing.Optional[builtins.str] = None,
+        local_adg_auto_failover_max_data_loss_limit: typing.Optional[jsii.Number] = None,
+        long_term_backup_schedule: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.LongTermBackupScheduleProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ncharacter_set: typing.Optional[builtins.str] = None,
+        odb_network_id: typing.Optional[builtins.str] = None,
+        open_mode: typing.Optional[builtins.str] = None,
+        permission_level: typing.Optional[builtins.str] = None,
+        private_endpoint_ip: typing.Optional[builtins.str] = None,
+        private_endpoint_label: typing.Optional[builtins.str] = None,
+        resource_pool_leader_id: typing.Optional[builtins.str] = None,
+        resource_pool_summary: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.ResourcePoolSummaryProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        scheduled_operations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.ScheduledOperationDetailsProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        source: typing.Optional[builtins.str] = None,
+        source_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAutonomousDatabase.SourceConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        standby_allowlisted_ips: typing.Optional[typing.Sequence[builtins.str]] = None,
+        standby_allowlisted_ips_source: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnAutonomousDatabase``.
+
+        :param admin_password_source: The source of the ADMIN password. Only passwords stored in AWS Secrets Manager are supported through CloudFormation.
+        :param admin_password_source_configuration: The AWS Secrets Manager configuration for the ADMIN password.
+        :param allowlisted_ips: The client IP access control list (ACL).
+        :param autonomous_maintenance_schedule_type: The maintenance schedule type.
+        :param backup_retention_period_in_days: The retention period for automatic backups, in days.
+        :param byol_compute_count_limit: The maximum compute count that can be used with a bring-your-own-license model.
+        :param character_set: The character set for the Autonomous Database.
+        :param compute_count: The compute amount (ECPUs) available to the database.
+        :param cpu_core_count: The number of CPU cores (OCPUs) available to the database.
+        :param customer_contacts_to_send_to_oci: The contacts that receive maintenance notifications from Oracle.
+        :param database_edition: The Oracle Database edition that applies to the Autonomous Database.
+        :param data_storage_size_in_g_bs: The quantity of data in the database, in gigabytes.
+        :param data_storage_size_in_t_bs: The quantity of data in the database, in terabytes.
+        :param db_name: The database name.
+        :param db_tools_details: The database tools configuration.
+        :param db_version: A valid Oracle Database version for Autonomous Database.
+        :param db_workload: The Autonomous Database workload type.
+        :param display_name: The user-friendly name for the Autonomous Database.
+        :param encryption_key_configuration: The customer-managed encryption key configuration for the Autonomous Database.
+        :param encryption_key_provider: The provider of the encryption key for the Autonomous Database.
+        :param is_auto_scaling_enabled: Indicates whether compute auto scaling is enabled.
+        :param is_auto_scaling_for_storage_enabled: Indicates whether storage auto scaling is enabled.
+        :param is_backup_retention_locked: Indicates whether the backup retention period is locked.
+        :param is_local_data_guard_enabled: Indicates whether local Autonomous Data Guard is enabled.
+        :param is_mtls_connection_required: Indicates whether the Autonomous Database requires mTLS connections.
+        :param license_model: The Oracle license model that applies to the Autonomous Database.
+        :param local_adg_auto_failover_max_data_loss_limit: The maximum data loss limit, in seconds, for local Autonomous Data Guard automatic failover.
+        :param long_term_backup_schedule: The long-term backup schedule configuration.
+        :param ncharacter_set: The national character set for the Autonomous Database.
+        :param odb_network_id: The ID or ARN of the ODB network for the Autonomous Database.
+        :param open_mode: The open mode of the Autonomous Database.
+        :param permission_level: The permission level of the Autonomous Database.
+        :param private_endpoint_ip: The private endpoint IP address for the Autonomous Database.
+        :param private_endpoint_label: The private endpoint label for the Autonomous Database.
+        :param resource_pool_leader_id: The ID or ARN of the elastic resource pool leader.
+        :param resource_pool_summary: Summary information about the elastic resource pool.
+        :param scheduled_operations: The scheduled start and stop times for the Autonomous Database.
+        :param source: The source from which to create the Autonomous Database. NONE creates an empty database.
+        :param source_configuration: The source configuration used to create the Autonomous Database from an existing database, a backup, or a cross-Region peer. Specify exactly one member, matching the Source property.
+        :param standby_allowlisted_ips: The client IP access control list for the standby database.
+        :param standby_allowlisted_ips_source: The source of the standby access control list.
+        :param tags: The list of resource tags applied to the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_odb as odb
+            
+            cfn_autonomous_database_props = odb.CfnAutonomousDatabaseProps(
+                admin_password_source="adminPasswordSource",
+                admin_password_source_configuration=odb.CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty(
+                    secret_arn="secretArn",
+            
+                    # the properties below are optional
+                    external_id_type="externalIdType",
+                    iam_role_arn="iamRoleArn"
+                ),
+                allowlisted_ips=["allowlistedIps"],
+                autonomous_maintenance_schedule_type="autonomousMaintenanceScheduleType",
+                backup_retention_period_in_days=123,
+                byol_compute_count_limit=123,
+                character_set="characterSet",
+                compute_count=123,
+                cpu_core_count=123,
+                customer_contacts_to_send_to_oci=[odb.CfnAutonomousDatabase.CustomerContactProperty(
+                    email="email"
+                )],
+                database_edition="databaseEdition",
+                data_storage_size_in_g_bs=123,
+                data_storage_size_in_t_bs=123,
+                db_name="dbName",
+                db_tools_details=[odb.CfnAutonomousDatabase.DatabaseToolProperty(
+                    compute_count=123,
+                    is_enabled=False,
+                    max_idle_time_in_minutes=123,
+                    name="name"
+                )],
+                db_version="dbVersion",
+                db_workload="dbWorkload",
+                display_name="displayName",
+                encryption_key_configuration=odb.CfnAutonomousDatabase.EncryptionKeyConfigurationProperty(
+                    aws_encryption_key=odb.CfnAutonomousDatabase.AwsEncryptionKeyConfigurationProperty(
+                        external_id_type="externalIdType",
+                        iam_role_arn="iamRoleArn",
+                        kms_key_id="kmsKeyId"
+                    )
+                ),
+                encryption_key_provider="encryptionKeyProvider",
+                is_auto_scaling_enabled=False,
+                is_auto_scaling_for_storage_enabled=False,
+                is_backup_retention_locked=False,
+                is_local_data_guard_enabled=False,
+                is_mtls_connection_required=False,
+                license_model="licenseModel",
+                local_adg_auto_failover_max_data_loss_limit=123,
+                long_term_backup_schedule=odb.CfnAutonomousDatabase.LongTermBackupScheduleProperty(
+                    is_disabled=False,
+                    repeat_cadence="repeatCadence",
+                    retention_period_in_days=123,
+                    time_of_backup="timeOfBackup"
+                ),
+                ncharacter_set="ncharacterSet",
+                odb_network_id="odbNetworkId",
+                open_mode="openMode",
+                permission_level="permissionLevel",
+                private_endpoint_ip="privateEndpointIp",
+                private_endpoint_label="privateEndpointLabel",
+                resource_pool_leader_id="resourcePoolLeaderId",
+                resource_pool_summary=odb.CfnAutonomousDatabase.ResourcePoolSummaryProperty(
+                    is_disabled=False,
+                    pool_size=123
+                ),
+                scheduled_operations=[odb.CfnAutonomousDatabase.ScheduledOperationDetailsProperty(
+                    day_of_week="dayOfWeek",
+            
+                    # the properties below are optional
+                    scheduled_start_time="scheduledStartTime",
+                    scheduled_stop_time="scheduledStopTime"
+                )],
+                source="source",
+                source_configuration=odb.CfnAutonomousDatabase.SourceConfigurationProperty(
+                    clone_to_refreshable=odb.CfnAutonomousDatabase.CloneToRefreshableConfigurationProperty(
+                        source_autonomous_database_id="sourceAutonomousDatabaseId",
+            
+                        # the properties below are optional
+                        auto_refresh_frequency_in_seconds=123,
+                        auto_refresh_point_lag_in_seconds=123,
+                        clone_type="cloneType",
+                        open_mode="openMode",
+                        refreshable_mode="refreshableMode",
+                        time_of_auto_refresh_start="timeOfAutoRefreshStart"
+                    ),
+                    cross_region_data_guard=odb.CfnAutonomousDatabase.CrossRegionDataGuardConfigurationProperty(
+                        source_autonomous_database_arn="sourceAutonomousDatabaseArn"
+                    ),
+                    cross_region_disaster_recovery=odb.CfnAutonomousDatabase.CrossRegionDisasterRecoveryConfigurationProperty(
+                        remote_disaster_recovery_type="remoteDisasterRecoveryType",
+                        source_autonomous_database_arn="sourceAutonomousDatabaseArn",
+            
+                        # the properties below are optional
+                        is_replicate_automatic_backups=False
+                    ),
+                    database_clone=odb.CfnAutonomousDatabase.DatabaseCloneConfigurationProperty(
+                        clone_type="cloneType",
+                        source_autonomous_database_id="sourceAutonomousDatabaseId"
+                    ),
+                    point_in_time_restore=odb.CfnAutonomousDatabase.PointInTimeRestoreConfigurationProperty(
+                        clone_type="cloneType",
+                        source_autonomous_database_id="sourceAutonomousDatabaseId",
+            
+                        # the properties below are optional
+                        clone_table_space_list=[123],
+                        timestamp="timestamp",
+                        use_latest_available_backup_timestamp=False
+                    ),
+                    restore_from_backup=odb.CfnAutonomousDatabase.RestoreFromBackupConfigurationProperty(
+                        autonomous_database_backup_id="autonomousDatabaseBackupId",
+                        clone_type="cloneType",
+            
+                        # the properties below are optional
+                        clone_table_space_list=[123]
+                    )
+                ),
+                standby_allowlisted_ips=["standbyAllowlistedIps"],
+                standby_allowlisted_ips_source="standbyAllowlistedIpsSource",
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1a92696c42f9d4f2eed8f1d8b43be7e2265a67f9db4739f38c58d7585ee314c3)
+            check_type(argname="argument admin_password_source", value=admin_password_source, expected_type=type_hints["admin_password_source"])
+            check_type(argname="argument admin_password_source_configuration", value=admin_password_source_configuration, expected_type=type_hints["admin_password_source_configuration"])
+            check_type(argname="argument allowlisted_ips", value=allowlisted_ips, expected_type=type_hints["allowlisted_ips"])
+            check_type(argname="argument autonomous_maintenance_schedule_type", value=autonomous_maintenance_schedule_type, expected_type=type_hints["autonomous_maintenance_schedule_type"])
+            check_type(argname="argument backup_retention_period_in_days", value=backup_retention_period_in_days, expected_type=type_hints["backup_retention_period_in_days"])
+            check_type(argname="argument byol_compute_count_limit", value=byol_compute_count_limit, expected_type=type_hints["byol_compute_count_limit"])
+            check_type(argname="argument character_set", value=character_set, expected_type=type_hints["character_set"])
+            check_type(argname="argument compute_count", value=compute_count, expected_type=type_hints["compute_count"])
+            check_type(argname="argument cpu_core_count", value=cpu_core_count, expected_type=type_hints["cpu_core_count"])
+            check_type(argname="argument customer_contacts_to_send_to_oci", value=customer_contacts_to_send_to_oci, expected_type=type_hints["customer_contacts_to_send_to_oci"])
+            check_type(argname="argument database_edition", value=database_edition, expected_type=type_hints["database_edition"])
+            check_type(argname="argument data_storage_size_in_g_bs", value=data_storage_size_in_g_bs, expected_type=type_hints["data_storage_size_in_g_bs"])
+            check_type(argname="argument data_storage_size_in_t_bs", value=data_storage_size_in_t_bs, expected_type=type_hints["data_storage_size_in_t_bs"])
+            check_type(argname="argument db_name", value=db_name, expected_type=type_hints["db_name"])
+            check_type(argname="argument db_tools_details", value=db_tools_details, expected_type=type_hints["db_tools_details"])
+            check_type(argname="argument db_version", value=db_version, expected_type=type_hints["db_version"])
+            check_type(argname="argument db_workload", value=db_workload, expected_type=type_hints["db_workload"])
+            check_type(argname="argument display_name", value=display_name, expected_type=type_hints["display_name"])
+            check_type(argname="argument encryption_key_configuration", value=encryption_key_configuration, expected_type=type_hints["encryption_key_configuration"])
+            check_type(argname="argument encryption_key_provider", value=encryption_key_provider, expected_type=type_hints["encryption_key_provider"])
+            check_type(argname="argument is_auto_scaling_enabled", value=is_auto_scaling_enabled, expected_type=type_hints["is_auto_scaling_enabled"])
+            check_type(argname="argument is_auto_scaling_for_storage_enabled", value=is_auto_scaling_for_storage_enabled, expected_type=type_hints["is_auto_scaling_for_storage_enabled"])
+            check_type(argname="argument is_backup_retention_locked", value=is_backup_retention_locked, expected_type=type_hints["is_backup_retention_locked"])
+            check_type(argname="argument is_local_data_guard_enabled", value=is_local_data_guard_enabled, expected_type=type_hints["is_local_data_guard_enabled"])
+            check_type(argname="argument is_mtls_connection_required", value=is_mtls_connection_required, expected_type=type_hints["is_mtls_connection_required"])
+            check_type(argname="argument license_model", value=license_model, expected_type=type_hints["license_model"])
+            check_type(argname="argument local_adg_auto_failover_max_data_loss_limit", value=local_adg_auto_failover_max_data_loss_limit, expected_type=type_hints["local_adg_auto_failover_max_data_loss_limit"])
+            check_type(argname="argument long_term_backup_schedule", value=long_term_backup_schedule, expected_type=type_hints["long_term_backup_schedule"])
+            check_type(argname="argument ncharacter_set", value=ncharacter_set, expected_type=type_hints["ncharacter_set"])
+            check_type(argname="argument odb_network_id", value=odb_network_id, expected_type=type_hints["odb_network_id"])
+            check_type(argname="argument open_mode", value=open_mode, expected_type=type_hints["open_mode"])
+            check_type(argname="argument permission_level", value=permission_level, expected_type=type_hints["permission_level"])
+            check_type(argname="argument private_endpoint_ip", value=private_endpoint_ip, expected_type=type_hints["private_endpoint_ip"])
+            check_type(argname="argument private_endpoint_label", value=private_endpoint_label, expected_type=type_hints["private_endpoint_label"])
+            check_type(argname="argument resource_pool_leader_id", value=resource_pool_leader_id, expected_type=type_hints["resource_pool_leader_id"])
+            check_type(argname="argument resource_pool_summary", value=resource_pool_summary, expected_type=type_hints["resource_pool_summary"])
+            check_type(argname="argument scheduled_operations", value=scheduled_operations, expected_type=type_hints["scheduled_operations"])
+            check_type(argname="argument source", value=source, expected_type=type_hints["source"])
+            check_type(argname="argument source_configuration", value=source_configuration, expected_type=type_hints["source_configuration"])
+            check_type(argname="argument standby_allowlisted_ips", value=standby_allowlisted_ips, expected_type=type_hints["standby_allowlisted_ips"])
+            check_type(argname="argument standby_allowlisted_ips_source", value=standby_allowlisted_ips_source, expected_type=type_hints["standby_allowlisted_ips_source"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {}
+        if admin_password_source is not None:
+            self._values["admin_password_source"] = admin_password_source
+        if admin_password_source_configuration is not None:
+            self._values["admin_password_source_configuration"] = admin_password_source_configuration
+        if allowlisted_ips is not None:
+            self._values["allowlisted_ips"] = allowlisted_ips
+        if autonomous_maintenance_schedule_type is not None:
+            self._values["autonomous_maintenance_schedule_type"] = autonomous_maintenance_schedule_type
+        if backup_retention_period_in_days is not None:
+            self._values["backup_retention_period_in_days"] = backup_retention_period_in_days
+        if byol_compute_count_limit is not None:
+            self._values["byol_compute_count_limit"] = byol_compute_count_limit
+        if character_set is not None:
+            self._values["character_set"] = character_set
+        if compute_count is not None:
+            self._values["compute_count"] = compute_count
+        if cpu_core_count is not None:
+            self._values["cpu_core_count"] = cpu_core_count
+        if customer_contacts_to_send_to_oci is not None:
+            self._values["customer_contacts_to_send_to_oci"] = customer_contacts_to_send_to_oci
+        if database_edition is not None:
+            self._values["database_edition"] = database_edition
+        if data_storage_size_in_g_bs is not None:
+            self._values["data_storage_size_in_g_bs"] = data_storage_size_in_g_bs
+        if data_storage_size_in_t_bs is not None:
+            self._values["data_storage_size_in_t_bs"] = data_storage_size_in_t_bs
+        if db_name is not None:
+            self._values["db_name"] = db_name
+        if db_tools_details is not None:
+            self._values["db_tools_details"] = db_tools_details
+        if db_version is not None:
+            self._values["db_version"] = db_version
+        if db_workload is not None:
+            self._values["db_workload"] = db_workload
+        if display_name is not None:
+            self._values["display_name"] = display_name
+        if encryption_key_configuration is not None:
+            self._values["encryption_key_configuration"] = encryption_key_configuration
+        if encryption_key_provider is not None:
+            self._values["encryption_key_provider"] = encryption_key_provider
+        if is_auto_scaling_enabled is not None:
+            self._values["is_auto_scaling_enabled"] = is_auto_scaling_enabled
+        if is_auto_scaling_for_storage_enabled is not None:
+            self._values["is_auto_scaling_for_storage_enabled"] = is_auto_scaling_for_storage_enabled
+        if is_backup_retention_locked is not None:
+            self._values["is_backup_retention_locked"] = is_backup_retention_locked
+        if is_local_data_guard_enabled is not None:
+            self._values["is_local_data_guard_enabled"] = is_local_data_guard_enabled
+        if is_mtls_connection_required is not None:
+            self._values["is_mtls_connection_required"] = is_mtls_connection_required
+        if license_model is not None:
+            self._values["license_model"] = license_model
+        if local_adg_auto_failover_max_data_loss_limit is not None:
+            self._values["local_adg_auto_failover_max_data_loss_limit"] = local_adg_auto_failover_max_data_loss_limit
+        if long_term_backup_schedule is not None:
+            self._values["long_term_backup_schedule"] = long_term_backup_schedule
+        if ncharacter_set is not None:
+            self._values["ncharacter_set"] = ncharacter_set
+        if odb_network_id is not None:
+            self._values["odb_network_id"] = odb_network_id
+        if open_mode is not None:
+            self._values["open_mode"] = open_mode
+        if permission_level is not None:
+            self._values["permission_level"] = permission_level
+        if private_endpoint_ip is not None:
+            self._values["private_endpoint_ip"] = private_endpoint_ip
+        if private_endpoint_label is not None:
+            self._values["private_endpoint_label"] = private_endpoint_label
+        if resource_pool_leader_id is not None:
+            self._values["resource_pool_leader_id"] = resource_pool_leader_id
+        if resource_pool_summary is not None:
+            self._values["resource_pool_summary"] = resource_pool_summary
+        if scheduled_operations is not None:
+            self._values["scheduled_operations"] = scheduled_operations
+        if source is not None:
+            self._values["source"] = source
+        if source_configuration is not None:
+            self._values["source_configuration"] = source_configuration
+        if standby_allowlisted_ips is not None:
+            self._values["standby_allowlisted_ips"] = standby_allowlisted_ips
+        if standby_allowlisted_ips_source is not None:
+            self._values["standby_allowlisted_ips_source"] = standby_allowlisted_ips_source
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def admin_password_source(self) -> typing.Optional[builtins.str]:
+        '''The source of the ADMIN password.
+
+        Only passwords stored in AWS Secrets Manager are supported through CloudFormation.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-adminpasswordsource
+        '''
+        result = self._values.get("admin_password_source")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def admin_password_source_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty"]]:
+        '''The AWS Secrets Manager configuration for the ADMIN password.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-adminpasswordsourceconfiguration
+        '''
+        result = self._values.get("admin_password_source_configuration")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty"]], result)
+
+    @builtins.property
+    def allowlisted_ips(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''The client IP access control list (ACL).
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-allowlistedips
+        '''
+        result = self._values.get("allowlisted_ips")
+        return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+    @builtins.property
+    def autonomous_maintenance_schedule_type(self) -> typing.Optional[builtins.str]:
+        '''The maintenance schedule type.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-autonomousmaintenancescheduletype
+        '''
+        result = self._values.get("autonomous_maintenance_schedule_type")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def backup_retention_period_in_days(self) -> typing.Optional[jsii.Number]:
+        '''The retention period for automatic backups, in days.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-backupretentionperiodindays
+        '''
+        result = self._values.get("backup_retention_period_in_days")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def byol_compute_count_limit(self) -> typing.Optional[jsii.Number]:
+        '''The maximum compute count that can be used with a bring-your-own-license model.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-byolcomputecountlimit
+        '''
+        result = self._values.get("byol_compute_count_limit")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def character_set(self) -> typing.Optional[builtins.str]:
+        '''The character set for the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-characterset
+        '''
+        result = self._values.get("character_set")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def compute_count(self) -> typing.Optional[jsii.Number]:
+        '''The compute amount (ECPUs) available to the database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-computecount
+        '''
+        result = self._values.get("compute_count")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def cpu_core_count(self) -> typing.Optional[jsii.Number]:
+        '''The number of CPU cores (OCPUs) available to the database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-cpucorecount
+        '''
+        result = self._values.get("cpu_core_count")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def customer_contacts_to_send_to_oci(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.CustomerContactProperty"]]]]:
+        '''The contacts that receive maintenance notifications from Oracle.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-customercontactstosendtooci
+        '''
+        result = self._values.get("customer_contacts_to_send_to_oci")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.CustomerContactProperty"]]]], result)
+
+    @builtins.property
+    def database_edition(self) -> typing.Optional[builtins.str]:
+        '''The Oracle Database edition that applies to the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-databaseedition
+        '''
+        result = self._values.get("database_edition")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def data_storage_size_in_g_bs(self) -> typing.Optional[jsii.Number]:
+        '''The quantity of data in the database, in gigabytes.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-datastoragesizeingbs
+        '''
+        result = self._values.get("data_storage_size_in_g_bs")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def data_storage_size_in_t_bs(self) -> typing.Optional[jsii.Number]:
+        '''The quantity of data in the database, in terabytes.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-datastoragesizeintbs
+        '''
+        result = self._values.get("data_storage_size_in_t_bs")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def db_name(self) -> typing.Optional[builtins.str]:
+        '''The database name.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-dbname
+        '''
+        result = self._values.get("db_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def db_tools_details(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.DatabaseToolProperty"]]]]:
+        '''The database tools configuration.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-dbtoolsdetails
+        '''
+        result = self._values.get("db_tools_details")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.DatabaseToolProperty"]]]], result)
+
+    @builtins.property
+    def db_version(self) -> typing.Optional[builtins.str]:
+        '''A valid Oracle Database version for Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-dbversion
+        '''
+        result = self._values.get("db_version")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def db_workload(self) -> typing.Optional[builtins.str]:
+        '''The Autonomous Database workload type.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-dbworkload
+        '''
+        result = self._values.get("db_workload")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def display_name(self) -> typing.Optional[builtins.str]:
+        '''The user-friendly name for the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-displayname
+        '''
+        result = self._values.get("display_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def encryption_key_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.EncryptionKeyConfigurationProperty"]]:
+        '''The customer-managed encryption key configuration for the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-encryptionkeyconfiguration
+        '''
+        result = self._values.get("encryption_key_configuration")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.EncryptionKeyConfigurationProperty"]], result)
+
+    @builtins.property
+    def encryption_key_provider(self) -> typing.Optional[builtins.str]:
+        '''The provider of the encryption key for the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-encryptionkeyprovider
+        '''
+        result = self._values.get("encryption_key_provider")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def is_auto_scaling_enabled(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Indicates whether compute auto scaling is enabled.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-isautoscalingenabled
+        '''
+        result = self._values.get("is_auto_scaling_enabled")
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+    @builtins.property
+    def is_auto_scaling_for_storage_enabled(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Indicates whether storage auto scaling is enabled.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-isautoscalingforstorageenabled
+        '''
+        result = self._values.get("is_auto_scaling_for_storage_enabled")
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+    @builtins.property
+    def is_backup_retention_locked(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Indicates whether the backup retention period is locked.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-isbackupretentionlocked
+        '''
+        result = self._values.get("is_backup_retention_locked")
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+    @builtins.property
+    def is_local_data_guard_enabled(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Indicates whether local Autonomous Data Guard is enabled.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-islocaldataguardenabled
+        '''
+        result = self._values.get("is_local_data_guard_enabled")
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+    @builtins.property
+    def is_mtls_connection_required(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Indicates whether the Autonomous Database requires mTLS connections.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-ismtlsconnectionrequired
+        '''
+        result = self._values.get("is_mtls_connection_required")
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+    @builtins.property
+    def license_model(self) -> typing.Optional[builtins.str]:
+        '''The Oracle license model that applies to the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-licensemodel
+        '''
+        result = self._values.get("license_model")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def local_adg_auto_failover_max_data_loss_limit(
+        self,
+    ) -> typing.Optional[jsii.Number]:
+        '''The maximum data loss limit, in seconds, for local Autonomous Data Guard automatic failover.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-localadgautofailovermaxdatalosslimit
+        '''
+        result = self._values.get("local_adg_auto_failover_max_data_loss_limit")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def long_term_backup_schedule(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.LongTermBackupScheduleProperty"]]:
+        '''The long-term backup schedule configuration.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-longtermbackupschedule
+        '''
+        result = self._values.get("long_term_backup_schedule")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.LongTermBackupScheduleProperty"]], result)
+
+    @builtins.property
+    def ncharacter_set(self) -> typing.Optional[builtins.str]:
+        '''The national character set for the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-ncharacterset
+        '''
+        result = self._values.get("ncharacter_set")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def odb_network_id(self) -> typing.Optional[builtins.str]:
+        '''The ID or ARN of the ODB network for the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-odbnetworkid
+        '''
+        result = self._values.get("odb_network_id")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def open_mode(self) -> typing.Optional[builtins.str]:
+        '''The open mode of the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-openmode
+        '''
+        result = self._values.get("open_mode")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def permission_level(self) -> typing.Optional[builtins.str]:
+        '''The permission level of the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-permissionlevel
+        '''
+        result = self._values.get("permission_level")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def private_endpoint_ip(self) -> typing.Optional[builtins.str]:
+        '''The private endpoint IP address for the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-privateendpointip
+        '''
+        result = self._values.get("private_endpoint_ip")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def private_endpoint_label(self) -> typing.Optional[builtins.str]:
+        '''The private endpoint label for the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-privateendpointlabel
+        '''
+        result = self._values.get("private_endpoint_label")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def resource_pool_leader_id(self) -> typing.Optional[builtins.str]:
+        '''The ID or ARN of the elastic resource pool leader.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-resourcepoolleaderid
+        '''
+        result = self._values.get("resource_pool_leader_id")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def resource_pool_summary(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.ResourcePoolSummaryProperty"]]:
+        '''Summary information about the elastic resource pool.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-resourcepoolsummary
+        '''
+        result = self._values.get("resource_pool_summary")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.ResourcePoolSummaryProperty"]], result)
+
+    @builtins.property
+    def scheduled_operations(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.ScheduledOperationDetailsProperty"]]]]:
+        '''The scheduled start and stop times for the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-scheduledoperations
+        '''
+        result = self._values.get("scheduled_operations")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.ScheduledOperationDetailsProperty"]]]], result)
+
+    @builtins.property
+    def source(self) -> typing.Optional[builtins.str]:
+        '''The source from which to create the Autonomous Database.
+
+        NONE creates an empty database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-source
+        '''
+        result = self._values.get("source")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def source_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.SourceConfigurationProperty"]]:
+        '''The source configuration used to create the Autonomous Database from an existing database, a backup, or a cross-Region peer.
+
+        Specify exactly one member, matching the Source property.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-sourceconfiguration
+        '''
+        result = self._values.get("source_configuration")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAutonomousDatabase.SourceConfigurationProperty"]], result)
+
+    @builtins.property
+    def standby_allowlisted_ips(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''The client IP access control list for the standby database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-standbyallowlistedips
+        '''
+        result = self._values.get("standby_allowlisted_ips")
+        return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+    @builtins.property
+    def standby_allowlisted_ips_source(self) -> typing.Optional[builtins.str]:
+        '''The source of the standby access control list.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-standbyallowlistedipssource
+        '''
+        result = self._values.get("standby_allowlisted_ips_source")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''The list of resource tags applied to the Autonomous Database.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-odb-autonomousdatabase.html#cfn-odb-autonomousdatabase-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnAutonomousDatabaseProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_odb_a2fc65b3.ICloudAutonomousVmClusterRef, _aws_cdk_0cae9daa.ITaggableV2)
 class CfnCloudAutonomousVmCluster(
     _aws_cdk_0cae9daa.CfnResource,
@@ -897,11 +5457,11 @@ class CfnCloudAutonomousVmCluster(
             self,
             *,
             days_of_week: typing.Optional[typing.Sequence[builtins.str]] = None,
-            hours_of_day: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            hours_of_day: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             lead_time_in_weeks: typing.Optional[jsii.Number] = None,
             months: typing.Optional[typing.Sequence[builtins.str]] = None,
             preference: typing.Optional[builtins.str] = None,
-            weeks_of_month: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            weeks_of_month: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
         ) -> None:
             '''The scheduling details for the maintenance window.
 
@@ -966,13 +5526,13 @@ class CfnCloudAutonomousVmCluster(
         @builtins.property
         def hours_of_day(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''The hours of the day when maintenance can be performed.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-cloudautonomousvmcluster-maintenancewindow.html#cfn-odb-cloudautonomousvmcluster-maintenancewindow-hoursofday
             '''
             result = self._values.get("hours_of_day")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def lead_time_in_weeks(self) -> typing.Optional[jsii.Number]:
@@ -1004,13 +5564,13 @@ class CfnCloudAutonomousVmCluster(
         @builtins.property
         def weeks_of_month(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''The weeks of the month when maintenance can be performed.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-cloudautonomousvmcluster-maintenancewindow.html#cfn-odb-cloudautonomousvmcluster-maintenancewindow-weeksofmonth
             '''
             result = self._values.get("weeks_of_month")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -1985,13 +6545,13 @@ class CfnCloudExadataInfrastructure(
             *,
             custom_action_timeout_in_mins: typing.Optional[jsii.Number] = None,
             days_of_week: typing.Optional[typing.Sequence[builtins.str]] = None,
-            hours_of_day: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            hours_of_day: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             is_custom_action_timeout_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
             lead_time_in_weeks: typing.Optional[jsii.Number] = None,
             months: typing.Optional[typing.Sequence[builtins.str]] = None,
             patching_mode: typing.Optional[builtins.str] = None,
             preference: typing.Optional[builtins.str] = None,
-            weeks_of_month: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            weeks_of_month: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
         ) -> None:
             '''The scheduling details for the maintenance window.
 
@@ -2080,13 +6640,13 @@ class CfnCloudExadataInfrastructure(
         @builtins.property
         def hours_of_day(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''The hours of the day when maintenance can be performed.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-cloudexadatainfrastructure-maintenancewindow.html#cfn-odb-cloudexadatainfrastructure-maintenancewindow-hoursofday
             '''
             result = self._values.get("hours_of_day")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def is_custom_action_timeout_enabled(
@@ -2138,13 +6698,13 @@ class CfnCloudExadataInfrastructure(
         @builtins.property
         def weeks_of_month(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''The weeks of the month when maintenance can be performed.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-odb-cloudexadatainfrastructure-maintenancewindow.html#cfn-odb-cloudexadatainfrastructure-maintenancewindow-weeksofmonth
             '''
             result = self._values.get("weeks_of_month")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -6194,6 +10754,10 @@ class CfnOdbPeeringConnectionProps:
 
 
 __all__ = [
+    "CfnAutonomousDatabase",
+    "CfnAutonomousDatabaseBackup",
+    "CfnAutonomousDatabaseBackupProps",
+    "CfnAutonomousDatabaseProps",
     "CfnCloudAutonomousVmCluster",
     "CfnCloudAutonomousVmClusterProps",
     "CfnCloudExadataInfrastructure",
@@ -6207,6 +10771,636 @@ __all__ = [
 ]
 
 publication.publish()
+
+def _typecheckingstub__bfcf37411efdc98dece67631b15e12c454a4193a026e98e6c527fc9ae8fc312b(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    admin_password_source: typing.Optional[builtins.str] = None,
+    admin_password_source_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    allowlisted_ips: typing.Optional[typing.Sequence[builtins.str]] = None,
+    autonomous_maintenance_schedule_type: typing.Optional[builtins.str] = None,
+    backup_retention_period_in_days: typing.Optional[jsii.Number] = None,
+    byol_compute_count_limit: typing.Optional[jsii.Number] = None,
+    character_set: typing.Optional[builtins.str] = None,
+    compute_count: typing.Optional[jsii.Number] = None,
+    cpu_core_count: typing.Optional[jsii.Number] = None,
+    customer_contacts_to_send_to_oci: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.CustomerContactProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    database_edition: typing.Optional[builtins.str] = None,
+    data_storage_size_in_g_bs: typing.Optional[jsii.Number] = None,
+    data_storage_size_in_t_bs: typing.Optional[jsii.Number] = None,
+    db_name: typing.Optional[builtins.str] = None,
+    db_tools_details: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.DatabaseToolProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    db_version: typing.Optional[builtins.str] = None,
+    db_workload: typing.Optional[builtins.str] = None,
+    display_name: typing.Optional[builtins.str] = None,
+    encryption_key_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.EncryptionKeyConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    encryption_key_provider: typing.Optional[builtins.str] = None,
+    is_auto_scaling_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    is_auto_scaling_for_storage_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    is_backup_retention_locked: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    is_local_data_guard_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    is_mtls_connection_required: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    license_model: typing.Optional[builtins.str] = None,
+    local_adg_auto_failover_max_data_loss_limit: typing.Optional[jsii.Number] = None,
+    long_term_backup_schedule: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.LongTermBackupScheduleProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    ncharacter_set: typing.Optional[builtins.str] = None,
+    odb_network_id: typing.Optional[builtins.str] = None,
+    open_mode: typing.Optional[builtins.str] = None,
+    permission_level: typing.Optional[builtins.str] = None,
+    private_endpoint_ip: typing.Optional[builtins.str] = None,
+    private_endpoint_label: typing.Optional[builtins.str] = None,
+    resource_pool_leader_id: typing.Optional[builtins.str] = None,
+    resource_pool_summary: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.ResourcePoolSummaryProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    scheduled_operations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.ScheduledOperationDetailsProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    source: typing.Optional[builtins.str] = None,
+    source_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.SourceConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    standby_allowlisted_ips: typing.Optional[typing.Sequence[builtins.str]] = None,
+    standby_allowlisted_ips_source: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__fe75eeeaf2d64425caaaba66857f2fa146576faf58b0f00b28b3b0e6c4500682(
+    resource: _aws_odb_a2fc65b3.IAutonomousDatabaseRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__954baae5301f1e023214106ee527d2613179a57fc5ed7f66f4f87bf629788d59(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__fbdd602a2657fcb7a1cbecc34a5aad236f136b8a961e2f9cdb3ed964bdcad266(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__453df84e44fb5bc8f1a306fdc499c68ee045e972da4b8ea3e0fd424d1e8352d3(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__25fa0145e6c9666066b044c9fdbe37b11e28183c64c475ce3d0dec65886ff05c(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__96730b326225fc81581b0fbd9f6ca902542ce06c12b5976377aad0cd8fb11931(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f2645df4f4c94aace8cc506a90e7bb4b19a3bc27034221eb01b64827d367496d(
+    value: typing.Optional[typing.List[builtins.str]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__45b0def563972bb8254c6e33d9771b87c52835e7c7137a4e1c61a7f697c6d254(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a05e14a6792fea462a5cfae89ae6587af9de5fffb81f86dd0b55ca4fb467332e(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9fed3b714d5f88b1df6e8d53818598e609f7e377fd836fdc7c658f9763baa0b3(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__66764396b9f4b117a0555f0ef8ea6797f620df2a754d6897e5ae7dfdfe9b67d3(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__85732235363d01f7fb34c5129f331b8a42a2c89e549fe9a0e099bf39215e285f(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__00be6497fc98cb7feb11721379106d57981c1ae1a1deb9f1f78fe7003255a439(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b2067860c9d2212746eaf411cfc66eeb1789bc5d9bac5d708d4c90f59f25be7e(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnAutonomousDatabase.CustomerContactProperty]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1aea1efc775656b4e2a0d9e686e9ca61a8e0a87052db966036aed0d49561bc78(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9d4bac442f9b78e00691fc6843b09510aaee9c28a53c767a88d7e1b13dee4d40(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__95fe8310765eb2c86d37302925194fb6f25f082e617b82bd1dea750e44a52641(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f2879a294913fac44c6d454fed736ba25ae28863b8005f5adb45a2fcffa8fbc5(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ba4f5762691548bf0fb26d4f6d71d3606b1efe2b1b83565a54e980c3da57b1ee(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnAutonomousDatabase.DatabaseToolProperty]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__17e510fc1fbf06f76077a99e4db19ae1e65af79fe552cf8019e91df5742c5521(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__fde57eaa27ad861b5542dc425e1c4e54c94e39842b12043130f3a318f1d8c385(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7d32820d974d75bc902a67c6eb6b1578b6ca1f5fa13653e3ac533fcfde6e9550(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4e93630a7866052ba898d3a330a2b9705808877d2e69585929c4ad60a3699665(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnAutonomousDatabase.EncryptionKeyConfigurationProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4525043c64fe0df38454c06c9408c87baa61567972d8544246ffac5d823c3861(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c2c5fe0b6cd0a773165d4e567884ea1846119a14c0207f6f4bd93da84d28a09e(
+    value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c577d5f1368d5c81d805c0258cbe68c06fddeb6c5cb2d360473d474d9426f86e(
+    value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__206dda12538f26370ea74d4d933a7e141f52ee1338e254c23782263f2e36fcc6(
+    value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__798bfb9d04c1d37a793dd7aebcc4b83ea5b69ca90ab9129920121856e24e301f(
+    value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8bb5097206e833bcd8742cf5479fbdd95d01a82a29e4f5b53895297a8c7b0612(
+    value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5120afe7ab461e648154cb72d8bb6f3ef5ca21dcdb691d4b1629e744d040407a(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7c600a46f838a4347d166195d2178e6c471661819bb7d2003f03e8faab811473(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__fb57ede24efe1d0c10d7436244de7e7a5dcdfb003d0399e7852f563a34701ed5(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnAutonomousDatabase.LongTermBackupScheduleProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d6304c37562ee9aad1fc6700e35ee0eaa53e10a3ca3ef2821a4291072c928c44(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2e790c11788ee79baa3f1d7eb6c0391786368953303e2c489d192cadee8ce18e(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__554037423303c26d40f63db8aa3ff5bc36ff430b1c81476c1db4ae5c0ea2aaab(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1e3170035eea5d1b6fd605f48e3c20f0e9c169ed68a07c8375f2e71db2b4d5fe(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__843be9d8306f74653d2d9187d408e318de7ed54f94d4499c6fdc50b37caec37e(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c58e0ed3e40f38ad1737b8bded99fea849db0382908a5e66f526be07e380ee3b(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__cccdf1f0f62e2f338b3a5e80c30cbe9993bcbe69fd1398178d07fc6f5ed53abe(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c8447a08f83b0840b9ae7cfd2cf9f3d38f10be5279f6299c75ae5925f363102c(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnAutonomousDatabase.ResourcePoolSummaryProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0135d36a74bf80ced751b9c4e7c4911ff52eb0f0b2f412432ba6de53a9058c42(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnAutonomousDatabase.ScheduledOperationDetailsProperty]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b854f3b60cb40a3060d25b5385efb67a8158401a5f0e02434f6d594b241a4e97(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0a543bf30486887e8629fb2f37a61a4feeb14e8c9c27d8d86f23c585fb85d068(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnAutonomousDatabase.SourceConfigurationProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a69b107ddcd5c7009fbdf123e2993c0013c366d01b53c6f13fd4c40647e18ff6(
+    value: typing.Optional[typing.List[builtins.str]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b86d07212dd85c77b8f0230b1381d14939051b122b3b7606edad5b98e3c890ee(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__67c51cffb5590644b1e00fec2c19bff2866462f1afe972c80da061032c770e3c(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__68be300f258d53bb774aeb1c62377cecf37500178ca8543e7b731ef359776dd2(
+    *,
+    secret_arn: builtins.str,
+    external_id_type: typing.Optional[builtins.str] = None,
+    iam_role_arn: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8f6d946e0678c915c9eeb448bb6f46f7edf895f754f2c4dc706c26f396628fb2(
+    *,
+    apex_version: typing.Optional[builtins.str] = None,
+    ords_version: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__01577fb6e8db6343b94ab0c0baa66bd6f6bd29a3dbcb7b74ec49090fdab9c7ff(
+    *,
+    dedicated: typing.Optional[builtins.str] = None,
+    high: typing.Optional[builtins.str] = None,
+    low: typing.Optional[builtins.str] = None,
+    medium: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a0814937d59c18c9de22efe71c17323e190eea6af8ee8bb37c7755f5ac79a183(
+    *,
+    apex_url: typing.Optional[builtins.str] = None,
+    graph_studio_url: typing.Optional[builtins.str] = None,
+    machine_learning_notebook_url: typing.Optional[builtins.str] = None,
+    mongo_db_url: typing.Optional[builtins.str] = None,
+    ords_url: typing.Optional[builtins.str] = None,
+    sql_dev_web_url: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f01316b31d2651819e5df6b7c86d6f87eb92cf104800d9c1f95564c51c29e985(
+    *,
+    external_id_type: typing.Optional[builtins.str] = None,
+    iam_role_arn: typing.Optional[builtins.str] = None,
+    kms_key_id: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a42eecb2a5a4a96c3ac7ce938f91565fd418e620cbc7cd796158c03774958cde(
+    *,
+    source_autonomous_database_id: builtins.str,
+    auto_refresh_frequency_in_seconds: typing.Optional[jsii.Number] = None,
+    auto_refresh_point_lag_in_seconds: typing.Optional[jsii.Number] = None,
+    clone_type: typing.Optional[builtins.str] = None,
+    open_mode: typing.Optional[builtins.str] = None,
+    refreshable_mode: typing.Optional[builtins.str] = None,
+    time_of_auto_refresh_start: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__732aa04c897d84e783a53ff01bcff073169dfbdc479731e92baa3ec428b00d28(
+    *,
+    source_autonomous_database_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__efda20261e9bbbfe9a16bf6b060d1101ed2fdaa4e882cfd0058ec4271880d8cd(
+    *,
+    remote_disaster_recovery_type: builtins.str,
+    source_autonomous_database_arn: builtins.str,
+    is_replicate_automatic_backups: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__744d88d9ab3e8093ae6ce85cec2471dc879e030799d7fe426fcf713b0ee429cf(
+    *,
+    email: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__062a6cb1443bd1eaf8faeaa3dc93f668f4a91ad42451899601fd80b42f8e1a9b(
+    *,
+    clone_type: builtins.str,
+    source_autonomous_database_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__accf17674391956b07f53ef85e10f580b07654713035e27a5750ec51453424bc(
+    *,
+    lag_time_in_seconds: typing.Optional[jsii.Number] = None,
+    status: typing.Optional[builtins.str] = None,
+    status_reason: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7aab5ac27f6a469944c5cbdfeb20abf0cc7f75990cfda9588a95b98c0fe01e36(
+    *,
+    compute_count: typing.Optional[jsii.Number] = None,
+    is_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    max_idle_time_in_minutes: typing.Optional[jsii.Number] = None,
+    name: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e083ea6bb6543526c7acdcc42147b4351b8f6c6f143fed191d9998afdd35d432(
+    *,
+    disaster_recovery_type: typing.Optional[builtins.str] = None,
+    is_replicate_automatic_backups: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    is_snapshot_standby: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__fe520ffb7516f16b0d31af5ea471ac8b173f3ec6d2725ca678e50696d11ea992(
+    *,
+    aws_encryption_key: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.AwsEncryptionKeyConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6da174344e6e49654e8086ef337a031b161bef767690e096a9c4029253832398(
+    *,
+    is_disabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    repeat_cadence: typing.Optional[builtins.str] = None,
+    retention_period_in_days: typing.Optional[jsii.Number] = None,
+    time_of_backup: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__17fb2a69950dd925f3839ebe1511b99df0941398916c752eda5cf5ce94d96607(
+    *,
+    clone_type: builtins.str,
+    source_autonomous_database_id: builtins.str,
+    clone_table_space_list: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
+    timestamp: typing.Optional[builtins.str] = None,
+    use_latest_available_backup_timestamp: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8a8d0a79e4352e5d49588d7856573731c939565b6f4b41431b7fb03fb5ded0a4(
+    *,
+    is_disabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    pool_size: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e6f09a0bc25f21e9789e4daef6c34969ab88de894e57df94868afa9151e6e69d(
+    *,
+    autonomous_database_backup_id: builtins.str,
+    clone_type: builtins.str,
+    clone_table_space_list: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d923f1838e670a207f98b44b976ac6e72a47d2dc8eb76e5bf25317d3d206185c(
+    *,
+    day_of_week: builtins.str,
+    scheduled_start_time: typing.Optional[builtins.str] = None,
+    scheduled_stop_time: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__33b907860872cc1d364326756214a08fc310bb9016a1712a1177890aebddbff5(
+    *,
+    clone_to_refreshable: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.CloneToRefreshableConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    cross_region_data_guard: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.CrossRegionDataGuardConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    cross_region_disaster_recovery: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.CrossRegionDisasterRecoveryConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    database_clone: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.DatabaseCloneConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    point_in_time_restore: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.PointInTimeRestoreConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    restore_from_backup: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.RestoreFromBackupConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b8a78e81d33acc82bf828223b9c3725ab899b52fbadce7fb4111a2cab4aee8dd(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    autonomous_database_id: builtins.str,
+    display_name: typing.Optional[builtins.str] = None,
+    retention_period_in_days: typing.Optional[jsii.Number] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9a6fd090df4223a944a5976c7e2e894dc7a7a4332dfd601b8a4ca0621f63c44a(
+    resource: _aws_odb_a2fc65b3.IAutonomousDatabaseBackupRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__aaa805035a2d0c7786faa9bbca9b39c9c837f58f9d92800b9008e2360ce60f85(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4246a606c562ee1ebe5e5411fec703d2ec3cff280fe28da15d2a60f358096fea(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__975e1d150ce57863a6887ab9ec54eb0d1a97d1cd7f0bcebf9ad51627193ebd76(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__25513fadbfa7a5d3fc176ab8d8ea70bb77ac6cba08a77ae67c1706f76d1f1b98(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b99508ce1ffaf7c549b7c31ecc1b9ecc213e4846c69c50593f4c07dc946b4ff9(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__cf3d7169332348213e15b12a82e76e394e1b114082acf7be9743dee6b63f6bc8(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2ab93399a40092cef60a1120f0ca7e7243252655f2ce2a29a4f9fac7ff9979d5(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a6115657fe497c5cbaccb49ce539f149d509f9ed6643e0f98870cd7b881615c1(
+    *,
+    autonomous_database_id: builtins.str,
+    display_name: typing.Optional[builtins.str] = None,
+    retention_period_in_days: typing.Optional[jsii.Number] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1a92696c42f9d4f2eed8f1d8b43be7e2265a67f9db4739f38c58d7585ee314c3(
+    *,
+    admin_password_source: typing.Optional[builtins.str] = None,
+    admin_password_source_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.AdminPasswordSourceConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    allowlisted_ips: typing.Optional[typing.Sequence[builtins.str]] = None,
+    autonomous_maintenance_schedule_type: typing.Optional[builtins.str] = None,
+    backup_retention_period_in_days: typing.Optional[jsii.Number] = None,
+    byol_compute_count_limit: typing.Optional[jsii.Number] = None,
+    character_set: typing.Optional[builtins.str] = None,
+    compute_count: typing.Optional[jsii.Number] = None,
+    cpu_core_count: typing.Optional[jsii.Number] = None,
+    customer_contacts_to_send_to_oci: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.CustomerContactProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    database_edition: typing.Optional[builtins.str] = None,
+    data_storage_size_in_g_bs: typing.Optional[jsii.Number] = None,
+    data_storage_size_in_t_bs: typing.Optional[jsii.Number] = None,
+    db_name: typing.Optional[builtins.str] = None,
+    db_tools_details: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.DatabaseToolProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    db_version: typing.Optional[builtins.str] = None,
+    db_workload: typing.Optional[builtins.str] = None,
+    display_name: typing.Optional[builtins.str] = None,
+    encryption_key_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.EncryptionKeyConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    encryption_key_provider: typing.Optional[builtins.str] = None,
+    is_auto_scaling_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    is_auto_scaling_for_storage_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    is_backup_retention_locked: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    is_local_data_guard_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    is_mtls_connection_required: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    license_model: typing.Optional[builtins.str] = None,
+    local_adg_auto_failover_max_data_loss_limit: typing.Optional[jsii.Number] = None,
+    long_term_backup_schedule: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.LongTermBackupScheduleProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    ncharacter_set: typing.Optional[builtins.str] = None,
+    odb_network_id: typing.Optional[builtins.str] = None,
+    open_mode: typing.Optional[builtins.str] = None,
+    permission_level: typing.Optional[builtins.str] = None,
+    private_endpoint_ip: typing.Optional[builtins.str] = None,
+    private_endpoint_label: typing.Optional[builtins.str] = None,
+    resource_pool_leader_id: typing.Optional[builtins.str] = None,
+    resource_pool_summary: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.ResourcePoolSummaryProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    scheduled_operations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.ScheduledOperationDetailsProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    source: typing.Optional[builtins.str] = None,
+    source_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAutonomousDatabase.SourceConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    standby_allowlisted_ips: typing.Optional[typing.Sequence[builtins.str]] = None,
+    standby_allowlisted_ips_source: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
 
 def _typecheckingstub__d5f3b11bad526801ca3c7c4e0e6c7dadf7c59ded4c26290e2160449d622fe4b7(
     scope: _constructs_77d1e7e8.Construct,
@@ -6371,11 +11565,11 @@ def _typecheckingstub__886b68400d89131ff223d65666709636b3deb438b3925bc4e692acc81
 def _typecheckingstub__bec420fa64b103170ca1fde88b7f5526381889811659e8a32ae9356eed292838(
     *,
     days_of_week: typing.Optional[typing.Sequence[builtins.str]] = None,
-    hours_of_day: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    hours_of_day: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     lead_time_in_weeks: typing.Optional[jsii.Number] = None,
     months: typing.Optional[typing.Sequence[builtins.str]] = None,
     preference: typing.Optional[builtins.str] = None,
-    weeks_of_month: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    weeks_of_month: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -6523,13 +11717,13 @@ def _typecheckingstub__99303e5da5047eb80fd9260c2a8d18c444f4f01d29749076a86c0c041
     *,
     custom_action_timeout_in_mins: typing.Optional[jsii.Number] = None,
     days_of_week: typing.Optional[typing.Sequence[builtins.str]] = None,
-    hours_of_day: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    hours_of_day: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     is_custom_action_timeout_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     lead_time_in_weeks: typing.Optional[jsii.Number] = None,
     months: typing.Optional[typing.Sequence[builtins.str]] = None,
     patching_mode: typing.Optional[builtins.str] = None,
     preference: typing.Optional[builtins.str] = None,
-    weeks_of_month: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    weeks_of_month: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

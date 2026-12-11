@@ -44,18 +44,12 @@ class ISubscriptionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Subscription.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Subscription.'''
 
     @builtins.property
     @jsii.member(jsii_name="subscriptionRef")
     def subscription_ref(self) -> "SubscriptionReference":
-        '''(experimental) A reference to a Subscription resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Subscription resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _ISubscriptionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Subscription.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Subscription.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sns.ISubscriptionRef"
 
     @builtins.property
     @jsii.member(jsii_name="subscriptionRef")
     def subscription_ref(self) -> "SubscriptionReference":
-        '''(experimental) A reference to a Subscription resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Subscription resource.'''
         return typing.cast("SubscriptionReference", jsii.get(self, "subscriptionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class ITopicInlinePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TopicInlinePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TopicInlinePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="topicInlinePolicyRef")
     def topic_inline_policy_ref(self) -> "TopicInlinePolicyReference":
-        '''(experimental) A reference to a TopicInlinePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TopicInlinePolicy resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _ITopicInlinePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TopicInlinePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TopicInlinePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sns.ITopicInlinePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="topicInlinePolicyRef")
     def topic_inline_policy_ref(self) -> "TopicInlinePolicyReference":
-        '''(experimental) A reference to a TopicInlinePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TopicInlinePolicy resource.'''
         return typing.cast("TopicInlinePolicyReference", jsii.get(self, "topicInlinePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -134,18 +110,12 @@ class ITopicPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TopicPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TopicPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="topicPolicyRef")
     def topic_policy_ref(self) -> "TopicPolicyReference":
-        '''(experimental) A reference to a TopicPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TopicPolicy resource.'''
         ...
 
 
@@ -153,20 +123,14 @@ class _ITopicPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TopicPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TopicPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sns.ITopicPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="topicPolicyRef")
     def topic_policy_ref(self) -> "TopicPolicyReference":
-        '''(experimental) A reference to a TopicPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TopicPolicy resource.'''
         return typing.cast("TopicPolicyReference", jsii.get(self, "topicPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -179,18 +143,12 @@ class ITopicRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Topic.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Topic.'''
 
     @builtins.property
     @jsii.member(jsii_name="topicRef")
     def topic_ref(self) -> "TopicReference":
-        '''(experimental) A reference to a Topic resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Topic resource.'''
         ...
 
 
@@ -198,20 +156,14 @@ class _ITopicRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Topic.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Topic.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sns.ITopicRef"
 
     @builtins.property
     @jsii.member(jsii_name="topicRef")
     def topic_ref(self) -> "TopicReference":
-        '''(experimental) A reference to a Topic resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Topic resource.'''
         return typing.cast("TopicReference", jsii.get(self, "topicRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

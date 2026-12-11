@@ -93,18 +93,12 @@ class ICRLRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CRL.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CRL.'''
 
     @builtins.property
     @jsii.member(jsii_name="crlRef")
     def crl_ref(self) -> "CRLReference":
-        '''(experimental) A reference to a CRL resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CRL resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _ICRLRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CRL.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CRL.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rolesanywhere.ICRLRef"
 
     @builtins.property
     @jsii.member(jsii_name="crlRef")
     def crl_ref(self) -> "CRLReference":
-        '''(experimental) A reference to a CRL resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CRL resource.'''
         return typing.cast("CRLReference", jsii.get(self, "crlRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Profile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Profile.'''
 
     @builtins.property
     @jsii.member(jsii_name="profileRef")
     def profile_ref(self) -> "ProfileReference":
-        '''(experimental) A reference to a Profile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Profile resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Profile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Profile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rolesanywhere.IProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="profileRef")
     def profile_ref(self) -> "ProfileReference":
-        '''(experimental) A reference to a Profile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Profile resource.'''
         return typing.cast("ProfileReference", jsii.get(self, "profileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class ITrustAnchorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrustAnchor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrustAnchor.'''
 
     @builtins.property
     @jsii.member(jsii_name="trustAnchorRef")
     def trust_anchor_ref(self) -> "TrustAnchorReference":
-        '''(experimental) A reference to a TrustAnchor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrustAnchor resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _ITrustAnchorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrustAnchor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrustAnchor.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rolesanywhere.ITrustAnchorRef"
 
     @builtins.property
     @jsii.member(jsii_name="trustAnchorRef")
     def trust_anchor_ref(self) -> "TrustAnchorReference":
-        '''(experimental) A reference to a TrustAnchor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrustAnchor resource.'''
         return typing.cast("TrustAnchorReference", jsii.get(self, "trustAnchorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

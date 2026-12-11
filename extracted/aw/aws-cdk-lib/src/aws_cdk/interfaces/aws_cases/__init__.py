@@ -240,18 +240,12 @@ class ICaseRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Case.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Case.'''
 
     @builtins.property
     @jsii.member(jsii_name="caseRef")
     def case_ref(self) -> "CaseReference":
-        '''(experimental) A reference to a Case resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Case resource.'''
         ...
 
 
@@ -259,20 +253,14 @@ class _ICaseRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Case.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Case.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cases.ICaseRef"
 
     @builtins.property
     @jsii.member(jsii_name="caseRef")
     def case_ref(self) -> "CaseReference":
-        '''(experimental) A reference to a Case resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Case resource.'''
         return typing.cast("CaseReference", jsii.get(self, "caseRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -285,18 +273,12 @@ class ICaseRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CaseRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CaseRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="caseRuleRef")
     def case_rule_ref(self) -> "CaseRuleReference":
-        '''(experimental) A reference to a CaseRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CaseRule resource.'''
         ...
 
 
@@ -304,20 +286,14 @@ class _ICaseRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CaseRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CaseRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cases.ICaseRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="caseRuleRef")
     def case_rule_ref(self) -> "CaseRuleReference":
-        '''(experimental) A reference to a CaseRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CaseRule resource.'''
         return typing.cast("CaseRuleReference", jsii.get(self, "caseRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -330,18 +306,12 @@ class IDomainRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Domain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Domain.'''
 
     @builtins.property
     @jsii.member(jsii_name="domainRef")
     def domain_ref(self) -> "DomainReference":
-        '''(experimental) A reference to a Domain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Domain resource.'''
         ...
 
 
@@ -349,20 +319,14 @@ class _IDomainRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Domain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Domain.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cases.IDomainRef"
 
     @builtins.property
     @jsii.member(jsii_name="domainRef")
     def domain_ref(self) -> "DomainReference":
-        '''(experimental) A reference to a Domain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Domain resource.'''
         return typing.cast("DomainReference", jsii.get(self, "domainRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -375,18 +339,12 @@ class IFieldRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Field.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Field.'''
 
     @builtins.property
     @jsii.member(jsii_name="fieldRef")
     def field_ref(self) -> "FieldReference":
-        '''(experimental) A reference to a Field resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Field resource.'''
         ...
 
 
@@ -394,20 +352,14 @@ class _IFieldRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Field.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Field.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cases.IFieldRef"
 
     @builtins.property
     @jsii.member(jsii_name="fieldRef")
     def field_ref(self) -> "FieldReference":
-        '''(experimental) A reference to a Field resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Field resource.'''
         return typing.cast("FieldReference", jsii.get(self, "fieldRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -420,18 +372,12 @@ class ILayoutRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Layout.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Layout.'''
 
     @builtins.property
     @jsii.member(jsii_name="layoutRef")
     def layout_ref(self) -> "LayoutReference":
-        '''(experimental) A reference to a Layout resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Layout resource.'''
         ...
 
 
@@ -439,20 +385,14 @@ class _ILayoutRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Layout.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Layout.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cases.ILayoutRef"
 
     @builtins.property
     @jsii.member(jsii_name="layoutRef")
     def layout_ref(self) -> "LayoutReference":
-        '''(experimental) A reference to a Layout resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Layout resource.'''
         return typing.cast("LayoutReference", jsii.get(self, "layoutRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -465,18 +405,12 @@ class IRelatedItemRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RelatedItem.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RelatedItem.'''
 
     @builtins.property
     @jsii.member(jsii_name="relatedItemRef")
     def related_item_ref(self) -> "RelatedItemReference":
-        '''(experimental) A reference to a RelatedItem resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RelatedItem resource.'''
         ...
 
 
@@ -484,20 +418,14 @@ class _IRelatedItemRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RelatedItem.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RelatedItem.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cases.IRelatedItemRef"
 
     @builtins.property
     @jsii.member(jsii_name="relatedItemRef")
     def related_item_ref(self) -> "RelatedItemReference":
-        '''(experimental) A reference to a RelatedItem resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RelatedItem resource.'''
         return typing.cast("RelatedItemReference", jsii.get(self, "relatedItemRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -510,18 +438,12 @@ class ITemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Template.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Template.'''
 
     @builtins.property
     @jsii.member(jsii_name="templateRef")
     def template_ref(self) -> "TemplateReference":
-        '''(experimental) A reference to a Template resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Template resource.'''
         ...
 
 
@@ -529,20 +451,14 @@ class _ITemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Template.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Template.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cases.ITemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="templateRef")
     def template_ref(self) -> "TemplateReference":
-        '''(experimental) A reference to a Template resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Template resource.'''
         return typing.cast("TemplateReference", jsii.get(self, "templateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

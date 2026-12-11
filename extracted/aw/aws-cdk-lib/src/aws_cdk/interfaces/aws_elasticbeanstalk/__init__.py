@@ -280,18 +280,12 @@ class IApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         ...
 
 
@@ -299,20 +293,14 @@ class _IApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticbeanstalk.IApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         return typing.cast("ApplicationReference", jsii.get(self, "applicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -327,18 +315,12 @@ class IApplicationVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationVersionRef")
     def application_version_ref(self) -> "ApplicationVersionReference":
-        '''(experimental) A reference to a ApplicationVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationVersion resource.'''
         ...
 
 
@@ -346,20 +328,14 @@ class _IApplicationVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticbeanstalk.IApplicationVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationVersionRef")
     def application_version_ref(self) -> "ApplicationVersionReference":
-        '''(experimental) A reference to a ApplicationVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationVersion resource.'''
         return typing.cast("ApplicationVersionReference", jsii.get(self, "applicationVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -374,18 +350,12 @@ class IConfigurationTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfigurationTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfigurationTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="configurationTemplateRef")
     def configuration_template_ref(self) -> "ConfigurationTemplateReference":
-        '''(experimental) A reference to a ConfigurationTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfigurationTemplate resource.'''
         ...
 
 
@@ -393,20 +363,14 @@ class _IConfigurationTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfigurationTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfigurationTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticbeanstalk.IConfigurationTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="configurationTemplateRef")
     def configuration_template_ref(self) -> "ConfigurationTemplateReference":
-        '''(experimental) A reference to a ConfigurationTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfigurationTemplate resource.'''
         return typing.cast("ConfigurationTemplateReference", jsii.get(self, "configurationTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -421,18 +385,12 @@ class IEnvironmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Environment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Environment.'''
 
     @builtins.property
     @jsii.member(jsii_name="environmentRef")
     def environment_ref(self) -> "EnvironmentReference":
-        '''(experimental) A reference to a Environment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Environment resource.'''
         ...
 
 
@@ -440,20 +398,14 @@ class _IEnvironmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Environment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Environment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticbeanstalk.IEnvironmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="environmentRef")
     def environment_ref(self) -> "EnvironmentReference":
-        '''(experimental) A reference to a Environment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Environment resource.'''
         return typing.cast("EnvironmentReference", jsii.get(self, "environmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

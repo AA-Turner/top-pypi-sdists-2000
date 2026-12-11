@@ -911,6 +911,55 @@ class EndpointConfigReference:
 
 
 @jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_sagemaker.EndpointPolicyReference",
+    jsii_struct_bases=[],
+    name_mapping={"endpoint_arn": "endpointArn"},
+)
+class EndpointPolicyReference:
+    def __init__(self, *, endpoint_arn: builtins.str) -> None:
+        '''A reference to a EndpointPolicy resource.
+
+        :param endpoint_arn: The EndpointArn of the EndpointPolicy resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_sagemaker as interfaces_sagemaker
+            
+            endpoint_policy_reference = interfaces_sagemaker.EndpointPolicyReference(
+                endpoint_arn="endpointArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__3b487845e1547e960477cb3142a118112129221e85fc562a7f30c1f6dae75d21)
+            check_type(argname="argument endpoint_arn", value=endpoint_arn, expected_type=type_hints["endpoint_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "endpoint_arn": endpoint_arn,
+        }
+
+    @builtins.property
+    def endpoint_arn(self) -> builtins.str:
+        '''The EndpointArn of the EndpointPolicy resource.'''
+        result = self._values.get("endpoint_arn")
+        assert result is not None, "Required property 'endpoint_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "EndpointPolicyReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
     jsii_type="aws-cdk-lib.interfaces.aws_sagemaker.EndpointReference",
     jsii_struct_bases=[],
     name_mapping={"endpoint_arn": "endpointArn"},
@@ -1278,18 +1327,12 @@ class IAIWorkloadConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIWorkloadConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIWorkloadConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="aiWorkloadConfigRef")
     def ai_workload_config_ref(self) -> "AIWorkloadConfigReference":
-        '''(experimental) A reference to a AIWorkloadConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIWorkloadConfig resource.'''
         ...
 
 
@@ -1297,20 +1340,14 @@ class _IAIWorkloadConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIWorkloadConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIWorkloadConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IAIWorkloadConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="aiWorkloadConfigRef")
     def ai_workload_config_ref(self) -> "AIWorkloadConfigReference":
-        '''(experimental) A reference to a AIWorkloadConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIWorkloadConfig resource.'''
         return typing.cast("AIWorkloadConfigReference", jsii.get(self, "aiWorkloadConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1323,18 +1360,12 @@ class IActionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Action.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Action.'''
 
     @builtins.property
     @jsii.member(jsii_name="actionRef")
     def action_ref(self) -> "ActionReference":
-        '''(experimental) A reference to a Action resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Action resource.'''
         ...
 
 
@@ -1342,20 +1373,14 @@ class _IActionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Action.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Action.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IActionRef"
 
     @builtins.property
     @jsii.member(jsii_name="actionRef")
     def action_ref(self) -> "ActionReference":
-        '''(experimental) A reference to a Action resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Action resource.'''
         return typing.cast("ActionReference", jsii.get(self, "actionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1368,18 +1393,12 @@ class IAlgorithmRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Algorithm.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Algorithm.'''
 
     @builtins.property
     @jsii.member(jsii_name="algorithmRef")
     def algorithm_ref(self) -> "AlgorithmReference":
-        '''(experimental) A reference to a Algorithm resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Algorithm resource.'''
         ...
 
 
@@ -1387,20 +1406,14 @@ class _IAlgorithmRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Algorithm.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Algorithm.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IAlgorithmRef"
 
     @builtins.property
     @jsii.member(jsii_name="algorithmRef")
     def algorithm_ref(self) -> "AlgorithmReference":
-        '''(experimental) A reference to a Algorithm resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Algorithm resource.'''
         return typing.cast("AlgorithmReference", jsii.get(self, "algorithmRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1413,18 +1426,12 @@ class IAppImageConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AppImageConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AppImageConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="appImageConfigRef")
     def app_image_config_ref(self) -> "AppImageConfigReference":
-        '''(experimental) A reference to a AppImageConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AppImageConfig resource.'''
         ...
 
 
@@ -1432,20 +1439,14 @@ class _IAppImageConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AppImageConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AppImageConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IAppImageConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="appImageConfigRef")
     def app_image_config_ref(self) -> "AppImageConfigReference":
-        '''(experimental) A reference to a AppImageConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AppImageConfig resource.'''
         return typing.cast("AppImageConfigReference", jsii.get(self, "appImageConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1458,18 +1459,12 @@ class IAppRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a App.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a App.'''
 
     @builtins.property
     @jsii.member(jsii_name="appRef")
     def app_ref(self) -> "AppReference":
-        '''(experimental) A reference to a App resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a App resource.'''
         ...
 
 
@@ -1477,20 +1472,14 @@ class _IAppRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a App.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a App.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IAppRef"
 
     @builtins.property
     @jsii.member(jsii_name="appRef")
     def app_ref(self) -> "AppReference":
-        '''(experimental) A reference to a App resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a App resource.'''
         return typing.cast("AppReference", jsii.get(self, "appRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1503,18 +1492,12 @@ class IArtifactRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Artifact.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Artifact.'''
 
     @builtins.property
     @jsii.member(jsii_name="artifactRef")
     def artifact_ref(self) -> "ArtifactReference":
-        '''(experimental) A reference to a Artifact resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Artifact resource.'''
         ...
 
 
@@ -1522,20 +1505,14 @@ class _IArtifactRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Artifact.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Artifact.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IArtifactRef"
 
     @builtins.property
     @jsii.member(jsii_name="artifactRef")
     def artifact_ref(self) -> "ArtifactReference":
-        '''(experimental) A reference to a Artifact resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Artifact resource.'''
         return typing.cast("ArtifactReference", jsii.get(self, "artifactRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1548,18 +1525,12 @@ class IClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         ...
 
 
@@ -1567,20 +1538,14 @@ class _IClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         return typing.cast("ClusterReference", jsii.get(self, "clusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1595,18 +1560,12 @@ class IClusterSchedulerConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterSchedulerConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterSchedulerConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterSchedulerConfigRef")
     def cluster_scheduler_config_ref(self) -> "ClusterSchedulerConfigReference":
-        '''(experimental) A reference to a ClusterSchedulerConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterSchedulerConfig resource.'''
         ...
 
 
@@ -1614,20 +1573,14 @@ class _IClusterSchedulerConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterSchedulerConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterSchedulerConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IClusterSchedulerConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterSchedulerConfigRef")
     def cluster_scheduler_config_ref(self) -> "ClusterSchedulerConfigReference":
-        '''(experimental) A reference to a ClusterSchedulerConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterSchedulerConfig resource.'''
         return typing.cast("ClusterSchedulerConfigReference", jsii.get(self, "clusterSchedulerConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1640,18 +1593,12 @@ class ICodeRepositoryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CodeRepository.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CodeRepository.'''
 
     @builtins.property
     @jsii.member(jsii_name="codeRepositoryRef")
     def code_repository_ref(self) -> "CodeRepositoryReference":
-        '''(experimental) A reference to a CodeRepository resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CodeRepository resource.'''
         ...
 
 
@@ -1659,20 +1606,14 @@ class _ICodeRepositoryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CodeRepository.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CodeRepository.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.ICodeRepositoryRef"
 
     @builtins.property
     @jsii.member(jsii_name="codeRepositoryRef")
     def code_repository_ref(self) -> "CodeRepositoryReference":
-        '''(experimental) A reference to a CodeRepository resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CodeRepository resource.'''
         return typing.cast("CodeRepositoryReference", jsii.get(self, "codeRepositoryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1685,18 +1626,12 @@ class IComputeQuotaRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ComputeQuota.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ComputeQuota.'''
 
     @builtins.property
     @jsii.member(jsii_name="computeQuotaRef")
     def compute_quota_ref(self) -> "ComputeQuotaReference":
-        '''(experimental) A reference to a ComputeQuota resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ComputeQuota resource.'''
         ...
 
 
@@ -1704,20 +1639,14 @@ class _IComputeQuotaRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ComputeQuota.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ComputeQuota.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IComputeQuotaRef"
 
     @builtins.property
     @jsii.member(jsii_name="computeQuotaRef")
     def compute_quota_ref(self) -> "ComputeQuotaReference":
-        '''(experimental) A reference to a ComputeQuota resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ComputeQuota resource.'''
         return typing.cast("ComputeQuotaReference", jsii.get(self, "computeQuotaRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1730,18 +1659,12 @@ class IContextRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Context.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Context.'''
 
     @builtins.property
     @jsii.member(jsii_name="contextRef")
     def context_ref(self) -> "ContextReference":
-        '''(experimental) A reference to a Context resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Context resource.'''
         ...
 
 
@@ -1749,20 +1672,14 @@ class _IContextRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Context.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Context.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IContextRef"
 
     @builtins.property
     @jsii.member(jsii_name="contextRef")
     def context_ref(self) -> "ContextReference":
-        '''(experimental) A reference to a Context resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Context resource.'''
         return typing.cast("ContextReference", jsii.get(self, "contextRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1777,18 +1694,12 @@ class IDataQualityJobDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataQualityJobDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataQualityJobDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataQualityJobDefinitionRef")
     def data_quality_job_definition_ref(self) -> "DataQualityJobDefinitionReference":
-        '''(experimental) A reference to a DataQualityJobDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataQualityJobDefinition resource.'''
         ...
 
 
@@ -1796,20 +1707,14 @@ class _IDataQualityJobDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataQualityJobDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataQualityJobDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IDataQualityJobDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="dataQualityJobDefinitionRef")
     def data_quality_job_definition_ref(self) -> "DataQualityJobDefinitionReference":
-        '''(experimental) A reference to a DataQualityJobDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataQualityJobDefinition resource.'''
         return typing.cast("DataQualityJobDefinitionReference", jsii.get(self, "dataQualityJobDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1822,18 +1727,12 @@ class IDeviceFleetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DeviceFleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DeviceFleet.'''
 
     @builtins.property
     @jsii.member(jsii_name="deviceFleetRef")
     def device_fleet_ref(self) -> "DeviceFleetReference":
-        '''(experimental) A reference to a DeviceFleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DeviceFleet resource.'''
         ...
 
 
@@ -1841,20 +1740,14 @@ class _IDeviceFleetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DeviceFleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DeviceFleet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IDeviceFleetRef"
 
     @builtins.property
     @jsii.member(jsii_name="deviceFleetRef")
     def device_fleet_ref(self) -> "DeviceFleetReference":
-        '''(experimental) A reference to a DeviceFleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DeviceFleet resource.'''
         return typing.cast("DeviceFleetReference", jsii.get(self, "deviceFleetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1867,18 +1760,12 @@ class IDeviceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Device.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Device.'''
 
     @builtins.property
     @jsii.member(jsii_name="deviceRef")
     def device_ref(self) -> "DeviceReference":
-        '''(experimental) A reference to a Device resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Device resource.'''
         ...
 
 
@@ -1886,20 +1773,14 @@ class _IDeviceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Device.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Device.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IDeviceRef"
 
     @builtins.property
     @jsii.member(jsii_name="deviceRef")
     def device_ref(self) -> "DeviceReference":
-        '''(experimental) A reference to a Device resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Device resource.'''
         return typing.cast("DeviceReference", jsii.get(self, "deviceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1912,18 +1793,12 @@ class IDomainRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Domain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Domain.'''
 
     @builtins.property
     @jsii.member(jsii_name="domainRef")
     def domain_ref(self) -> "DomainReference":
-        '''(experimental) A reference to a Domain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Domain resource.'''
         ...
 
 
@@ -1931,20 +1806,14 @@ class _IDomainRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Domain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Domain.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IDomainRef"
 
     @builtins.property
     @jsii.member(jsii_name="domainRef")
     def domain_ref(self) -> "DomainReference":
-        '''(experimental) A reference to a Domain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Domain resource.'''
         return typing.cast("DomainReference", jsii.get(self, "domainRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1957,18 +1826,12 @@ class IEndpointConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EndpointConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EndpointConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="endpointConfigRef")
     def endpoint_config_ref(self) -> "EndpointConfigReference":
-        '''(experimental) A reference to a EndpointConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EndpointConfig resource.'''
         ...
 
 
@@ -1976,24 +1839,51 @@ class _IEndpointConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EndpointConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EndpointConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IEndpointConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="endpointConfigRef")
     def endpoint_config_ref(self) -> "EndpointConfigReference":
-        '''(experimental) A reference to a EndpointConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EndpointConfig resource.'''
         return typing.cast("EndpointConfigReference", jsii.get(self, "endpointConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, IEndpointConfigRef).__jsii_proxy_class__ = lambda : _IEndpointConfigRefProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_sagemaker.IEndpointPolicyRef")
+class IEndpointPolicyRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a EndpointPolicy.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="endpointPolicyRef")
+    def endpoint_policy_ref(self) -> "EndpointPolicyReference":
+        '''A reference to a EndpointPolicy resource.'''
+        ...
+
+
+class _IEndpointPolicyRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a EndpointPolicy.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IEndpointPolicyRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="endpointPolicyRef")
+    def endpoint_policy_ref(self) -> "EndpointPolicyReference":
+        '''A reference to a EndpointPolicy resource.'''
+        return typing.cast("EndpointPolicyReference", jsii.get(self, "endpointPolicyRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IEndpointPolicyRef).__jsii_proxy_class__ = lambda : _IEndpointPolicyRefProxy
 
 
 @jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_sagemaker.IEndpointRef")
@@ -2002,18 +1892,12 @@ class IEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Endpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Endpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="endpointRef")
     def endpoint_ref(self) -> "EndpointReference":
-        '''(experimental) A reference to a Endpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Endpoint resource.'''
         ...
 
 
@@ -2021,20 +1905,14 @@ class _IEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Endpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Endpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="endpointRef")
     def endpoint_ref(self) -> "EndpointReference":
-        '''(experimental) A reference to a Endpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Endpoint resource.'''
         return typing.cast("EndpointReference", jsii.get(self, "endpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2047,18 +1925,12 @@ class IExperimentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Experiment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Experiment.'''
 
     @builtins.property
     @jsii.member(jsii_name="experimentRef")
     def experiment_ref(self) -> "ExperimentReference":
-        '''(experimental) A reference to a Experiment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Experiment resource.'''
         ...
 
 
@@ -2066,20 +1938,14 @@ class _IExperimentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Experiment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Experiment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IExperimentRef"
 
     @builtins.property
     @jsii.member(jsii_name="experimentRef")
     def experiment_ref(self) -> "ExperimentReference":
-        '''(experimental) A reference to a Experiment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Experiment resource.'''
         return typing.cast("ExperimentReference", jsii.get(self, "experimentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2094,18 +1960,12 @@ class IExperimentTrialComponentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ExperimentTrialComponent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ExperimentTrialComponent.'''
 
     @builtins.property
     @jsii.member(jsii_name="experimentTrialComponentRef")
     def experiment_trial_component_ref(self) -> "ExperimentTrialComponentReference":
-        '''(experimental) A reference to a ExperimentTrialComponent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ExperimentTrialComponent resource.'''
         ...
 
 
@@ -2113,20 +1973,14 @@ class _IExperimentTrialComponentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ExperimentTrialComponent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ExperimentTrialComponent.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IExperimentTrialComponentRef"
 
     @builtins.property
     @jsii.member(jsii_name="experimentTrialComponentRef")
     def experiment_trial_component_ref(self) -> "ExperimentTrialComponentReference":
-        '''(experimental) A reference to a ExperimentTrialComponent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ExperimentTrialComponent resource.'''
         return typing.cast("ExperimentTrialComponentReference", jsii.get(self, "experimentTrialComponentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2139,18 +1993,12 @@ class IExtensionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Extension.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Extension.'''
 
     @builtins.property
     @jsii.member(jsii_name="extensionRef")
     def extension_ref(self) -> "ExtensionReference":
-        '''(experimental) A reference to a Extension resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Extension resource.'''
         ...
 
 
@@ -2158,20 +2006,14 @@ class _IExtensionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Extension.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Extension.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IExtensionRef"
 
     @builtins.property
     @jsii.member(jsii_name="extensionRef")
     def extension_ref(self) -> "ExtensionReference":
-        '''(experimental) A reference to a Extension resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Extension resource.'''
         return typing.cast("ExtensionReference", jsii.get(self, "extensionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2184,18 +2026,12 @@ class IFeatureGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FeatureGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FeatureGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="featureGroupRef")
     def feature_group_ref(self) -> "FeatureGroupReference":
-        '''(experimental) A reference to a FeatureGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FeatureGroup resource.'''
         ...
 
 
@@ -2203,20 +2039,14 @@ class _IFeatureGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FeatureGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FeatureGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IFeatureGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="featureGroupRef")
     def feature_group_ref(self) -> "FeatureGroupReference":
-        '''(experimental) A reference to a FeatureGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FeatureGroup resource.'''
         return typing.cast("FeatureGroupReference", jsii.get(self, "featureGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2229,18 +2059,12 @@ class IHubRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Hub.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Hub.'''
 
     @builtins.property
     @jsii.member(jsii_name="hubRef")
     def hub_ref(self) -> "HubReference":
-        '''(experimental) A reference to a Hub resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Hub resource.'''
         ...
 
 
@@ -2248,20 +2072,14 @@ class _IHubRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Hub.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Hub.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IHubRef"
 
     @builtins.property
     @jsii.member(jsii_name="hubRef")
     def hub_ref(self) -> "HubReference":
-        '''(experimental) A reference to a Hub resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Hub resource.'''
         return typing.cast("HubReference", jsii.get(self, "hubRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2274,18 +2092,12 @@ class IHumanTaskUiRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a HumanTaskUi.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a HumanTaskUi.'''
 
     @builtins.property
     @jsii.member(jsii_name="humanTaskUiRef")
     def human_task_ui_ref(self) -> "HumanTaskUiReference":
-        '''(experimental) A reference to a HumanTaskUi resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a HumanTaskUi resource.'''
         ...
 
 
@@ -2293,20 +2105,14 @@ class _IHumanTaskUiRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a HumanTaskUi.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a HumanTaskUi.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IHumanTaskUiRef"
 
     @builtins.property
     @jsii.member(jsii_name="humanTaskUiRef")
     def human_task_ui_ref(self) -> "HumanTaskUiReference":
-        '''(experimental) A reference to a HumanTaskUi resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a HumanTaskUi resource.'''
         return typing.cast("HumanTaskUiReference", jsii.get(self, "humanTaskUiRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2319,18 +2125,12 @@ class IImageRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Image.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Image.'''
 
     @builtins.property
     @jsii.member(jsii_name="imageRef")
     def image_ref(self) -> "ImageReference":
-        '''(experimental) A reference to a Image resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Image resource.'''
         ...
 
 
@@ -2338,20 +2138,14 @@ class _IImageRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Image.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Image.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IImageRef"
 
     @builtins.property
     @jsii.member(jsii_name="imageRef")
     def image_ref(self) -> "ImageReference":
-        '''(experimental) A reference to a Image resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Image resource.'''
         return typing.cast("ImageReference", jsii.get(self, "imageRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2364,18 +2158,12 @@ class IImageVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ImageVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ImageVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="imageVersionRef")
     def image_version_ref(self) -> "ImageVersionReference":
-        '''(experimental) A reference to a ImageVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ImageVersion resource.'''
         ...
 
 
@@ -2383,20 +2171,14 @@ class _IImageVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ImageVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ImageVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IImageVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="imageVersionRef")
     def image_version_ref(self) -> "ImageVersionReference":
-        '''(experimental) A reference to a ImageVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ImageVersion resource.'''
         return typing.cast("ImageVersionReference", jsii.get(self, "imageVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2411,18 +2193,12 @@ class IInferenceComponentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InferenceComponent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InferenceComponent.'''
 
     @builtins.property
     @jsii.member(jsii_name="inferenceComponentRef")
     def inference_component_ref(self) -> "InferenceComponentReference":
-        '''(experimental) A reference to a InferenceComponent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InferenceComponent resource.'''
         ...
 
 
@@ -2430,20 +2206,14 @@ class _IInferenceComponentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InferenceComponent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InferenceComponent.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IInferenceComponentRef"
 
     @builtins.property
     @jsii.member(jsii_name="inferenceComponentRef")
     def inference_component_ref(self) -> "InferenceComponentReference":
-        '''(experimental) A reference to a InferenceComponent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InferenceComponent resource.'''
         return typing.cast("InferenceComponentReference", jsii.get(self, "inferenceComponentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2458,18 +2228,12 @@ class IInferenceExperimentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InferenceExperiment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InferenceExperiment.'''
 
     @builtins.property
     @jsii.member(jsii_name="inferenceExperimentRef")
     def inference_experiment_ref(self) -> "InferenceExperimentReference":
-        '''(experimental) A reference to a InferenceExperiment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InferenceExperiment resource.'''
         ...
 
 
@@ -2477,24 +2241,51 @@ class _IInferenceExperimentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InferenceExperiment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InferenceExperiment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IInferenceExperimentRef"
 
     @builtins.property
     @jsii.member(jsii_name="inferenceExperimentRef")
     def inference_experiment_ref(self) -> "InferenceExperimentReference":
-        '''(experimental) A reference to a InferenceExperiment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InferenceExperiment resource.'''
         return typing.cast("InferenceExperimentReference", jsii.get(self, "inferenceExperimentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, IInferenceExperimentRef).__jsii_proxy_class__ = lambda : _IInferenceExperimentRefProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_sagemaker.IInferenceRouterRef")
+class IInferenceRouterRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a InferenceRouter.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="inferenceRouterRef")
+    def inference_router_ref(self) -> "InferenceRouterReference":
+        '''A reference to a InferenceRouter resource.'''
+        ...
+
+
+class _IInferenceRouterRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a InferenceRouter.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IInferenceRouterRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="inferenceRouterRef")
+    def inference_router_ref(self) -> "InferenceRouterReference":
+        '''A reference to a InferenceRouter resource.'''
+        return typing.cast("InferenceRouterReference", jsii.get(self, "inferenceRouterRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IInferenceRouterRef).__jsii_proxy_class__ = lambda : _IInferenceRouterRefProxy
 
 
 @jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_sagemaker.IMlflowAppRef")
@@ -2503,18 +2294,12 @@ class IMlflowAppRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MlflowApp.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MlflowApp.'''
 
     @builtins.property
     @jsii.member(jsii_name="mlflowAppRef")
     def mlflow_app_ref(self) -> "MlflowAppReference":
-        '''(experimental) A reference to a MlflowApp resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MlflowApp resource.'''
         ...
 
 
@@ -2522,20 +2307,14 @@ class _IMlflowAppRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MlflowApp.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MlflowApp.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IMlflowAppRef"
 
     @builtins.property
     @jsii.member(jsii_name="mlflowAppRef")
     def mlflow_app_ref(self) -> "MlflowAppReference":
-        '''(experimental) A reference to a MlflowApp resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MlflowApp resource.'''
         return typing.cast("MlflowAppReference", jsii.get(self, "mlflowAppRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2550,18 +2329,12 @@ class IMlflowTrackingServerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MlflowTrackingServer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MlflowTrackingServer.'''
 
     @builtins.property
     @jsii.member(jsii_name="mlflowTrackingServerRef")
     def mlflow_tracking_server_ref(self) -> "MlflowTrackingServerReference":
-        '''(experimental) A reference to a MlflowTrackingServer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MlflowTrackingServer resource.'''
         ...
 
 
@@ -2569,20 +2342,14 @@ class _IMlflowTrackingServerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MlflowTrackingServer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MlflowTrackingServer.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IMlflowTrackingServerRef"
 
     @builtins.property
     @jsii.member(jsii_name="mlflowTrackingServerRef")
     def mlflow_tracking_server_ref(self) -> "MlflowTrackingServerReference":
-        '''(experimental) A reference to a MlflowTrackingServer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MlflowTrackingServer resource.'''
         return typing.cast("MlflowTrackingServerReference", jsii.get(self, "mlflowTrackingServerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2597,18 +2364,12 @@ class IModelBiasJobDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelBiasJobDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelBiasJobDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="modelBiasJobDefinitionRef")
     def model_bias_job_definition_ref(self) -> "ModelBiasJobDefinitionReference":
-        '''(experimental) A reference to a ModelBiasJobDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelBiasJobDefinition resource.'''
         ...
 
 
@@ -2616,20 +2377,14 @@ class _IModelBiasJobDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelBiasJobDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelBiasJobDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IModelBiasJobDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="modelBiasJobDefinitionRef")
     def model_bias_job_definition_ref(self) -> "ModelBiasJobDefinitionReference":
-        '''(experimental) A reference to a ModelBiasJobDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelBiasJobDefinition resource.'''
         return typing.cast("ModelBiasJobDefinitionReference", jsii.get(self, "modelBiasJobDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2642,18 +2397,12 @@ class IModelCardRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelCard.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelCard.'''
 
     @builtins.property
     @jsii.member(jsii_name="modelCardRef")
     def model_card_ref(self) -> "ModelCardReference":
-        '''(experimental) A reference to a ModelCard resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelCard resource.'''
         ...
 
 
@@ -2661,20 +2410,14 @@ class _IModelCardRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelCard.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelCard.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IModelCardRef"
 
     @builtins.property
     @jsii.member(jsii_name="modelCardRef")
     def model_card_ref(self) -> "ModelCardReference":
-        '''(experimental) A reference to a ModelCard resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelCard resource.'''
         return typing.cast("ModelCardReference", jsii.get(self, "modelCardRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2689,20 +2432,14 @@ class IModelExplainabilityJobDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelExplainabilityJobDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelExplainabilityJobDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="modelExplainabilityJobDefinitionRef")
     def model_explainability_job_definition_ref(
         self,
     ) -> "ModelExplainabilityJobDefinitionReference":
-        '''(experimental) A reference to a ModelExplainabilityJobDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelExplainabilityJobDefinition resource.'''
         ...
 
 
@@ -2710,10 +2447,7 @@ class _IModelExplainabilityJobDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelExplainabilityJobDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelExplainabilityJobDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IModelExplainabilityJobDefinitionRef"
 
@@ -2722,10 +2456,7 @@ class _IModelExplainabilityJobDefinitionRefProxy(
     def model_explainability_job_definition_ref(
         self,
     ) -> "ModelExplainabilityJobDefinitionReference":
-        '''(experimental) A reference to a ModelExplainabilityJobDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelExplainabilityJobDefinition resource.'''
         return typing.cast("ModelExplainabilityJobDefinitionReference", jsii.get(self, "modelExplainabilityJobDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2738,18 +2469,12 @@ class IModelPackageGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelPackageGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelPackageGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="modelPackageGroupRef")
     def model_package_group_ref(self) -> "ModelPackageGroupReference":
-        '''(experimental) A reference to a ModelPackageGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelPackageGroup resource.'''
         ...
 
 
@@ -2757,20 +2482,14 @@ class _IModelPackageGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelPackageGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelPackageGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IModelPackageGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="modelPackageGroupRef")
     def model_package_group_ref(self) -> "ModelPackageGroupReference":
-        '''(experimental) A reference to a ModelPackageGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelPackageGroup resource.'''
         return typing.cast("ModelPackageGroupReference", jsii.get(self, "modelPackageGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2783,18 +2502,12 @@ class IModelPackageRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelPackage.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelPackage.'''
 
     @builtins.property
     @jsii.member(jsii_name="modelPackageRef")
     def model_package_ref(self) -> "ModelPackageReference":
-        '''(experimental) A reference to a ModelPackage resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelPackage resource.'''
         ...
 
 
@@ -2802,20 +2515,14 @@ class _IModelPackageRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelPackage.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelPackage.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IModelPackageRef"
 
     @builtins.property
     @jsii.member(jsii_name="modelPackageRef")
     def model_package_ref(self) -> "ModelPackageReference":
-        '''(experimental) A reference to a ModelPackage resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelPackage resource.'''
         return typing.cast("ModelPackageReference", jsii.get(self, "modelPackageRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2830,18 +2537,12 @@ class IModelQualityJobDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelQualityJobDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelQualityJobDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="modelQualityJobDefinitionRef")
     def model_quality_job_definition_ref(self) -> "ModelQualityJobDefinitionReference":
-        '''(experimental) A reference to a ModelQualityJobDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelQualityJobDefinition resource.'''
         ...
 
 
@@ -2849,20 +2550,14 @@ class _IModelQualityJobDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelQualityJobDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelQualityJobDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IModelQualityJobDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="modelQualityJobDefinitionRef")
     def model_quality_job_definition_ref(self) -> "ModelQualityJobDefinitionReference":
-        '''(experimental) A reference to a ModelQualityJobDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelQualityJobDefinition resource.'''
         return typing.cast("ModelQualityJobDefinitionReference", jsii.get(self, "modelQualityJobDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2875,18 +2570,12 @@ class IModelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Model.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Model.'''
 
     @builtins.property
     @jsii.member(jsii_name="modelRef")
     def model_ref(self) -> "ModelReference":
-        '''(experimental) A reference to a Model resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Model resource.'''
         ...
 
 
@@ -2894,20 +2583,14 @@ class _IModelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Model.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Model.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IModelRef"
 
     @builtins.property
     @jsii.member(jsii_name="modelRef")
     def model_ref(self) -> "ModelReference":
-        '''(experimental) A reference to a Model resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Model resource.'''
         return typing.cast("ModelReference", jsii.get(self, "modelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2922,18 +2605,12 @@ class IMonitoringScheduleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MonitoringSchedule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MonitoringSchedule.'''
 
     @builtins.property
     @jsii.member(jsii_name="monitoringScheduleRef")
     def monitoring_schedule_ref(self) -> "MonitoringScheduleReference":
-        '''(experimental) A reference to a MonitoringSchedule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MonitoringSchedule resource.'''
         ...
 
 
@@ -2941,20 +2618,14 @@ class _IMonitoringScheduleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MonitoringSchedule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MonitoringSchedule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IMonitoringScheduleRef"
 
     @builtins.property
     @jsii.member(jsii_name="monitoringScheduleRef")
     def monitoring_schedule_ref(self) -> "MonitoringScheduleReference":
-        '''(experimental) A reference to a MonitoringSchedule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MonitoringSchedule resource.'''
         return typing.cast("MonitoringScheduleReference", jsii.get(self, "monitoringScheduleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2969,20 +2640,14 @@ class INotebookInstanceLifecycleConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotebookInstanceLifecycleConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotebookInstanceLifecycleConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="notebookInstanceLifecycleConfigRef")
     def notebook_instance_lifecycle_config_ref(
         self,
     ) -> "NotebookInstanceLifecycleConfigReference":
-        '''(experimental) A reference to a NotebookInstanceLifecycleConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotebookInstanceLifecycleConfig resource.'''
         ...
 
 
@@ -2990,10 +2655,7 @@ class _INotebookInstanceLifecycleConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotebookInstanceLifecycleConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotebookInstanceLifecycleConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.INotebookInstanceLifecycleConfigRef"
 
@@ -3002,10 +2664,7 @@ class _INotebookInstanceLifecycleConfigRefProxy(
     def notebook_instance_lifecycle_config_ref(
         self,
     ) -> "NotebookInstanceLifecycleConfigReference":
-        '''(experimental) A reference to a NotebookInstanceLifecycleConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotebookInstanceLifecycleConfig resource.'''
         return typing.cast("NotebookInstanceLifecycleConfigReference", jsii.get(self, "notebookInstanceLifecycleConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -3018,18 +2677,12 @@ class INotebookInstanceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotebookInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotebookInstance.'''
 
     @builtins.property
     @jsii.member(jsii_name="notebookInstanceRef")
     def notebook_instance_ref(self) -> "NotebookInstanceReference":
-        '''(experimental) A reference to a NotebookInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotebookInstance resource.'''
         ...
 
 
@@ -3037,20 +2690,14 @@ class _INotebookInstanceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotebookInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotebookInstance.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.INotebookInstanceRef"
 
     @builtins.property
     @jsii.member(jsii_name="notebookInstanceRef")
     def notebook_instance_ref(self) -> "NotebookInstanceReference":
-        '''(experimental) A reference to a NotebookInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotebookInstance resource.'''
         return typing.cast("NotebookInstanceReference", jsii.get(self, "notebookInstanceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -3063,18 +2710,12 @@ class IPartnerAppRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PartnerApp.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PartnerApp.'''
 
     @builtins.property
     @jsii.member(jsii_name="partnerAppRef")
     def partner_app_ref(self) -> "PartnerAppReference":
-        '''(experimental) A reference to a PartnerApp resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PartnerApp resource.'''
         ...
 
 
@@ -3082,20 +2723,14 @@ class _IPartnerAppRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PartnerApp.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PartnerApp.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IPartnerAppRef"
 
     @builtins.property
     @jsii.member(jsii_name="partnerAppRef")
     def partner_app_ref(self) -> "PartnerAppReference":
-        '''(experimental) A reference to a PartnerApp resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PartnerApp resource.'''
         return typing.cast("PartnerAppReference", jsii.get(self, "partnerAppRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -3108,18 +2743,12 @@ class IPipelineRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pipeline.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pipeline.'''
 
     @builtins.property
     @jsii.member(jsii_name="pipelineRef")
     def pipeline_ref(self) -> "PipelineReference":
-        '''(experimental) A reference to a Pipeline resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pipeline resource.'''
         ...
 
 
@@ -3127,20 +2756,14 @@ class _IPipelineRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pipeline.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pipeline.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IPipelineRef"
 
     @builtins.property
     @jsii.member(jsii_name="pipelineRef")
     def pipeline_ref(self) -> "PipelineReference":
-        '''(experimental) A reference to a Pipeline resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pipeline resource.'''
         return typing.cast("PipelineReference", jsii.get(self, "pipelineRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -3153,18 +2776,12 @@ class IProcessingJobRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProcessingJob.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProcessingJob.'''
 
     @builtins.property
     @jsii.member(jsii_name="processingJobRef")
     def processing_job_ref(self) -> "ProcessingJobReference":
-        '''(experimental) A reference to a ProcessingJob resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProcessingJob resource.'''
         ...
 
 
@@ -3172,20 +2789,14 @@ class _IProcessingJobRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProcessingJob.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProcessingJob.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IProcessingJobRef"
 
     @builtins.property
     @jsii.member(jsii_name="processingJobRef")
     def processing_job_ref(self) -> "ProcessingJobReference":
-        '''(experimental) A reference to a ProcessingJob resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProcessingJob resource.'''
         return typing.cast("ProcessingJobReference", jsii.get(self, "processingJobRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -3198,18 +2809,12 @@ class IProjectRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Project.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Project.'''
 
     @builtins.property
     @jsii.member(jsii_name="projectRef")
     def project_ref(self) -> "ProjectReference":
-        '''(experimental) A reference to a Project resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Project resource.'''
         ...
 
 
@@ -3217,20 +2822,14 @@ class _IProjectRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Project.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Project.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IProjectRef"
 
     @builtins.property
     @jsii.member(jsii_name="projectRef")
     def project_ref(self) -> "ProjectReference":
-        '''(experimental) A reference to a Project resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Project resource.'''
         return typing.cast("ProjectReference", jsii.get(self, "projectRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -3243,18 +2842,12 @@ class ISpaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Space.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Space.'''
 
     @builtins.property
     @jsii.member(jsii_name="spaceRef")
     def space_ref(self) -> "SpaceReference":
-        '''(experimental) A reference to a Space resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Space resource.'''
         ...
 
 
@@ -3262,20 +2855,14 @@ class _ISpaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Space.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Space.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.ISpaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="spaceRef")
     def space_ref(self) -> "SpaceReference":
-        '''(experimental) A reference to a Space resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Space resource.'''
         return typing.cast("SpaceReference", jsii.get(self, "spaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -3290,18 +2877,12 @@ class IStudioLifecycleConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StudioLifecycleConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StudioLifecycleConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="studioLifecycleConfigRef")
     def studio_lifecycle_config_ref(self) -> "StudioLifecycleConfigReference":
-        '''(experimental) A reference to a StudioLifecycleConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StudioLifecycleConfig resource.'''
         ...
 
 
@@ -3309,20 +2890,14 @@ class _IStudioLifecycleConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StudioLifecycleConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StudioLifecycleConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IStudioLifecycleConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="studioLifecycleConfigRef")
     def studio_lifecycle_config_ref(self) -> "StudioLifecycleConfigReference":
-        '''(experimental) A reference to a StudioLifecycleConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StudioLifecycleConfig resource.'''
         return typing.cast("StudioLifecycleConfigReference", jsii.get(self, "studioLifecycleConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -3335,18 +2910,12 @@ class ITrialComponentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrialComponent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrialComponent.'''
 
     @builtins.property
     @jsii.member(jsii_name="trialComponentRef")
     def trial_component_ref(self) -> "TrialComponentReference":
-        '''(experimental) A reference to a TrialComponent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrialComponent resource.'''
         ...
 
 
@@ -3354,20 +2923,14 @@ class _ITrialComponentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrialComponent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrialComponent.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.ITrialComponentRef"
 
     @builtins.property
     @jsii.member(jsii_name="trialComponentRef")
     def trial_component_ref(self) -> "TrialComponentReference":
-        '''(experimental) A reference to a TrialComponent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrialComponent resource.'''
         return typing.cast("TrialComponentReference", jsii.get(self, "trialComponentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -3380,18 +2943,12 @@ class IUserProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserProfile.'''
 
     @builtins.property
     @jsii.member(jsii_name="userProfileRef")
     def user_profile_ref(self) -> "UserProfileReference":
-        '''(experimental) A reference to a UserProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserProfile resource.'''
         ...
 
 
@@ -3399,20 +2956,14 @@ class _IUserProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserProfile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IUserProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="userProfileRef")
     def user_profile_ref(self) -> "UserProfileReference":
-        '''(experimental) A reference to a UserProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserProfile resource.'''
         return typing.cast("UserProfileReference", jsii.get(self, "userProfileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -3425,18 +2976,12 @@ class IWorkforceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workforce.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workforce.'''
 
     @builtins.property
     @jsii.member(jsii_name="workforceRef")
     def workforce_ref(self) -> "WorkforceReference":
-        '''(experimental) A reference to a Workforce resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workforce resource.'''
         ...
 
 
@@ -3444,20 +2989,14 @@ class _IWorkforceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workforce.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workforce.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IWorkforceRef"
 
     @builtins.property
     @jsii.member(jsii_name="workforceRef")
     def workforce_ref(self) -> "WorkforceReference":
-        '''(experimental) A reference to a Workforce resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workforce resource.'''
         return typing.cast("WorkforceReference", jsii.get(self, "workforceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -3470,18 +3009,12 @@ class IWorkteamRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workteam.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workteam.'''
 
     @builtins.property
     @jsii.member(jsii_name="workteamRef")
     def workteam_ref(self) -> "WorkteamReference":
-        '''(experimental) A reference to a Workteam resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workteam resource.'''
         ...
 
 
@@ -3489,20 +3022,14 @@ class _IWorkteamRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workteam.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workteam.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_sagemaker.IWorkteamRef"
 
     @builtins.property
     @jsii.member(jsii_name="workteamRef")
     def workteam_ref(self) -> "WorkteamReference":
-        '''(experimental) A reference to a Workteam resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workteam resource.'''
         return typing.cast("WorkteamReference", jsii.get(self, "workteamRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -3720,6 +3247,55 @@ class InferenceExperimentReference:
 
     def __repr__(self) -> str:
         return "InferenceExperimentReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_sagemaker.InferenceRouterReference",
+    jsii_struct_bases=[],
+    name_mapping={"inference_router_arn": "inferenceRouterArn"},
+)
+class InferenceRouterReference:
+    def __init__(self, *, inference_router_arn: builtins.str) -> None:
+        '''A reference to a InferenceRouter resource.
+
+        :param inference_router_arn: The InferenceRouterArn of the InferenceRouter resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_sagemaker as interfaces_sagemaker
+            
+            inference_router_reference = interfaces_sagemaker.InferenceRouterReference(
+                inference_router_arn="inferenceRouterArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d4d33422a6f236b706bea1c27bb60327a3bdae7e8b159a3c996abfd54817e832)
+            check_type(argname="argument inference_router_arn", value=inference_router_arn, expected_type=type_hints["inference_router_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "inference_router_arn": inference_router_arn,
+        }
+
+    @builtins.property
+    def inference_router_arn(self) -> builtins.str:
+        '''The InferenceRouterArn of the InferenceRouter resource.'''
+        result = self._values.get("inference_router_arn")
+        assert result is not None, "Required property 'inference_router_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "InferenceRouterReference(%s)" % ", ".join(
             k + "=" + repr(v) for k, v in self._values.items()
         )
 
@@ -4923,6 +4499,7 @@ __all__ = [
     "DeviceReference",
     "DomainReference",
     "EndpointConfigReference",
+    "EndpointPolicyReference",
     "EndpointReference",
     "ExperimentReference",
     "ExperimentTrialComponentReference",
@@ -4946,6 +4523,7 @@ __all__ = [
     "IDeviceRef",
     "IDomainRef",
     "IEndpointConfigRef",
+    "IEndpointPolicyRef",
     "IEndpointRef",
     "IExperimentRef",
     "IExperimentTrialComponentRef",
@@ -4957,6 +4535,7 @@ __all__ = [
     "IImageVersionRef",
     "IInferenceComponentRef",
     "IInferenceExperimentRef",
+    "IInferenceRouterRef",
     "IMlflowAppRef",
     "IMlflowTrackingServerRef",
     "IModelBiasJobDefinitionRef",
@@ -4983,6 +4562,7 @@ __all__ = [
     "ImageVersionReference",
     "InferenceComponentReference",
     "InferenceExperimentReference",
+    "InferenceRouterReference",
     "MlflowAppReference",
     "MlflowTrackingServerReference",
     "ModelBiasJobDefinitionReference",
@@ -5127,6 +4707,13 @@ def _typecheckingstub__671b59e91ff91baea0cef8d7d45d4100318e43b4ba27225394b64570c
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__3b487845e1547e960477cb3142a118112129221e85fc562a7f30c1f6dae75d21(
+    *,
+    endpoint_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__ba07aa533865a76289f1b8ba76c2ae9b68760c1195553f601d11a7addf968c43(
     *,
     endpoint_arn: builtins.str,
@@ -5202,6 +4789,13 @@ def _typecheckingstub__7b532a236e9f5644ab601b8577c98128bdb2ef5bdf68da9dcf2746fd0
     *,
     inference_experiment_arn: builtins.str,
     inference_experiment_name: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d4d33422a6f236b706bea1c27bb60327a3bdae7e8b159a3c996abfd54817e832(
+    *,
+    inference_router_arn: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -5366,5 +4960,5 @@ def _typecheckingstub__57fcc1ca690db91207cd9de5695c57ca45d13772e64730ab43c815d17
     """Type checking stubs"""
     pass
 
-for cls in [IAIWorkloadConfigRef, IActionRef, IAlgorithmRef, IAppImageConfigRef, IAppRef, IArtifactRef, IClusterRef, IClusterSchedulerConfigRef, ICodeRepositoryRef, IComputeQuotaRef, IContextRef, IDataQualityJobDefinitionRef, IDeviceFleetRef, IDeviceRef, IDomainRef, IEndpointConfigRef, IEndpointRef, IExperimentRef, IExperimentTrialComponentRef, IExtensionRef, IFeatureGroupRef, IHubRef, IHumanTaskUiRef, IImageRef, IImageVersionRef, IInferenceComponentRef, IInferenceExperimentRef, IMlflowAppRef, IMlflowTrackingServerRef, IModelBiasJobDefinitionRef, IModelCardRef, IModelExplainabilityJobDefinitionRef, IModelPackageGroupRef, IModelPackageRef, IModelQualityJobDefinitionRef, IModelRef, IMonitoringScheduleRef, INotebookInstanceLifecycleConfigRef, INotebookInstanceRef, IPartnerAppRef, IPipelineRef, IProcessingJobRef, IProjectRef, ISpaceRef, IStudioLifecycleConfigRef, ITrialComponentRef, IUserProfileRef, IWorkforceRef, IWorkteamRef]:
+for cls in [IAIWorkloadConfigRef, IActionRef, IAlgorithmRef, IAppImageConfigRef, IAppRef, IArtifactRef, IClusterRef, IClusterSchedulerConfigRef, ICodeRepositoryRef, IComputeQuotaRef, IContextRef, IDataQualityJobDefinitionRef, IDeviceFleetRef, IDeviceRef, IDomainRef, IEndpointConfigRef, IEndpointPolicyRef, IEndpointRef, IExperimentRef, IExperimentTrialComponentRef, IExtensionRef, IFeatureGroupRef, IHubRef, IHumanTaskUiRef, IImageRef, IImageVersionRef, IInferenceComponentRef, IInferenceExperimentRef, IInferenceRouterRef, IMlflowAppRef, IMlflowTrackingServerRef, IModelBiasJobDefinitionRef, IModelCardRef, IModelExplainabilityJobDefinitionRef, IModelPackageGroupRef, IModelPackageRef, IModelQualityJobDefinitionRef, IModelRef, IMonitoringScheduleRef, INotebookInstanceLifecycleConfigRef, INotebookInstanceRef, IPartnerAppRef, IPipelineRef, IProcessingJobRef, IProjectRef, ISpaceRef, IStudioLifecycleConfigRef, ITrialComponentRef, IUserProfileRef, IWorkforceRef, IWorkteamRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

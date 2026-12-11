@@ -144,18 +144,12 @@ class IDiscoveryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Discovery.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Discovery.'''
 
     @builtins.property
     @jsii.member(jsii_name="discoveryRef")
     def discovery_ref(self) -> "DiscoveryReference":
-        '''(experimental) A reference to a Discovery resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Discovery resource.'''
         ...
 
 
@@ -163,20 +157,14 @@ class _IDiscoveryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Discovery.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Discovery.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_applicationsignals.IDiscoveryRef"
 
     @builtins.property
     @jsii.member(jsii_name="discoveryRef")
     def discovery_ref(self) -> "DiscoveryReference":
-        '''(experimental) A reference to a Discovery resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Discovery resource.'''
         return typing.cast("DiscoveryReference", jsii.get(self, "discoveryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -191,18 +179,12 @@ class IGroupingConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GroupingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GroupingConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="groupingConfigurationRef")
     def grouping_configuration_ref(self) -> "GroupingConfigurationReference":
-        '''(experimental) A reference to a GroupingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GroupingConfiguration resource.'''
         ...
 
 
@@ -210,20 +192,14 @@ class _IGroupingConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GroupingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GroupingConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_applicationsignals.IGroupingConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="groupingConfigurationRef")
     def grouping_configuration_ref(self) -> "GroupingConfigurationReference":
-        '''(experimental) A reference to a GroupingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GroupingConfiguration resource.'''
         return typing.cast("GroupingConfigurationReference", jsii.get(self, "groupingConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -238,18 +214,12 @@ class IInstrumentationConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InstrumentationConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InstrumentationConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="instrumentationConfigRef")
     def instrumentation_config_ref(self) -> "InstrumentationConfigReference":
-        '''(experimental) A reference to a InstrumentationConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InstrumentationConfig resource.'''
         ...
 
 
@@ -257,20 +227,14 @@ class _IInstrumentationConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InstrumentationConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InstrumentationConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_applicationsignals.IInstrumentationConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="instrumentationConfigRef")
     def instrumentation_config_ref(self) -> "InstrumentationConfigReference":
-        '''(experimental) A reference to a InstrumentationConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InstrumentationConfig resource.'''
         return typing.cast("InstrumentationConfigReference", jsii.get(self, "instrumentationConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -285,18 +249,12 @@ class IServiceLevelObjectiveRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceLevelObjective.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceLevelObjective.'''
 
     @builtins.property
     @jsii.member(jsii_name="serviceLevelObjectiveRef")
     def service_level_objective_ref(self) -> "ServiceLevelObjectiveReference":
-        '''(experimental) A reference to a ServiceLevelObjective resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceLevelObjective resource.'''
         ...
 
 
@@ -304,20 +262,14 @@ class _IServiceLevelObjectiveRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceLevelObjective.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceLevelObjective.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_applicationsignals.IServiceLevelObjectiveRef"
 
     @builtins.property
     @jsii.member(jsii_name="serviceLevelObjectiveRef")
     def service_level_objective_ref(self) -> "ServiceLevelObjectiveReference":
-        '''(experimental) A reference to a ServiceLevelObjective resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceLevelObjective resource.'''
         return typing.cast("ServiceLevelObjectiveReference", jsii.get(self, "serviceLevelObjectiveRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

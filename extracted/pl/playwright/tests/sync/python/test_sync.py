@@ -23,7 +23,7 @@ import textwrap
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, Dict, Generator, List
+from typing import Any, Dict, Generator, List, Set
 
 import pytest
 from greenlet import greenlet
@@ -87,11 +87,51 @@ def test_dialog_repr(page: Page) -> None:
 
 
 def test_console_repr(page: Page) -> None:
-    messages = []
-    page.on("console", lambda m: messages.append(m))
+    # Regression test for https://github.com/microsoft/playwright-python/issues/3360.
+    # Regression test for https://github.com/microsoft/playwright-python/issues/3340.
+    messages: List[ConsoleMessage] = []
+    page.on("console", messages.append)
     page.evaluate('() => console.log("Hello world")')
     message = messages[0]
     assert repr(message) == f"<ConsoleMessage type={message.type} text={message.text}>"
+
+    page.remove_listener("console", messages.append)
+    page.evaluate('() => console.log("removed")')
+    assert messages == [message]
+
+    once_messages: Set[ConsoleMessage] = set()
+    page.once("console", once_messages.add)
+    page.evaluate('() => { console.log("once"); console.log("ignored"); }')
+    assert [m.text for m in once_messages] == ["once"]
+    assert messages == [message]
+
+    def fail_console(message: ConsoleMessage) -> None:
+        pytest.fail(f"console: {message.text}")
+
+    errors: List[BaseException] = []
+    page._impl_obj.on("error", errors.append)
+    page.on("console", fail_console)
+    page.evaluate("console.log('handled')")
+    assert len(errors) == 1
+    assert isinstance(errors[0], pytest.fail.Exception)
+    assert str(errors[0]) == "console: handled"
+
+    page._impl_obj.remove_listener("error", errors.append)
+    page.evaluate("console.log('unhandled')")
+    with pytest.raises(pytest.fail.Exception, match="console: unhandled"):
+        page.evaluate("1 + 1")
+    page.remove_listener("console", fail_console)
+    assert page.evaluate("1 + 1") == 2
+
+    def interrupt_console(message: ConsoleMessage) -> None:
+        raise Interrupted("not a pytest outcome")
+
+    page._impl_obj.on("error", errors.append)
+    page.on("console", interrupt_console)
+    with pytest.raises(Interrupted, match="not a pytest outcome"):
+        page._impl_obj.emit("console", message._impl_obj)
+    assert len(errors) == 1
+    page.remove_listener("console", interrupt_console)
 
 
 def test_sync_wait_for_event_raise(page: Page) -> None:

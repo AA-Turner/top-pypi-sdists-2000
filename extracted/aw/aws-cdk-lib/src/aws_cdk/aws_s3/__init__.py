@@ -38,10 +38,10 @@ bucket = s3.Bucket(self, "MyEncryptedBucket",
 )
 
 # you can access the encryption key:
-assert(bucket.encryption_key instanceof kms.Key)
+assert_(bucket.encryption_key instanceof kms.Key)
 
 # and inspect the effective encryption mode:
-assert(bucket.encryption == s3.BucketEncryption.KMS)
+assert_(bucket.encryption == s3.BucketEncryption.KMS)
 ```
 
 You can also supply your own key:
@@ -54,7 +54,7 @@ bucket = s3.Bucket(self, "MyEncryptedBucket",
     encryption_key=my_kms_key
 )
 
-assert(bucket.encryption_key == my_kms_key)
+assert_(bucket.encryption_key == my_kms_key)
 ```
 
 Enable KMS-SSE encryption via [S3 Bucket Keys](https://docs.aws.amazon.com/AmazonS3/latest/dev/bucket-key.html):
@@ -73,8 +73,8 @@ bucket = s3.Bucket(self, "Buck",
     encryption=s3.BucketEncryption.KMS_MANAGED
 )
 
-assert(bucket.encryption_key == null)
-assert(bucket.encryption == s3.BucketEncryption.KMS_MANAGED)
+assert_(bucket.encryption_key == null)
+assert_(bucket.encryption == s3.BucketEncryption.KMS_MANAGED)
 ```
 
 The `encryption` property reports the default encryption mode that S3 applies to new objects in the bucket. For buckets defined in the CDK app it is read from the typed `bucketEncryption` property of the underlying `CfnBucket`, so it includes changes made by assigning that property through an escape hatch (`cfnBucket.bucketEncryption = { ... }`). Raw overrides made with `addPropertyOverride()` or `addOverride()` are merged into the template only when it is rendered, so they are not reflected in `encryption`. S3 applies SSE-S3 to every bucket that has no default encryption rule ([docs](https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-encryption.html)), so such a bucket reports `S3_MANAGED` and `UNENCRYPTED` is never returned. A KMS or DSSE rule without a key ID uses the AWS managed key `aws/s3` and reports `KMS_MANAGED` or `DSSE_MANAGED`. The property is `undefined` when the configuration is unresolved at synthesis time, uses an algorithm CDK does not model, or belongs to an imported bucket that does not specify `BucketAttributes.encryption`.
@@ -1160,7 +1160,7 @@ S3 provides several [mixins](https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk
 Automatically deletes all objects from a bucket when the bucket is removed from the stack or when the stack is deleted. Requires the bucket's removal policy to be set to `DESTROY`:
 
 ```python
-s3.CfnBucket(self, "Bucket").with(s3.mixins.BucketAutoDeleteObjects())
+s3.CfnBucket(self, "Bucket").with_(s3.mixins.BucketAutoDeleteObjects())
 ```
 
 ### BucketVersioning
@@ -1168,7 +1168,7 @@ s3.CfnBucket(self, "Bucket").with(s3.mixins.BucketAutoDeleteObjects())
 Enables or suspends versioning on an S3 bucket:
 
 ```python
-s3.CfnBucket(self, "Bucket").with(s3.mixins.BucketVersioning())
+s3.CfnBucket(self, "Bucket").with_(s3.mixins.BucketVersioning())
 ```
 
 ### BucketBlockPublicAccess
@@ -1176,7 +1176,7 @@ s3.CfnBucket(self, "Bucket").with(s3.mixins.BucketVersioning())
 Blocks public access on an S3 bucket. Defaults to blocking all public access:
 
 ```python
-s3.CfnBucket(self, "Bucket").with(s3.mixins.BucketBlockPublicAccess())
+s3.CfnBucket(self, "Bucket").with_(s3.mixins.BucketBlockPublicAccess())
 ```
 
 ### BucketPolicyStatements
@@ -1187,7 +1187,7 @@ Adds IAM policy statements to a bucket policy:
 s3.CfnBucketPolicy(self, "Policy",
     bucket=s3.CfnBucket(self, "Bucket").ref,
     policy_document=iam.PolicyDocument()
-).with(s3.mixins.BucketPolicyStatements([
+).with_(s3.mixins.BucketPolicyStatements([
     iam.PolicyStatement(
         actions=["s3:GetObject"],
         resources=["*"],
@@ -2561,7 +2561,7 @@ class BucketPolicyProps:
                 delivery_destination_type="S3"
             )
             
-            distribution.with(cloudfront_mixins.CfnDistributionLogsMixin.CONNECTION_LOGS.to_destination(destination))
+            distribution.with_(cloudfront_mixins.CfnDistributionLogsMixin.CONNECTION_LOGS.to_destination(destination))
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__4d7b9233434273933326211f004f27c2982fedd89ad904dc86d84c54f0f50ac6)
@@ -5321,6 +5321,7 @@ class CfnBucket(
         bucket_name_prefix: typing.Optional[builtins.str] = None,
         bucket_namespace: typing.Optional[builtins.str] = None,
         cors_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnBucket.CorsConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        default_storage_class: typing.Optional[builtins.str] = None,
         intelligent_tiering_configurations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnBucket.IntelligentTieringConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         inventory_configurations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnBucket.InventoryConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         lifecycle_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnBucket.LifecycleConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -5351,6 +5352,7 @@ class CfnBucket(
         :param bucket_name_prefix: 
         :param bucket_namespace: 
         :param cors_configuration: Describes the cross-origin access configuration for objects in an Amazon S3 bucket. For more information, see `Enabling Cross-Origin Resource Sharing <https://docs.aws.amazon.com/AmazonS3/latest/dev/cors.html>`_ in the *Amazon S3 User Guide* .
+        :param default_storage_class: 
         :param intelligent_tiering_configurations: Defines how Amazon S3 handles Intelligent-Tiering storage.
         :param inventory_configurations: Specifies the S3 Inventory configuration for an Amazon S3 bucket. For more information, see `GET Bucket inventory <https://docs.aws.amazon.com/AmazonS3/latest/API/RESTBucketGETInventoryConfig.html>`_ in the *Amazon S3 API Reference* .
         :param lifecycle_configuration: Specifies the lifecycle configuration for objects in an Amazon S3 bucket. For more information, see `Object Lifecycle Management <https://docs.aws.amazon.com/AmazonS3/latest/dev/object-lifecycle-mgmt.html>`_ in the *Amazon S3 User Guide* .
@@ -5382,6 +5384,7 @@ class CfnBucket(
             bucket_name_prefix=bucket_name_prefix,
             bucket_namespace=bucket_namespace,
             cors_configuration=cors_configuration,
+            default_storage_class=default_storage_class,
             intelligent_tiering_configurations=intelligent_tiering_configurations,
             inventory_configurations=inventory_configurations,
             lifecycle_configuration=lifecycle_configuration,
@@ -5818,6 +5821,18 @@ class CfnBucket(
             type_hints = cached_type_hints(_typecheckingstub__cb3da71fd03c0ae5ddaf7d7c45c63bf3dc9b5724984d98444a4630d8d4b1fdb5)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "corsConfiguration", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="defaultStorageClass")
+    def default_storage_class(self) -> typing.Optional[builtins.str]:
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "defaultStorageClass"))
+
+    @default_storage_class.setter
+    def default_storage_class(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__df584440c765dceaf2879aff06f1d8d4b3f6815107b3591616e8437f7072449b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "defaultStorageClass", value)
 
     @builtins.property
     @jsii.member(jsii_name="intelligentTieringConfigurations")
@@ -10449,7 +10464,7 @@ class CfnBucket(
                             status="status"
                         ),
                         filter=s3.CfnBucket.ReplicationRuleFilterProperty(
-                            and=s3.CfnBucket.ReplicationRuleAndOperatorProperty(
+                            and_=s3.CfnBucket.ReplicationRuleAndOperatorProperty(
                                 prefix="prefix",
                                 tag_filters=[s3.CfnBucket.TagFilterProperty(
                                     key="key",
@@ -10829,7 +10844,7 @@ class CfnBucket(
                 from aws_cdk import aws_s3 as s3
                 
                 replication_rule_filter_property = s3.CfnBucket.ReplicationRuleFilterProperty(
-                    and=s3.CfnBucket.ReplicationRuleAndOperatorProperty(
+                    and_=s3.CfnBucket.ReplicationRuleAndOperatorProperty(
                         prefix="prefix",
                         tag_filters=[s3.CfnBucket.TagFilterProperty(
                             key="key",
@@ -10991,7 +11006,7 @@ class CfnBucket(
                         status="status"
                     ),
                     filter=s3.CfnBucket.ReplicationRuleFilterProperty(
-                        and=s3.CfnBucket.ReplicationRuleAndOperatorProperty(
+                        and_=s3.CfnBucket.ReplicationRuleAndOperatorProperty(
                             prefix="prefix",
                             tag_filters=[s3.CfnBucket.TagFilterProperty(
                                 key="key",
@@ -13361,6 +13376,7 @@ class CfnBucketPolicyProps:
         "bucket_name_prefix": "bucketNamePrefix",
         "bucket_namespace": "bucketNamespace",
         "cors_configuration": "corsConfiguration",
+        "default_storage_class": "defaultStorageClass",
         "intelligent_tiering_configurations": "intelligentTieringConfigurations",
         "inventory_configurations": "inventoryConfigurations",
         "lifecycle_configuration": "lifecycleConfiguration",
@@ -13392,6 +13408,7 @@ class CfnBucketProps:
         bucket_name_prefix: typing.Optional[builtins.str] = None,
         bucket_namespace: typing.Optional[builtins.str] = None,
         cors_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnBucket.CorsConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        default_storage_class: typing.Optional[builtins.str] = None,
         intelligent_tiering_configurations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnBucket.IntelligentTieringConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         inventory_configurations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnBucket.InventoryConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         lifecycle_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnBucket.LifecycleConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -13420,6 +13437,7 @@ class CfnBucketProps:
         :param bucket_name_prefix: 
         :param bucket_namespace: 
         :param cors_configuration: Describes the cross-origin access configuration for objects in an Amazon S3 bucket. For more information, see `Enabling Cross-Origin Resource Sharing <https://docs.aws.amazon.com/AmazonS3/latest/dev/cors.html>`_ in the *Amazon S3 User Guide* .
+        :param default_storage_class: 
         :param intelligent_tiering_configurations: Defines how Amazon S3 handles Intelligent-Tiering storage.
         :param inventory_configurations: Specifies the S3 Inventory configuration for an Amazon S3 bucket. For more information, see `GET Bucket inventory <https://docs.aws.amazon.com/AmazonS3/latest/API/RESTBucketGETInventoryConfig.html>`_ in the *Amazon S3 API Reference* .
         :param lifecycle_configuration: Specifies the lifecycle configuration for objects in an Amazon S3 bucket. For more information, see `Object Lifecycle Management <https://docs.aws.amazon.com/AmazonS3/latest/dev/object-lifecycle-mgmt.html>`_ in the *Amazon S3 User Guide* .
@@ -13463,6 +13481,7 @@ class CfnBucketProps:
             check_type(argname="argument bucket_name_prefix", value=bucket_name_prefix, expected_type=type_hints["bucket_name_prefix"])
             check_type(argname="argument bucket_namespace", value=bucket_namespace, expected_type=type_hints["bucket_namespace"])
             check_type(argname="argument cors_configuration", value=cors_configuration, expected_type=type_hints["cors_configuration"])
+            check_type(argname="argument default_storage_class", value=default_storage_class, expected_type=type_hints["default_storage_class"])
             check_type(argname="argument intelligent_tiering_configurations", value=intelligent_tiering_configurations, expected_type=type_hints["intelligent_tiering_configurations"])
             check_type(argname="argument inventory_configurations", value=inventory_configurations, expected_type=type_hints["inventory_configurations"])
             check_type(argname="argument lifecycle_configuration", value=lifecycle_configuration, expected_type=type_hints["lifecycle_configuration"])
@@ -13498,6 +13517,8 @@ class CfnBucketProps:
             self._values["bucket_namespace"] = bucket_namespace
         if cors_configuration is not None:
             self._values["cors_configuration"] = cors_configuration
+        if default_storage_class is not None:
+            self._values["default_storage_class"] = default_storage_class
         if intelligent_tiering_configurations is not None:
             self._values["intelligent_tiering_configurations"] = intelligent_tiering_configurations
         if inventory_configurations is not None:
@@ -13640,6 +13661,14 @@ class CfnBucketProps:
         '''
         result = self._values.get("cors_configuration")
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnBucket.CorsConfigurationProperty"]], result)
+
+    @builtins.property
+    def default_storage_class(self) -> typing.Optional[builtins.str]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3-bucket.html#cfn-s3-bucket-defaultstorageclass
+        '''
+        result = self._values.get("default_storage_class")
+        return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
     def intelligent_tiering_configurations(
@@ -14735,6 +14764,17 @@ class CfnStorageLens(
                 aws_org=s3.CfnStorageLens.AwsOrgProperty(
                     arn="arn"
                 ),
+                cost_and_usage_reports_publish=s3.CfnStorageLens.CostAndUsageReportsPublishProperty(
+                    prefix_level=s3.CfnStorageLens.CostAndUsageReportsPrefixLevelProperty(
+                        is_enabled=False,
+        
+                        # the properties below are optional
+                        selection_criteria=s3.CfnStorageLens.CostAndUsageReportsSelectionCriteriaProperty(
+                            max_depth=123,
+                            min_depth=123
+                        )
+                    )
+                ),
                 data_export=s3.CfnStorageLens.DataExportProperty(
                     cloud_watch_metrics=s3.CfnStorageLens.CloudWatchMetricsProperty(
                         is_enabled=False
@@ -14801,6 +14841,9 @@ class CfnStorageLens(
                 include=s3.CfnStorageLens.BucketsAndRegionsProperty(
                     buckets=["buckets"],
                     regions=["regions"]
+                ),
+                int_access_tiers=s3.CfnStorageLens.IntAccessTiersProperty(
+                    is_enabled=False
                 ),
                 prefix_delimiter="prefixDelimiter",
                 storage_lens_arn="storageLensArn"
@@ -15757,6 +15800,228 @@ class CfnStorageLens(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3.CfnStorageLens.CostAndUsageReportsPrefixLevelProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "is_enabled": "isEnabled",
+            "selection_criteria": "selectionCriteria",
+        },
+    )
+    class CostAndUsageReportsPrefixLevelProperty:
+        def __init__(
+            self,
+            *,
+            is_enabled: typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"],
+            selection_criteria: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.CostAndUsageReportsSelectionCriteriaProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''Prefix-level settings for publishing Amazon S3 Storage Lens metrics to AWS Cost and Usage Reports.
+
+            :param is_enabled: Specifies whether publishing prefix-level metrics to AWS Cost and Usage Reports is enabled or disabled.
+            :param selection_criteria: Selection criteria for the data that Amazon S3 Storage Lens publishes to AWS Cost and Usage Reports.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelens-costandusagereportsprefixlevel.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3 as s3
+                
+                cost_and_usage_reports_prefix_level_property = s3.CfnStorageLens.CostAndUsageReportsPrefixLevelProperty(
+                    is_enabled=False,
+                
+                    # the properties below are optional
+                    selection_criteria=s3.CfnStorageLens.CostAndUsageReportsSelectionCriteriaProperty(
+                        max_depth=123,
+                        min_depth=123
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__6122b62b80246527ea87e29404f58b33ebfd3da5f5ccb520333a441b1dcdab60)
+                check_type(argname="argument is_enabled", value=is_enabled, expected_type=type_hints["is_enabled"])
+                check_type(argname="argument selection_criteria", value=selection_criteria, expected_type=type_hints["selection_criteria"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "is_enabled": is_enabled,
+            }
+            if selection_criteria is not None:
+                self._values["selection_criteria"] = selection_criteria
+
+        @builtins.property
+        def is_enabled(
+            self,
+        ) -> typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]:
+            '''Specifies whether publishing prefix-level metrics to AWS Cost and Usage Reports is enabled or disabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelens-costandusagereportsprefixlevel.html#cfn-s3-storagelens-costandusagereportsprefixlevel-isenabled
+            '''
+            result = self._values.get("is_enabled")
+            assert result is not None, "Required property 'is_enabled' is missing"
+            return typing.cast(typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"], result)
+
+        @builtins.property
+        def selection_criteria(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.CostAndUsageReportsSelectionCriteriaProperty"]]:
+            '''Selection criteria for the data that Amazon S3 Storage Lens publishes to AWS Cost and Usage Reports.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelens-costandusagereportsprefixlevel.html#cfn-s3-storagelens-costandusagereportsprefixlevel-selectioncriteria
+            '''
+            result = self._values.get("selection_criteria")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.CostAndUsageReportsSelectionCriteriaProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CostAndUsageReportsPrefixLevelProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3.CfnStorageLens.CostAndUsageReportsPublishProperty",
+        jsii_struct_bases=[],
+        name_mapping={"prefix_level": "prefixLevel"},
+    )
+    class CostAndUsageReportsPublishProperty:
+        def __init__(
+            self,
+            *,
+            prefix_level: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.CostAndUsageReportsPrefixLevelProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''Settings for publishing Amazon S3 Storage Lens metrics to AWS Cost and Usage Reports.
+
+            :param prefix_level: Prefix-level settings for publishing Amazon S3 Storage Lens metrics to AWS Cost and Usage Reports.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelens-costandusagereportspublish.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3 as s3
+                
+                cost_and_usage_reports_publish_property = s3.CfnStorageLens.CostAndUsageReportsPublishProperty(
+                    prefix_level=s3.CfnStorageLens.CostAndUsageReportsPrefixLevelProperty(
+                        is_enabled=False,
+                
+                        # the properties below are optional
+                        selection_criteria=s3.CfnStorageLens.CostAndUsageReportsSelectionCriteriaProperty(
+                            max_depth=123,
+                            min_depth=123
+                        )
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__5519415389528d45b29bf706439efa77b89e598421aa2dfb9950a792cb961324)
+                check_type(argname="argument prefix_level", value=prefix_level, expected_type=type_hints["prefix_level"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if prefix_level is not None:
+                self._values["prefix_level"] = prefix_level
+
+        @builtins.property
+        def prefix_level(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.CostAndUsageReportsPrefixLevelProperty"]]:
+            '''Prefix-level settings for publishing Amazon S3 Storage Lens metrics to AWS Cost and Usage Reports.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelens-costandusagereportspublish.html#cfn-s3-storagelens-costandusagereportspublish-prefixlevel
+            '''
+            result = self._values.get("prefix_level")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.CostAndUsageReportsPrefixLevelProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CostAndUsageReportsPublishProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3.CfnStorageLens.CostAndUsageReportsSelectionCriteriaProperty",
+        jsii_struct_bases=[],
+        name_mapping={"max_depth": "maxDepth", "min_depth": "minDepth"},
+    )
+    class CostAndUsageReportsSelectionCriteriaProperty:
+        def __init__(
+            self,
+            *,
+            max_depth: typing.Optional[jsii.Number] = None,
+            min_depth: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''Selection criteria for the data that Amazon S3 Storage Lens publishes to AWS Cost and Usage Reports.
+
+            :param max_depth: The maximum prefix depth to publish to AWS Cost and Usage Reports. You must specify MinDepth and MaxDepth together, or neither. If you specify neither, MaxDepth defaults to 3.
+            :param min_depth: The minimum prefix depth to publish to AWS Cost and Usage Reports. You must specify MinDepth and MaxDepth together, or neither. If you specify neither, MinDepth defaults to 1.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelens-costandusagereportsselectioncriteria.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3 as s3
+                
+                cost_and_usage_reports_selection_criteria_property = s3.CfnStorageLens.CostAndUsageReportsSelectionCriteriaProperty(
+                    max_depth=123,
+                    min_depth=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__d3060327abc37c88d78e864450b7dfd1a9cea0fe813aa6b6b3310f9576c5d6f2)
+                check_type(argname="argument max_depth", value=max_depth, expected_type=type_hints["max_depth"])
+                check_type(argname="argument min_depth", value=min_depth, expected_type=type_hints["min_depth"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if max_depth is not None:
+                self._values["max_depth"] = max_depth
+            if min_depth is not None:
+                self._values["min_depth"] = min_depth
+
+        @builtins.property
+        def max_depth(self) -> typing.Optional[jsii.Number]:
+            '''The maximum prefix depth to publish to AWS Cost and Usage Reports.
+
+            You must specify MinDepth and MaxDepth together, or neither. If you specify neither, MaxDepth defaults to 3.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelens-costandusagereportsselectioncriteria.html#cfn-s3-storagelens-costandusagereportsselectioncriteria-maxdepth
+            '''
+            result = self._values.get("max_depth")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def min_depth(self) -> typing.Optional[jsii.Number]:
+            '''The minimum prefix depth to publish to AWS Cost and Usage Reports.
+
+            You must specify MinDepth and MaxDepth together, or neither. If you specify neither, MinDepth defaults to 1.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelens-costandusagereportsselectioncriteria.html#cfn-s3-storagelens-costandusagereportsselectioncriteria-mindepth
+            '''
+            result = self._values.get("min_depth")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CostAndUsageReportsSelectionCriteriaProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_s3.CfnStorageLens.DataExportProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -16017,6 +16282,63 @@ class CfnStorageLens(
 
         def __repr__(self) -> str:
             return "EncryptionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3.CfnStorageLens.IntAccessTiersProperty",
+        jsii_struct_bases=[],
+        name_mapping={"is_enabled": "isEnabled"},
+    )
+    class IntAccessTiersProperty:
+        def __init__(
+            self,
+            *,
+            is_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        ) -> None:
+            '''Metric breakdown per Intelligent-Tiering access tiers.
+
+            :param is_enabled: Specifies whether metric breakdown per Intelligent-Tiering access tiers is enabled or disabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelens-intaccesstiers.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3 as s3
+                
+                int_access_tiers_property = s3.CfnStorageLens.IntAccessTiersProperty(
+                    is_enabled=False
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__2c860223ff9134519c95f5fedc9f6c16a65859ffff03fb20fa635c449b391820)
+                check_type(argname="argument is_enabled", value=is_enabled, expected_type=type_hints["is_enabled"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if is_enabled is not None:
+                self._values["is_enabled"] = is_enabled
+
+        @builtins.property
+        def is_enabled(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Specifies whether metric breakdown per Intelligent-Tiering access tiers is enabled or disabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelens-intaccesstiers.html#cfn-s3-storagelens-intaccesstiers-isenabled
+            '''
+            result = self._values.get("is_enabled")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "IntAccessTiersProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -16466,10 +16788,12 @@ class CfnStorageLens(
             "id": "id",
             "is_enabled": "isEnabled",
             "aws_org": "awsOrg",
+            "cost_and_usage_reports_publish": "costAndUsageReportsPublish",
             "data_export": "dataExport",
             "exclude": "exclude",
             "expanded_prefixes_data_export": "expandedPrefixesDataExport",
             "include": "include",
+            "int_access_tiers": "intAccessTiers",
             "prefix_delimiter": "prefixDelimiter",
             "storage_lens_arn": "storageLensArn",
         },
@@ -16482,10 +16806,12 @@ class CfnStorageLens(
             id: builtins.str,
             is_enabled: typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"],
             aws_org: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.AwsOrgProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            cost_and_usage_reports_publish: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.CostAndUsageReportsPublishProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             data_export: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.DataExportProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             exclude: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.BucketsAndRegionsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             expanded_prefixes_data_export: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.StorageLensExpandedPrefixesDataExportProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             include: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.BucketsAndRegionsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            int_access_tiers: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.IntAccessTiersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             prefix_delimiter: typing.Optional[builtins.str] = None,
             storage_lens_arn: typing.Optional[builtins.str] = None,
         ) -> None:
@@ -16495,10 +16821,12 @@ class CfnStorageLens(
             :param id: This property contains the details of the ID of the S3 Storage Lens configuration.
             :param is_enabled: This property contains the details of whether the Amazon S3 Storage Lens configuration is enabled.
             :param aws_org: This property contains the details of the AWS Organization for the S3 Storage Lens configuration.
+            :param cost_and_usage_reports_publish: Settings for publishing Amazon S3 Storage Lens metrics to AWS Cost and Usage Reports.
             :param data_export: This property contains the details of this S3 Storage Lens configuration's metrics export.
             :param exclude: This property contains the details of the bucket and or Regions excluded for Amazon S3 Storage Lens configuration.
             :param expanded_prefixes_data_export: This property configures your S3 Storage Lens expanded prefixes metrics report.
             :param include: This property contains the details of the bucket and or Regions included for Amazon S3 Storage Lens configuration.
+            :param int_access_tiers: Metric breakdown per Intelligent-Tiering access tiers.
             :param prefix_delimiter: The delimiter to divide S3 key into hierarchy of prefixes.
             :param storage_lens_arn: This property contains the details of the ARN of the S3 Storage Lens configuration. This property is read-only.
 
@@ -16573,6 +16901,17 @@ class CfnStorageLens(
                     aws_org=s3.CfnStorageLens.AwsOrgProperty(
                         arn="arn"
                     ),
+                    cost_and_usage_reports_publish=s3.CfnStorageLens.CostAndUsageReportsPublishProperty(
+                        prefix_level=s3.CfnStorageLens.CostAndUsageReportsPrefixLevelProperty(
+                            is_enabled=False,
+                
+                            # the properties below are optional
+                            selection_criteria=s3.CfnStorageLens.CostAndUsageReportsSelectionCriteriaProperty(
+                                max_depth=123,
+                                min_depth=123
+                            )
+                        )
+                    ),
                     data_export=s3.CfnStorageLens.DataExportProperty(
                         cloud_watch_metrics=s3.CfnStorageLens.CloudWatchMetricsProperty(
                             is_enabled=False
@@ -16640,6 +16979,9 @@ class CfnStorageLens(
                         buckets=["buckets"],
                         regions=["regions"]
                     ),
+                    int_access_tiers=s3.CfnStorageLens.IntAccessTiersProperty(
+                        is_enabled=False
+                    ),
                     prefix_delimiter="prefixDelimiter",
                     storage_lens_arn="storageLensArn"
                 )
@@ -16650,10 +16992,12 @@ class CfnStorageLens(
                 check_type(argname="argument id", value=id, expected_type=type_hints["id"])
                 check_type(argname="argument is_enabled", value=is_enabled, expected_type=type_hints["is_enabled"])
                 check_type(argname="argument aws_org", value=aws_org, expected_type=type_hints["aws_org"])
+                check_type(argname="argument cost_and_usage_reports_publish", value=cost_and_usage_reports_publish, expected_type=type_hints["cost_and_usage_reports_publish"])
                 check_type(argname="argument data_export", value=data_export, expected_type=type_hints["data_export"])
                 check_type(argname="argument exclude", value=exclude, expected_type=type_hints["exclude"])
                 check_type(argname="argument expanded_prefixes_data_export", value=expanded_prefixes_data_export, expected_type=type_hints["expanded_prefixes_data_export"])
                 check_type(argname="argument include", value=include, expected_type=type_hints["include"])
+                check_type(argname="argument int_access_tiers", value=int_access_tiers, expected_type=type_hints["int_access_tiers"])
                 check_type(argname="argument prefix_delimiter", value=prefix_delimiter, expected_type=type_hints["prefix_delimiter"])
                 check_type(argname="argument storage_lens_arn", value=storage_lens_arn, expected_type=type_hints["storage_lens_arn"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
@@ -16663,6 +17007,8 @@ class CfnStorageLens(
             }
             if aws_org is not None:
                 self._values["aws_org"] = aws_org
+            if cost_and_usage_reports_publish is not None:
+                self._values["cost_and_usage_reports_publish"] = cost_and_usage_reports_publish
             if data_export is not None:
                 self._values["data_export"] = data_export
             if exclude is not None:
@@ -16671,6 +17017,8 @@ class CfnStorageLens(
                 self._values["expanded_prefixes_data_export"] = expanded_prefixes_data_export
             if include is not None:
                 self._values["include"] = include
+            if int_access_tiers is not None:
+                self._values["int_access_tiers"] = int_access_tiers
             if prefix_delimiter is not None:
                 self._values["prefix_delimiter"] = prefix_delimiter
             if storage_lens_arn is not None:
@@ -16722,6 +17070,17 @@ class CfnStorageLens(
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.AwsOrgProperty"]], result)
 
         @builtins.property
+        def cost_and_usage_reports_publish(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.CostAndUsageReportsPublishProperty"]]:
+            '''Settings for publishing Amazon S3 Storage Lens metrics to AWS Cost and Usage Reports.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelens-storagelensconfiguration.html#cfn-s3-storagelens-storagelensconfiguration-costandusagereportspublish
+            '''
+            result = self._values.get("cost_and_usage_reports_publish")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.CostAndUsageReportsPublishProperty"]], result)
+
+        @builtins.property
         def data_export(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.DataExportProperty"]]:
@@ -16764,6 +17123,17 @@ class CfnStorageLens(
             '''
             result = self._values.get("include")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.BucketsAndRegionsProperty"]], result)
+
+        @builtins.property
+        def int_access_tiers(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.IntAccessTiersProperty"]]:
+            '''Metric breakdown per Intelligent-Tiering access tiers.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelens-storagelensconfiguration.html#cfn-s3-storagelens-storagelensconfiguration-intaccesstiers
+            '''
+            result = self._values.get("int_access_tiers")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.IntAccessTiersProperty"]], result)
 
         @builtins.property
         def prefix_delimiter(self) -> typing.Optional[builtins.str]:
@@ -17149,7 +17519,7 @@ class CfnStorageLensGroup(
         
         cfn_storage_lens_group = s3.CfnStorageLensGroup(self, "MyCfnStorageLensGroup",
             filter=s3.CfnStorageLensGroup.FilterProperty(
-                and=s3.CfnStorageLensGroup.AndProperty(
+                and_=s3.CfnStorageLensGroup.AndProperty(
                     match_any_prefix=["matchAnyPrefix"],
                     match_any_suffix=["matchAnySuffix"],
                     match_any_tag=[CfnTag(
@@ -17179,7 +17549,7 @@ class CfnStorageLensGroup(
                     bytes_greater_than=123,
                     bytes_less_than=123
                 ),
-                or=s3.CfnStorageLensGroup.OrProperty(
+                or_=s3.CfnStorageLensGroup.OrProperty(
                     match_any_prefix=["matchAnyPrefix"],
                     match_any_suffix=["matchAnySuffix"],
                     match_any_tag=[CfnTag(
@@ -17383,7 +17753,7 @@ class CfnStorageLensGroup(
             *,
             match_any_prefix: typing.Optional[typing.Sequence[builtins.str]] = None,
             match_any_suffix: typing.Optional[typing.Sequence[builtins.str]] = None,
-            match_any_tag: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            match_any_tag: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
             match_object_age: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLensGroup.MatchObjectAgeProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             match_object_size: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLensGroup.MatchObjectSizeProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
@@ -17468,7 +17838,7 @@ class CfnStorageLensGroup(
         @builtins.property
         def match_any_tag(
             self,
-        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
             '''This property contains the list of object tags.
 
             At least one object tag must be specified. Up to 10 object tags are allowed.
@@ -17476,7 +17846,7 @@ class CfnStorageLensGroup(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelensgroup-and.html#cfn-s3-storagelensgroup-and-matchanytag
             '''
             result = self._values.get("match_any_tag")
-            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], result)
 
         @builtins.property
         def match_object_age(
@@ -17531,7 +17901,7 @@ class CfnStorageLensGroup(
             and_: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLensGroup.AndProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             match_any_prefix: typing.Optional[typing.Sequence[builtins.str]] = None,
             match_any_suffix: typing.Optional[typing.Sequence[builtins.str]] = None,
-            match_any_tag: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            match_any_tag: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
             match_object_age: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLensGroup.MatchObjectAgeProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             match_object_size: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLensGroup.MatchObjectSizeProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             or_: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLensGroup.OrProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -17559,7 +17929,7 @@ class CfnStorageLensGroup(
                 from aws_cdk import aws_s3 as s3
                 
                 filter_property = s3.CfnStorageLensGroup.FilterProperty(
-                    and=s3.CfnStorageLensGroup.AndProperty(
+                    and_=s3.CfnStorageLensGroup.AndProperty(
                         match_any_prefix=["matchAnyPrefix"],
                         match_any_suffix=["matchAnySuffix"],
                         match_any_tag=[CfnTag(
@@ -17589,7 +17959,7 @@ class CfnStorageLensGroup(
                         bytes_greater_than=123,
                         bytes_less_than=123
                     ),
-                    or=s3.CfnStorageLensGroup.OrProperty(
+                    or_=s3.CfnStorageLensGroup.OrProperty(
                         match_any_prefix=["matchAnyPrefix"],
                         match_any_suffix=["matchAnySuffix"],
                         match_any_tag=[CfnTag(
@@ -17670,7 +18040,7 @@ class CfnStorageLensGroup(
         @builtins.property
         def match_any_tag(
             self,
-        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
             '''This property contains the list of S3 object tags.
 
             At least one object tag must be specified. Up to 10 object tags are allowed.
@@ -17678,7 +18048,7 @@ class CfnStorageLensGroup(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelensgroup-filter.html#cfn-s3-storagelensgroup-filter-matchanytag
             '''
             result = self._values.get("match_any_tag")
-            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], result)
 
         @builtins.property
         def match_object_age(
@@ -17893,7 +18263,7 @@ class CfnStorageLensGroup(
             *,
             match_any_prefix: typing.Optional[typing.Sequence[builtins.str]] = None,
             match_any_suffix: typing.Optional[typing.Sequence[builtins.str]] = None,
-            match_any_tag: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            match_any_tag: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
             match_object_age: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLensGroup.MatchObjectAgeProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             match_object_size: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLensGroup.MatchObjectSizeProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
@@ -17978,7 +18348,7 @@ class CfnStorageLensGroup(
         @builtins.property
         def match_any_tag(
             self,
-        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
             '''This property contains the list of S3 object tags.
 
             At least one object tag must be specified. Up to 10 object tags are allowed.
@@ -17986,7 +18356,7 @@ class CfnStorageLensGroup(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3-storagelensgroup-or.html#cfn-s3-storagelensgroup-or-matchanytag
             '''
             result = self._values.get("match_any_tag")
-            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], result)
 
         @builtins.property
         def match_object_age(
@@ -18053,7 +18423,7 @@ class CfnStorageLensGroupProps:
             
             cfn_storage_lens_group_props = s3.CfnStorageLensGroupProps(
                 filter=s3.CfnStorageLensGroup.FilterProperty(
-                    and=s3.CfnStorageLensGroup.AndProperty(
+                    and_=s3.CfnStorageLensGroup.AndProperty(
                         match_any_prefix=["matchAnyPrefix"],
                         match_any_suffix=["matchAnySuffix"],
                         match_any_tag=[CfnTag(
@@ -18083,7 +18453,7 @@ class CfnStorageLensGroupProps:
                         bytes_greater_than=123,
                         bytes_less_than=123
                     ),
-                    or=s3.CfnStorageLensGroup.OrProperty(
+                    or_=s3.CfnStorageLensGroup.OrProperty(
                         match_any_prefix=["matchAnyPrefix"],
                         match_any_suffix=["matchAnySuffix"],
                         match_any_tag=[CfnTag(
@@ -18259,6 +18629,17 @@ class CfnStorageLensProps:
                     aws_org=s3.CfnStorageLens.AwsOrgProperty(
                         arn="arn"
                     ),
+                    cost_and_usage_reports_publish=s3.CfnStorageLens.CostAndUsageReportsPublishProperty(
+                        prefix_level=s3.CfnStorageLens.CostAndUsageReportsPrefixLevelProperty(
+                            is_enabled=False,
+            
+                            # the properties below are optional
+                            selection_criteria=s3.CfnStorageLens.CostAndUsageReportsSelectionCriteriaProperty(
+                                max_depth=123,
+                                min_depth=123
+                            )
+                        )
+                    ),
                     data_export=s3.CfnStorageLens.DataExportProperty(
                         cloud_watch_metrics=s3.CfnStorageLens.CloudWatchMetricsProperty(
                             is_enabled=False
@@ -18325,6 +18706,9 @@ class CfnStorageLensProps:
                     include=s3.CfnStorageLens.BucketsAndRegionsProperty(
                         buckets=["buckets"],
                         regions=["regions"]
+                    ),
+                    int_access_tiers=s3.CfnStorageLens.IntAccessTiersProperty(
+                        is_enabled=False
                     ),
                     prefix_delimiter="prefixDelimiter",
                     storage_lens_arn="storageLensArn"
@@ -25266,6 +25650,7 @@ def _typecheckingstub__0cfa39e37f5fa17b8234ce2f712ef5cf3bf2c262914967924c19a67f6
     bucket_name_prefix: typing.Optional[builtins.str] = None,
     bucket_namespace: typing.Optional[builtins.str] = None,
     cors_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnBucket.CorsConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    default_storage_class: typing.Optional[builtins.str] = None,
     intelligent_tiering_configurations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnBucket.IntelligentTieringConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     inventory_configurations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnBucket.InventoryConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     lifecycle_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnBucket.LifecycleConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -25376,6 +25761,12 @@ def _typecheckingstub__97215eda16d9d40fe326145ba24c82a15d3908a202256abf6cda1957e
 
 def _typecheckingstub__cb3da71fd03c0ae5ddaf7d7c45c63bf3dc9b5724984d98444a4630d8d4b1fdb5(
     value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnBucket.CorsConfigurationProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__df584440c765dceaf2879aff06f1d8d4b3f6815107b3591616e8437f7072449b(
+    value: typing.Optional[builtins.str],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -26140,6 +26531,7 @@ def _typecheckingstub__658a4165ec8804b9770871bbb27764713f55dc53e9c9e990dca120e77
     bucket_name_prefix: typing.Optional[builtins.str] = None,
     bucket_namespace: typing.Optional[builtins.str] = None,
     cors_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnBucket.CorsConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    default_storage_class: typing.Optional[builtins.str] = None,
     intelligent_tiering_configurations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnBucket.IntelligentTieringConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     inventory_configurations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnBucket.InventoryConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     lifecycle_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnBucket.LifecycleConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -26404,6 +26796,29 @@ def _typecheckingstub__349217d217cacd9414d2551c2fbea5bfc6fe00680c8c0d2174decabbb
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__6122b62b80246527ea87e29404f58b33ebfd3da5f5ccb520333a441b1dcdab60(
+    *,
+    is_enabled: typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable],
+    selection_criteria: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.CostAndUsageReportsSelectionCriteriaProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5519415389528d45b29bf706439efa77b89e598421aa2dfb9950a792cb961324(
+    *,
+    prefix_level: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.CostAndUsageReportsPrefixLevelProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d3060327abc37c88d78e864450b7dfd1a9cea0fe813aa6b6b3310f9576c5d6f2(
+    *,
+    max_depth: typing.Optional[jsii.Number] = None,
+    min_depth: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__a5415b7761e741045a3673411c342accaddbe416c25eec56d4d092232613ed75(
     *,
     cloud_watch_metrics: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.CloudWatchMetricsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -26424,6 +26839,13 @@ def _typecheckingstub__a5dd734d5b7c0235fe6515a6fa7d6d749999e7d4c0a2a51d96f7217af
     *,
     ssekms: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.SSEKMSProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     sses3: typing.Any = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2c860223ff9134519c95f5fedc9f6c16a65859ffff03fb20fa635c449b391820(
+    *,
+    is_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -26477,10 +26899,12 @@ def _typecheckingstub__cc27b3dd4fb3e68e7c85745fd1a4a4b6316224b2e871c3592a2d4df8f
     id: builtins.str,
     is_enabled: typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable],
     aws_org: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.AwsOrgProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    cost_and_usage_reports_publish: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.CostAndUsageReportsPublishProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     data_export: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.DataExportProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     exclude: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.BucketsAndRegionsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     expanded_prefixes_data_export: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.StorageLensExpandedPrefixesDataExportProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     include: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.BucketsAndRegionsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    int_access_tiers: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.IntAccessTiersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     prefix_delimiter: typing.Optional[builtins.str] = None,
     storage_lens_arn: typing.Optional[builtins.str] = None,
 ) -> None:
@@ -26575,7 +26999,7 @@ def _typecheckingstub__9b54e977c4bb7d95afe68deace30aa59f42afaef7348a4f6fb8322aaa
     *,
     match_any_prefix: typing.Optional[typing.Sequence[builtins.str]] = None,
     match_any_suffix: typing.Optional[typing.Sequence[builtins.str]] = None,
-    match_any_tag: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    match_any_tag: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
     match_object_age: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLensGroup.MatchObjectAgeProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     match_object_size: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLensGroup.MatchObjectSizeProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
@@ -26587,7 +27011,7 @@ def _typecheckingstub__61605d10cc44071e47742c531fd9cf13864eca93b62f3bdbdf401340c
     and_: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLensGroup.AndProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     match_any_prefix: typing.Optional[typing.Sequence[builtins.str]] = None,
     match_any_suffix: typing.Optional[typing.Sequence[builtins.str]] = None,
-    match_any_tag: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    match_any_tag: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
     match_object_age: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLensGroup.MatchObjectAgeProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     match_object_size: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLensGroup.MatchObjectSizeProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     or_: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLensGroup.OrProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -26615,7 +27039,7 @@ def _typecheckingstub__fef499e038e3c4f4035d7b5a6dfed37ef055979ddb602c63478683397
     *,
     match_any_prefix: typing.Optional[typing.Sequence[builtins.str]] = None,
     match_any_suffix: typing.Optional[typing.Sequence[builtins.str]] = None,
-    match_any_tag: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    match_any_tag: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
     match_object_age: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLensGroup.MatchObjectAgeProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     match_object_size: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLensGroup.MatchObjectSizeProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:

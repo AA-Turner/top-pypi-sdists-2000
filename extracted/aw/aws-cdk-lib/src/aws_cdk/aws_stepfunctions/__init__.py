@@ -487,20 +487,20 @@ will be passed as the state's output.
 
 ```python
 # Makes the current JSON state { ..., "subObject": { "hello": "world" } }
-pass = sfn.Pass(self, "Add Hello World",
+pass_ = sfn.Pass(self, "Add Hello World",
     result=sfn.Result.from_object({"hello": "world"}),
     result_path="$.subObject"
 )
 
 # Set the next state
 next_state = sfn.Pass(self, "NextState")
-pass.next(next_state)
+pass_.next(next_state)
 ```
 
 When using JSONata, you can use only `outputs`.
 
 ```python
-pass = sfn.Pass(self, "Add Hello World",
+pass_ = sfn.Pass(self, "Add Hello World",
     outputs={
         "sub_object": {"hello": "world"}
     }
@@ -514,7 +514,7 @@ The following example filters the `greeting` field from the state input
 and also injects a field called `otherData`.
 
 ```python
-pass = sfn.Pass(self, "Filter input and inject data",
+pass_ = sfn.Pass(self, "Filter input and inject data",
     state_name="my-pass-state",  # the custom state name for the Pass state, defaults to 'Filter input and inject data' as the state name
     parameters={ # input to the pass state
         "input": sfn.JsonPath.string_at("$.input.greeting"),
@@ -989,7 +989,7 @@ distributed_map.item_processor(sfn.Pass(self, "Pass State"))
   distributed_map.item_processor(sfn.Pass(self, "Pass"))
   ```
 
-  * If information about `bucket` is only known while starting execution of `StateMachine` (dynamically or at run-time) via state input:
+  * If the bucket name or object key is only known at execution time, use `JsonPath.stringAt()` to read it from the JSON state input in a JSONPath workflow:
 
   ```python
   #
@@ -1007,6 +1007,19 @@ distributed_map.item_processor(sfn.Pass(self, "Pass State"))
   )
   distributed_map.item_processor(sfn.Pass(self, "Pass"))
   ```
+
+  The `key` property accepts both a literal object key, such as `'input.json'`, and an encoded JSONPath, such as `sfn.JsonPath.stringAt('$.key')`.
+  A plain string `'$.key'` is a literal S3 object key; it does not read the `key` field from the state input.
+  The same distinction applies to `bucketNamePath`: use `sfn.JsonPath.stringAt('$.bucketName')` for a dynamic bucket name.
+  These encoded paths produce `"Key.$": "$.key"` and `"Bucket.$": "$.bucketName"` in the ItemReader's `Parameters`.
+  For a known bucket and a dynamic key, set `bucket` to the bucket construct and `key` to `sfn.JsonPath.stringAt('$.key')`.
+  Specify either `bucket` or `bucketNamePath`, but not both.
+
+  When using `bucketNamePath`, grant the state machine's execution role read access to the S3 objects that the input can select; CDK cannot infer these permissions from a dynamic bucket name.
+  See [IAM policies for Distributed Map](https://docs.aws.amazon.com/step-functions/latest/dg/iam-policies-eg-dist-map.html) for how to scope permissions to the source data.
+
+  This key behavior also applies to `S3JsonLItemReader`, `S3CsvItemReader`, and `S3ManifestItemReader`.
+  In JSONata workflows, use an expression such as `'{% $states.input.key %}'` for `key` instead.
 * CSV file stored in S3
 * S3 inventory manifest stored in S3
 
@@ -8113,8 +8126,8 @@ class ItemReaderProps:
     ) -> None:
         '''Base interface for Item Reader configuration properties.
 
-        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - S3 bucket will be determined from
-        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Default: - S3 bucket will be determined from
+        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - The bucket name is supplied by ``bucketNamePath``.
+        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both. Default: - The bucket name is taken from ``bucket``.
         :param max_items: Limits the number of items passed to the Distributed Map state. Default: - Distributed Map state will iterate over all items provided by the ItemReader
 
         :exampleMetadata: fixture=_generated
@@ -8151,9 +8164,7 @@ class ItemReaderProps:
     def bucket(self) -> typing.Optional["_aws_s3_01158f40.IBucket"]:
         '''S3 Bucket containing objects to iterate over or a file with a list to iterate over.
 
-        :default: - S3 bucket will be determined from
-
-        :see: bucketNamePath
+        :default: - The bucket name is supplied by ``bucketNamePath``.
         '''
         result = self._values.get("bucket")
         return typing.cast(typing.Optional["_aws_s3_01158f40.IBucket"], result)
@@ -8162,9 +8173,11 @@ class ItemReaderProps:
     def bucket_name_path(self) -> typing.Optional[builtins.str]:
         '''S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath.
 
-        :default: - S3 bucket will be determined from
+        Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input
+        in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal
+        bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both.
 
-        :see: bucket
+        :default: - The bucket name is taken from ``bucket``.
         '''
         result = self._values.get("bucket_name_path")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -9795,14 +9808,14 @@ class Result(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_stepfunctions.R
     Example::
 
         # Makes the current JSON state { ..., "subObject": { "hello": "world" } }
-        pass = sfn.Pass(self, "Add Hello World",
+        pass_ = sfn.Pass(self, "Add Hello World",
             result=sfn.Result.from_object({"hello": "world"}),
             result_path="$.subObject"
         )
         
         # Set the next state
         next_state = sfn.Pass(self, "NextState")
-        pass.next(next_state)
+        pass_.next(next_state)
     '''
 
     def __init__(self, value: typing.Any) -> None:
@@ -10482,9 +10495,9 @@ class S3CsvItemReader(
         '''
         :param csv_delimiter: Delimiter used in a CSV file. Default: undefined - Default setting is COMMA.
         :param csv_headers: CSV file header configuration. Default: - CsvHeaders with CsvHeadersLocation.FIRST_ROW
-        :param key: Key of file stored in S3 bucket containing an array to iterate over.
-        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - S3 bucket will be determined from
-        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Default: - S3 bucket will be determined from
+        :param key: Key of file stored in S3 bucket containing an array to iterate over. For a JSONPath workflow, use ``JsonPath.stringAt('$.key')`` to read the key from the state input. A plain string such as ``'$.key'`` is treated as a literal S3 object key. For a JSONata workflow, use an expression such as ``'{% $states.input.key %}'``.
+        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - The bucket name is supplied by ``bucketNamePath``.
+        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both. Default: - The bucket name is taken from ``bucket``.
         :param max_items: Limits the number of items passed to the Distributed Map state. Default: - Distributed Map state will iterate over all items provided by the ItemReader
         '''
         props = S3CsvItemReaderProps(
@@ -10547,7 +10560,12 @@ class S3CsvItemReader(
     @builtins.property
     @jsii.member(jsii_name="key")
     def key(self) -> builtins.str:
-        '''S3 key of a file with a list to iterate over.'''
+        '''S3 key of a file with a list to iterate over.
+
+        In a JSONPath workflow, this can be a literal key or a path encoded with
+        ``JsonPath.stringAt()``. In a JSONata workflow, this can be a literal key or a
+        JSONata expression.
+        '''
         return typing.cast(builtins.str, jsii.get(self, "key"))
 
     @builtins.property
@@ -10599,10 +10617,10 @@ class S3FileItemReaderProps(ItemReaderProps):
     ) -> None:
         '''Base interface for Item Reader configuration properties the iterate over entries in a S3 file.
 
-        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - S3 bucket will be determined from
-        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Default: - S3 bucket will be determined from
+        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - The bucket name is supplied by ``bucketNamePath``.
+        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both. Default: - The bucket name is taken from ``bucket``.
         :param max_items: Limits the number of items passed to the Distributed Map state. Default: - Distributed Map state will iterate over all items provided by the ItemReader
-        :param key: Key of file stored in S3 bucket containing an array to iterate over.
+        :param key: Key of file stored in S3 bucket containing an array to iterate over. For a JSONPath workflow, use ``JsonPath.stringAt('$.key')`` to read the key from the state input. A plain string such as ``'$.key'`` is treated as a literal S3 object key. For a JSONata workflow, use an expression such as ``'{% $states.input.key %}'``.
 
         :exampleMetadata: infused
 
@@ -10657,9 +10675,7 @@ class S3FileItemReaderProps(ItemReaderProps):
     def bucket(self) -> typing.Optional["_aws_s3_01158f40.IBucket"]:
         '''S3 Bucket containing objects to iterate over or a file with a list to iterate over.
 
-        :default: - S3 bucket will be determined from
-
-        :see: bucketNamePath
+        :default: - The bucket name is supplied by ``bucketNamePath``.
         '''
         result = self._values.get("bucket")
         return typing.cast(typing.Optional["_aws_s3_01158f40.IBucket"], result)
@@ -10668,9 +10684,11 @@ class S3FileItemReaderProps(ItemReaderProps):
     def bucket_name_path(self) -> typing.Optional[builtins.str]:
         '''S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath.
 
-        :default: - S3 bucket will be determined from
+        Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input
+        in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal
+        bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both.
 
-        :see: bucket
+        :default: - The bucket name is taken from ``bucket``.
         '''
         result = self._values.get("bucket_name_path")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -10686,7 +10704,12 @@ class S3FileItemReaderProps(ItemReaderProps):
 
     @builtins.property
     def key(self) -> builtins.str:
-        '''Key of file stored in S3 bucket containing an array to iterate over.'''
+        '''Key of file stored in S3 bucket containing an array to iterate over.
+
+        For a JSONPath workflow, use ``JsonPath.stringAt('$.key')`` to read the key from the
+        state input. A plain string such as ``'$.key'`` is treated as a literal S3 object key.
+        For a JSONata workflow, use an expression such as ``'{% $states.input.key %}'``.
+        '''
         result = self._values.get("key")
         assert result is not None, "Required property 'key' is missing"
         return typing.cast(builtins.str, result)
@@ -10753,9 +10776,9 @@ class S3JsonItemReader(
         max_items: typing.Optional[jsii.Number] = None,
     ) -> None:
         '''
-        :param key: Key of file stored in S3 bucket containing an array to iterate over.
-        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - S3 bucket will be determined from
-        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Default: - S3 bucket will be determined from
+        :param key: Key of file stored in S3 bucket containing an array to iterate over. For a JSONPath workflow, use ``JsonPath.stringAt('$.key')`` to read the key from the state input. A plain string such as ``'$.key'`` is treated as a literal S3 object key. For a JSONata workflow, use an expression such as ``'{% $states.input.key %}'``.
+        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - The bucket name is supplied by ``bucketNamePath``.
+        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both. Default: - The bucket name is taken from ``bucket``.
         :param max_items: Limits the number of items passed to the Distributed Map state. Default: - Distributed Map state will iterate over all items provided by the ItemReader
         '''
         props = S3FileItemReaderProps(
@@ -10812,7 +10835,12 @@ class S3JsonItemReader(
     @builtins.property
     @jsii.member(jsii_name="key")
     def key(self) -> builtins.str:
-        '''S3 key of a file with a list to iterate over.'''
+        '''S3 key of a file with a list to iterate over.
+
+        In a JSONPath workflow, this can be a literal key or a path encoded with
+        ``JsonPath.stringAt()``. In a JSONata workflow, this can be a literal key or a
+        JSONata expression.
+        '''
         return typing.cast(builtins.str, jsii.get(self, "key"))
 
     @builtins.property
@@ -10874,9 +10902,9 @@ class S3JsonLItemReader(
         max_items: typing.Optional[jsii.Number] = None,
     ) -> None:
         '''
-        :param key: Key of file stored in S3 bucket containing an array to iterate over.
-        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - S3 bucket will be determined from
-        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Default: - S3 bucket will be determined from
+        :param key: Key of file stored in S3 bucket containing an array to iterate over. For a JSONPath workflow, use ``JsonPath.stringAt('$.key')`` to read the key from the state input. A plain string such as ``'$.key'`` is treated as a literal S3 object key. For a JSONata workflow, use an expression such as ``'{% $states.input.key %}'``.
+        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - The bucket name is supplied by ``bucketNamePath``.
+        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both. Default: - The bucket name is taken from ``bucket``.
         :param max_items: Limits the number of items passed to the Distributed Map state. Default: - Distributed Map state will iterate over all items provided by the ItemReader
         '''
         props = S3FileItemReaderProps(
@@ -10933,7 +10961,12 @@ class S3JsonLItemReader(
     @builtins.property
     @jsii.member(jsii_name="key")
     def key(self) -> builtins.str:
-        '''S3 key of a file with a list to iterate over.'''
+        '''S3 key of a file with a list to iterate over.
+
+        In a JSONPath workflow, this can be a literal key or a path encoded with
+        ``JsonPath.stringAt()``. In a JSONata workflow, this can be a literal key or a
+        JSONata expression.
+        '''
         return typing.cast(builtins.str, jsii.get(self, "key"))
 
     @builtins.property
@@ -10995,9 +11028,9 @@ class S3ManifestItemReader(
         max_items: typing.Optional[jsii.Number] = None,
     ) -> None:
         '''
-        :param key: Key of file stored in S3 bucket containing an array to iterate over.
-        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - S3 bucket will be determined from
-        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Default: - S3 bucket will be determined from
+        :param key: Key of file stored in S3 bucket containing an array to iterate over. For a JSONPath workflow, use ``JsonPath.stringAt('$.key')`` to read the key from the state input. A plain string such as ``'$.key'`` is treated as a literal S3 object key. For a JSONata workflow, use an expression such as ``'{% $states.input.key %}'``.
+        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - The bucket name is supplied by ``bucketNamePath``.
+        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both. Default: - The bucket name is taken from ``bucket``.
         :param max_items: Limits the number of items passed to the Distributed Map state. Default: - Distributed Map state will iterate over all items provided by the ItemReader
         '''
         props = S3FileItemReaderProps(
@@ -11054,7 +11087,12 @@ class S3ManifestItemReader(
     @builtins.property
     @jsii.member(jsii_name="key")
     def key(self) -> builtins.str:
-        '''S3 key of a file with a list to iterate over.'''
+        '''S3 key of a file with a list to iterate over.
+
+        In a JSONPath workflow, this can be a literal key or a path encoded with
+        ``JsonPath.stringAt()``. In a JSONata workflow, this can be a literal key or a
+        JSONata expression.
+        '''
         return typing.cast(builtins.str, jsii.get(self, "key"))
 
     @builtins.property
@@ -11128,8 +11166,8 @@ class S3ObjectsItemReader(
     ) -> None:
         '''
         :param prefix: S3 prefix used to limit objects to iterate over. Default: - No prefix
-        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - S3 bucket will be determined from
-        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Default: - S3 bucket will be determined from
+        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - The bucket name is supplied by ``bucketNamePath``.
+        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both. Default: - The bucket name is taken from ``bucket``.
         :param max_items: Limits the number of items passed to the Distributed Map state. Default: - Distributed Map state will iterate over all items provided by the ItemReader
         '''
         props = S3ObjectsItemReaderProps(
@@ -11230,8 +11268,8 @@ class S3ObjectsItemReaderProps(ItemReaderProps):
     ) -> None:
         '''Properties for configuring an Item Reader that iterates over objects in an S3 bucket.
 
-        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - S3 bucket will be determined from
-        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Default: - S3 bucket will be determined from
+        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - The bucket name is supplied by ``bucketNamePath``.
+        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both. Default: - The bucket name is taken from ``bucket``.
         :param max_items: Limits the number of items passed to the Distributed Map state. Default: - Distributed Map state will iterate over all items provided by the ItemReader
         :param prefix: S3 prefix used to limit objects to iterate over. Default: - No prefix
 
@@ -11286,9 +11324,7 @@ class S3ObjectsItemReaderProps(ItemReaderProps):
     def bucket(self) -> typing.Optional["_aws_s3_01158f40.IBucket"]:
         '''S3 Bucket containing objects to iterate over or a file with a list to iterate over.
 
-        :default: - S3 bucket will be determined from
-
-        :see: bucketNamePath
+        :default: - The bucket name is supplied by ``bucketNamePath``.
         '''
         result = self._values.get("bucket")
         return typing.cast(typing.Optional["_aws_s3_01158f40.IBucket"], result)
@@ -11297,9 +11333,11 @@ class S3ObjectsItemReaderProps(ItemReaderProps):
     def bucket_name_path(self) -> typing.Optional[builtins.str]:
         '''S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath.
 
-        :default: - S3 bucket will be determined from
+        Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input
+        in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal
+        bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both.
 
-        :see: bucket
+        :default: - The bucket name is taken from ``bucket``.
         '''
         result = self._values.get("bucket_name_path")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -25020,10 +25058,10 @@ class S3CsvItemReaderProps(S3FileItemReaderProps):
     ) -> None:
         '''Properties for configuring an Item Reader that iterates over items in a CSV file in S3.
 
-        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - S3 bucket will be determined from
-        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Default: - S3 bucket will be determined from
+        :param bucket: S3 Bucket containing objects to iterate over or a file with a list to iterate over. Default: - The bucket name is supplied by ``bucketNamePath``.
+        :param bucket_name_path: S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath. Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both. Default: - The bucket name is taken from ``bucket``.
         :param max_items: Limits the number of items passed to the Distributed Map state. Default: - Distributed Map state will iterate over all items provided by the ItemReader
-        :param key: Key of file stored in S3 bucket containing an array to iterate over.
+        :param key: Key of file stored in S3 bucket containing an array to iterate over. For a JSONPath workflow, use ``JsonPath.stringAt('$.key')`` to read the key from the state input. A plain string such as ``'$.key'`` is treated as a literal S3 object key. For a JSONata workflow, use an expression such as ``'{% $states.input.key %}'``.
         :param csv_delimiter: Delimiter used in a CSV file. Default: undefined - Default setting is COMMA.
         :param csv_headers: CSV file header configuration. Default: - CsvHeaders with CsvHeadersLocation.FIRST_ROW
 
@@ -25076,9 +25114,7 @@ class S3CsvItemReaderProps(S3FileItemReaderProps):
     def bucket(self) -> typing.Optional["_aws_s3_01158f40.IBucket"]:
         '''S3 Bucket containing objects to iterate over or a file with a list to iterate over.
 
-        :default: - S3 bucket will be determined from
-
-        :see: bucketNamePath
+        :default: - The bucket name is supplied by ``bucketNamePath``.
         '''
         result = self._values.get("bucket")
         return typing.cast(typing.Optional["_aws_s3_01158f40.IBucket"], result)
@@ -25087,9 +25123,11 @@ class S3CsvItemReaderProps(S3FileItemReaderProps):
     def bucket_name_path(self) -> typing.Optional[builtins.str]:
         '''S3 bucket name containing objects to iterate over or a file with a list to iterate over, as JsonPath.
 
-        :default: - S3 bucket will be determined from
+        Use ``JsonPath.stringAt('$.bucketName')`` to read the bucket name from the state input
+        in a JSONPath workflow. A plain string such as ``'$.bucketName'`` is treated as a literal
+        bucket name. Specify either ``bucket`` or ``bucketNamePath``, but not both.
 
-        :see: bucket
+        :default: - The bucket name is taken from ``bucket``.
         '''
         result = self._values.get("bucket_name_path")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -25105,7 +25143,12 @@ class S3CsvItemReaderProps(S3FileItemReaderProps):
 
     @builtins.property
     def key(self) -> builtins.str:
-        '''Key of file stored in S3 bucket containing an array to iterate over.'''
+        '''Key of file stored in S3 bucket containing an array to iterate over.
+
+        For a JSONPath workflow, use ``JsonPath.stringAt('$.key')`` to read the key from the
+        state input. A plain string such as ``'$.key'`` is treated as a literal S3 object key.
+        For a JSONata workflow, use an expression such as ``'{% $states.input.key %}'``.
+        '''
         result = self._values.get("key")
         assert result is not None, "Required property 'key' is missing"
         return typing.cast(builtins.str, result)

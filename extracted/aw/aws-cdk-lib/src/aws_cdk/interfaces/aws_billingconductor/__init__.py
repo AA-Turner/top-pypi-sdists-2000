@@ -144,18 +144,12 @@ class IBillingGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BillingGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BillingGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="billingGroupRef")
     def billing_group_ref(self) -> "BillingGroupReference":
-        '''(experimental) A reference to a BillingGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BillingGroup resource.'''
         ...
 
 
@@ -163,20 +157,14 @@ class _IBillingGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BillingGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BillingGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_billingconductor.IBillingGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="billingGroupRef")
     def billing_group_ref(self) -> "BillingGroupReference":
-        '''(experimental) A reference to a BillingGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BillingGroup resource.'''
         return typing.cast("BillingGroupReference", jsii.get(self, "billingGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -191,18 +179,12 @@ class ICustomLineItemRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomLineItem.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomLineItem.'''
 
     @builtins.property
     @jsii.member(jsii_name="customLineItemRef")
     def custom_line_item_ref(self) -> "CustomLineItemReference":
-        '''(experimental) A reference to a CustomLineItem resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomLineItem resource.'''
         ...
 
 
@@ -210,20 +192,14 @@ class _ICustomLineItemRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomLineItem.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomLineItem.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_billingconductor.ICustomLineItemRef"
 
     @builtins.property
     @jsii.member(jsii_name="customLineItemRef")
     def custom_line_item_ref(self) -> "CustomLineItemReference":
-        '''(experimental) A reference to a CustomLineItem resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomLineItem resource.'''
         return typing.cast("CustomLineItemReference", jsii.get(self, "customLineItemRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -238,18 +214,12 @@ class IPricingPlanRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PricingPlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PricingPlan.'''
 
     @builtins.property
     @jsii.member(jsii_name="pricingPlanRef")
     def pricing_plan_ref(self) -> "PricingPlanReference":
-        '''(experimental) A reference to a PricingPlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PricingPlan resource.'''
         ...
 
 
@@ -257,20 +227,14 @@ class _IPricingPlanRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PricingPlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PricingPlan.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_billingconductor.IPricingPlanRef"
 
     @builtins.property
     @jsii.member(jsii_name="pricingPlanRef")
     def pricing_plan_ref(self) -> "PricingPlanReference":
-        '''(experimental) A reference to a PricingPlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PricingPlan resource.'''
         return typing.cast("PricingPlanReference", jsii.get(self, "pricingPlanRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -285,18 +249,12 @@ class IPricingRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PricingRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PricingRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="pricingRuleRef")
     def pricing_rule_ref(self) -> "PricingRuleReference":
-        '''(experimental) A reference to a PricingRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PricingRule resource.'''
         ...
 
 
@@ -304,20 +262,14 @@ class _IPricingRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PricingRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PricingRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_billingconductor.IPricingRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="pricingRuleRef")
     def pricing_rule_ref(self) -> "PricingRuleReference":
-        '''(experimental) A reference to a PricingRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PricingRule resource.'''
         return typing.cast("PricingRuleReference", jsii.get(self, "pricingRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

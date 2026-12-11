@@ -11002,7 +11002,8 @@ class CfnPolicyGrant(
                             include_child_domain_units=False
                         )
                     ),
-                    project_identifier="projectIdentifier"
+                    project_identifier="projectIdentifier",
+                    user_created_designation_id="userCreatedDesignationId"
                 ),
                 user=datazone.CfnPolicyGrant.UserPolicyGrantPrincipalProperty(
                     all_users_grant_filter=all_users_grant_filter,
@@ -12446,7 +12447,8 @@ class CfnPolicyGrant(
                                 include_child_domain_units=False
                             )
                         ),
-                        project_identifier="projectIdentifier"
+                        project_identifier="projectIdentifier",
+                        user_created_designation_id="userCreatedDesignationId"
                     ),
                     user=datazone.CfnPolicyGrant.UserPolicyGrantPrincipalProperty(
                         all_users_grant_filter=all_users_grant_filter,
@@ -12595,6 +12597,7 @@ class CfnPolicyGrant(
             "project_designation": "projectDesignation",
             "project_grant_filter": "projectGrantFilter",
             "project_identifier": "projectIdentifier",
+            "user_created_designation_id": "userCreatedDesignationId",
         },
     )
     class ProjectPolicyGrantPrincipalProperty:
@@ -12604,12 +12607,14 @@ class CfnPolicyGrant(
             project_designation: typing.Optional[builtins.str] = None,
             project_grant_filter: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnPolicyGrant.ProjectGrantFilterProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             project_identifier: typing.Optional[builtins.str] = None,
+            user_created_designation_id: typing.Optional[builtins.str] = None,
         ) -> None:
             '''The project policy grant principal.
 
             :param project_designation: The project designation of the project policy grant principal.
             :param project_grant_filter: The project grant filter of the project policy grant principal.
             :param project_identifier: The project ID of the project policy grant principal.
+            :param user_created_designation_id: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-datazone-policygrant-projectpolicygrantprincipal.html
             :exampleMetadata: fixture=_generated
@@ -12630,7 +12635,8 @@ class CfnPolicyGrant(
                             include_child_domain_units=False
                         )
                     ),
-                    project_identifier="projectIdentifier"
+                    project_identifier="projectIdentifier",
+                    user_created_designation_id="userCreatedDesignationId"
                 )
             '''
             if __debug__:
@@ -12638,6 +12644,7 @@ class CfnPolicyGrant(
                 check_type(argname="argument project_designation", value=project_designation, expected_type=type_hints["project_designation"])
                 check_type(argname="argument project_grant_filter", value=project_grant_filter, expected_type=type_hints["project_grant_filter"])
                 check_type(argname="argument project_identifier", value=project_identifier, expected_type=type_hints["project_identifier"])
+                check_type(argname="argument user_created_designation_id", value=user_created_designation_id, expected_type=type_hints["user_created_designation_id"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
             if project_designation is not None:
                 self._values["project_designation"] = project_designation
@@ -12645,6 +12652,8 @@ class CfnPolicyGrant(
                 self._values["project_grant_filter"] = project_grant_filter
             if project_identifier is not None:
                 self._values["project_identifier"] = project_identifier
+            if user_created_designation_id is not None:
+                self._values["user_created_designation_id"] = user_created_designation_id
 
         @builtins.property
         def project_designation(self) -> typing.Optional[builtins.str]:
@@ -12673,6 +12682,14 @@ class CfnPolicyGrant(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-datazone-policygrant-projectpolicygrantprincipal.html#cfn-datazone-policygrant-projectpolicygrantprincipal-projectidentifier
             '''
             result = self._values.get("project_identifier")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def user_created_designation_id(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-datazone-policygrant-projectpolicygrantprincipal.html#cfn-datazone-policygrant-projectpolicygrantprincipal-usercreateddesignationid
+            '''
+            result = self._values.get("user_created_designation_id")
             return typing.cast(typing.Optional[builtins.str], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
@@ -12871,7 +12888,8 @@ class CfnPolicyGrantProps:
                                 include_child_domain_units=False
                             )
                         ),
-                        project_identifier="projectIdentifier"
+                        project_identifier="projectIdentifier",
+                        user_created_designation_id="userCreatedDesignationId"
                     ),
                     user=datazone.CfnPolicyGrant.UserPolicyGrantPrincipalProperty(
                         all_users_grant_filter=all_users_grant_filter,
@@ -13006,7 +13024,10 @@ class CfnProject(
                 member=datazone.CfnProject.MemberProperty(
                     group_identifier="groupIdentifier",
                     user_identifier="userIdentifier"
-                )
+                ),
+        
+                # the properties below are optional
+                user_created_designation_id="userCreatedDesignationId"
             )],
             project_category="projectCategory",
             project_execution_role="projectExecutionRole",
@@ -13605,7 +13626,11 @@ class CfnProject(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_datazone.CfnProject.ProjectMembershipAssignmentProperty",
         jsii_struct_bases=[],
-        name_mapping={"designation": "designation", "member": "member"},
+        name_mapping={
+            "designation": "designation",
+            "member": "member",
+            "user_created_designation_id": "userCreatedDesignationId",
+        },
     )
     class ProjectMembershipAssignmentProperty:
         def __init__(
@@ -13613,11 +13638,13 @@ class CfnProject(
             *,
             designation: builtins.str,
             member: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnProject.MemberProperty", typing.Dict[builtins.str, typing.Any]]],
+            user_created_designation_id: typing.Optional[builtins.str] = None,
         ) -> None:
             '''The project membership assignment.
 
             :param designation: 
             :param member: The member of the project.
+            :param user_created_designation_id: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-datazone-project-projectmembershipassignment.html
             :exampleMetadata: fixture=_generated
@@ -13633,17 +13660,23 @@ class CfnProject(
                     member=datazone.CfnProject.MemberProperty(
                         group_identifier="groupIdentifier",
                         user_identifier="userIdentifier"
-                    )
+                    ),
+                
+                    # the properties below are optional
+                    user_created_designation_id="userCreatedDesignationId"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__e028f34e7e1eee59d57559b3b1f1ce92ecf45137ddf232f3f051d9641518f467)
                 check_type(argname="argument designation", value=designation, expected_type=type_hints["designation"])
                 check_type(argname="argument member", value=member, expected_type=type_hints["member"])
+                check_type(argname="argument user_created_designation_id", value=user_created_designation_id, expected_type=type_hints["user_created_designation_id"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "designation": designation,
                 "member": member,
             }
+            if user_created_designation_id is not None:
+                self._values["user_created_designation_id"] = user_created_designation_id
 
         @builtins.property
         def designation(self) -> builtins.str:
@@ -13665,6 +13698,14 @@ class CfnProject(
             result = self._values.get("member")
             assert result is not None, "Required property 'member' is missing"
             return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnProject.MemberProperty"], result)
+
+        @builtins.property
+        def user_created_designation_id(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-datazone-project-projectmembershipassignment.html#cfn-datazone-project-projectmembershipassignment-usercreateddesignationid
+            '''
+            result = self._values.get("user_created_designation_id")
+            return typing.cast(typing.Optional[builtins.str], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -13768,7 +13809,10 @@ class CfnProjectMembership(
                 group_identifier="groupIdentifier",
                 user_identifier="userIdentifier"
             ),
-            project_identifier="projectIdentifier"
+            project_identifier="projectIdentifier",
+        
+            # the properties below are optional
+            user_created_designation_id="userCreatedDesignationId"
         )
     '''
 
@@ -13781,6 +13825,7 @@ class CfnProjectMembership(
         domain_identifier: builtins.str,
         member: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnProjectMembership.MemberProperty", typing.Dict[builtins.str, typing.Any]]],
         project_identifier: builtins.str,
+        user_created_designation_id: typing.Optional[builtins.str] = None,
     ) -> None:
         '''Create a new ``AWS::DataZone::ProjectMembership``.
 
@@ -13790,6 +13835,7 @@ class CfnProjectMembership(
         :param domain_identifier: The ID of the Amazon DataZone domain in which project membership is created.
         :param member: The details about a project member.
         :param project_identifier: The ID of the project for which this project membership was created.
+        :param user_created_designation_id: 
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__227cc3d5649ee98fd5579f9e1870652d6de5250e0390e91fec524565dc07c0b9)
@@ -13800,6 +13846,7 @@ class CfnProjectMembership(
             domain_identifier=domain_identifier,
             member=member,
             project_identifier=project_identifier,
+            user_created_designation_id=user_created_designation_id,
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
@@ -13938,6 +13985,18 @@ class CfnProjectMembership(
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "projectIdentifier", value)
 
+    @builtins.property
+    @jsii.member(jsii_name="userCreatedDesignationId")
+    def user_created_designation_id(self) -> typing.Optional[builtins.str]:
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "userCreatedDesignationId"))
+
+    @user_created_designation_id.setter
+    def user_created_designation_id(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0c67f89b0697b1e75119ad0139e1d37898edce431ac30d3ab81006c54833734a)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "userCreatedDesignationId", value)
+
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_datazone.CfnProjectMembership.MemberProperty",
         jsii_struct_bases=[],
@@ -14022,6 +14081,7 @@ class CfnProjectMembership(
         "domain_identifier": "domainIdentifier",
         "member": "member",
         "project_identifier": "projectIdentifier",
+        "user_created_designation_id": "userCreatedDesignationId",
     },
 )
 class CfnProjectMembershipProps:
@@ -14032,6 +14092,7 @@ class CfnProjectMembershipProps:
         domain_identifier: builtins.str,
         member: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnProjectMembership.MemberProperty", typing.Dict[builtins.str, typing.Any]]],
         project_identifier: builtins.str,
+        user_created_designation_id: typing.Optional[builtins.str] = None,
     ) -> None:
         '''Properties for defining a ``CfnProjectMembership``.
 
@@ -14039,6 +14100,7 @@ class CfnProjectMembershipProps:
         :param domain_identifier: The ID of the Amazon DataZone domain in which project membership is created.
         :param member: The details about a project member.
         :param project_identifier: The ID of the project for which this project membership was created.
+        :param user_created_designation_id: 
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-datazone-projectmembership.html
         :exampleMetadata: fixture=_generated
@@ -14056,7 +14118,10 @@ class CfnProjectMembershipProps:
                     group_identifier="groupIdentifier",
                     user_identifier="userIdentifier"
                 ),
-                project_identifier="projectIdentifier"
+                project_identifier="projectIdentifier",
+            
+                # the properties below are optional
+                user_created_designation_id="userCreatedDesignationId"
             )
         '''
         if __debug__:
@@ -14065,12 +14130,15 @@ class CfnProjectMembershipProps:
             check_type(argname="argument domain_identifier", value=domain_identifier, expected_type=type_hints["domain_identifier"])
             check_type(argname="argument member", value=member, expected_type=type_hints["member"])
             check_type(argname="argument project_identifier", value=project_identifier, expected_type=type_hints["project_identifier"])
+            check_type(argname="argument user_created_designation_id", value=user_created_designation_id, expected_type=type_hints["user_created_designation_id"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "designation": designation,
             "domain_identifier": domain_identifier,
             "member": member,
             "project_identifier": project_identifier,
         }
+        if user_created_designation_id is not None:
+            self._values["user_created_designation_id"] = user_created_designation_id
 
     @builtins.property
     def designation(self) -> builtins.str:
@@ -14113,6 +14181,14 @@ class CfnProjectMembershipProps:
         result = self._values.get("project_identifier")
         assert result is not None, "Required property 'project_identifier' is missing"
         return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def user_created_designation_id(self) -> typing.Optional[builtins.str]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-datazone-projectmembership.html#cfn-datazone-projectmembership-usercreateddesignationid
+        '''
+        result = self._values.get("user_created_designation_id")
+        return typing.cast(typing.Optional[builtins.str], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -15416,7 +15492,10 @@ class CfnProjectProps:
                     member=datazone.CfnProject.MemberProperty(
                         group_identifier="groupIdentifier",
                         user_identifier="userIdentifier"
-                    )
+                    ),
+            
+                    # the properties below are optional
+                    user_created_designation_id="userCreatedDesignationId"
                 )],
                 project_category="projectCategory",
                 project_execution_role="projectExecutionRole",
@@ -18608,6 +18687,7 @@ def _typecheckingstub__cf1bf50a91307a3e78245d0aaff4e631fa1f6af80d39eca8b29f0713b
     project_designation: typing.Optional[builtins.str] = None,
     project_grant_filter: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnPolicyGrant.ProjectGrantFilterProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     project_identifier: typing.Optional[builtins.str] = None,
+    user_created_designation_id: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -18771,6 +18851,7 @@ def _typecheckingstub__e028f34e7e1eee59d57559b3b1f1ce92ecf45137ddf232f3f051d9641
     *,
     designation: builtins.str,
     member: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnProject.MemberProperty, typing.Dict[builtins.str, typing.Any]]],
+    user_created_designation_id: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -18791,6 +18872,7 @@ def _typecheckingstub__227cc3d5649ee98fd5579f9e1870652d6de5250e0390e91fec524565d
     domain_identifier: builtins.str,
     member: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnProjectMembership.MemberProperty, typing.Dict[builtins.str, typing.Any]]],
     project_identifier: builtins.str,
+    user_created_designation_id: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -18837,6 +18919,12 @@ def _typecheckingstub__da845d5c47de18f48a6a2e21aa5b41e5193d4b3faad962602fc4d3b98
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__0c67f89b0697b1e75119ad0139e1d37898edce431ac30d3ab81006c54833734a(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__2184a0c3aa18e8899e2cb70b944b79d781e689bd543ac2140e9176025c2fa864(
     *,
     group_identifier: typing.Optional[builtins.str] = None,
@@ -18851,6 +18939,7 @@ def _typecheckingstub__b25f4db16efa2b368a4cf197bdf102ccdf0c613db5654c1186f9404f9
     domain_identifier: builtins.str,
     member: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnProjectMembership.MemberProperty, typing.Dict[builtins.str, typing.Any]]],
     project_identifier: builtins.str,
+    user_created_designation_id: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass

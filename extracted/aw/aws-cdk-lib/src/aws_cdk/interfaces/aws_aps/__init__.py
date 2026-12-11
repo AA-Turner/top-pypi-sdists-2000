@@ -93,18 +93,12 @@ class IAnomalyDetectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnomalyDetector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnomalyDetector.'''
 
     @builtins.property
     @jsii.member(jsii_name="anomalyDetectorRef")
     def anomaly_detector_ref(self) -> "AnomalyDetectorReference":
-        '''(experimental) A reference to a AnomalyDetector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnomalyDetector resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IAnomalyDetectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnomalyDetector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnomalyDetector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_aps.IAnomalyDetectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="anomalyDetectorRef")
     def anomaly_detector_ref(self) -> "AnomalyDetectorReference":
-        '''(experimental) A reference to a AnomalyDetector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnomalyDetector resource.'''
         return typing.cast("AnomalyDetectorReference", jsii.get(self, "anomalyDetectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IResourcePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IResourcePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_aps.IResourcePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         return typing.cast("ResourcePolicyReference", jsii.get(self, "resourcePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class IRuleGroupsNamespaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RuleGroupsNamespace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RuleGroupsNamespace.'''
 
     @builtins.property
     @jsii.member(jsii_name="ruleGroupsNamespaceRef")
     def rule_groups_namespace_ref(self) -> "RuleGroupsNamespaceReference":
-        '''(experimental) A reference to a RuleGroupsNamespace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RuleGroupsNamespace resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _IRuleGroupsNamespaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RuleGroupsNamespace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RuleGroupsNamespace.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_aps.IRuleGroupsNamespaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="ruleGroupsNamespaceRef")
     def rule_groups_namespace_ref(self) -> "RuleGroupsNamespaceReference":
-        '''(experimental) A reference to a RuleGroupsNamespace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RuleGroupsNamespace resource.'''
         return typing.cast("RuleGroupsNamespaceReference", jsii.get(self, "ruleGroupsNamespaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -228,18 +192,12 @@ class IScraperRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Scraper.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Scraper.'''
 
     @builtins.property
     @jsii.member(jsii_name="scraperRef")
     def scraper_ref(self) -> "ScraperReference":
-        '''(experimental) A reference to a Scraper resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Scraper resource.'''
         ...
 
 
@@ -247,20 +205,14 @@ class _IScraperRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Scraper.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Scraper.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_aps.IScraperRef"
 
     @builtins.property
     @jsii.member(jsii_name="scraperRef")
     def scraper_ref(self) -> "ScraperReference":
-        '''(experimental) A reference to a Scraper resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Scraper resource.'''
         return typing.cast("ScraperReference", jsii.get(self, "scraperRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -273,18 +225,12 @@ class IWorkspaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workspace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workspace.'''
 
     @builtins.property
     @jsii.member(jsii_name="workspaceRef")
     def workspace_ref(self) -> "WorkspaceReference":
-        '''(experimental) A reference to a Workspace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workspace resource.'''
         ...
 
 
@@ -292,20 +238,14 @@ class _IWorkspaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workspace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workspace.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_aps.IWorkspaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="workspaceRef")
     def workspace_ref(self) -> "WorkspaceReference":
-        '''(experimental) A reference to a Workspace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workspace resource.'''
         return typing.cast("WorkspaceReference", jsii.get(self, "workspaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

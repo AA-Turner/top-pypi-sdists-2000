@@ -389,18 +389,12 @@ class IDBClusterParameterGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBClusterParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBClusterParameterGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbClusterParameterGroupRef")
     def db_cluster_parameter_group_ref(self) -> "DBClusterParameterGroupReference":
-        '''(experimental) A reference to a DBClusterParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBClusterParameterGroup resource.'''
         ...
 
 
@@ -408,20 +402,14 @@ class _IDBClusterParameterGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBClusterParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBClusterParameterGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_neptune.IDBClusterParameterGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbClusterParameterGroupRef")
     def db_cluster_parameter_group_ref(self) -> "DBClusterParameterGroupReference":
-        '''(experimental) A reference to a DBClusterParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBClusterParameterGroup resource.'''
         return typing.cast("DBClusterParameterGroupReference", jsii.get(self, "dbClusterParameterGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -434,18 +422,12 @@ class IDBClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBCluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbClusterRef")
     def db_cluster_ref(self) -> "DBClusterReference":
-        '''(experimental) A reference to a DBCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBCluster resource.'''
         ...
 
 
@@ -453,20 +435,14 @@ class _IDBClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBCluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_neptune.IDBClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbClusterRef")
     def db_cluster_ref(self) -> "DBClusterReference":
-        '''(experimental) A reference to a DBCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBCluster resource.'''
         return typing.cast("DBClusterReference", jsii.get(self, "dbClusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -479,18 +455,12 @@ class IDBInstanceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBInstance.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbInstanceRef")
     def db_instance_ref(self) -> "DBInstanceReference":
-        '''(experimental) A reference to a DBInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBInstance resource.'''
         ...
 
 
@@ -498,20 +468,14 @@ class _IDBInstanceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBInstance.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_neptune.IDBInstanceRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbInstanceRef")
     def db_instance_ref(self) -> "DBInstanceReference":
-        '''(experimental) A reference to a DBInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBInstance resource.'''
         return typing.cast("DBInstanceReference", jsii.get(self, "dbInstanceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -524,18 +488,12 @@ class IDBParameterGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBParameterGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbParameterGroupRef")
     def db_parameter_group_ref(self) -> "DBParameterGroupReference":
-        '''(experimental) A reference to a DBParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBParameterGroup resource.'''
         ...
 
 
@@ -543,20 +501,14 @@ class _IDBParameterGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBParameterGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_neptune.IDBParameterGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbParameterGroupRef")
     def db_parameter_group_ref(self) -> "DBParameterGroupReference":
-        '''(experimental) A reference to a DBParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBParameterGroup resource.'''
         return typing.cast("DBParameterGroupReference", jsii.get(self, "dbParameterGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -569,18 +521,12 @@ class IDBSubnetGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBSubnetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBSubnetGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbSubnetGroupRef")
     def db_subnet_group_ref(self) -> "DBSubnetGroupReference":
-        '''(experimental) A reference to a DBSubnetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBSubnetGroup resource.'''
         ...
 
 
@@ -588,20 +534,14 @@ class _IDBSubnetGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBSubnetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBSubnetGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_neptune.IDBSubnetGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbSubnetGroupRef")
     def db_subnet_group_ref(self) -> "DBSubnetGroupReference":
-        '''(experimental) A reference to a DBSubnetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBSubnetGroup resource.'''
         return typing.cast("DBSubnetGroupReference", jsii.get(self, "dbSubnetGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -614,18 +554,12 @@ class IEventSubscriptionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventSubscription.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventSubscription.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventSubscriptionRef")
     def event_subscription_ref(self) -> "EventSubscriptionReference":
-        '''(experimental) A reference to a EventSubscription resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventSubscription resource.'''
         ...
 
 
@@ -633,20 +567,14 @@ class _IEventSubscriptionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventSubscription.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventSubscription.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_neptune.IEventSubscriptionRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventSubscriptionRef")
     def event_subscription_ref(self) -> "EventSubscriptionReference":
-        '''(experimental) A reference to a EventSubscription resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventSubscription resource.'''
         return typing.cast("EventSubscriptionReference", jsii.get(self, "eventSubscriptionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -659,18 +587,12 @@ class IGlobalClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GlobalCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GlobalCluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="globalClusterRef")
     def global_cluster_ref(self) -> "GlobalClusterReference":
-        '''(experimental) A reference to a GlobalCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GlobalCluster resource.'''
         ...
 
 
@@ -678,20 +600,14 @@ class _IGlobalClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GlobalCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GlobalCluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_neptune.IGlobalClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="globalClusterRef")
     def global_cluster_ref(self) -> "GlobalClusterReference":
-        '''(experimental) A reference to a GlobalCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GlobalCluster resource.'''
         return typing.cast("GlobalClusterReference", jsii.get(self, "globalClusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

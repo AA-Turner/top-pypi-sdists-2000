@@ -142,18 +142,12 @@ class IConnectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connector.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectorRef")
     def connector_ref(self) -> "ConnectorReference":
-        '''(experimental) A reference to a Connector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connector resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IConnectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pcaconnectorad.IConnectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectorRef")
     def connector_ref(self) -> "ConnectorReference":
-        '''(experimental) A reference to a Connector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connector resource.'''
         return typing.cast("ConnectorReference", jsii.get(self, "connectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -189,18 +177,12 @@ class IDirectoryRegistrationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DirectoryRegistration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DirectoryRegistration.'''
 
     @builtins.property
     @jsii.member(jsii_name="directoryRegistrationRef")
     def directory_registration_ref(self) -> "DirectoryRegistrationReference":
-        '''(experimental) A reference to a DirectoryRegistration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DirectoryRegistration resource.'''
         ...
 
 
@@ -208,20 +190,14 @@ class _IDirectoryRegistrationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DirectoryRegistration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DirectoryRegistration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pcaconnectorad.IDirectoryRegistrationRef"
 
     @builtins.property
     @jsii.member(jsii_name="directoryRegistrationRef")
     def directory_registration_ref(self) -> "DirectoryRegistrationReference":
-        '''(experimental) A reference to a DirectoryRegistration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DirectoryRegistration resource.'''
         return typing.cast("DirectoryRegistrationReference", jsii.get(self, "directoryRegistrationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -236,18 +212,12 @@ class IServicePrincipalNameRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServicePrincipalName.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServicePrincipalName.'''
 
     @builtins.property
     @jsii.member(jsii_name="servicePrincipalNameRef")
     def service_principal_name_ref(self) -> "ServicePrincipalNameReference":
-        '''(experimental) A reference to a ServicePrincipalName resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServicePrincipalName resource.'''
         ...
 
 
@@ -255,20 +225,14 @@ class _IServicePrincipalNameRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServicePrincipalName.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServicePrincipalName.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pcaconnectorad.IServicePrincipalNameRef"
 
     @builtins.property
     @jsii.member(jsii_name="servicePrincipalNameRef")
     def service_principal_name_ref(self) -> "ServicePrincipalNameReference":
-        '''(experimental) A reference to a ServicePrincipalName resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServicePrincipalName resource.'''
         return typing.cast("ServicePrincipalNameReference", jsii.get(self, "servicePrincipalNameRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -283,20 +247,14 @@ class ITemplateGroupAccessControlEntryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TemplateGroupAccessControlEntry.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TemplateGroupAccessControlEntry.'''
 
     @builtins.property
     @jsii.member(jsii_name="templateGroupAccessControlEntryRef")
     def template_group_access_control_entry_ref(
         self,
     ) -> "TemplateGroupAccessControlEntryReference":
-        '''(experimental) A reference to a TemplateGroupAccessControlEntry resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TemplateGroupAccessControlEntry resource.'''
         ...
 
 
@@ -304,10 +262,7 @@ class _ITemplateGroupAccessControlEntryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TemplateGroupAccessControlEntry.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TemplateGroupAccessControlEntry.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pcaconnectorad.ITemplateGroupAccessControlEntryRef"
 
@@ -316,10 +271,7 @@ class _ITemplateGroupAccessControlEntryRefProxy(
     def template_group_access_control_entry_ref(
         self,
     ) -> "TemplateGroupAccessControlEntryReference":
-        '''(experimental) A reference to a TemplateGroupAccessControlEntry resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TemplateGroupAccessControlEntry resource.'''
         return typing.cast("TemplateGroupAccessControlEntryReference", jsii.get(self, "templateGroupAccessControlEntryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -332,18 +284,12 @@ class ITemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Template.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Template.'''
 
     @builtins.property
     @jsii.member(jsii_name="templateRef")
     def template_ref(self) -> "TemplateReference":
-        '''(experimental) A reference to a Template resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Template resource.'''
         ...
 
 
@@ -351,20 +297,14 @@ class _ITemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Template.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Template.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pcaconnectorad.ITemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="templateRef")
     def template_ref(self) -> "TemplateReference":
-        '''(experimental) A reference to a Template resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Template resource.'''
         return typing.cast("TemplateReference", jsii.get(self, "templateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

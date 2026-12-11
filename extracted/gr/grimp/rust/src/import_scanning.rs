@@ -143,8 +143,11 @@ fn scan_for_imports_no_py_single_module(
         }
 
         // Resolve relative imports.
-        let imported_object_name =
-            _get_absolute_imported_object_name(module, is_package, &imported_object.name);
+        let Some(imported_object_name) =
+            _get_absolute_imported_object_name(module, is_package, &imported_object.name)
+        else {
+            continue;
+        };
 
         // Resolve imported module.
         match _get_internal_module(&imported_object_name, all_modules) {
@@ -215,6 +218,12 @@ fn _determine_module_filename(
     found_package: &FoundPackage,
     file_system: &Box<dyn FileSystem + Send + Sync>,
 ) -> io::Result<String> {
+    if module.name == found_package.name && found_package.directory.ends_with(".py") {
+        // The found package is a standalone module; its directory is the module file.
+        // If it no longer exists, the subsequent read will report that.
+        return Ok(found_package.directory.clone());
+    }
+
     // TODO: could we do all this with &str instead of String?
     let top_level_components: Vec<String> =
         found_package.name.split(".").map(str::to_string).collect();
@@ -246,33 +255,38 @@ fn _module_is_package(
     file_system.split(module_filename).1 == "__init__.py"
 }
 
+/// Resolve a possibly-relative imported object name to an absolute one.
+///
+/// Returns None if the relative import reaches beyond the top level (Python would raise
+/// an ImportError for this at runtime).
 fn _get_absolute_imported_object_name(
     module: &Module,
     is_package: bool,
     imported_object_name: &str,
-) -> String {
+) -> Option<String> {
     let leading_dots_count = count_leading_dots(imported_object_name);
     if leading_dots_count == 0 {
-        return imported_object_name.to_string();
+        return Some(imported_object_name.to_string());
     }
-    let imported_object_name_base: String;
-    if is_package {
-        if leading_dots_count == 1 {
-            imported_object_name_base = module.name.clone();
-        } else {
-            let parts: Vec<&str> = module.name.split('.').collect();
-            imported_object_name_base = parts[0..parts.len() - leading_dots_count + 1].join(".");
-        }
+    let parts: Vec<&str> = module.name.split('.').collect();
+    // A single dot refers to the package itself (for an __init__ module) or the parent
+    // package (for any other module). Each extra dot goes up one more level.
+    let available_levels = if is_package {
+        parts.len()
     } else {
-        let parts: Vec<&str> = module.name.split('.').collect();
-        imported_object_name_base = parts[0..parts.len() - leading_dots_count].join(".");
+        parts.len() - 1
+    };
+    let levels_up = leading_dots_count - 1;
+    if levels_up >= available_levels {
+        return None;
     }
+    let imported_object_name_base = parts[0..available_levels - levels_up].join(".");
 
-    format!(
+    Some(format!(
         "{}.{}",
         imported_object_name_base,
         &imported_object_name[leading_dots_count..]
-    )
+    ))
 }
 
 fn _get_internal_module(

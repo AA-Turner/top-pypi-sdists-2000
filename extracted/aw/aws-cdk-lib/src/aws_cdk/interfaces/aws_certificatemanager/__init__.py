@@ -291,18 +291,12 @@ class IAccountRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Account.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Account.'''
 
     @builtins.property
     @jsii.member(jsii_name="accountRef")
     def account_ref(self) -> "AccountReference":
-        '''(experimental) A reference to a Account resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Account resource.'''
         ...
 
 
@@ -310,20 +304,14 @@ class _IAccountRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Account.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Account.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_certificatemanager.IAccountRef"
 
     @builtins.property
     @jsii.member(jsii_name="accountRef")
     def account_ref(self) -> "AccountReference":
-        '''(experimental) A reference to a Account resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Account resource.'''
         return typing.cast("AccountReference", jsii.get(self, "accountRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -338,18 +326,12 @@ class IAcmeDomainValidationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AcmeDomainValidation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AcmeDomainValidation.'''
 
     @builtins.property
     @jsii.member(jsii_name="acmeDomainValidationRef")
     def acme_domain_validation_ref(self) -> "AcmeDomainValidationReference":
-        '''(experimental) A reference to a AcmeDomainValidation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AcmeDomainValidation resource.'''
         ...
 
 
@@ -357,20 +339,14 @@ class _IAcmeDomainValidationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AcmeDomainValidation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AcmeDomainValidation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_certificatemanager.IAcmeDomainValidationRef"
 
     @builtins.property
     @jsii.member(jsii_name="acmeDomainValidationRef")
     def acme_domain_validation_ref(self) -> "AcmeDomainValidationReference":
-        '''(experimental) A reference to a AcmeDomainValidation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AcmeDomainValidation resource.'''
         return typing.cast("AcmeDomainValidationReference", jsii.get(self, "acmeDomainValidationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -385,18 +361,12 @@ class IAcmeEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AcmeEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AcmeEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="acmeEndpointRef")
     def acme_endpoint_ref(self) -> "AcmeEndpointReference":
-        '''(experimental) A reference to a AcmeEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AcmeEndpoint resource.'''
         ...
 
 
@@ -404,20 +374,14 @@ class _IAcmeEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AcmeEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AcmeEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_certificatemanager.IAcmeEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="acmeEndpointRef")
     def acme_endpoint_ref(self) -> "AcmeEndpointReference":
-        '''(experimental) A reference to a AcmeEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AcmeEndpoint resource.'''
         return typing.cast("AcmeEndpointReference", jsii.get(self, "acmeEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -432,20 +396,14 @@ class IAcmeExternalAccountBindingRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AcmeExternalAccountBinding.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AcmeExternalAccountBinding.'''
 
     @builtins.property
     @jsii.member(jsii_name="acmeExternalAccountBindingRef")
     def acme_external_account_binding_ref(
         self,
     ) -> "AcmeExternalAccountBindingReference":
-        '''(experimental) A reference to a AcmeExternalAccountBinding resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AcmeExternalAccountBinding resource.'''
         ...
 
 
@@ -453,10 +411,7 @@ class _IAcmeExternalAccountBindingRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AcmeExternalAccountBinding.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AcmeExternalAccountBinding.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_certificatemanager.IAcmeExternalAccountBindingRef"
 
@@ -465,10 +420,7 @@ class _IAcmeExternalAccountBindingRefProxy(
     def acme_external_account_binding_ref(
         self,
     ) -> "AcmeExternalAccountBindingReference":
-        '''(experimental) A reference to a AcmeExternalAccountBinding resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AcmeExternalAccountBinding resource.'''
         return typing.cast("AcmeExternalAccountBindingReference", jsii.get(self, "acmeExternalAccountBindingRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -483,18 +435,12 @@ class ICertificateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Certificate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Certificate.'''
 
     @builtins.property
     @jsii.member(jsii_name="certificateRef")
     def certificate_ref(self) -> "CertificateReference":
-        '''(experimental) A reference to a Certificate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Certificate resource.'''
         ...
 
 
@@ -502,20 +448,14 @@ class _ICertificateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Certificate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Certificate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_certificatemanager.ICertificateRef"
 
     @builtins.property
     @jsii.member(jsii_name="certificateRef")
     def certificate_ref(self) -> "CertificateReference":
-        '''(experimental) A reference to a Certificate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Certificate resource.'''
         return typing.cast("CertificateReference", jsii.get(self, "certificateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

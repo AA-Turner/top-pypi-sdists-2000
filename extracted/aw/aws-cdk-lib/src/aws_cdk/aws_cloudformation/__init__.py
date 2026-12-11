@@ -1081,6 +1081,7 @@ class CfnGeneratedTemplate(
             generated_template_name="generatedTemplateName",
         
             # the properties below are optional
+            stack_id="stackId",
             template_configuration=cloudformation.CfnGeneratedTemplate.TemplateConfigurationProperty(
                 deletion_policy="deletionPolicy",
                 update_replace_policy="updateReplacePolicy"
@@ -1094,6 +1095,7 @@ class CfnGeneratedTemplate(
         id: builtins.str,
         *,
         generated_template_name: builtins.str,
+        stack_id: typing.Optional[builtins.str] = None,
         template_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnGeneratedTemplate.TemplateConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Create a new ``AWS::CloudFormation::GeneratedTemplate``.
@@ -1101,6 +1103,7 @@ class CfnGeneratedTemplate(
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
         :param generated_template_name: The name assigned to the generated template.
+        :param stack_id: The Amazon Resource Name (ARN) of the stack to use as the base stack for the generated template.
         :param template_configuration: The configuration details of the generated template.
         '''
         if __debug__:
@@ -1109,6 +1112,7 @@ class CfnGeneratedTemplate(
             check_type(argname="argument id", value=id, expected_type=type_hints["id"])
         props = CfnGeneratedTemplateProps(
             generated_template_name=generated_template_name,
+            stack_id=stack_id,
             template_configuration=template_configuration,
         )
 
@@ -1255,6 +1259,19 @@ class CfnGeneratedTemplate(
             type_hints = cached_type_hints(_typecheckingstub__19fdba342ff29a48daa185716fc251fffd79f303086289650e2352adeb33fbfb)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "generatedTemplateName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="stackId")
+    def stack_id(self) -> typing.Optional[builtins.str]:
+        '''The Amazon Resource Name (ARN) of the stack to use as the base stack for the generated template.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "stackId"))
+
+    @stack_id.setter
+    def stack_id(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__07ea01d028f17376fd40ba087a57c1e860504c185969a71d0ced2bc06828d0e4)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "stackId", value)
 
     @builtins.property
     @jsii.member(jsii_name="templateConfiguration")
@@ -1458,6 +1475,7 @@ class CfnGeneratedTemplate(
     jsii_struct_bases=[],
     name_mapping={
         "generated_template_name": "generatedTemplateName",
+        "stack_id": "stackId",
         "template_configuration": "templateConfiguration",
     },
 )
@@ -1466,11 +1484,13 @@ class CfnGeneratedTemplateProps:
         self,
         *,
         generated_template_name: builtins.str,
+        stack_id: typing.Optional[builtins.str] = None,
         template_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnGeneratedTemplate.TemplateConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Properties for defining a ``CfnGeneratedTemplate``.
 
         :param generated_template_name: The name assigned to the generated template.
+        :param stack_id: The Amazon Resource Name (ARN) of the stack to use as the base stack for the generated template.
         :param template_configuration: The configuration details of the generated template.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-generatedtemplate.html
@@ -1486,6 +1506,7 @@ class CfnGeneratedTemplateProps:
                 generated_template_name="generatedTemplateName",
             
                 # the properties below are optional
+                stack_id="stackId",
                 template_configuration=cloudformation.CfnGeneratedTemplate.TemplateConfigurationProperty(
                     deletion_policy="deletionPolicy",
                     update_replace_policy="updateReplacePolicy"
@@ -1495,10 +1516,13 @@ class CfnGeneratedTemplateProps:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__7160261d48258fb8cdfcf196c187207e4cf0be6960ff442d733e188d17bb4602)
             check_type(argname="argument generated_template_name", value=generated_template_name, expected_type=type_hints["generated_template_name"])
+            check_type(argname="argument stack_id", value=stack_id, expected_type=type_hints["stack_id"])
             check_type(argname="argument template_configuration", value=template_configuration, expected_type=type_hints["template_configuration"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "generated_template_name": generated_template_name,
         }
+        if stack_id is not None:
+            self._values["stack_id"] = stack_id
         if template_configuration is not None:
             self._values["template_configuration"] = template_configuration
 
@@ -1511,6 +1535,15 @@ class CfnGeneratedTemplateProps:
         result = self._values.get("generated_template_name")
         assert result is not None, "Required property 'generated_template_name' is missing"
         return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def stack_id(self) -> typing.Optional[builtins.str]:
+        '''The Amazon Resource Name (ARN) of the stack to use as the base stack for the generated template.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-generatedtemplate.html#cfn-cloudformation-generatedtemplate-stackid
+        '''
+        result = self._values.get("stack_id")
+        return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
     def template_configuration(
@@ -10629,6 +10662,7 @@ def _typecheckingstub__a6b5b51050ed5e5d3c8a91943ae4c9e8560e8dcee3d318454fd28df83
     id: builtins.str,
     *,
     generated_template_name: builtins.str,
+    stack_id: typing.Optional[builtins.str] = None,
     template_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnGeneratedTemplate.TemplateConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -10664,6 +10698,12 @@ def _typecheckingstub__19fdba342ff29a48daa185716fc251fffd79f303086289650e2352ade
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__07ea01d028f17376fd40ba087a57c1e860504c185969a71d0ced2bc06828d0e4(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__6f168691249400b0f9ebb3deb1e95840c45c03b37d7c0d1f875e868c52fa8ddc(
     value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnGeneratedTemplate.TemplateConfigurationProperty]],
 ) -> None:
@@ -10691,6 +10731,7 @@ def _typecheckingstub__05c12da5f605efbcedf853987452d1a62a1cc651bccef1a8ee2d9a777
 def _typecheckingstub__7160261d48258fb8cdfcf196c187207e4cf0be6960ff442d733e188d17bb4602(
     *,
     generated_template_name: builtins.str,
+    stack_id: typing.Optional[builtins.str] = None,
     template_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnGeneratedTemplate.TemplateConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""

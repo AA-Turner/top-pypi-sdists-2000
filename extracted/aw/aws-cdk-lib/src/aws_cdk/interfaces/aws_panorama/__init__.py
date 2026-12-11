@@ -114,18 +114,12 @@ class IApplicationInstanceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationInstance.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationInstanceRef")
     def application_instance_ref(self) -> "ApplicationInstanceReference":
-        '''(experimental) A reference to a ApplicationInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationInstance resource.'''
         ...
 
 
@@ -133,20 +127,14 @@ class _IApplicationInstanceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationInstance.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_panorama.IApplicationInstanceRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationInstanceRef")
     def application_instance_ref(self) -> "ApplicationInstanceReference":
-        '''(experimental) A reference to a ApplicationInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationInstance resource.'''
         return typing.cast("ApplicationInstanceReference", jsii.get(self, "applicationInstanceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -159,18 +147,12 @@ class IPackageRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Package.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Package.'''
 
     @builtins.property
     @jsii.member(jsii_name="packageRef")
     def package_ref(self) -> "PackageReference":
-        '''(experimental) A reference to a Package resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Package resource.'''
         ...
 
 
@@ -178,20 +160,14 @@ class _IPackageRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Package.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Package.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_panorama.IPackageRef"
 
     @builtins.property
     @jsii.member(jsii_name="packageRef")
     def package_ref(self) -> "PackageReference":
-        '''(experimental) A reference to a Package resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Package resource.'''
         return typing.cast("PackageReference", jsii.get(self, "packageRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -204,18 +180,12 @@ class IPackageVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PackageVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PackageVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="packageVersionRef")
     def package_version_ref(self) -> "PackageVersionReference":
-        '''(experimental) A reference to a PackageVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PackageVersion resource.'''
         ...
 
 
@@ -223,20 +193,14 @@ class _IPackageVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PackageVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PackageVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_panorama.IPackageVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="packageVersionRef")
     def package_version_ref(self) -> "PackageVersionReference":
-        '''(experimental) A reference to a PackageVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PackageVersion resource.'''
         return typing.cast("PackageVersionReference", jsii.get(self, "packageVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

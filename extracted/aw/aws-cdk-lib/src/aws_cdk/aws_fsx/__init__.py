@@ -620,6 +620,536 @@ class CfnBackupProps:
         )
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_fsx_fc5af96b.IClusterPeerRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnClusterPeer(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_fsx.CfnClusterPeer",
+):
+    '''Creates an Amazon FSx for NetApp ONTAP cluster peer relationship from a file system to another ONTAP cluster.
+
+    Cluster peering lets the file system replicate data to and from the peer cluster with SnapMirror. Create a cluster peer on each side, with the same passphrase, to complete the relationship.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-clusterpeer.html
+    :cloudformationResource: AWS::FSx::ClusterPeer
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_fsx as fsx
+        
+        cfn_cluster_peer = fsx.CfnClusterPeer(self, "MyCfnClusterPeer",
+            allowed_svm_mode="allowedSvmMode",
+            file_system_id="fileSystemId",
+            peer_addresses=["peerAddresses"],
+        
+            # the properties below are optional
+            allowed_svm_ids=["allowedSvmIds"],
+            passphrase_secret_arn="passphraseSecretArn",
+            peer_cluster_name="peerClusterName",
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        allowed_svm_mode: builtins.str,
+        file_system_id: builtins.str,
+        peer_addresses: typing.Sequence[builtins.str],
+        allowed_svm_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+        passphrase_secret_arn: typing.Optional[builtins.str] = None,
+        peer_cluster_name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::FSx::ClusterPeer``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param allowed_svm_mode: Which local SVMs the peer cluster may peer with automatically: ALL, NONE, or SPECIFIED (the SVMs in AllowedSvmIds).
+        :param file_system_id: The ID of the local file system.
+        :param peer_addresses: The intercluster IP addresses of the peer cluster, at least one.
+        :param allowed_svm_ids: The local SVMs the peer cluster may peer with automatically, when AllowedSvmMode is SPECIFIED.
+        :param passphrase_secret_arn: The ARN of an AWS Secrets Manager secret whose plain-text value is the cluster peering passphrase. Required when you create the cluster peer. Both sides of the relationship must use the same passphrase. The secret must allow FSx to read it.
+        :param peer_cluster_name: The ONTAP name of the peer cluster. After it is set, it can be changed but not removed; removing it from the template leaves the current name.
+        :param tags: A list of tags to apply to the cluster peer relationship, with a maximum of 50 tags.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a49954f1fab5226262213aad93f360193f761d1d70e639ea0c7904b249ed23cc)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnClusterPeerProps(
+            allowed_svm_mode=allowed_svm_mode,
+            file_system_id=file_system_id,
+            peer_addresses=peer_addresses,
+            allowed_svm_ids=allowed_svm_ids,
+            passphrase_secret_arn=passphrase_secret_arn,
+            peer_cluster_name=peer_cluster_name,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="isCfnClusterPeer")
+    @builtins.classmethod
+    def is_cfn_cluster_peer(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnClusterPeer.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e0cf31da6b3ef1b2a05e0237a2103b2d1fb0fee2abdb8c3bdf048aca81e01017)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnClusterPeer", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__502bcaed5a81861daa466b9ccb8cd11ac972c0c3d55f0b7c62e06a51a2573dbf)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1fbe335183bdacae20b6166424a650285320f1c4d37aa59b2358a052aba27a45)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrAuthenticationStatus")
+    def attr_authentication_status(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The authentication status of the cluster peer relationship in ONTAP.
+
+        :cloudformationAttribute: AuthenticationStatus
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrAuthenticationStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrClusterPeerId")
+    def attr_cluster_peer_id(self) -> builtins.str:
+        '''The system-generated, unique ID of the cluster peer relationship.
+
+        :cloudformationAttribute: ClusterPeerId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrClusterPeerId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrLifecycle")
+    def attr_lifecycle(self) -> builtins.str:
+        '''The lifecycle status of the cluster peer relationship.
+
+        :cloudformationAttribute: Lifecycle
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrLifecycle"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrResourceArn")
+    def attr_resource_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the cluster peer relationship.
+
+        :cloudformationAttribute: ResourceARN
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrResourceArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStatus")
+    def attr_status(self) -> builtins.str:
+        '''The ONTAP availability of the peer relationship, for example available or unavailable.
+
+        :cloudformationAttribute: Status
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUuid")
+    def attr_uuid(self) -> builtins.str:
+        '''The ONTAP UUID of the cluster peer relationship.
+
+        :cloudformationAttribute: UUID
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrUuid"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="clusterPeerRef")
+    def cluster_peer_ref(self) -> "_aws_fsx_fc5af96b.ClusterPeerReference":
+        '''A reference to a ClusterPeer resource.'''
+        return typing.cast("_aws_fsx_fc5af96b.ClusterPeerReference", jsii.get(self, "clusterPeerRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="allowedSvmMode")
+    def allowed_svm_mode(self) -> builtins.str:
+        '''Which local SVMs the peer cluster may peer with automatically: ALL, NONE, or SPECIFIED (the SVMs in AllowedSvmIds).'''
+        return typing.cast(builtins.str, jsii.get(self, "allowedSvmMode"))
+
+    @allowed_svm_mode.setter
+    def allowed_svm_mode(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7f6188cdf0f5c84b30948ce3ea2b97cf9a604a9d2609748d20a36aa50651fec4)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "allowedSvmMode", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="fileSystemId")
+    def file_system_id(self) -> builtins.str:
+        '''The ID of the local file system.'''
+        return typing.cast(builtins.str, jsii.get(self, "fileSystemId"))
+
+    @file_system_id.setter
+    def file_system_id(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8da459f5058170f6885f0942a160f7f3951ad4deeacbb397b431456f3ea8e563)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "fileSystemId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="peerAddresses")
+    def peer_addresses(self) -> typing.List[builtins.str]:
+        '''The intercluster IP addresses of the peer cluster, at least one.'''
+        return typing.cast(typing.List[builtins.str], jsii.get(self, "peerAddresses"))
+
+    @peer_addresses.setter
+    def peer_addresses(self, value: typing.List[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__5a6e807a7fc7ed5faa6c59f19164cbd2c517a53094c93aca774868cd6602a2ad)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "peerAddresses", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="allowedSvmIds")
+    def allowed_svm_ids(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''The local SVMs the peer cluster may peer with automatically, when AllowedSvmMode is SPECIFIED.'''
+        return typing.cast(typing.Optional[typing.List[builtins.str]], jsii.get(self, "allowedSvmIds"))
+
+    @allowed_svm_ids.setter
+    def allowed_svm_ids(
+        self,
+        value: typing.Optional[typing.List[builtins.str]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__5559958cdabc62dd136bebfa476985c71e27151254f963e7f24a2da5019ff223)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "allowedSvmIds", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="passphraseSecretArn")
+    def passphrase_secret_arn(self) -> typing.Optional[builtins.str]:
+        '''The ARN of an AWS Secrets Manager secret whose plain-text value is the cluster peering passphrase.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "passphraseSecretArn"))
+
+    @passphrase_secret_arn.setter
+    def passphrase_secret_arn(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__84205a7cc849478df4c0e5b82f15bd9b2b120e3e9e65a2f1e1ab4d440bc5a2d5)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "passphraseSecretArn", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="peerClusterName")
+    def peer_cluster_name(self) -> typing.Optional[builtins.str]:
+        '''The ONTAP name of the peer cluster.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "peerClusterName"))
+
+    @peer_cluster_name.setter
+    def peer_cluster_name(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__57472b4232b24a68878fba1ae50fa37e5de2459b876da25881c3435901d1e45d)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "peerClusterName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''A list of tags to apply to the cluster peer relationship, with a maximum of 50 tags.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2e8d4552942e4aefc07ce8113e2466877dbfc7f8ec79ef888f63bf1c522de5b8)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_fsx.CfnClusterPeer.AuthenticationStatusProperty",
+        jsii_struct_bases=[],
+        name_mapping={"in_use": "inUse", "state": "state"},
+    )
+    class AuthenticationStatusProperty:
+        def __init__(
+            self,
+            *,
+            in_use: typing.Optional[builtins.str] = None,
+            state: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The authentication status of the cluster peer relationship in ONTAP.
+
+            :param in_use: The authentication method in use, for example ok.
+            :param state: The authentication state, for example ok.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-clusterpeer-authenticationstatus.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_fsx as fsx
+                
+                authentication_status_property = fsx.CfnClusterPeer.AuthenticationStatusProperty(
+                    in_use="inUse",
+                    state="state"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__c9a29059f3f6919f0aa57ebd35e8e3fd4503f8dc54f6c881e08590afb540c8e1)
+                check_type(argname="argument in_use", value=in_use, expected_type=type_hints["in_use"])
+                check_type(argname="argument state", value=state, expected_type=type_hints["state"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if in_use is not None:
+                self._values["in_use"] = in_use
+            if state is not None:
+                self._values["state"] = state
+
+        @builtins.property
+        def in_use(self) -> typing.Optional[builtins.str]:
+            '''The authentication method in use, for example ok.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-clusterpeer-authenticationstatus.html#cfn-fsx-clusterpeer-authenticationstatus-inuse
+            '''
+            result = self._values.get("in_use")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def state(self) -> typing.Optional[builtins.str]:
+            '''The authentication state, for example ok.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-clusterpeer-authenticationstatus.html#cfn-fsx-clusterpeer-authenticationstatus-state
+            '''
+            result = self._values.get("state")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AuthenticationStatusProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_fsx.CfnClusterPeerProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "allowed_svm_mode": "allowedSvmMode",
+        "file_system_id": "fileSystemId",
+        "peer_addresses": "peerAddresses",
+        "allowed_svm_ids": "allowedSvmIds",
+        "passphrase_secret_arn": "passphraseSecretArn",
+        "peer_cluster_name": "peerClusterName",
+        "tags": "tags",
+    },
+)
+class CfnClusterPeerProps:
+    def __init__(
+        self,
+        *,
+        allowed_svm_mode: builtins.str,
+        file_system_id: builtins.str,
+        peer_addresses: typing.Sequence[builtins.str],
+        allowed_svm_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+        passphrase_secret_arn: typing.Optional[builtins.str] = None,
+        peer_cluster_name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnClusterPeer``.
+
+        :param allowed_svm_mode: Which local SVMs the peer cluster may peer with automatically: ALL, NONE, or SPECIFIED (the SVMs in AllowedSvmIds).
+        :param file_system_id: The ID of the local file system.
+        :param peer_addresses: The intercluster IP addresses of the peer cluster, at least one.
+        :param allowed_svm_ids: The local SVMs the peer cluster may peer with automatically, when AllowedSvmMode is SPECIFIED.
+        :param passphrase_secret_arn: The ARN of an AWS Secrets Manager secret whose plain-text value is the cluster peering passphrase. Required when you create the cluster peer. Both sides of the relationship must use the same passphrase. The secret must allow FSx to read it.
+        :param peer_cluster_name: The ONTAP name of the peer cluster. After it is set, it can be changed but not removed; removing it from the template leaves the current name.
+        :param tags: A list of tags to apply to the cluster peer relationship, with a maximum of 50 tags.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-clusterpeer.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_fsx as fsx
+            
+            cfn_cluster_peer_props = fsx.CfnClusterPeerProps(
+                allowed_svm_mode="allowedSvmMode",
+                file_system_id="fileSystemId",
+                peer_addresses=["peerAddresses"],
+            
+                # the properties below are optional
+                allowed_svm_ids=["allowedSvmIds"],
+                passphrase_secret_arn="passphraseSecretArn",
+                peer_cluster_name="peerClusterName",
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d410c87e7bbbafd6aaee5b3e674b5b99b347dda716fddf0b72677c867bd88e6b)
+            check_type(argname="argument allowed_svm_mode", value=allowed_svm_mode, expected_type=type_hints["allowed_svm_mode"])
+            check_type(argname="argument file_system_id", value=file_system_id, expected_type=type_hints["file_system_id"])
+            check_type(argname="argument peer_addresses", value=peer_addresses, expected_type=type_hints["peer_addresses"])
+            check_type(argname="argument allowed_svm_ids", value=allowed_svm_ids, expected_type=type_hints["allowed_svm_ids"])
+            check_type(argname="argument passphrase_secret_arn", value=passphrase_secret_arn, expected_type=type_hints["passphrase_secret_arn"])
+            check_type(argname="argument peer_cluster_name", value=peer_cluster_name, expected_type=type_hints["peer_cluster_name"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "allowed_svm_mode": allowed_svm_mode,
+            "file_system_id": file_system_id,
+            "peer_addresses": peer_addresses,
+        }
+        if allowed_svm_ids is not None:
+            self._values["allowed_svm_ids"] = allowed_svm_ids
+        if passphrase_secret_arn is not None:
+            self._values["passphrase_secret_arn"] = passphrase_secret_arn
+        if peer_cluster_name is not None:
+            self._values["peer_cluster_name"] = peer_cluster_name
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def allowed_svm_mode(self) -> builtins.str:
+        '''Which local SVMs the peer cluster may peer with automatically: ALL, NONE, or SPECIFIED (the SVMs in AllowedSvmIds).
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-clusterpeer.html#cfn-fsx-clusterpeer-allowedsvmmode
+        '''
+        result = self._values.get("allowed_svm_mode")
+        assert result is not None, "Required property 'allowed_svm_mode' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def file_system_id(self) -> builtins.str:
+        '''The ID of the local file system.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-clusterpeer.html#cfn-fsx-clusterpeer-filesystemid
+        '''
+        result = self._values.get("file_system_id")
+        assert result is not None, "Required property 'file_system_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def peer_addresses(self) -> typing.List[builtins.str]:
+        '''The intercluster IP addresses of the peer cluster, at least one.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-clusterpeer.html#cfn-fsx-clusterpeer-peeraddresses
+        '''
+        result = self._values.get("peer_addresses")
+        assert result is not None, "Required property 'peer_addresses' is missing"
+        return typing.cast(typing.List[builtins.str], result)
+
+    @builtins.property
+    def allowed_svm_ids(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''The local SVMs the peer cluster may peer with automatically, when AllowedSvmMode is SPECIFIED.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-clusterpeer.html#cfn-fsx-clusterpeer-allowedsvmids
+        '''
+        result = self._values.get("allowed_svm_ids")
+        return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+    @builtins.property
+    def passphrase_secret_arn(self) -> typing.Optional[builtins.str]:
+        '''The ARN of an AWS Secrets Manager secret whose plain-text value is the cluster peering passphrase.
+
+        Required when you create the cluster peer. Both sides of the relationship must use the same passphrase. The secret must allow FSx to read it.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-clusterpeer.html#cfn-fsx-clusterpeer-passphrasesecretarn
+        '''
+        result = self._values.get("passphrase_secret_arn")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def peer_cluster_name(self) -> typing.Optional[builtins.str]:
+        '''The ONTAP name of the peer cluster.
+
+        After it is set, it can be changed but not removed; removing it from the template leaves the current name.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-clusterpeer.html#cfn-fsx-clusterpeer-peerclustername
+        '''
+        result = self._values.get("peer_cluster_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''A list of tags to apply to the cluster peer relationship, with a maximum of 50 tags.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-clusterpeer.html#cfn-fsx-clusterpeer-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnClusterPeerProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_fsx_fc5af96b.IDataRepositoryAssociationRef, _aws_cdk_0cae9daa.ITaggable)
 class CfnDataRepositoryAssociation(
     _aws_cdk_0cae9daa.CfnResource,
@@ -2641,6 +3171,14 @@ class CfnFileSystem(
         :cloudformationAttribute: LustreMountName
         '''
         return typing.cast(builtins.str, jsii.get(self, "attrLustreMountName"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrOntapInterclusterIpAddresses")
+    def attr_ontap_intercluster_ip_addresses(self) -> typing.List[builtins.str]:
+        '''
+        :cloudformationAttribute: OntapInterclusterIpAddresses
+        '''
+        return typing.cast(typing.List[builtins.str], jsii.get(self, "attrOntapInterclusterIpAddresses"))
 
     @builtins.property
     @jsii.member(jsii_name="attrResourceArn")
@@ -7103,6 +7641,1262 @@ class CfnS3AccessPointAttachmentProps:
         )
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_fsx_fc5af96b.ISnapmirrorPolicyRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnSnapmirrorPolicy(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_fsx.CfnSnapmirrorPolicy",
+):
+    '''Creates an Amazon FSx for NetApp ONTAP SnapMirror policy.
+
+    A SnapMirror policy controls how SnapMirror relationships replicate data: which snapshots are copied, how many are retained on the destination, the transfer schedule, compression and throughput throttling. A SnapMirror policy is scoped either to a file system or to a storage virtual machine (SVM).
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorpolicy.html
+    :cloudformationResource: AWS::FSx::SnapmirrorPolicy
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_fsx as fsx
+        
+        cfn_snapmirror_policy = fsx.CfnSnapmirrorPolicy(self, "MyCfnSnapmirrorPolicy",
+            name="name",
+        
+            # the properties below are optional
+            file_system_id="fileSystemId",
+            network_compression_enabled=False,
+            retention_rules=[fsx.CfnSnapmirrorPolicy.RetentionRuleProperty(
+                count=123,
+                label="label",
+        
+                # the properties below are optional
+                creation_schedule="creationSchedule"
+            )],
+            snapshot_copy_mode="snapshotCopyMode",
+            storage_virtual_machine_id="storageVirtualMachineId",
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )],
+            throttle_in_kbps=123,
+            transfer_schedule="transferSchedule"
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        name: builtins.str,
+        file_system_id: typing.Optional[builtins.str] = None,
+        network_compression_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        retention_rules: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSnapmirrorPolicy.RetentionRuleProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        snapshot_copy_mode: typing.Optional[builtins.str] = None,
+        storage_virtual_machine_id: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+        throttle_in_kbps: typing.Optional[jsii.Number] = None,
+        transfer_schedule: typing.Optional[builtins.str] = None,
+    ) -> None:
+        '''Create a new ``AWS::FSx::SnapmirrorPolicy``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param name: The name of the SnapMirror policy. Names must be unique within the policy scope.
+        :param file_system_id: The ID of the file system the SnapMirror policy is scoped to. Specify either FileSystemId or StorageVirtualMachineId.
+        :param network_compression_enabled: Whether SnapMirror compresses data sent over the network. After it is set, it can be changed but not removed; removing it from the template leaves the current setting.
+        :param retention_rules: Rules that retain labeled snapshots on the destination, up to 10. After they are set, they can be changed but not removed; removing them from the template, or setting an empty list, leaves the current rules.
+        :param snapshot_copy_mode: Which snapshots SnapMirror copies. COPY_ALL_SOURCE_SNAPSHOTS and COPY_LATEST_SOURCE_SNAPSHOT create mirror policies and do not allow RetentionRules. NO_CREATE_SNAPSHOT_ON_SOURCE creates a vault policy and requires RetentionRules. Omit for a mirror-vault policy.
+        :param storage_virtual_machine_id: The ID of the storage virtual machine (SVM) the SnapMirror policy is scoped to. Specify either FileSystemId or StorageVirtualMachineId.
+        :param tags: A list of tags to apply to the SnapMirror policy, with a maximum of 50 tags.
+        :param throttle_in_kbps: The maximum transfer throughput in kilobytes per second. 0 means unlimited. After it is set, it can be changed but not removed; removing it from the template leaves the current throttle.
+        :param transfer_schedule: The name of the ONTAP job schedule for SnapMirror transfers. Omit for no schedule.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d6383c8a400af9379ac5f3b3e2e478b72ac157f052fd410702c7426ca9eda34d)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnSnapmirrorPolicyProps(
+            name=name,
+            file_system_id=file_system_id,
+            network_compression_enabled=network_compression_enabled,
+            retention_rules=retention_rules,
+            snapshot_copy_mode=snapshot_copy_mode,
+            storage_virtual_machine_id=storage_virtual_machine_id,
+            tags=tags,
+            throttle_in_kbps=throttle_in_kbps,
+            transfer_schedule=transfer_schedule,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="isCfnSnapmirrorPolicy")
+    @builtins.classmethod
+    def is_cfn_snapmirror_policy(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnSnapmirrorPolicy.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0f42c0f0f1b9ed21ab667c70ae228a0ce0b6dd8306bb21c8d3bf2decdb68bbe3)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnSnapmirrorPolicy", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__69d82c5d707653d71ef99ed52217ed7284bdeeb2f7c2713ef515a7f05541ada4)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0ff457e45c9357602671a1a4b5c5bfbc97cabb96763ee1e7bd32705f70952147)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrLifecycle")
+    def attr_lifecycle(self) -> builtins.str:
+        '''The lifecycle status of the SnapMirror policy.
+
+        :cloudformationAttribute: Lifecycle
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrLifecycle"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrResourceArn")
+    def attr_resource_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the SnapMirror policy.
+
+        :cloudformationAttribute: ResourceARN
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrResourceArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrScope")
+    def attr_scope(self) -> builtins.str:
+        '''Whether the policy is scoped to a file system (FILESYSTEM) or to an SVM (SVM).
+
+        :cloudformationAttribute: Scope
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrScope"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrSnapmirrorPolicyId")
+    def attr_snapmirror_policy_id(self) -> builtins.str:
+        '''The system-generated, unique ID of the SnapMirror policy.
+
+        :cloudformationAttribute: SnapmirrorPolicyId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrSnapmirrorPolicyId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUuid")
+    def attr_uuid(self) -> builtins.str:
+        '''The ONTAP UUID of the SnapMirror policy.
+
+        :cloudformationAttribute: UUID
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrUuid"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="snapmirrorPolicyRef")
+    def snapmirror_policy_ref(self) -> "_aws_fsx_fc5af96b.SnapmirrorPolicyReference":
+        '''A reference to a SnapmirrorPolicy resource.'''
+        return typing.cast("_aws_fsx_fc5af96b.SnapmirrorPolicyReference", jsii.get(self, "snapmirrorPolicyRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="name")
+    def name(self) -> builtins.str:
+        '''The name of the SnapMirror policy.'''
+        return typing.cast(builtins.str, jsii.get(self, "name"))
+
+    @name.setter
+    def name(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__5c4f59bcc24c22b805172869842a59f3bceb41835702e46ac2659f42e7d34c13)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "name", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="fileSystemId")
+    def file_system_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the file system the SnapMirror policy is scoped to.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "fileSystemId"))
+
+    @file_system_id.setter
+    def file_system_id(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1c76ff61eeb7546d0304ae3b89ca5849d8d5abfb45ad6be9f033f546fb887ab7)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "fileSystemId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="networkCompressionEnabled")
+    def network_compression_enabled(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Whether SnapMirror compresses data sent over the network.'''
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], jsii.get(self, "networkCompressionEnabled"))
+
+    @network_compression_enabled.setter
+    def network_compression_enabled(
+        self,
+        value: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7888c3194bc3ff33b163172b9aac382d579882b242af556fe3ca3b64d95ea5e4)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "networkCompressionEnabled", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="retentionRules")
+    def retention_rules(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorPolicy.RetentionRuleProperty"]]]]:
+        '''Rules that retain labeled snapshots on the destination, up to 10.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorPolicy.RetentionRuleProperty"]]]], jsii.get(self, "retentionRules"))
+
+    @retention_rules.setter
+    def retention_rules(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorPolicy.RetentionRuleProperty"]]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c2af0bf3957fb7668ad15957b99a7d06fc5e8dc7970305208ca62072da166530)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "retentionRules", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="snapshotCopyMode")
+    def snapshot_copy_mode(self) -> typing.Optional[builtins.str]:
+        '''Which snapshots SnapMirror copies.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "snapshotCopyMode"))
+
+    @snapshot_copy_mode.setter
+    def snapshot_copy_mode(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7d2052f99cd7d3e140d2c09f21a7575032353a2d543ffb497b16a559ebe84013)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "snapshotCopyMode", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="storageVirtualMachineId")
+    def storage_virtual_machine_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the storage virtual machine (SVM) the SnapMirror policy is scoped to.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "storageVirtualMachineId"))
+
+    @storage_virtual_machine_id.setter
+    def storage_virtual_machine_id(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__5ff6f6cd8efe5e5078e4d7c4b5be39a67c7f575e1204b6a7fa37e6be566d0027)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "storageVirtualMachineId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''A list of tags to apply to the SnapMirror policy, with a maximum of 50 tags.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4b1bd39f0dc5f1f8de643eb25bafb5ae1bd86abc90ad22d320b71426435102bc)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="throttleInKbps")
+    def throttle_in_kbps(self) -> typing.Optional[jsii.Number]:
+        '''The maximum transfer throughput in kilobytes per second.'''
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "throttleInKbps"))
+
+    @throttle_in_kbps.setter
+    def throttle_in_kbps(self, value: typing.Optional[jsii.Number]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1755d29aeff9821d3660d93cc1be5711f6765e90c189923671fcd5253461e226)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "throttleInKbps", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="transferSchedule")
+    def transfer_schedule(self) -> typing.Optional[builtins.str]:
+        '''The name of the ONTAP job schedule for SnapMirror transfers.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "transferSchedule"))
+
+    @transfer_schedule.setter
+    def transfer_schedule(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7a685f8d32837709c7c3d615af1606a32515c02e2273a8d4a8152b37dd82c835)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "transferSchedule", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_fsx.CfnSnapmirrorPolicy.RetentionRuleProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "count": "count",
+            "label": "label",
+            "creation_schedule": "creationSchedule",
+        },
+    )
+    class RetentionRuleProperty:
+        def __init__(
+            self,
+            *,
+            count: jsii.Number,
+            label: builtins.str,
+            creation_schedule: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''A rule that retains snapshots with a SnapMirror label on the destination.
+
+            :param count: The number of snapshots with this label to retain on the destination.
+            :param label: The SnapMirror label of the snapshots this rule retains.
+            :param creation_schedule: The name of an ONTAP job schedule that creates snapshots with this label on the destination.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapmirrorpolicy-retentionrule.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_fsx as fsx
+                
+                retention_rule_property = fsx.CfnSnapmirrorPolicy.RetentionRuleProperty(
+                    count=123,
+                    label="label",
+                
+                    # the properties below are optional
+                    creation_schedule="creationSchedule"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__2d93eda445d3d3d3d4435f242c36dfafbd0b9edcb1b81c9aaf43036639e84717)
+                check_type(argname="argument count", value=count, expected_type=type_hints["count"])
+                check_type(argname="argument label", value=label, expected_type=type_hints["label"])
+                check_type(argname="argument creation_schedule", value=creation_schedule, expected_type=type_hints["creation_schedule"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "count": count,
+                "label": label,
+            }
+            if creation_schedule is not None:
+                self._values["creation_schedule"] = creation_schedule
+
+        @builtins.property
+        def count(self) -> jsii.Number:
+            '''The number of snapshots with this label to retain on the destination.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapmirrorpolicy-retentionrule.html#cfn-fsx-snapmirrorpolicy-retentionrule-count
+            '''
+            result = self._values.get("count")
+            assert result is not None, "Required property 'count' is missing"
+            return typing.cast(jsii.Number, result)
+
+        @builtins.property
+        def label(self) -> builtins.str:
+            '''The SnapMirror label of the snapshots this rule retains.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapmirrorpolicy-retentionrule.html#cfn-fsx-snapmirrorpolicy-retentionrule-label
+            '''
+            result = self._values.get("label")
+            assert result is not None, "Required property 'label' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def creation_schedule(self) -> typing.Optional[builtins.str]:
+            '''The name of an ONTAP job schedule that creates snapshots with this label on the destination.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapmirrorpolicy-retentionrule.html#cfn-fsx-snapmirrorpolicy-retentionrule-creationschedule
+            '''
+            result = self._values.get("creation_schedule")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "RetentionRuleProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_fsx.CfnSnapmirrorPolicyProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "name": "name",
+        "file_system_id": "fileSystemId",
+        "network_compression_enabled": "networkCompressionEnabled",
+        "retention_rules": "retentionRules",
+        "snapshot_copy_mode": "snapshotCopyMode",
+        "storage_virtual_machine_id": "storageVirtualMachineId",
+        "tags": "tags",
+        "throttle_in_kbps": "throttleInKbps",
+        "transfer_schedule": "transferSchedule",
+    },
+)
+class CfnSnapmirrorPolicyProps:
+    def __init__(
+        self,
+        *,
+        name: builtins.str,
+        file_system_id: typing.Optional[builtins.str] = None,
+        network_compression_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        retention_rules: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSnapmirrorPolicy.RetentionRuleProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        snapshot_copy_mode: typing.Optional[builtins.str] = None,
+        storage_virtual_machine_id: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+        throttle_in_kbps: typing.Optional[jsii.Number] = None,
+        transfer_schedule: typing.Optional[builtins.str] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnSnapmirrorPolicy``.
+
+        :param name: The name of the SnapMirror policy. Names must be unique within the policy scope.
+        :param file_system_id: The ID of the file system the SnapMirror policy is scoped to. Specify either FileSystemId or StorageVirtualMachineId.
+        :param network_compression_enabled: Whether SnapMirror compresses data sent over the network. After it is set, it can be changed but not removed; removing it from the template leaves the current setting.
+        :param retention_rules: Rules that retain labeled snapshots on the destination, up to 10. After they are set, they can be changed but not removed; removing them from the template, or setting an empty list, leaves the current rules.
+        :param snapshot_copy_mode: Which snapshots SnapMirror copies. COPY_ALL_SOURCE_SNAPSHOTS and COPY_LATEST_SOURCE_SNAPSHOT create mirror policies and do not allow RetentionRules. NO_CREATE_SNAPSHOT_ON_SOURCE creates a vault policy and requires RetentionRules. Omit for a mirror-vault policy.
+        :param storage_virtual_machine_id: The ID of the storage virtual machine (SVM) the SnapMirror policy is scoped to. Specify either FileSystemId or StorageVirtualMachineId.
+        :param tags: A list of tags to apply to the SnapMirror policy, with a maximum of 50 tags.
+        :param throttle_in_kbps: The maximum transfer throughput in kilobytes per second. 0 means unlimited. After it is set, it can be changed but not removed; removing it from the template leaves the current throttle.
+        :param transfer_schedule: The name of the ONTAP job schedule for SnapMirror transfers. Omit for no schedule.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorpolicy.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_fsx as fsx
+            
+            cfn_snapmirror_policy_props = fsx.CfnSnapmirrorPolicyProps(
+                name="name",
+            
+                # the properties below are optional
+                file_system_id="fileSystemId",
+                network_compression_enabled=False,
+                retention_rules=[fsx.CfnSnapmirrorPolicy.RetentionRuleProperty(
+                    count=123,
+                    label="label",
+            
+                    # the properties below are optional
+                    creation_schedule="creationSchedule"
+                )],
+                snapshot_copy_mode="snapshotCopyMode",
+                storage_virtual_machine_id="storageVirtualMachineId",
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )],
+                throttle_in_kbps=123,
+                transfer_schedule="transferSchedule"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__95f197af158b9a988c989c5d32a0f7048784472bcb037beb3faee4992c428f3e)
+            check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+            check_type(argname="argument file_system_id", value=file_system_id, expected_type=type_hints["file_system_id"])
+            check_type(argname="argument network_compression_enabled", value=network_compression_enabled, expected_type=type_hints["network_compression_enabled"])
+            check_type(argname="argument retention_rules", value=retention_rules, expected_type=type_hints["retention_rules"])
+            check_type(argname="argument snapshot_copy_mode", value=snapshot_copy_mode, expected_type=type_hints["snapshot_copy_mode"])
+            check_type(argname="argument storage_virtual_machine_id", value=storage_virtual_machine_id, expected_type=type_hints["storage_virtual_machine_id"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+            check_type(argname="argument throttle_in_kbps", value=throttle_in_kbps, expected_type=type_hints["throttle_in_kbps"])
+            check_type(argname="argument transfer_schedule", value=transfer_schedule, expected_type=type_hints["transfer_schedule"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "name": name,
+        }
+        if file_system_id is not None:
+            self._values["file_system_id"] = file_system_id
+        if network_compression_enabled is not None:
+            self._values["network_compression_enabled"] = network_compression_enabled
+        if retention_rules is not None:
+            self._values["retention_rules"] = retention_rules
+        if snapshot_copy_mode is not None:
+            self._values["snapshot_copy_mode"] = snapshot_copy_mode
+        if storage_virtual_machine_id is not None:
+            self._values["storage_virtual_machine_id"] = storage_virtual_machine_id
+        if tags is not None:
+            self._values["tags"] = tags
+        if throttle_in_kbps is not None:
+            self._values["throttle_in_kbps"] = throttle_in_kbps
+        if transfer_schedule is not None:
+            self._values["transfer_schedule"] = transfer_schedule
+
+    @builtins.property
+    def name(self) -> builtins.str:
+        '''The name of the SnapMirror policy.
+
+        Names must be unique within the policy scope.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorpolicy.html#cfn-fsx-snapmirrorpolicy-name
+        '''
+        result = self._values.get("name")
+        assert result is not None, "Required property 'name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def file_system_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the file system the SnapMirror policy is scoped to.
+
+        Specify either FileSystemId or StorageVirtualMachineId.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorpolicy.html#cfn-fsx-snapmirrorpolicy-filesystemid
+        '''
+        result = self._values.get("file_system_id")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def network_compression_enabled(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Whether SnapMirror compresses data sent over the network.
+
+        After it is set, it can be changed but not removed; removing it from the template leaves the current setting.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorpolicy.html#cfn-fsx-snapmirrorpolicy-networkcompressionenabled
+        '''
+        result = self._values.get("network_compression_enabled")
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+    @builtins.property
+    def retention_rules(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorPolicy.RetentionRuleProperty"]]]]:
+        '''Rules that retain labeled snapshots on the destination, up to 10.
+
+        After they are set, they can be changed but not removed; removing them from the template, or setting an empty list, leaves the current rules.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorpolicy.html#cfn-fsx-snapmirrorpolicy-retentionrules
+        '''
+        result = self._values.get("retention_rules")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorPolicy.RetentionRuleProperty"]]]], result)
+
+    @builtins.property
+    def snapshot_copy_mode(self) -> typing.Optional[builtins.str]:
+        '''Which snapshots SnapMirror copies.
+
+        COPY_ALL_SOURCE_SNAPSHOTS and COPY_LATEST_SOURCE_SNAPSHOT create mirror policies and do not allow RetentionRules. NO_CREATE_SNAPSHOT_ON_SOURCE creates a vault policy and requires RetentionRules. Omit for a mirror-vault policy.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorpolicy.html#cfn-fsx-snapmirrorpolicy-snapshotcopymode
+        '''
+        result = self._values.get("snapshot_copy_mode")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def storage_virtual_machine_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the storage virtual machine (SVM) the SnapMirror policy is scoped to.
+
+        Specify either FileSystemId or StorageVirtualMachineId.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorpolicy.html#cfn-fsx-snapmirrorpolicy-storagevirtualmachineid
+        '''
+        result = self._values.get("storage_virtual_machine_id")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''A list of tags to apply to the SnapMirror policy, with a maximum of 50 tags.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorpolicy.html#cfn-fsx-snapmirrorpolicy-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    @builtins.property
+    def throttle_in_kbps(self) -> typing.Optional[jsii.Number]:
+        '''The maximum transfer throughput in kilobytes per second.
+
+        0 means unlimited. After it is set, it can be changed but not removed; removing it from the template leaves the current throttle.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorpolicy.html#cfn-fsx-snapmirrorpolicy-throttleinkbps
+        '''
+        result = self._values.get("throttle_in_kbps")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def transfer_schedule(self) -> typing.Optional[builtins.str]:
+        '''The name of the ONTAP job schedule for SnapMirror transfers.
+
+        Omit for no schedule.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorpolicy.html#cfn-fsx-snapmirrorpolicy-transferschedule
+        '''
+        result = self._values.get("transfer_schedule")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnSnapmirrorPolicyProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_fsx_fc5af96b.ISnapmirrorRelationshipRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnSnapmirrorRelationship(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_fsx.CfnSnapmirrorRelationship",
+):
+    '''Creates an Amazon FSx for NetApp ONTAP SnapMirror relationship that replicates a source volume to a destination data-protection (DP) volume.
+
+    The source volume can be on the destination SVM, or on an SVM that the destination SVM is peered with.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorrelationship.html
+    :cloudformationResource: AWS::FSx::SnapmirrorRelationship
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_fsx as fsx
+        
+        cfn_snapmirror_relationship = fsx.CfnSnapmirrorRelationship(self, "MyCfnSnapmirrorRelationship",
+            destination=fsx.CfnSnapmirrorRelationship.DestinationProperty(
+                volume_id="volumeId",
+        
+                # the properties below are optional
+                path="path"
+            ),
+            source=fsx.CfnSnapmirrorRelationship.SourceProperty(
+                path="path"
+            ),
+        
+            # the properties below are optional
+            policy_id="policyId",
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )],
+            throttle_in_kbps=123,
+            transfer_schedule="transferSchedule"
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        destination: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSnapmirrorRelationship.DestinationProperty", typing.Dict[builtins.str, typing.Any]]],
+        source: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSnapmirrorRelationship.SourceProperty", typing.Dict[builtins.str, typing.Any]]],
+        policy_id: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+        throttle_in_kbps: typing.Optional[jsii.Number] = None,
+        transfer_schedule: typing.Optional[builtins.str] = None,
+    ) -> None:
+        '''Create a new ``AWS::FSx::SnapmirrorRelationship``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param destination: The destination of the SnapMirror relationship.
+        :param source: The source of the SnapMirror relationship.
+        :param policy_id: The ID of the SnapMirror policy for the relationship. Omit to use the ONTAP default policy for the destination. After it is set, it can be changed but not removed; removing it from the template leaves the current policy.
+        :param tags: A list of tags to apply to the SnapMirror relationship, with a maximum of 50 tags.
+        :param throttle_in_kbps: The maximum transfer throughput in kilobytes per second. 0 means unlimited. Removing it from the template sets it back to 0 (unlimited).
+        :param transfer_schedule: The name of the ONTAP job schedule for transfers. Overrides the policy transfer schedule. After it is set, it can be changed but not removed; removing it from the template leaves the current schedule.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__88dc12273ce496c17af7c34b40bf9de69380da5c39b374d09bba191958786259)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnSnapmirrorRelationshipProps(
+            destination=destination,
+            source=source,
+            policy_id=policy_id,
+            tags=tags,
+            throttle_in_kbps=throttle_in_kbps,
+            transfer_schedule=transfer_schedule,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="isCfnSnapmirrorRelationship")
+    @builtins.classmethod
+    def is_cfn_snapmirror_relationship(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnSnapmirrorRelationship.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__67153b73756b8cb799f263a198bbc7d2bbc68ecd887cd4de4e4a8bfc410be040)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnSnapmirrorRelationship", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__07f7ce54782f3c95194a7dd94917fc9bd8ce8a0010383cf48fdbacfe1156d246)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9f110dbbfb48e7da97e507666b43e414a2c270c6dd102516fdc7e71847d4df00)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrDestinationPath")
+    def attr_destination_path(self) -> builtins.str:
+        '''The destination volume, as :.
+
+        :cloudformationAttribute: Destination.Path
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrDestinationPath"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrFileSystemId")
+    def attr_file_system_id(self) -> builtins.str:
+        '''The ID of the file system that contains the destination volume.
+
+        :cloudformationAttribute: FileSystemId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrFileSystemId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrHealthy")
+    def attr_healthy(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''Whether the relationship is healthy in ONTAP.
+
+        :cloudformationAttribute: Healthy
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrHealthy"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrLagTimeInMinutes")
+    def attr_lag_time_in_minutes(self) -> jsii.Number:
+        '''How far the destination lags behind the source, in minutes, as reported by ONTAP.
+
+        :cloudformationAttribute: LagTimeInMinutes
+        '''
+        return typing.cast(jsii.Number, jsii.get(self, "attrLagTimeInMinutes"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrLifecycle")
+    def attr_lifecycle(self) -> builtins.str:
+        '''The lifecycle status of the SnapMirror relationship.
+
+        :cloudformationAttribute: Lifecycle
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrLifecycle"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrResourceArn")
+    def attr_resource_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the SnapMirror relationship.
+
+        :cloudformationAttribute: ResourceARN
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrResourceArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrSnapmirrorRelationshipId")
+    def attr_snapmirror_relationship_id(self) -> builtins.str:
+        '''The system-generated, unique ID of the SnapMirror relationship.
+
+        :cloudformationAttribute: SnapmirrorRelationshipId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrSnapmirrorRelationshipId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrState")
+    def attr_state(self) -> builtins.str:
+        '''The state of the relationship in ONTAP.
+
+        :cloudformationAttribute: State
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrState"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUuid")
+    def attr_uuid(self) -> builtins.str:
+        '''The ONTAP UUID of the SnapMirror relationship.
+
+        :cloudformationAttribute: UUID
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrUuid"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="snapmirrorRelationshipRef")
+    def snapmirror_relationship_ref(
+        self,
+    ) -> "_aws_fsx_fc5af96b.SnapmirrorRelationshipReference":
+        '''A reference to a SnapmirrorRelationship resource.'''
+        return typing.cast("_aws_fsx_fc5af96b.SnapmirrorRelationshipReference", jsii.get(self, "snapmirrorRelationshipRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="destination")
+    def destination(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorRelationship.DestinationProperty"]:
+        '''The destination of the SnapMirror relationship.'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorRelationship.DestinationProperty"], jsii.get(self, "destination"))
+
+    @destination.setter
+    def destination(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorRelationship.DestinationProperty"],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__fa0257b15375b81126d81f23cdde1339ee1bd57068fbbe96b3ba1a043695c774)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "destination", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="source")
+    def source(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorRelationship.SourceProperty"]:
+        '''The source of the SnapMirror relationship.'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorRelationship.SourceProperty"], jsii.get(self, "source"))
+
+    @source.setter
+    def source(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorRelationship.SourceProperty"],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__5953262b2092431d3946b421e398b91dc14def024e8c63c2ed42ab032434c069)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "source", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="policyId")
+    def policy_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the SnapMirror policy for the relationship.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "policyId"))
+
+    @policy_id.setter
+    def policy_id(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c3fb2ff10c5d8b74308360325094759b970acab325438e262260df8bb8a89e89)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "policyId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''A list of tags to apply to the SnapMirror relationship, with a maximum of 50 tags.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__06dd23b53c916db51b5243a709c567b55a7fba11ca314710e6ca4a05db798dcf)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="throttleInKbps")
+    def throttle_in_kbps(self) -> typing.Optional[jsii.Number]:
+        '''The maximum transfer throughput in kilobytes per second.'''
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "throttleInKbps"))
+
+    @throttle_in_kbps.setter
+    def throttle_in_kbps(self, value: typing.Optional[jsii.Number]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9c32eb041f90d96ce8dbb74a66b5e51176711561a9b0e1a344e9c50aab78497d)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "throttleInKbps", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="transferSchedule")
+    def transfer_schedule(self) -> typing.Optional[builtins.str]:
+        '''The name of the ONTAP job schedule for transfers.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "transferSchedule"))
+
+    @transfer_schedule.setter
+    def transfer_schedule(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f64d66ebb43dd4c68e33e099ba6881b106a49264e0f46deb016be8c4e3ca83fd)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "transferSchedule", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_fsx.CfnSnapmirrorRelationship.DestinationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"volume_id": "volumeId", "path": "path"},
+    )
+    class DestinationProperty:
+        def __init__(
+            self,
+            *,
+            volume_id: builtins.str,
+            path: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The destination of the SnapMirror relationship.
+
+            :param volume_id: The ID of the destination volume. It must be a data-protection (DP) volume.
+            :param path: The destination volume, as :.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapmirrorrelationship-destination.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_fsx as fsx
+                
+                destination_property = fsx.CfnSnapmirrorRelationship.DestinationProperty(
+                    volume_id="volumeId",
+                
+                    # the properties below are optional
+                    path="path"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__b3d8da21498eed4dd2d402accdfad27a6990eb758c724c366ee2c4f2a83681c1)
+                check_type(argname="argument volume_id", value=volume_id, expected_type=type_hints["volume_id"])
+                check_type(argname="argument path", value=path, expected_type=type_hints["path"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "volume_id": volume_id,
+            }
+            if path is not None:
+                self._values["path"] = path
+
+        @builtins.property
+        def volume_id(self) -> builtins.str:
+            '''The ID of the destination volume.
+
+            It must be a data-protection (DP) volume.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapmirrorrelationship-destination.html#cfn-fsx-snapmirrorrelationship-destination-volumeid
+            '''
+            result = self._values.get("volume_id")
+            assert result is not None, "Required property 'volume_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def path(self) -> typing.Optional[builtins.str]:
+            '''The destination volume, as :.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapmirrorrelationship-destination.html#cfn-fsx-snapmirrorrelationship-destination-path
+            '''
+            result = self._values.get("path")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DestinationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_fsx.CfnSnapmirrorRelationship.SourceProperty",
+        jsii_struct_bases=[],
+        name_mapping={"path": "path"},
+    )
+    class SourceProperty:
+        def __init__(self, *, path: builtins.str) -> None:
+            '''The source of the SnapMirror relationship.
+
+            :param path: The source volume, as :. For a source on the destination SVM, use that SVM's name. For a source on a peered SVM, use the peer SVM name or its local alias, as seen from the destination SVM.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapmirrorrelationship-source.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_fsx as fsx
+                
+                source_property = fsx.CfnSnapmirrorRelationship.SourceProperty(
+                    path="path"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__92632835dfb394665bfbcc8dbe7bc207e23c4508f9135f42dd1387a6e22eb252)
+                check_type(argname="argument path", value=path, expected_type=type_hints["path"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "path": path,
+            }
+
+        @builtins.property
+        def path(self) -> builtins.str:
+            '''The source volume, as :.
+
+            For a source on the destination SVM, use that SVM's name. For a source on a peered SVM, use the peer SVM name or its local alias, as seen from the destination SVM.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapmirrorrelationship-source.html#cfn-fsx-snapmirrorrelationship-source-path
+            '''
+            result = self._values.get("path")
+            assert result is not None, "Required property 'path' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SourceProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_fsx.CfnSnapmirrorRelationshipProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "destination": "destination",
+        "source": "source",
+        "policy_id": "policyId",
+        "tags": "tags",
+        "throttle_in_kbps": "throttleInKbps",
+        "transfer_schedule": "transferSchedule",
+    },
+)
+class CfnSnapmirrorRelationshipProps:
+    def __init__(
+        self,
+        *,
+        destination: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSnapmirrorRelationship.DestinationProperty", typing.Dict[builtins.str, typing.Any]]],
+        source: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSnapmirrorRelationship.SourceProperty", typing.Dict[builtins.str, typing.Any]]],
+        policy_id: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+        throttle_in_kbps: typing.Optional[jsii.Number] = None,
+        transfer_schedule: typing.Optional[builtins.str] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnSnapmirrorRelationship``.
+
+        :param destination: The destination of the SnapMirror relationship.
+        :param source: The source of the SnapMirror relationship.
+        :param policy_id: The ID of the SnapMirror policy for the relationship. Omit to use the ONTAP default policy for the destination. After it is set, it can be changed but not removed; removing it from the template leaves the current policy.
+        :param tags: A list of tags to apply to the SnapMirror relationship, with a maximum of 50 tags.
+        :param throttle_in_kbps: The maximum transfer throughput in kilobytes per second. 0 means unlimited. Removing it from the template sets it back to 0 (unlimited).
+        :param transfer_schedule: The name of the ONTAP job schedule for transfers. Overrides the policy transfer schedule. After it is set, it can be changed but not removed; removing it from the template leaves the current schedule.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorrelationship.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_fsx as fsx
+            
+            cfn_snapmirror_relationship_props = fsx.CfnSnapmirrorRelationshipProps(
+                destination=fsx.CfnSnapmirrorRelationship.DestinationProperty(
+                    volume_id="volumeId",
+            
+                    # the properties below are optional
+                    path="path"
+                ),
+                source=fsx.CfnSnapmirrorRelationship.SourceProperty(
+                    path="path"
+                ),
+            
+                # the properties below are optional
+                policy_id="policyId",
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )],
+                throttle_in_kbps=123,
+                transfer_schedule="transferSchedule"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__aa2ede36bd59322b5637c4711ae9f45efef5528e061abbf839d36ef4c89742eb)
+            check_type(argname="argument destination", value=destination, expected_type=type_hints["destination"])
+            check_type(argname="argument source", value=source, expected_type=type_hints["source"])
+            check_type(argname="argument policy_id", value=policy_id, expected_type=type_hints["policy_id"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+            check_type(argname="argument throttle_in_kbps", value=throttle_in_kbps, expected_type=type_hints["throttle_in_kbps"])
+            check_type(argname="argument transfer_schedule", value=transfer_schedule, expected_type=type_hints["transfer_schedule"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "destination": destination,
+            "source": source,
+        }
+        if policy_id is not None:
+            self._values["policy_id"] = policy_id
+        if tags is not None:
+            self._values["tags"] = tags
+        if throttle_in_kbps is not None:
+            self._values["throttle_in_kbps"] = throttle_in_kbps
+        if transfer_schedule is not None:
+            self._values["transfer_schedule"] = transfer_schedule
+
+    @builtins.property
+    def destination(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorRelationship.DestinationProperty"]:
+        '''The destination of the SnapMirror relationship.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorrelationship.html#cfn-fsx-snapmirrorrelationship-destination
+        '''
+        result = self._values.get("destination")
+        assert result is not None, "Required property 'destination' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorRelationship.DestinationProperty"], result)
+
+    @builtins.property
+    def source(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorRelationship.SourceProperty"]:
+        '''The source of the SnapMirror relationship.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorrelationship.html#cfn-fsx-snapmirrorrelationship-source
+        '''
+        result = self._values.get("source")
+        assert result is not None, "Required property 'source' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapmirrorRelationship.SourceProperty"], result)
+
+    @builtins.property
+    def policy_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the SnapMirror policy for the relationship.
+
+        Omit to use the ONTAP default policy for the destination. After it is set, it can be changed but not removed; removing it from the template leaves the current policy.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorrelationship.html#cfn-fsx-snapmirrorrelationship-policyid
+        '''
+        result = self._values.get("policy_id")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''A list of tags to apply to the SnapMirror relationship, with a maximum of 50 tags.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorrelationship.html#cfn-fsx-snapmirrorrelationship-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    @builtins.property
+    def throttle_in_kbps(self) -> typing.Optional[jsii.Number]:
+        '''The maximum transfer throughput in kilobytes per second.
+
+        0 means unlimited. Removing it from the template sets it back to 0 (unlimited).
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorrelationship.html#cfn-fsx-snapmirrorrelationship-throttleinkbps
+        '''
+        result = self._values.get("throttle_in_kbps")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def transfer_schedule(self) -> typing.Optional[builtins.str]:
+        '''The name of the ONTAP job schedule for transfers.
+
+        Overrides the policy transfer schedule. After it is set, it can be changed but not removed; removing it from the template leaves the current schedule.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapmirrorrelationship.html#cfn-fsx-snapmirrorrelationship-transferschedule
+        '''
+        result = self._values.get("transfer_schedule")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnSnapmirrorRelationshipProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_fsx_fc5af96b.ISnapshotRef, _aws_cdk_0cae9daa.ITaggable)
 class CfnSnapshot(
     _aws_cdk_0cae9daa.CfnResource,
@@ -7285,6 +9079,671 @@ class CfnSnapshot(
             type_hints = cached_type_hints(_typecheckingstub__240c01330f696630f8aa879c03a1e67f9e74372d6432d08d7ec8fe84e6ad0a72)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "tagsRaw", value)
+
+
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_fsx_fc5af96b.ISnapshotPolicyRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnSnapshotPolicy(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_fsx.CfnSnapshotPolicy",
+):
+    '''Creates an Amazon FSx for NetApp ONTAP snapshot policy.
+
+    A snapshot policy defines up to five schedules that automatically create and retain volume snapshots. A snapshot policy is scoped either to a file system or to a storage virtual machine (SVM).
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapshotpolicy.html
+    :cloudformationResource: AWS::FSx::SnapshotPolicy
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_fsx as fsx
+        
+        cfn_snapshot_policy = fsx.CfnSnapshotPolicy(self, "MyCfnSnapshotPolicy",
+            name="name",
+            schedules=[fsx.CfnSnapshotPolicy.SnapshotPolicyScheduleProperty(
+                count=123,
+                name="name",
+        
+                # the properties below are optional
+                prefix="prefix",
+                retention_period=fsx.CfnSnapshotPolicy.SnapshotPolicyRetentionPeriodProperty(
+                    type="type",
+        
+                    # the properties below are optional
+                    value=123
+                ),
+                snapmirror_label="snapmirrorLabel"
+            )],
+        
+            # the properties below are optional
+            enabled=False,
+            file_system_id="fileSystemId",
+            storage_virtual_machine_id="storageVirtualMachineId",
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        name: builtins.str,
+        schedules: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSnapshotPolicy.SnapshotPolicyScheduleProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        file_system_id: typing.Optional[builtins.str] = None,
+        storage_virtual_machine_id: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::FSx::SnapshotPolicy``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param name: The name of the snapshot policy.
+        :param schedules: The schedules of the snapshot policy. Each schedule creates snapshots on a named ONTAP job schedule and retains a maximum number of them.
+        :param enabled: Whether the snapshot policy is enabled. A disabled policy doesn't create snapshots. If you remove this property from the template, a stack update keeps the current value.
+        :param file_system_id: The ID of the FSx for ONTAP file system on which to create a file system-scoped snapshot policy. Specify exactly one of FileSystemId or StorageVirtualMachineId.
+        :param storage_virtual_machine_id: The ID of the storage virtual machine (SVM) on which to create an SVM-scoped snapshot policy. Specify exactly one of FileSystemId or StorageVirtualMachineId.
+        :param tags: A list of tags to apply to the snapshot policy, with a maximum of 50 tags.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6ec5cf74bb6b59918cd6b71578eabdd17af0ed38098a10321cf9e13395805d33)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnSnapshotPolicyProps(
+            name=name,
+            schedules=schedules,
+            enabled=enabled,
+            file_system_id=file_system_id,
+            storage_virtual_machine_id=storage_virtual_machine_id,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="isCfnSnapshotPolicy")
+    @builtins.classmethod
+    def is_cfn_snapshot_policy(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnSnapshotPolicy.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0bc8ede60557abc1a203683943174214557e8eb2cabac31996f78678033fe436)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnSnapshotPolicy", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__bb6dc275651307ebe75e17d9cc83b11b8a3969853c766f93f3f5cec3b85057e1)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d2513c1a3e88cbdae516e8a16e8f356efd1dc4d2a4f3730f4632c64dedb851f4)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrLifecycle")
+    def attr_lifecycle(self) -> builtins.str:
+        '''The lifecycle status of the snapshot policy.
+
+        :cloudformationAttribute: Lifecycle
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrLifecycle"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrResourceArn")
+    def attr_resource_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the snapshot policy.
+
+        :cloudformationAttribute: ResourceARN
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrResourceArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrScope")
+    def attr_scope(self) -> builtins.str:
+        '''Whether the snapshot policy is scoped to a file system or to an SVM.
+
+        :cloudformationAttribute: Scope
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrScope"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrSnapshotPolicyId")
+    def attr_snapshot_policy_id(self) -> builtins.str:
+        '''The system-generated, unique ID of the snapshot policy.
+
+        :cloudformationAttribute: SnapshotPolicyId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrSnapshotPolicyId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUuid")
+    def attr_uuid(self) -> builtins.str:
+        '''The UUID of the snapshot policy in ONTAP.
+
+        :cloudformationAttribute: UUID
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrUuid"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="snapshotPolicyRef")
+    def snapshot_policy_ref(self) -> "_aws_fsx_fc5af96b.SnapshotPolicyReference":
+        '''A reference to a SnapshotPolicy resource.'''
+        return typing.cast("_aws_fsx_fc5af96b.SnapshotPolicyReference", jsii.get(self, "snapshotPolicyRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="name")
+    def name(self) -> builtins.str:
+        '''The name of the snapshot policy.'''
+        return typing.cast(builtins.str, jsii.get(self, "name"))
+
+    @name.setter
+    def name(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__3cf2f492b121d579eb884f7d8de27fd666c2b945383d38100e479fc55f890eaa)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "name", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="schedules")
+    def schedules(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapshotPolicy.SnapshotPolicyScheduleProperty"]]]:
+        '''The schedules of the snapshot policy.'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapshotPolicy.SnapshotPolicyScheduleProperty"]]], jsii.get(self, "schedules"))
+
+    @schedules.setter
+    def schedules(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapshotPolicy.SnapshotPolicyScheduleProperty"]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__dfb8ab6de79e35a0b9cc46bd91bad25413b700b79bb5a984143254978c093502)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "schedules", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="enabled")
+    def enabled(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Whether the snapshot policy is enabled.'''
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], jsii.get(self, "enabled"))
+
+    @enabled.setter
+    def enabled(
+        self,
+        value: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__564e94a8181df5b052f9ae76624ff165c32bd70ab3d0a224ce5d65c0b710f6ef)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "enabled", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="fileSystemId")
+    def file_system_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the FSx for ONTAP file system on which to create a file system-scoped snapshot policy.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "fileSystemId"))
+
+    @file_system_id.setter
+    def file_system_id(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8dc7229d8e0166027d91c8f709f5536d67f5dbf1bc2d1c1897f125939df82a3b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "fileSystemId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="storageVirtualMachineId")
+    def storage_virtual_machine_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the storage virtual machine (SVM) on which to create an SVM-scoped snapshot policy.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "storageVirtualMachineId"))
+
+    @storage_virtual_machine_id.setter
+    def storage_virtual_machine_id(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__15fa5b5016608336e2a903b90c75700adbe1782666d5496dd1404c07ea741271)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "storageVirtualMachineId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''A list of tags to apply to the snapshot policy, with a maximum of 50 tags.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__cef73a049358f833c38acc9cd70a39321240657606370e8a1c8e3f4355e0d7a8)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_fsx.CfnSnapshotPolicy.SnapshotPolicyRetentionPeriodProperty",
+        jsii_struct_bases=[],
+        name_mapping={"type": "type", "value": "value"},
+    )
+    class SnapshotPolicyRetentionPeriodProperty:
+        def __init__(
+            self,
+            *,
+            type: builtins.str,
+            value: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''How long to retain snapshots created by a schedule.
+
+            :param type: The unit of the retention period, or INFINITE to retain snapshots indefinitely.
+            :param value: The length of the retention period, in the unit given by Type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapshotpolicy-snapshotpolicyretentionperiod.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_fsx as fsx
+                
+                snapshot_policy_retention_period_property = fsx.CfnSnapshotPolicy.SnapshotPolicyRetentionPeriodProperty(
+                    type="type",
+                
+                    # the properties below are optional
+                    value=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__8ebb1ee76ab450c97bf8a1a99ddf0d91df993fc7e90f49005eb3fdf5d77c0684)
+                check_type(argname="argument type", value=type, expected_type=type_hints["type"])
+                check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "type": type,
+            }
+            if value is not None:
+                self._values["value"] = value
+
+        @builtins.property
+        def type(self) -> builtins.str:
+            '''The unit of the retention period, or INFINITE to retain snapshots indefinitely.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapshotpolicy-snapshotpolicyretentionperiod.html#cfn-fsx-snapshotpolicy-snapshotpolicyretentionperiod-type
+            '''
+            result = self._values.get("type")
+            assert result is not None, "Required property 'type' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def value(self) -> typing.Optional[jsii.Number]:
+            '''The length of the retention period, in the unit given by Type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapshotpolicy-snapshotpolicyretentionperiod.html#cfn-fsx-snapshotpolicy-snapshotpolicyretentionperiod-value
+            '''
+            result = self._values.get("value")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SnapshotPolicyRetentionPeriodProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_fsx.CfnSnapshotPolicy.SnapshotPolicyScheduleProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "count": "count",
+            "name": "name",
+            "prefix": "prefix",
+            "retention_period": "retentionPeriod",
+            "snapmirror_label": "snapmirrorLabel",
+        },
+    )
+    class SnapshotPolicyScheduleProperty:
+        def __init__(
+            self,
+            *,
+            count: jsii.Number,
+            name: builtins.str,
+            prefix: typing.Optional[builtins.str] = None,
+            retention_period: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSnapshotPolicy.SnapshotPolicyRetentionPeriodProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            snapmirror_label: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''A schedule within a snapshot policy.
+
+            :param count: The maximum number of snapshots to retain for this schedule.
+            :param name: The name of the ONTAP job schedule that triggers snapshot creation, for example hourly, daily, or weekly.
+            :param prefix: The prefix applied to the names of snapshots created by this schedule.
+            :param retention_period: How long to retain snapshots created by a schedule.
+            :param snapmirror_label: The SnapMirror label applied to snapshots created by this schedule. SnapMirror policies use this label to select snapshots to replicate.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapshotpolicy-snapshotpolicyschedule.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_fsx as fsx
+                
+                snapshot_policy_schedule_property = fsx.CfnSnapshotPolicy.SnapshotPolicyScheduleProperty(
+                    count=123,
+                    name="name",
+                
+                    # the properties below are optional
+                    prefix="prefix",
+                    retention_period=fsx.CfnSnapshotPolicy.SnapshotPolicyRetentionPeriodProperty(
+                        type="type",
+                
+                        # the properties below are optional
+                        value=123
+                    ),
+                    snapmirror_label="snapmirrorLabel"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__620076070134c8b9bd224d982c3a7b3c7571cd18fa9aaaec3bb236b2e706c506)
+                check_type(argname="argument count", value=count, expected_type=type_hints["count"])
+                check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+                check_type(argname="argument prefix", value=prefix, expected_type=type_hints["prefix"])
+                check_type(argname="argument retention_period", value=retention_period, expected_type=type_hints["retention_period"])
+                check_type(argname="argument snapmirror_label", value=snapmirror_label, expected_type=type_hints["snapmirror_label"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "count": count,
+                "name": name,
+            }
+            if prefix is not None:
+                self._values["prefix"] = prefix
+            if retention_period is not None:
+                self._values["retention_period"] = retention_period
+            if snapmirror_label is not None:
+                self._values["snapmirror_label"] = snapmirror_label
+
+        @builtins.property
+        def count(self) -> jsii.Number:
+            '''The maximum number of snapshots to retain for this schedule.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapshotpolicy-snapshotpolicyschedule.html#cfn-fsx-snapshotpolicy-snapshotpolicyschedule-count
+            '''
+            result = self._values.get("count")
+            assert result is not None, "Required property 'count' is missing"
+            return typing.cast(jsii.Number, result)
+
+        @builtins.property
+        def name(self) -> builtins.str:
+            '''The name of the ONTAP job schedule that triggers snapshot creation, for example hourly, daily, or weekly.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapshotpolicy-snapshotpolicyschedule.html#cfn-fsx-snapshotpolicy-snapshotpolicyschedule-name
+            '''
+            result = self._values.get("name")
+            assert result is not None, "Required property 'name' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def prefix(self) -> typing.Optional[builtins.str]:
+            '''The prefix applied to the names of snapshots created by this schedule.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapshotpolicy-snapshotpolicyschedule.html#cfn-fsx-snapshotpolicy-snapshotpolicyschedule-prefix
+            '''
+            result = self._values.get("prefix")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def retention_period(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapshotPolicy.SnapshotPolicyRetentionPeriodProperty"]]:
+            '''How long to retain snapshots created by a schedule.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapshotpolicy-snapshotpolicyschedule.html#cfn-fsx-snapshotpolicy-snapshotpolicyschedule-retentionperiod
+            '''
+            result = self._values.get("retention_period")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapshotPolicy.SnapshotPolicyRetentionPeriodProperty"]], result)
+
+        @builtins.property
+        def snapmirror_label(self) -> typing.Optional[builtins.str]:
+            '''The SnapMirror label applied to snapshots created by this schedule.
+
+            SnapMirror policies use this label to select snapshots to replicate.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-snapshotpolicy-snapshotpolicyschedule.html#cfn-fsx-snapshotpolicy-snapshotpolicyschedule-snapmirrorlabel
+            '''
+            result = self._values.get("snapmirror_label")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SnapshotPolicyScheduleProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_fsx.CfnSnapshotPolicyProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "name": "name",
+        "schedules": "schedules",
+        "enabled": "enabled",
+        "file_system_id": "fileSystemId",
+        "storage_virtual_machine_id": "storageVirtualMachineId",
+        "tags": "tags",
+    },
+)
+class CfnSnapshotPolicyProps:
+    def __init__(
+        self,
+        *,
+        name: builtins.str,
+        schedules: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSnapshotPolicy.SnapshotPolicyScheduleProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        file_system_id: typing.Optional[builtins.str] = None,
+        storage_virtual_machine_id: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnSnapshotPolicy``.
+
+        :param name: The name of the snapshot policy.
+        :param schedules: The schedules of the snapshot policy. Each schedule creates snapshots on a named ONTAP job schedule and retains a maximum number of them.
+        :param enabled: Whether the snapshot policy is enabled. A disabled policy doesn't create snapshots. If you remove this property from the template, a stack update keeps the current value.
+        :param file_system_id: The ID of the FSx for ONTAP file system on which to create a file system-scoped snapshot policy. Specify exactly one of FileSystemId or StorageVirtualMachineId.
+        :param storage_virtual_machine_id: The ID of the storage virtual machine (SVM) on which to create an SVM-scoped snapshot policy. Specify exactly one of FileSystemId or StorageVirtualMachineId.
+        :param tags: A list of tags to apply to the snapshot policy, with a maximum of 50 tags.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapshotpolicy.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_fsx as fsx
+            
+            cfn_snapshot_policy_props = fsx.CfnSnapshotPolicyProps(
+                name="name",
+                schedules=[fsx.CfnSnapshotPolicy.SnapshotPolicyScheduleProperty(
+                    count=123,
+                    name="name",
+            
+                    # the properties below are optional
+                    prefix="prefix",
+                    retention_period=fsx.CfnSnapshotPolicy.SnapshotPolicyRetentionPeriodProperty(
+                        type="type",
+            
+                        # the properties below are optional
+                        value=123
+                    ),
+                    snapmirror_label="snapmirrorLabel"
+                )],
+            
+                # the properties below are optional
+                enabled=False,
+                file_system_id="fileSystemId",
+                storage_virtual_machine_id="storageVirtualMachineId",
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__265dd23ca90a714c2d35f56152aaf88200d68c235647c7cf0cc294797ebbe655)
+            check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+            check_type(argname="argument schedules", value=schedules, expected_type=type_hints["schedules"])
+            check_type(argname="argument enabled", value=enabled, expected_type=type_hints["enabled"])
+            check_type(argname="argument file_system_id", value=file_system_id, expected_type=type_hints["file_system_id"])
+            check_type(argname="argument storage_virtual_machine_id", value=storage_virtual_machine_id, expected_type=type_hints["storage_virtual_machine_id"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "name": name,
+            "schedules": schedules,
+        }
+        if enabled is not None:
+            self._values["enabled"] = enabled
+        if file_system_id is not None:
+            self._values["file_system_id"] = file_system_id
+        if storage_virtual_machine_id is not None:
+            self._values["storage_virtual_machine_id"] = storage_virtual_machine_id
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def name(self) -> builtins.str:
+        '''The name of the snapshot policy.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapshotpolicy.html#cfn-fsx-snapshotpolicy-name
+        '''
+        result = self._values.get("name")
+        assert result is not None, "Required property 'name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def schedules(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapshotPolicy.SnapshotPolicyScheduleProperty"]]]:
+        '''The schedules of the snapshot policy.
+
+        Each schedule creates snapshots on a named ONTAP job schedule and retains a maximum number of them.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapshotpolicy.html#cfn-fsx-snapshotpolicy-schedules
+        '''
+        result = self._values.get("schedules")
+        assert result is not None, "Required property 'schedules' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSnapshotPolicy.SnapshotPolicyScheduleProperty"]]], result)
+
+    @builtins.property
+    def enabled(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Whether the snapshot policy is enabled.
+
+        A disabled policy doesn't create snapshots. If you remove this property from the template, a stack update keeps the current value.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapshotpolicy.html#cfn-fsx-snapshotpolicy-enabled
+        '''
+        result = self._values.get("enabled")
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+    @builtins.property
+    def file_system_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the FSx for ONTAP file system on which to create a file system-scoped snapshot policy.
+
+        Specify exactly one of FileSystemId or StorageVirtualMachineId.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapshotpolicy.html#cfn-fsx-snapshotpolicy-filesystemid
+        '''
+        result = self._values.get("file_system_id")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def storage_virtual_machine_id(self) -> typing.Optional[builtins.str]:
+        '''The ID of the storage virtual machine (SVM) on which to create an SVM-scoped snapshot policy.
+
+        Specify exactly one of FileSystemId or StorageVirtualMachineId.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapshotpolicy.html#cfn-fsx-snapshotpolicy-storagevirtualmachineid
+        '''
+        result = self._values.get("storage_virtual_machine_id")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''A list of tags to apply to the snapshot policy, with a maximum of 50 tags.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-snapshotpolicy.html#cfn-fsx-snapshotpolicy-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnSnapshotPolicyProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
 
 
 @jsii.data_type(
@@ -7911,6 +10370,432 @@ class CfnStorageVirtualMachine(
             )
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_fsx_fc5af96b.IStorageVirtualMachinePeerRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnStorageVirtualMachinePeer(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_fsx.CfnStorageVirtualMachinePeer",
+):
+    '''Creates an Amazon FSx for NetApp ONTAP storage virtual machine (SVM) peer relationship.
+
+    SVM peering lets two SVMs, in the same file system or in peered file systems, use each other for SnapMirror replication and other applications.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-storagevirtualmachinepeer.html
+    :cloudformationResource: AWS::FSx::StorageVirtualMachinePeer
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_fsx as fsx
+        
+        cfn_storage_virtual_machine_peer = fsx.CfnStorageVirtualMachinePeer(self, "MyCfnStorageVirtualMachinePeer",
+            applications=["applications"],
+            peer_svm_name="peerSvmName",
+            storage_virtual_machine_id="storageVirtualMachineId",
+        
+            # the properties below are optional
+            peer_cluster_name="peerClusterName",
+            peer_svm_alias="peerSvmAlias",
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        applications: typing.Sequence[builtins.str],
+        peer_svm_name: builtins.str,
+        storage_virtual_machine_id: builtins.str,
+        peer_cluster_name: typing.Optional[builtins.str] = None,
+        peer_svm_alias: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::FSx::StorageVirtualMachinePeer``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param applications: The applications that can use the peer relationship, at least one.
+        :param peer_svm_name: The name of the SVM to peer with, as it is known in ONTAP on the peer cluster.
+        :param storage_virtual_machine_id: The ID of the local storage virtual machine (SVM) that initiates the peer relationship.
+        :param peer_cluster_name: The ONTAP name of the peer cluster. Omit to peer with an SVM on the same file system. A cross-cluster peer requires a cluster peer with that cluster.
+        :param peer_svm_alias: A local alias for the peer SVM. Use an alias when the peer SVM has the same name as a local SVM. After it is set, it can be changed but not removed; removing it from the template leaves the current alias.
+        :param tags: A list of tags to apply to the SVM peer relationship, with a maximum of 50 tags.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f671225120cb88f5d38d7113252eb3abf7e4903e3e7919fd8acb58d7ec8eeada)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnStorageVirtualMachinePeerProps(
+            applications=applications,
+            peer_svm_name=peer_svm_name,
+            storage_virtual_machine_id=storage_virtual_machine_id,
+            peer_cluster_name=peer_cluster_name,
+            peer_svm_alias=peer_svm_alias,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="isCfnStorageVirtualMachinePeer")
+    @builtins.classmethod
+    def is_cfn_storage_virtual_machine_peer(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnStorageVirtualMachinePeer.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4b34b689cdb398f78192b98fddc5fdb81d0fc535c2cdb4f149f779ee208dea82)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnStorageVirtualMachinePeer", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__772cd357006731ef92679c646bf6542a74a23c9a33b59b74d80236c86fd0fb25)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__3104262b794b77ec914e78e44bb894307054dd42fea5373eb69b3d84640e412c)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrFileSystemId")
+    def attr_file_system_id(self) -> builtins.str:
+        '''The ID of the file system that contains the local SVM.
+
+        :cloudformationAttribute: FileSystemId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrFileSystemId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrLifecycle")
+    def attr_lifecycle(self) -> builtins.str:
+        '''The lifecycle status of the SVM peer relationship.
+
+        :cloudformationAttribute: Lifecycle
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrLifecycle"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrResourceArn")
+    def attr_resource_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the SVM peer relationship.
+
+        :cloudformationAttribute: ResourceARN
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrResourceArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrState")
+    def attr_state(self) -> builtins.str:
+        '''The state of the peer relationship in ONTAP.
+
+        :cloudformationAttribute: State
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrState"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStorageVirtualMachinePeerId")
+    def attr_storage_virtual_machine_peer_id(self) -> builtins.str:
+        '''The system-generated, unique ID of the SVM peer relationship.
+
+        :cloudformationAttribute: StorageVirtualMachinePeerId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrStorageVirtualMachinePeerId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUuid")
+    def attr_uuid(self) -> builtins.str:
+        '''The ONTAP UUID of the SVM peer relationship.
+
+        :cloudformationAttribute: UUID
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrUuid"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="storageVirtualMachinePeerRef")
+    def storage_virtual_machine_peer_ref(
+        self,
+    ) -> "_aws_fsx_fc5af96b.StorageVirtualMachinePeerReference":
+        '''A reference to a StorageVirtualMachinePeer resource.'''
+        return typing.cast("_aws_fsx_fc5af96b.StorageVirtualMachinePeerReference", jsii.get(self, "storageVirtualMachinePeerRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="applications")
+    def applications(self) -> typing.List[builtins.str]:
+        '''The applications that can use the peer relationship, at least one.'''
+        return typing.cast(typing.List[builtins.str], jsii.get(self, "applications"))
+
+    @applications.setter
+    def applications(self, value: typing.List[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__87f95054453f084f0eb800965ab20def3745da6a8ae84f9fef8900d7100c1d28)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "applications", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="peerSvmName")
+    def peer_svm_name(self) -> builtins.str:
+        '''The name of the SVM to peer with, as it is known in ONTAP on the peer cluster.'''
+        return typing.cast(builtins.str, jsii.get(self, "peerSvmName"))
+
+    @peer_svm_name.setter
+    def peer_svm_name(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9f45b94e68bfcaeb47128428b32ac0f0270fca1a427d22914008371072a1c466)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "peerSvmName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="storageVirtualMachineId")
+    def storage_virtual_machine_id(self) -> builtins.str:
+        '''The ID of the local storage virtual machine (SVM) that initiates the peer relationship.'''
+        return typing.cast(builtins.str, jsii.get(self, "storageVirtualMachineId"))
+
+    @storage_virtual_machine_id.setter
+    def storage_virtual_machine_id(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__13a981b501ae6455dd53adcac9447bed8948d15a94365d19b8a56cbc7747e68a)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "storageVirtualMachineId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="peerClusterName")
+    def peer_cluster_name(self) -> typing.Optional[builtins.str]:
+        '''The ONTAP name of the peer cluster.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "peerClusterName"))
+
+    @peer_cluster_name.setter
+    def peer_cluster_name(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e3640636b05f2c1f8a23c61e91491cad953bf7168de8af99498d39bba41d5b95)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "peerClusterName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="peerSvmAlias")
+    def peer_svm_alias(self) -> typing.Optional[builtins.str]:
+        '''A local alias for the peer SVM.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "peerSvmAlias"))
+
+    @peer_svm_alias.setter
+    def peer_svm_alias(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f4dc282ade106472725df58c4034d05f3263eafa5897cbaf343b20e3d32e95ea)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "peerSvmAlias", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''A list of tags to apply to the SVM peer relationship, with a maximum of 50 tags.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7fd5d638abd185d66a6fc96d2c28dae3a309a3aab6793b5d85ad6eaaef679d3b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_fsx.CfnStorageVirtualMachinePeerProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "applications": "applications",
+        "peer_svm_name": "peerSvmName",
+        "storage_virtual_machine_id": "storageVirtualMachineId",
+        "peer_cluster_name": "peerClusterName",
+        "peer_svm_alias": "peerSvmAlias",
+        "tags": "tags",
+    },
+)
+class CfnStorageVirtualMachinePeerProps:
+    def __init__(
+        self,
+        *,
+        applications: typing.Sequence[builtins.str],
+        peer_svm_name: builtins.str,
+        storage_virtual_machine_id: builtins.str,
+        peer_cluster_name: typing.Optional[builtins.str] = None,
+        peer_svm_alias: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnStorageVirtualMachinePeer``.
+
+        :param applications: The applications that can use the peer relationship, at least one.
+        :param peer_svm_name: The name of the SVM to peer with, as it is known in ONTAP on the peer cluster.
+        :param storage_virtual_machine_id: The ID of the local storage virtual machine (SVM) that initiates the peer relationship.
+        :param peer_cluster_name: The ONTAP name of the peer cluster. Omit to peer with an SVM on the same file system. A cross-cluster peer requires a cluster peer with that cluster.
+        :param peer_svm_alias: A local alias for the peer SVM. Use an alias when the peer SVM has the same name as a local SVM. After it is set, it can be changed but not removed; removing it from the template leaves the current alias.
+        :param tags: A list of tags to apply to the SVM peer relationship, with a maximum of 50 tags.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-storagevirtualmachinepeer.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_fsx as fsx
+            
+            cfn_storage_virtual_machine_peer_props = fsx.CfnStorageVirtualMachinePeerProps(
+                applications=["applications"],
+                peer_svm_name="peerSvmName",
+                storage_virtual_machine_id="storageVirtualMachineId",
+            
+                # the properties below are optional
+                peer_cluster_name="peerClusterName",
+                peer_svm_alias="peerSvmAlias",
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c57f6e35e1ae80ce163855aaafab2c2614a68082b2fee5ae6e30b9a479b4be28)
+            check_type(argname="argument applications", value=applications, expected_type=type_hints["applications"])
+            check_type(argname="argument peer_svm_name", value=peer_svm_name, expected_type=type_hints["peer_svm_name"])
+            check_type(argname="argument storage_virtual_machine_id", value=storage_virtual_machine_id, expected_type=type_hints["storage_virtual_machine_id"])
+            check_type(argname="argument peer_cluster_name", value=peer_cluster_name, expected_type=type_hints["peer_cluster_name"])
+            check_type(argname="argument peer_svm_alias", value=peer_svm_alias, expected_type=type_hints["peer_svm_alias"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "applications": applications,
+            "peer_svm_name": peer_svm_name,
+            "storage_virtual_machine_id": storage_virtual_machine_id,
+        }
+        if peer_cluster_name is not None:
+            self._values["peer_cluster_name"] = peer_cluster_name
+        if peer_svm_alias is not None:
+            self._values["peer_svm_alias"] = peer_svm_alias
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def applications(self) -> typing.List[builtins.str]:
+        '''The applications that can use the peer relationship, at least one.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-storagevirtualmachinepeer.html#cfn-fsx-storagevirtualmachinepeer-applications
+        '''
+        result = self._values.get("applications")
+        assert result is not None, "Required property 'applications' is missing"
+        return typing.cast(typing.List[builtins.str], result)
+
+    @builtins.property
+    def peer_svm_name(self) -> builtins.str:
+        '''The name of the SVM to peer with, as it is known in ONTAP on the peer cluster.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-storagevirtualmachinepeer.html#cfn-fsx-storagevirtualmachinepeer-peersvmname
+        '''
+        result = self._values.get("peer_svm_name")
+        assert result is not None, "Required property 'peer_svm_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def storage_virtual_machine_id(self) -> builtins.str:
+        '''The ID of the local storage virtual machine (SVM) that initiates the peer relationship.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-storagevirtualmachinepeer.html#cfn-fsx-storagevirtualmachinepeer-storagevirtualmachineid
+        '''
+        result = self._values.get("storage_virtual_machine_id")
+        assert result is not None, "Required property 'storage_virtual_machine_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def peer_cluster_name(self) -> typing.Optional[builtins.str]:
+        '''The ONTAP name of the peer cluster.
+
+        Omit to peer with an SVM on the same file system. A cross-cluster peer requires a cluster peer with that cluster.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-storagevirtualmachinepeer.html#cfn-fsx-storagevirtualmachinepeer-peerclustername
+        '''
+        result = self._values.get("peer_cluster_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def peer_svm_alias(self) -> typing.Optional[builtins.str]:
+        '''A local alias for the peer SVM.
+
+        Use an alias when the peer SVM has the same name as a local SVM. After it is set, it can be changed but not removed; removing it from the template leaves the current alias.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-storagevirtualmachinepeer.html#cfn-fsx-storagevirtualmachinepeer-peersvmalias
+        '''
+        result = self._values.get("peer_svm_alias")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''A list of tags to apply to the SVM peer relationship, with a maximum of 50 tags.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-fsx-storagevirtualmachinepeer.html#cfn-fsx-storagevirtualmachinepeer-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnStorageVirtualMachinePeerProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_fsx.CfnStorageVirtualMachineProps",
     jsii_struct_bases=[],
@@ -8106,6 +10991,12 @@ class CfnVolume(
                 aggregate_configuration=fsx.CfnVolume.AggregateConfigurationProperty(
                     aggregates=["aggregates"],
                     constituents_per_aggregate=123
+                ),
+                clone_configuration=fsx.CfnVolume.CloneConfigurationProperty(
+                    parent_volume_id="parentVolumeId",
+        
+                    # the properties below are optional
+                    snapshot_id="snapshotId"
                 ),
                 copy_tags_to_backups="copyTagsToBackups",
                 junction_path="junctionPath",
@@ -8664,6 +11555,88 @@ class CfnVolume(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_fsx.CfnVolume.CloneConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "parent_volume_id": "parentVolumeId",
+            "snapshot_id": "snapshotId",
+        },
+    )
+    class CloneConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            parent_volume_id: builtins.str,
+            snapshot_id: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Creates the volume as an ONTAP FlexClone of an existing volume in the same SVM.
+
+            After the volume is created, changing or removing CloneConfiguration isn't supported: the update fails and the clone is unchanged.
+
+            :param parent_volume_id: The ID of the volume to clone. It must be in the same storage virtual machine (SVM) as the new volume.
+            :param snapshot_id: The ID of a snapshot of the parent volume to clone from. If you omit it, the clone is created from the parent volume's current state. Required when this volume's OntapVolumeType is DP (the parent volume must then also be DP).
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-volume-cloneconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_fsx as fsx
+                
+                clone_configuration_property = fsx.CfnVolume.CloneConfigurationProperty(
+                    parent_volume_id="parentVolumeId",
+                
+                    # the properties below are optional
+                    snapshot_id="snapshotId"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__97945de6af2d85cfa136fbcbb2f5ae448f5212638d2da75ff3af442eeafe9e49)
+                check_type(argname="argument parent_volume_id", value=parent_volume_id, expected_type=type_hints["parent_volume_id"])
+                check_type(argname="argument snapshot_id", value=snapshot_id, expected_type=type_hints["snapshot_id"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "parent_volume_id": parent_volume_id,
+            }
+            if snapshot_id is not None:
+                self._values["snapshot_id"] = snapshot_id
+
+        @builtins.property
+        def parent_volume_id(self) -> builtins.str:
+            '''The ID of the volume to clone.
+
+            It must be in the same storage virtual machine (SVM) as the new volume.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-volume-cloneconfiguration.html#cfn-fsx-volume-cloneconfiguration-parentvolumeid
+            '''
+            result = self._values.get("parent_volume_id")
+            assert result is not None, "Required property 'parent_volume_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def snapshot_id(self) -> typing.Optional[builtins.str]:
+            '''The ID of a snapshot of the parent volume to clone from.
+
+            If you omit it, the clone is created from the parent volume's current state. Required when this volume's OntapVolumeType is DP (the parent volume must then also be DP).
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-volume-cloneconfiguration.html#cfn-fsx-volume-cloneconfiguration-snapshotid
+            '''
+            result = self._values.get("snapshot_id")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CloneConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_fsx.CfnVolume.NfsExportsProperty",
         jsii_struct_bases=[],
         name_mapping={"client_configurations": "clientConfigurations"},
@@ -8730,6 +11703,7 @@ class CfnVolume(
         name_mapping={
             "storage_virtual_machine_id": "storageVirtualMachineId",
             "aggregate_configuration": "aggregateConfiguration",
+            "clone_configuration": "cloneConfiguration",
             "copy_tags_to_backups": "copyTagsToBackups",
             "junction_path": "junctionPath",
             "ontap_volume_type": "ontapVolumeType",
@@ -8749,6 +11723,7 @@ class CfnVolume(
             *,
             storage_virtual_machine_id: builtins.str,
             aggregate_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnVolume.AggregateConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            clone_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnVolume.CloneConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             copy_tags_to_backups: typing.Optional[builtins.str] = None,
             junction_path: typing.Optional[builtins.str] = None,
             ontap_volume_type: typing.Optional[builtins.str] = None,
@@ -8765,6 +11740,7 @@ class CfnVolume(
 
             :param storage_virtual_machine_id: Specifies the ONTAP SVM in which to create the volume.
             :param aggregate_configuration: Used to specify the configuration options for an FSx for ONTAP volume's storage aggregate or aggregates.
+            :param clone_configuration: Creates the volume as an ONTAP FlexClone of an existing volume in the same SVM. After the volume is created, changing or removing CloneConfiguration isn't supported: the update fails and the clone is unchanged.
             :param copy_tags_to_backups: A boolean flag indicating whether tags for the volume should be copied to backups. This value defaults to false. If it's set to true, all tags for the volume are copied to all automatic and user-initiated backups where the user doesn't specify tags. If this value is true, and you specify one or more tags, only the specified tags are copied to backups. If you specify one or more tags when creating a user-initiated backup, no tags are copied from the volume, regardless of this value.
             :param junction_path: Specifies the location in the SVM's namespace where the volume is mounted. This parameter is required. The ``JunctionPath`` must have a leading forward slash, such as ``/vol3`` .
             :param ontap_volume_type: Specifies the type of volume you are creating. Valid values are the following:. - ``RW`` specifies a read/write volume. ``RW`` is the default. - ``DP`` specifies a data-protection volume. A ``DP`` volume is read-only and can be used as the destination of a NetApp SnapMirror relationship. For more information, see `Volume types <https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/managing-volumes.html#volume-types>`_ in the Amazon FSx for NetApp ONTAP User Guide.
@@ -8793,6 +11769,12 @@ class CfnVolume(
                     aggregate_configuration=fsx.CfnVolume.AggregateConfigurationProperty(
                         aggregates=["aggregates"],
                         constituents_per_aggregate=123
+                    ),
+                    clone_configuration=fsx.CfnVolume.CloneConfigurationProperty(
+                        parent_volume_id="parentVolumeId",
+                
+                        # the properties below are optional
+                        snapshot_id="snapshotId"
                     ),
                     copy_tags_to_backups="copyTagsToBackups",
                     junction_path="junctionPath",
@@ -8847,6 +11829,7 @@ class CfnVolume(
                 type_hints = cached_type_hints(_typecheckingstub__c59057f0564a68f2e8b0856d1abaafd720a53334166b90e51d10188cfce02503)
                 check_type(argname="argument storage_virtual_machine_id", value=storage_virtual_machine_id, expected_type=type_hints["storage_virtual_machine_id"])
                 check_type(argname="argument aggregate_configuration", value=aggregate_configuration, expected_type=type_hints["aggregate_configuration"])
+                check_type(argname="argument clone_configuration", value=clone_configuration, expected_type=type_hints["clone_configuration"])
                 check_type(argname="argument copy_tags_to_backups", value=copy_tags_to_backups, expected_type=type_hints["copy_tags_to_backups"])
                 check_type(argname="argument junction_path", value=junction_path, expected_type=type_hints["junction_path"])
                 check_type(argname="argument ontap_volume_type", value=ontap_volume_type, expected_type=type_hints["ontap_volume_type"])
@@ -8863,6 +11846,8 @@ class CfnVolume(
             }
             if aggregate_configuration is not None:
                 self._values["aggregate_configuration"] = aggregate_configuration
+            if clone_configuration is not None:
+                self._values["clone_configuration"] = clone_configuration
             if copy_tags_to_backups is not None:
                 self._values["copy_tags_to_backups"] = copy_tags_to_backups
             if junction_path is not None:
@@ -8906,6 +11891,19 @@ class CfnVolume(
             '''
             result = self._values.get("aggregate_configuration")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVolume.AggregateConfigurationProperty"]], result)
+
+        @builtins.property
+        def clone_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVolume.CloneConfigurationProperty"]]:
+            '''Creates the volume as an ONTAP FlexClone of an existing volume in the same SVM.
+
+            After the volume is created, changing or removing CloneConfiguration isn't supported: the update fails and the clone is unchanged.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-fsx-volume-ontapconfiguration.html#cfn-fsx-volume-ontapconfiguration-cloneconfiguration
+            '''
+            result = self._values.get("clone_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVolume.CloneConfigurationProperty"]], result)
 
         @builtins.property
         def copy_tags_to_backups(self) -> typing.Optional[builtins.str]:
@@ -10015,6 +13013,12 @@ class CfnVolumeProps:
                     aggregate_configuration=fsx.CfnVolume.AggregateConfigurationProperty(
                         aggregates=["aggregates"],
                         constituents_per_aggregate=123
+                    ),
+                    clone_configuration=fsx.CfnVolume.CloneConfigurationProperty(
+                        parent_volume_id="parentVolumeId",
+            
+                        # the properties below are optional
+                        snapshot_id="snapshotId"
                     ),
                     copy_tags_to_backups="copyTagsToBackups",
                     junction_path="junctionPath",
@@ -11683,6 +14687,8 @@ class LustreFileSystem(
 __all__ = [
     "CfnBackup",
     "CfnBackupProps",
+    "CfnClusterPeer",
+    "CfnClusterPeerProps",
     "CfnDataRepositoryAssociation",
     "CfnDataRepositoryAssociationProps",
     "CfnFileCache",
@@ -11691,9 +14697,17 @@ __all__ = [
     "CfnFileSystemProps",
     "CfnS3AccessPointAttachment",
     "CfnS3AccessPointAttachmentProps",
+    "CfnSnapmirrorPolicy",
+    "CfnSnapmirrorPolicyProps",
+    "CfnSnapmirrorRelationship",
+    "CfnSnapmirrorRelationshipProps",
     "CfnSnapshot",
+    "CfnSnapshotPolicy",
+    "CfnSnapshotPolicyProps",
     "CfnSnapshotProps",
     "CfnStorageVirtualMachine",
+    "CfnStorageVirtualMachinePeer",
+    "CfnStorageVirtualMachinePeerProps",
     "CfnStorageVirtualMachineProps",
     "CfnVolume",
     "CfnVolumeProps",
@@ -11776,6 +14790,102 @@ def _typecheckingstub__e548506a383c06ad73d13db4f63ecf8995017492e16c79d51b28ff41b
 def _typecheckingstub__641796a18683e869138904002c3cb1c67680cde8bde1c7f1c10a9421468fd8f2(
     *,
     file_system_id: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a49954f1fab5226262213aad93f360193f761d1d70e639ea0c7904b249ed23cc(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    allowed_svm_mode: builtins.str,
+    file_system_id: builtins.str,
+    peer_addresses: typing.Sequence[builtins.str],
+    allowed_svm_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+    passphrase_secret_arn: typing.Optional[builtins.str] = None,
+    peer_cluster_name: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e0cf31da6b3ef1b2a05e0237a2103b2d1fb0fee2abdb8c3bdf048aca81e01017(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__502bcaed5a81861daa466b9ccb8cd11ac972c0c3d55f0b7c62e06a51a2573dbf(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1fbe335183bdacae20b6166424a650285320f1c4d37aa59b2358a052aba27a45(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7f6188cdf0f5c84b30948ce3ea2b97cf9a604a9d2609748d20a36aa50651fec4(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8da459f5058170f6885f0942a160f7f3951ad4deeacbb397b431456f3ea8e563(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5a6e807a7fc7ed5faa6c59f19164cbd2c517a53094c93aca774868cd6602a2ad(
+    value: typing.List[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5559958cdabc62dd136bebfa476985c71e27151254f963e7f24a2da5019ff223(
+    value: typing.Optional[typing.List[builtins.str]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__84205a7cc849478df4c0e5b82f15bd9b2b120e3e9e65a2f1e1ab4d440bc5a2d5(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__57472b4232b24a68878fba1ae50fa37e5de2459b876da25881c3435901d1e45d(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2e8d4552942e4aefc07ce8113e2466877dbfc7f8ec79ef888f63bf1c522de5b8(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c9a29059f3f6919f0aa57ebd35e8e3fd4503f8dc54f6c881e08590afb540c8e1(
+    *,
+    in_use: typing.Optional[builtins.str] = None,
+    state: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d410c87e7bbbafd6aaee5b3e674b5b99b347dda716fddf0b72677c867bd88e6b(
+    *,
+    allowed_svm_mode: builtins.str,
+    file_system_id: builtins.str,
+    peer_addresses: typing.Sequence[builtins.str],
+    allowed_svm_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+    passphrase_secret_arn: typing.Optional[builtins.str] = None,
+    peer_cluster_name: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -12536,6 +15646,214 @@ def _typecheckingstub__f8d86aefcd2904a1c36c865f774d6ff97130a2707963573cf5c4a4173
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__d6383c8a400af9379ac5f3b3e2e478b72ac157f052fd410702c7426ca9eda34d(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    name: builtins.str,
+    file_system_id: typing.Optional[builtins.str] = None,
+    network_compression_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    retention_rules: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSnapmirrorPolicy.RetentionRuleProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    snapshot_copy_mode: typing.Optional[builtins.str] = None,
+    storage_virtual_machine_id: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+    throttle_in_kbps: typing.Optional[jsii.Number] = None,
+    transfer_schedule: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0f42c0f0f1b9ed21ab667c70ae228a0ce0b6dd8306bb21c8d3bf2decdb68bbe3(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__69d82c5d707653d71ef99ed52217ed7284bdeeb2f7c2713ef515a7f05541ada4(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0ff457e45c9357602671a1a4b5c5bfbc97cabb96763ee1e7bd32705f70952147(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5c4f59bcc24c22b805172869842a59f3bceb41835702e46ac2659f42e7d34c13(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1c76ff61eeb7546d0304ae3b89ca5849d8d5abfb45ad6be9f033f546fb887ab7(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7888c3194bc3ff33b163172b9aac382d579882b242af556fe3ca3b64d95ea5e4(
+    value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c2af0bf3957fb7668ad15957b99a7d06fc5e8dc7970305208ca62072da166530(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnSnapmirrorPolicy.RetentionRuleProperty]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7d2052f99cd7d3e140d2c09f21a7575032353a2d543ffb497b16a559ebe84013(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5ff6f6cd8efe5e5078e4d7c4b5be39a67c7f575e1204b6a7fa37e6be566d0027(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4b1bd39f0dc5f1f8de643eb25bafb5ae1bd86abc90ad22d320b71426435102bc(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1755d29aeff9821d3660d93cc1be5711f6765e90c189923671fcd5253461e226(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7a685f8d32837709c7c3d615af1606a32515c02e2273a8d4a8152b37dd82c835(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2d93eda445d3d3d3d4435f242c36dfafbd0b9edcb1b81c9aaf43036639e84717(
+    *,
+    count: jsii.Number,
+    label: builtins.str,
+    creation_schedule: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__95f197af158b9a988c989c5d32a0f7048784472bcb037beb3faee4992c428f3e(
+    *,
+    name: builtins.str,
+    file_system_id: typing.Optional[builtins.str] = None,
+    network_compression_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    retention_rules: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSnapmirrorPolicy.RetentionRuleProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    snapshot_copy_mode: typing.Optional[builtins.str] = None,
+    storage_virtual_machine_id: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+    throttle_in_kbps: typing.Optional[jsii.Number] = None,
+    transfer_schedule: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__88dc12273ce496c17af7c34b40bf9de69380da5c39b374d09bba191958786259(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    destination: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSnapmirrorRelationship.DestinationProperty, typing.Dict[builtins.str, typing.Any]]],
+    source: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSnapmirrorRelationship.SourceProperty, typing.Dict[builtins.str, typing.Any]]],
+    policy_id: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+    throttle_in_kbps: typing.Optional[jsii.Number] = None,
+    transfer_schedule: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__67153b73756b8cb799f263a198bbc7d2bbc68ecd887cd4de4e4a8bfc410be040(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__07f7ce54782f3c95194a7dd94917fc9bd8ce8a0010383cf48fdbacfe1156d246(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9f110dbbfb48e7da97e507666b43e414a2c270c6dd102516fdc7e71847d4df00(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__fa0257b15375b81126d81f23cdde1339ee1bd57068fbbe96b3ba1a043695c774(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnSnapmirrorRelationship.DestinationProperty],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5953262b2092431d3946b421e398b91dc14def024e8c63c2ed42ab032434c069(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnSnapmirrorRelationship.SourceProperty],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c3fb2ff10c5d8b74308360325094759b970acab325438e262260df8bb8a89e89(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__06dd23b53c916db51b5243a709c567b55a7fba11ca314710e6ca4a05db798dcf(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9c32eb041f90d96ce8dbb74a66b5e51176711561a9b0e1a344e9c50aab78497d(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f64d66ebb43dd4c68e33e099ba6881b106a49264e0f46deb016be8c4e3ca83fd(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b3d8da21498eed4dd2d402accdfad27a6990eb758c724c366ee2c4f2a83681c1(
+    *,
+    volume_id: builtins.str,
+    path: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__92632835dfb394665bfbcc8dbe7bc207e23c4508f9135f42dd1387a6e22eb252(
+    *,
+    path: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__aa2ede36bd59322b5637c4711ae9f45efef5528e061abbf839d36ef4c89742eb(
+    *,
+    destination: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSnapmirrorRelationship.DestinationProperty, typing.Dict[builtins.str, typing.Any]]],
+    source: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSnapmirrorRelationship.SourceProperty, typing.Dict[builtins.str, typing.Any]]],
+    policy_id: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+    throttle_in_kbps: typing.Optional[jsii.Number] = None,
+    transfer_schedule: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__9d5d4adee5d5cd344131498bc7092a1109dbe23b110d78c712b65bf1439e1c88(
     scope: _constructs_77d1e7e8.Construct,
     id: builtins.str,
@@ -12579,6 +15897,105 @@ def _typecheckingstub__6bfe067c48a4e1e3f0d2d4622cbee11e41cf31d4cd3c0593f27e984ec
 
 def _typecheckingstub__240c01330f696630f8aa879c03a1e67f9e74372d6432d08d7ec8fe84e6ad0a72(
     value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6ec5cf74bb6b59918cd6b71578eabdd17af0ed38098a10321cf9e13395805d33(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    name: builtins.str,
+    schedules: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSnapshotPolicy.SnapshotPolicyScheduleProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    file_system_id: typing.Optional[builtins.str] = None,
+    storage_virtual_machine_id: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0bc8ede60557abc1a203683943174214557e8eb2cabac31996f78678033fe436(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__bb6dc275651307ebe75e17d9cc83b11b8a3969853c766f93f3f5cec3b85057e1(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d2513c1a3e88cbdae516e8a16e8f356efd1dc4d2a4f3730f4632c64dedb851f4(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3cf2f492b121d579eb884f7d8de27fd666c2b945383d38100e479fc55f890eaa(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__dfb8ab6de79e35a0b9cc46bd91bad25413b700b79bb5a984143254978c093502(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnSnapshotPolicy.SnapshotPolicyScheduleProperty]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__564e94a8181df5b052f9ae76624ff165c32bd70ab3d0a224ce5d65c0b710f6ef(
+    value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8dc7229d8e0166027d91c8f709f5536d67f5dbf1bc2d1c1897f125939df82a3b(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__15fa5b5016608336e2a903b90c75700adbe1782666d5496dd1404c07ea741271(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__cef73a049358f833c38acc9cd70a39321240657606370e8a1c8e3f4355e0d7a8(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8ebb1ee76ab450c97bf8a1a99ddf0d91df993fc7e90f49005eb3fdf5d77c0684(
+    *,
+    type: builtins.str,
+    value: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__620076070134c8b9bd224d982c3a7b3c7571cd18fa9aaaec3bb236b2e706c506(
+    *,
+    count: jsii.Number,
+    name: builtins.str,
+    prefix: typing.Optional[builtins.str] = None,
+    retention_period: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSnapshotPolicy.SnapshotPolicyRetentionPeriodProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    snapmirror_label: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__265dd23ca90a714c2d35f56152aaf88200d68c235647c7cf0cc294797ebbe655(
+    *,
+    name: builtins.str,
+    schedules: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSnapshotPolicy.SnapshotPolicyScheduleProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    file_system_id: typing.Optional[builtins.str] = None,
+    storage_virtual_machine_id: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -12677,6 +16094,86 @@ def _typecheckingstub__c8bb380fdb7ba1ca5c077052d19123ba2eb29d1e66aacb824878cb799
     organizational_unit_distinguished_name: typing.Optional[builtins.str] = None,
     password: typing.Optional[builtins.str] = None,
     user_name: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f671225120cb88f5d38d7113252eb3abf7e4903e3e7919fd8acb58d7ec8eeada(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    applications: typing.Sequence[builtins.str],
+    peer_svm_name: builtins.str,
+    storage_virtual_machine_id: builtins.str,
+    peer_cluster_name: typing.Optional[builtins.str] = None,
+    peer_svm_alias: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4b34b689cdb398f78192b98fddc5fdb81d0fc535c2cdb4f149f779ee208dea82(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__772cd357006731ef92679c646bf6542a74a23c9a33b59b74d80236c86fd0fb25(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3104262b794b77ec914e78e44bb894307054dd42fea5373eb69b3d84640e412c(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__87f95054453f084f0eb800965ab20def3745da6a8ae84f9fef8900d7100c1d28(
+    value: typing.List[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9f45b94e68bfcaeb47128428b32ac0f0270fca1a427d22914008371072a1c466(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__13a981b501ae6455dd53adcac9447bed8948d15a94365d19b8a56cbc7747e68a(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e3640636b05f2c1f8a23c61e91491cad953bf7168de8af99498d39bba41d5b95(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f4dc282ade106472725df58c4034d05f3263eafa5897cbaf343b20e3d32e95ea(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7fd5d638abd185d66a6fc96d2c28dae3a309a3aab6793b5d85ad6eaaef679d3b(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c57f6e35e1ae80ce163855aaafab2c2614a68082b2fee5ae6e30b9a479b4be28(
+    *,
+    applications: typing.Sequence[builtins.str],
+    peer_svm_name: builtins.str,
+    storage_virtual_machine_id: builtins.str,
+    peer_cluster_name: typing.Optional[builtins.str] = None,
+    peer_svm_alias: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -12785,6 +16282,14 @@ def _typecheckingstub__f08ab33ef646aec0cb0f4643c61979f34643d3c70468c74e2a416bd6d
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__97945de6af2d85cfa136fbcbb2f5ae448f5212638d2da75ff3af442eeafe9e49(
+    *,
+    parent_volume_id: builtins.str,
+    snapshot_id: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__cb01e79bd54d686dc3dcaddeeb0ff9010745b22b116acad7cd9a42674578991a(
     *,
     client_configurations: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnVolume.ClientConfigurationsProperty, typing.Dict[builtins.str, typing.Any]]]]],
@@ -12796,6 +16301,7 @@ def _typecheckingstub__c59057f0564a68f2e8b0856d1abaafd720a53334166b90e51d10188cf
     *,
     storage_virtual_machine_id: builtins.str,
     aggregate_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnVolume.AggregateConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    clone_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnVolume.CloneConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     copy_tags_to_backups: typing.Optional[builtins.str] = None,
     junction_path: typing.Optional[builtins.str] = None,
     ontap_volume_type: typing.Optional[builtins.str] = None,

@@ -2176,6 +2176,718 @@ class CfnChannelProps:
         )
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_kinesis_40f1d96a.IQueueRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnQueue(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_kinesis.CfnQueue",
+):
+    '''Resource Type definition for AWS::Kinesis::Queue.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-kinesis-queue.html
+    :cloudformationResource: AWS::Kinesis::Queue
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_kinesis as kinesis
+        
+        cfn_queue = kinesis.CfnQueue(self, "MyCfnQueue",
+            queue_name="queueName",
+            stream_configuration_list=[kinesis.CfnQueue.QueueStreamConfigurationProperty(
+                stream_arn="streamArn",
+        
+                # the properties below are optional
+                starting_position=kinesis.CfnQueue.QueueStartingPositionProperty(
+                    type="type",
+        
+                    # the properties below are optional
+                    timestamp="timestamp"
+                )
+            )],
+        
+            # the properties below are optional
+            queue_attributes=kinesis.CfnQueue.QueueAttributesProperty(
+                dead_letter_configuration=kinesis.CfnQueue.DeadLetterConfigurationProperty(
+                    target_type="targetType",
+        
+                    # the properties below are optional
+                    max_receive_count=123
+                ),
+                visibility_timeout_seconds=123
+            ),
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        queue_name: builtins.str,
+        stream_configuration_list: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnQueue.QueueStreamConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        queue_attributes: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnQueue.QueueAttributesProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::Kinesis::Queue``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param queue_name: The name of the queue. The name's uniqueness is scoped per AWS account and region.
+        :param stream_configuration_list: List of stream configurations associated with the queue. v1 supports a single element; the list shape allows future extensibility to fan in from multiple streams.
+        :param queue_attributes: Mutable attributes that control queue consumption behavior.
+        :param tags: An arbitrary set of tags (key-value pairs) to associate with the Kinesis queue.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1246d3218072cf978c48882c6d60be01207fa84791e60e7ee90e10cea7a055f8)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnQueueProps(
+            queue_name=queue_name,
+            stream_configuration_list=stream_configuration_list,
+            queue_attributes=queue_attributes,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForQueue")
+    @builtins.classmethod
+    def arn_for_queue(cls, resource: "_aws_kinesis_40f1d96a.IQueueRef") -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4b5f9f4c3fde4c5ed81bec7b58864a0615dfcc5569778bc2e30a92da954e777c)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForQueue", [resource]))
+
+    @jsii.member(jsii_name="isCfnQueue")
+    @builtins.classmethod
+    def is_cfn_queue(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnQueue.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__213ceafa655e6ea18fb775fa47fdfea7292ffa1f859eca8ea1707158090ed929)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnQueue", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__fc297a15417a4b99fd2a59dad24557a638bf5c80e26130200514532d5611da50)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__544a28e7007812778713eef0e75c1af993c20899f5f3a49e60382c650ccc2544)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrQueueArn")
+    def attr_queue_arn(self) -> builtins.str:
+        '''The ARN of the queue.
+
+        :cloudformationAttribute: QueueARN
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrQueueArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrQueueCreationTimestamp")
+    def attr_queue_creation_timestamp(self) -> builtins.str:
+        '''Timestamp of when the queue was created.
+
+        :cloudformationAttribute: QueueCreationTimestamp
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrQueueCreationTimestamp"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrQueueStatus")
+    def attr_queue_status(self) -> builtins.str:
+        '''The status of the queue.
+
+        :cloudformationAttribute: QueueStatus
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrQueueStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="queueRef")
+    def queue_ref(self) -> "_aws_kinesis_40f1d96a.QueueReference":
+        '''A reference to a Queue resource.'''
+        return typing.cast("_aws_kinesis_40f1d96a.QueueReference", jsii.get(self, "queueRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="queueName")
+    def queue_name(self) -> builtins.str:
+        '''The name of the queue.'''
+        return typing.cast(builtins.str, jsii.get(self, "queueName"))
+
+    @queue_name.setter
+    def queue_name(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a37b82352f9b28ad0e72a0361fd2096a69e44294c5f4deb3e09a7557d215431d)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "queueName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="streamConfigurationList")
+    def stream_configuration_list(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.QueueStreamConfigurationProperty"]]]:
+        '''List of stream configurations associated with the queue.'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.QueueStreamConfigurationProperty"]]], jsii.get(self, "streamConfigurationList"))
+
+    @stream_configuration_list.setter
+    def stream_configuration_list(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.QueueStreamConfigurationProperty"]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__12b693b2d3b00d2d9a191dbcfce8921d34bb92861ad8d79559c7a680bbc75a88)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "streamConfigurationList", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="queueAttributes")
+    def queue_attributes(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.QueueAttributesProperty"]]:
+        '''Mutable attributes that control queue consumption behavior.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.QueueAttributesProperty"]], jsii.get(self, "queueAttributes"))
+
+    @queue_attributes.setter
+    def queue_attributes(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.QueueAttributesProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__399a96f0379020a0c952ed1f700c8453c8c75f4c2f90f20b9f1a8a0fab44449c)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "queueAttributes", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''An arbitrary set of tags (key-value pairs) to associate with the Kinesis queue.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0dacf04e2831601151809257076c4d710a0f9880ac1bf2a613ee4630c0e09391)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_kinesis.CfnQueue.DeadLetterConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "target_type": "targetType",
+            "max_receive_count": "maxReceiveCount",
+        },
+    )
+    class DeadLetterConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            target_type: builtins.str,
+            max_receive_count: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''Configuration controlling where records are sent after exceeding the maximum receive count.
+
+            :param target_type: The dead-letter target type. BUILT_IN uses a service-managed dead-letter target; NONE disables dead-lettering.
+            :param max_receive_count: The maximum number of times a record can be received before it is moved to the dead-letter target. Required when TargetType is BUILT_IN.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesis-queue-deadletterconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_kinesis as kinesis
+                
+                dead_letter_configuration_property = kinesis.CfnQueue.DeadLetterConfigurationProperty(
+                    target_type="targetType",
+                
+                    # the properties below are optional
+                    max_receive_count=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__1e825bcf0eaeb3aafd9d4f45644ce5e50a1ab605800dea65770805cee2c5d1ab)
+                check_type(argname="argument target_type", value=target_type, expected_type=type_hints["target_type"])
+                check_type(argname="argument max_receive_count", value=max_receive_count, expected_type=type_hints["max_receive_count"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "target_type": target_type,
+            }
+            if max_receive_count is not None:
+                self._values["max_receive_count"] = max_receive_count
+
+        @builtins.property
+        def target_type(self) -> builtins.str:
+            '''The dead-letter target type.
+
+            BUILT_IN uses a service-managed dead-letter target; NONE disables dead-lettering.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesis-queue-deadletterconfiguration.html#cfn-kinesis-queue-deadletterconfiguration-targettype
+            '''
+            result = self._values.get("target_type")
+            assert result is not None, "Required property 'target_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def max_receive_count(self) -> typing.Optional[jsii.Number]:
+            '''The maximum number of times a record can be received before it is moved to the dead-letter target.
+
+            Required when TargetType is BUILT_IN.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesis-queue-deadletterconfiguration.html#cfn-kinesis-queue-deadletterconfiguration-maxreceivecount
+            '''
+            result = self._values.get("max_receive_count")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DeadLetterConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_kinesis.CfnQueue.QueueAttributesProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "dead_letter_configuration": "deadLetterConfiguration",
+            "visibility_timeout_seconds": "visibilityTimeoutSeconds",
+        },
+    )
+    class QueueAttributesProperty:
+        def __init__(
+            self,
+            *,
+            dead_letter_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnQueue.DeadLetterConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            visibility_timeout_seconds: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''Mutable attributes that control queue consumption behavior.
+
+            :param dead_letter_configuration: Configuration controlling where records are sent after exceeding the maximum receive count.
+            :param visibility_timeout_seconds: The duration, in seconds, that a received record is hidden from subsequent receive calls after being handed out to a consumer. Defaults to 30 seconds. Default: - 30
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesis-queue-queueattributes.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_kinesis as kinesis
+                
+                queue_attributes_property = kinesis.CfnQueue.QueueAttributesProperty(
+                    dead_letter_configuration=kinesis.CfnQueue.DeadLetterConfigurationProperty(
+                        target_type="targetType",
+                
+                        # the properties below are optional
+                        max_receive_count=123
+                    ),
+                    visibility_timeout_seconds=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__246e5be736e3a90df58f440c79742425065aeb9e1b6c029507fe93f06cd9375b)
+                check_type(argname="argument dead_letter_configuration", value=dead_letter_configuration, expected_type=type_hints["dead_letter_configuration"])
+                check_type(argname="argument visibility_timeout_seconds", value=visibility_timeout_seconds, expected_type=type_hints["visibility_timeout_seconds"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if dead_letter_configuration is not None:
+                self._values["dead_letter_configuration"] = dead_letter_configuration
+            if visibility_timeout_seconds is not None:
+                self._values["visibility_timeout_seconds"] = visibility_timeout_seconds
+
+        @builtins.property
+        def dead_letter_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.DeadLetterConfigurationProperty"]]:
+            '''Configuration controlling where records are sent after exceeding the maximum receive count.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesis-queue-queueattributes.html#cfn-kinesis-queue-queueattributes-deadletterconfiguration
+            '''
+            result = self._values.get("dead_letter_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.DeadLetterConfigurationProperty"]], result)
+
+        @builtins.property
+        def visibility_timeout_seconds(self) -> typing.Optional[jsii.Number]:
+            '''The duration, in seconds, that a received record is hidden from subsequent receive calls after being handed out to a consumer.
+
+            Defaults to 30 seconds.
+
+            :default: - 30
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesis-queue-queueattributes.html#cfn-kinesis-queue-queueattributes-visibilitytimeoutseconds
+            '''
+            result = self._values.get("visibility_timeout_seconds")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "QueueAttributesProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_kinesis.CfnQueue.QueueStartingPositionProperty",
+        jsii_struct_bases=[],
+        name_mapping={"type": "type", "timestamp": "timestamp"},
+    )
+    class QueueStartingPositionProperty:
+        def __init__(
+            self,
+            *,
+            type: builtins.str,
+            timestamp: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The starting position in the source stream from which the queue reads records.
+
+            :param type: The starting position type.
+            :param timestamp: The timestamp to start reading from. Required when Type is AT_TIMESTAMP; the timestamp must not be in the future.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesis-queue-queuestartingposition.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_kinesis as kinesis
+                
+                queue_starting_position_property = kinesis.CfnQueue.QueueStartingPositionProperty(
+                    type="type",
+                
+                    # the properties below are optional
+                    timestamp="timestamp"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__6edc6bba754cff36bf83a98abdf30b9094cadfc2c095203d794b395685a8c6a4)
+                check_type(argname="argument type", value=type, expected_type=type_hints["type"])
+                check_type(argname="argument timestamp", value=timestamp, expected_type=type_hints["timestamp"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "type": type,
+            }
+            if timestamp is not None:
+                self._values["timestamp"] = timestamp
+
+        @builtins.property
+        def type(self) -> builtins.str:
+            '''The starting position type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesis-queue-queuestartingposition.html#cfn-kinesis-queue-queuestartingposition-type
+            '''
+            result = self._values.get("type")
+            assert result is not None, "Required property 'type' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def timestamp(self) -> typing.Optional[builtins.str]:
+            '''The timestamp to start reading from.
+
+            Required when Type is AT_TIMESTAMP; the timestamp must not be in the future.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesis-queue-queuestartingposition.html#cfn-kinesis-queue-queuestartingposition-timestamp
+            '''
+            result = self._values.get("timestamp")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "QueueStartingPositionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_kinesis.CfnQueue.QueueStreamConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "stream_arn": "streamArn",
+            "starting_position": "startingPosition",
+        },
+    )
+    class QueueStreamConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            stream_arn: builtins.str,
+            starting_position: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnQueue.QueueStartingPositionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''The configuration of the Kinesis stream that the queue reads from.
+
+            :param stream_arn: The Amazon resource name (ARN) of the Kinesis data stream that the queue reads from.
+            :param starting_position: The starting position in the source stream from which the queue reads records.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesis-queue-queuestreamconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_kinesis as kinesis
+                
+                queue_stream_configuration_property = kinesis.CfnQueue.QueueStreamConfigurationProperty(
+                    stream_arn="streamArn",
+                
+                    # the properties below are optional
+                    starting_position=kinesis.CfnQueue.QueueStartingPositionProperty(
+                        type="type",
+                
+                        # the properties below are optional
+                        timestamp="timestamp"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__67c9118a22a7728ca9b110b2598cdc0a031ccb946ba39e923804675df545170b)
+                check_type(argname="argument stream_arn", value=stream_arn, expected_type=type_hints["stream_arn"])
+                check_type(argname="argument starting_position", value=starting_position, expected_type=type_hints["starting_position"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "stream_arn": stream_arn,
+            }
+            if starting_position is not None:
+                self._values["starting_position"] = starting_position
+
+        @builtins.property
+        def stream_arn(self) -> builtins.str:
+            '''The Amazon resource name (ARN) of the Kinesis data stream that the queue reads from.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesis-queue-queuestreamconfiguration.html#cfn-kinesis-queue-queuestreamconfiguration-streamarn
+            '''
+            result = self._values.get("stream_arn")
+            assert result is not None, "Required property 'stream_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def starting_position(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.QueueStartingPositionProperty"]]:
+            '''The starting position in the source stream from which the queue reads records.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesis-queue-queuestreamconfiguration.html#cfn-kinesis-queue-queuestreamconfiguration-startingposition
+            '''
+            result = self._values.get("starting_position")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.QueueStartingPositionProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "QueueStreamConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_kinesis.CfnQueueProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "queue_name": "queueName",
+        "stream_configuration_list": "streamConfigurationList",
+        "queue_attributes": "queueAttributes",
+        "tags": "tags",
+    },
+)
+class CfnQueueProps:
+    def __init__(
+        self,
+        *,
+        queue_name: builtins.str,
+        stream_configuration_list: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnQueue.QueueStreamConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        queue_attributes: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnQueue.QueueAttributesProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnQueue``.
+
+        :param queue_name: The name of the queue. The name's uniqueness is scoped per AWS account and region.
+        :param stream_configuration_list: List of stream configurations associated with the queue. v1 supports a single element; the list shape allows future extensibility to fan in from multiple streams.
+        :param queue_attributes: Mutable attributes that control queue consumption behavior.
+        :param tags: An arbitrary set of tags (key-value pairs) to associate with the Kinesis queue.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-kinesis-queue.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_kinesis as kinesis
+            
+            cfn_queue_props = kinesis.CfnQueueProps(
+                queue_name="queueName",
+                stream_configuration_list=[kinesis.CfnQueue.QueueStreamConfigurationProperty(
+                    stream_arn="streamArn",
+            
+                    # the properties below are optional
+                    starting_position=kinesis.CfnQueue.QueueStartingPositionProperty(
+                        type="type",
+            
+                        # the properties below are optional
+                        timestamp="timestamp"
+                    )
+                )],
+            
+                # the properties below are optional
+                queue_attributes=kinesis.CfnQueue.QueueAttributesProperty(
+                    dead_letter_configuration=kinesis.CfnQueue.DeadLetterConfigurationProperty(
+                        target_type="targetType",
+            
+                        # the properties below are optional
+                        max_receive_count=123
+                    ),
+                    visibility_timeout_seconds=123
+                ),
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__3fac1c144ef62dacf9831436089acf65297085c7e33292490a93e00c84245ab4)
+            check_type(argname="argument queue_name", value=queue_name, expected_type=type_hints["queue_name"])
+            check_type(argname="argument stream_configuration_list", value=stream_configuration_list, expected_type=type_hints["stream_configuration_list"])
+            check_type(argname="argument queue_attributes", value=queue_attributes, expected_type=type_hints["queue_attributes"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "queue_name": queue_name,
+            "stream_configuration_list": stream_configuration_list,
+        }
+        if queue_attributes is not None:
+            self._values["queue_attributes"] = queue_attributes
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def queue_name(self) -> builtins.str:
+        '''The name of the queue.
+
+        The name's uniqueness is scoped per AWS account and region.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-kinesis-queue.html#cfn-kinesis-queue-queuename
+        '''
+        result = self._values.get("queue_name")
+        assert result is not None, "Required property 'queue_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def stream_configuration_list(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.QueueStreamConfigurationProperty"]]]:
+        '''List of stream configurations associated with the queue.
+
+        v1 supports a single element; the list shape allows future extensibility to fan in from multiple streams.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-kinesis-queue.html#cfn-kinesis-queue-streamconfigurationlist
+        '''
+        result = self._values.get("stream_configuration_list")
+        assert result is not None, "Required property 'stream_configuration_list' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.QueueStreamConfigurationProperty"]]], result)
+
+    @builtins.property
+    def queue_attributes(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.QueueAttributesProperty"]]:
+        '''Mutable attributes that control queue consumption behavior.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-kinesis-queue.html#cfn-kinesis-queue-queueattributes
+        '''
+        result = self._values.get("queue_attributes")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.QueueAttributesProperty"]], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''An arbitrary set of tags (key-value pairs) to associate with the Kinesis queue.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-kinesis-queue.html#cfn-kinesis-queue-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnQueueProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_kinesis_40f1d96a.IResourcePolicyRef)
 class CfnResourcePolicy(
     _aws_cdk_0cae9daa.CfnResource,
@@ -2216,7 +2928,7 @@ class CfnResourcePolicy(
         scope: "_constructs_77d1e7e8.Construct",
         id: builtins.str,
         *,
-        resource_arn: typing.Union[builtins.str, "_aws_kinesis_40f1d96a.IStreamRef", "_aws_kinesis_40f1d96a.IStreamConsumerRef"],
+        resource_arn: typing.Union[builtins.str, "_aws_kinesis_40f1d96a.IStreamConsumerRef", "_aws_kinesis_40f1d96a.IStreamRef"],
         resource_policy: typing.Any,
     ) -> None:
         '''Create a new ``AWS::Kinesis::ResourcePolicy``.
@@ -2331,7 +3043,7 @@ class CfnResourcePolicyProps:
     def __init__(
         self,
         *,
-        resource_arn: typing.Union[builtins.str, "_aws_kinesis_40f1d96a.IStreamRef", "_aws_kinesis_40f1d96a.IStreamConsumerRef"],
+        resource_arn: typing.Union[builtins.str, "_aws_kinesis_40f1d96a.IStreamConsumerRef", "_aws_kinesis_40f1d96a.IStreamRef"],
         resource_policy: typing.Any,
     ) -> None:
         '''Properties for defining a ``CfnResourcePolicy``.
@@ -2367,14 +3079,14 @@ class CfnResourcePolicyProps:
     @builtins.property
     def resource_arn(
         self,
-    ) -> typing.Union[builtins.str, "_aws_kinesis_40f1d96a.IStreamRef", "_aws_kinesis_40f1d96a.IStreamConsumerRef"]:
+    ) -> typing.Union[builtins.str, "_aws_kinesis_40f1d96a.IStreamConsumerRef", "_aws_kinesis_40f1d96a.IStreamRef"]:
         '''Returns the Amazon Resource Name (ARN) of the resource-based policy.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-kinesis-resourcepolicy.html#cfn-kinesis-resourcepolicy-resourcearn
         '''
         result = self._values.get("resource_arn")
         assert result is not None, "Required property 'resource_arn' is missing"
-        return typing.cast(typing.Union[builtins.str, "_aws_kinesis_40f1d96a.IStreamRef", "_aws_kinesis_40f1d96a.IStreamConsumerRef"], result)
+        return typing.cast(typing.Union[builtins.str, "_aws_kinesis_40f1d96a.IStreamConsumerRef", "_aws_kinesis_40f1d96a.IStreamRef"], result)
 
     @builtins.property
     def resource_policy(self) -> typing.Any:
@@ -7947,6 +8659,8 @@ class StreamProps:
 __all__ = [
     "CfnChannel",
     "CfnChannelProps",
+    "CfnQueue",
+    "CfnQueueProps",
     "CfnResourcePolicy",
     "CfnResourcePolicyProps",
     "CfnStream",
@@ -8176,11 +8890,113 @@ def _typecheckingstub__fa8886af989b60a328cabd052c6612ec86954cc065fc95e86c527f26f
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__1246d3218072cf978c48882c6d60be01207fa84791e60e7ee90e10cea7a055f8(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    queue_name: builtins.str,
+    stream_configuration_list: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnQueue.QueueStreamConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    queue_attributes: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnQueue.QueueAttributesProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4b5f9f4c3fde4c5ed81bec7b58864a0615dfcc5569778bc2e30a92da954e777c(
+    resource: _aws_kinesis_40f1d96a.IQueueRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__213ceafa655e6ea18fb775fa47fdfea7292ffa1f859eca8ea1707158090ed929(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__fc297a15417a4b99fd2a59dad24557a638bf5c80e26130200514532d5611da50(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__544a28e7007812778713eef0e75c1af993c20899f5f3a49e60382c650ccc2544(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a37b82352f9b28ad0e72a0361fd2096a69e44294c5f4deb3e09a7557d215431d(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__12b693b2d3b00d2d9a191dbcfce8921d34bb92861ad8d79559c7a680bbc75a88(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnQueue.QueueStreamConfigurationProperty]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__399a96f0379020a0c952ed1f700c8453c8c75f4c2f90f20b9f1a8a0fab44449c(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnQueue.QueueAttributesProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0dacf04e2831601151809257076c4d710a0f9880ac1bf2a613ee4630c0e09391(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1e825bcf0eaeb3aafd9d4f45644ce5e50a1ab605800dea65770805cee2c5d1ab(
+    *,
+    target_type: builtins.str,
+    max_receive_count: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__246e5be736e3a90df58f440c79742425065aeb9e1b6c029507fe93f06cd9375b(
+    *,
+    dead_letter_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnQueue.DeadLetterConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    visibility_timeout_seconds: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6edc6bba754cff36bf83a98abdf30b9094cadfc2c095203d794b395685a8c6a4(
+    *,
+    type: builtins.str,
+    timestamp: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__67c9118a22a7728ca9b110b2598cdc0a031ccb946ba39e923804675df545170b(
+    *,
+    stream_arn: builtins.str,
+    starting_position: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnQueue.QueueStartingPositionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3fac1c144ef62dacf9831436089acf65297085c7e33292490a93e00c84245ab4(
+    *,
+    queue_name: builtins.str,
+    stream_configuration_list: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnQueue.QueueStreamConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    queue_attributes: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnQueue.QueueAttributesProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__d637108cee3cd0781f4431aaf5dbbdcd6254ef22d3f2922cee25b64d42fbf957(
     scope: _constructs_77d1e7e8.Construct,
     id: builtins.str,
     *,
-    resource_arn: typing.Union[builtins.str, _aws_kinesis_40f1d96a.IStreamRef, _aws_kinesis_40f1d96a.IStreamConsumerRef],
+    resource_arn: typing.Union[builtins.str, _aws_kinesis_40f1d96a.IStreamConsumerRef, _aws_kinesis_40f1d96a.IStreamRef],
     resource_policy: typing.Any,
 ) -> None:
     """Type checking stubs"""
@@ -8218,7 +9034,7 @@ def _typecheckingstub__9ce115deea862b93afa1f5f701216876983abcfa93ac3ace697573677
 
 def _typecheckingstub__dc9d3035df5ffd3d2e91ef2e5c2b108309a10ae013584b2ef5c2d3bdde4567bc(
     *,
-    resource_arn: typing.Union[builtins.str, _aws_kinesis_40f1d96a.IStreamRef, _aws_kinesis_40f1d96a.IStreamConsumerRef],
+    resource_arn: typing.Union[builtins.str, _aws_kinesis_40f1d96a.IStreamConsumerRef, _aws_kinesis_40f1d96a.IStreamRef],
     resource_policy: typing.Any,
 ) -> None:
     """Type checking stubs"""

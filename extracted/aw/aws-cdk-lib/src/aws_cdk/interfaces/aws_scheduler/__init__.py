@@ -44,18 +44,12 @@ class IScheduleGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScheduleGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScheduleGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="scheduleGroupRef")
     def schedule_group_ref(self) -> "ScheduleGroupReference":
-        '''(experimental) A reference to a ScheduleGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScheduleGroup resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IScheduleGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScheduleGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScheduleGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_scheduler.IScheduleGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="scheduleGroupRef")
     def schedule_group_ref(self) -> "ScheduleGroupReference":
-        '''(experimental) A reference to a ScheduleGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScheduleGroup resource.'''
         return typing.cast("ScheduleGroupReference", jsii.get(self, "scheduleGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class IScheduleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Schedule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Schedule.'''
 
     @builtins.property
     @jsii.member(jsii_name="scheduleRef")
     def schedule_ref(self) -> "ScheduleReference":
-        '''(experimental) A reference to a Schedule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Schedule resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _IScheduleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Schedule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Schedule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_scheduler.IScheduleRef"
 
     @builtins.property
     @jsii.member(jsii_name="scheduleRef")
     def schedule_ref(self) -> "ScheduleReference":
-        '''(experimental) A reference to a Schedule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Schedule resource.'''
         return typing.cast("ScheduleReference", jsii.get(self, "scheduleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

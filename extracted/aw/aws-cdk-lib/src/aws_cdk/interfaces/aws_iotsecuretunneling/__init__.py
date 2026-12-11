@@ -44,18 +44,12 @@ class ITunnelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Tunnel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Tunnel.'''
 
     @builtins.property
     @jsii.member(jsii_name="tunnelRef")
     def tunnel_ref(self) -> "TunnelReference":
-        '''(experimental) A reference to a Tunnel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Tunnel resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _ITunnelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Tunnel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Tunnel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotsecuretunneling.ITunnelRef"
 
     @builtins.property
     @jsii.member(jsii_name="tunnelRef")
     def tunnel_ref(self) -> "TunnelReference":
-        '''(experimental) A reference to a Tunnel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Tunnel resource.'''
         return typing.cast("TunnelReference", jsii.get(self, "tunnelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

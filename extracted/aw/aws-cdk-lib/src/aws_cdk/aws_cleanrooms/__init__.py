@@ -8751,7 +8751,7 @@ class CfnIdNamespaceAssociation(
         def __init__(
             self,
             *,
-            id_mapping_workflows_supported: typing.Optional[typing.Union[typing.Sequence[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            id_mapping_workflows_supported: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Any]]] = None,
             id_namespace_type: typing.Optional[builtins.str] = None,
         ) -> None:
             '''Provides the information for the ID namespace association input reference properties.
@@ -8788,13 +8788,13 @@ class CfnIdNamespaceAssociation(
         @builtins.property
         def id_mapping_workflows_supported(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]]:
             '''Defines how ID mapping workflows are supported for this ID namespace association.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cleanrooms-idnamespaceassociation-idnamespaceassociationinputreferenceproperties.html#cfn-cleanrooms-idnamespaceassociation-idnamespaceassociationinputreferenceproperties-idmappingworkflowssupported
             '''
             result = self._values.get("id_mapping_workflows_supported")
-            return typing.cast(typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]], result)
 
         @builtins.property
         def id_namespace_type(self) -> typing.Optional[builtins.str]:
@@ -13906,7 +13906,7 @@ def _typecheckingstub__6a0c310848e9ee828aa0877d71d6e2c6b1ece9c6d43464be34c1eea8d
 
 def _typecheckingstub__4d6f96ce848c511129f57c9b34eaf0bed9c2e0367e3f29de1038e211e4797e05(
     *,
-    id_mapping_workflows_supported: typing.Optional[typing.Union[typing.Sequence[typing.Any], _aws_cdk_0cae9daa.IResolvable]] = None,
+    id_mapping_workflows_supported: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Any]]] = None,
     id_namespace_type: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""

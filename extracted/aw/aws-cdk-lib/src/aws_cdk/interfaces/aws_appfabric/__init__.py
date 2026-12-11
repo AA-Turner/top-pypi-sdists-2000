@@ -142,18 +142,12 @@ class IAppAuthorizationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AppAuthorization.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AppAuthorization.'''
 
     @builtins.property
     @jsii.member(jsii_name="appAuthorizationRef")
     def app_authorization_ref(self) -> "AppAuthorizationReference":
-        '''(experimental) A reference to a AppAuthorization resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AppAuthorization resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IAppAuthorizationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AppAuthorization.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AppAuthorization.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appfabric.IAppAuthorizationRef"
 
     @builtins.property
     @jsii.member(jsii_name="appAuthorizationRef")
     def app_authorization_ref(self) -> "AppAuthorizationReference":
-        '''(experimental) A reference to a AppAuthorization resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AppAuthorization resource.'''
         return typing.cast("AppAuthorizationReference", jsii.get(self, "appAuthorizationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IAppBundleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AppBundle.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AppBundle.'''
 
     @builtins.property
     @jsii.member(jsii_name="appBundleRef")
     def app_bundle_ref(self) -> "AppBundleReference":
-        '''(experimental) A reference to a AppBundle resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AppBundle resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IAppBundleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AppBundle.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AppBundle.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appfabric.IAppBundleRef"
 
     @builtins.property
     @jsii.member(jsii_name="appBundleRef")
     def app_bundle_ref(self) -> "AppBundleReference":
-        '''(experimental) A reference to a AppBundle resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AppBundle resource.'''
         return typing.cast("AppBundleReference", jsii.get(self, "appBundleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -234,18 +210,12 @@ class IIngestionDestinationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IngestionDestination.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IngestionDestination.'''
 
     @builtins.property
     @jsii.member(jsii_name="ingestionDestinationRef")
     def ingestion_destination_ref(self) -> "IngestionDestinationReference":
-        '''(experimental) A reference to a IngestionDestination resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IngestionDestination resource.'''
         ...
 
 
@@ -253,20 +223,14 @@ class _IIngestionDestinationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IngestionDestination.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IngestionDestination.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appfabric.IIngestionDestinationRef"
 
     @builtins.property
     @jsii.member(jsii_name="ingestionDestinationRef")
     def ingestion_destination_ref(self) -> "IngestionDestinationReference":
-        '''(experimental) A reference to a IngestionDestination resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IngestionDestination resource.'''
         return typing.cast("IngestionDestinationReference", jsii.get(self, "ingestionDestinationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -279,18 +243,12 @@ class IIngestionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Ingestion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Ingestion.'''
 
     @builtins.property
     @jsii.member(jsii_name="ingestionRef")
     def ingestion_ref(self) -> "IngestionReference":
-        '''(experimental) A reference to a Ingestion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Ingestion resource.'''
         ...
 
 
@@ -298,20 +256,14 @@ class _IIngestionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Ingestion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Ingestion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appfabric.IIngestionRef"
 
     @builtins.property
     @jsii.member(jsii_name="ingestionRef")
     def ingestion_ref(self) -> "IngestionReference":
-        '''(experimental) A reference to a Ingestion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Ingestion resource.'''
         return typing.cast("IngestionReference", jsii.get(self, "ingestionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

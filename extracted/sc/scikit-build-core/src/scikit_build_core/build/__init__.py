@@ -78,12 +78,20 @@ def _has_safe_metadata() -> bool:
     try:
         with open("pyproject.toml", "rb") as f:  # noqa: PTH123
             pyproject = tomllib.load(f)
-    except FileNotFoundError:
+    except (FileNotFoundError, tomllib.TOMLDecodeError):
+        # A missing file has no overrides, and a malformed one has none we can
+        # read. Both leave the hooks enabled; the caller that parses the file
+        # reports the syntax error.
         return True
 
     overrides = pyproject.get("tool", {}).get("scikit-build", {}).get("overrides", [])
+    if not isinstance(overrides, list):
+        # Leave a non-array to the settings reader, which reports it.
+        return True
     for override in overrides:
         if_override = override.get("if", {})
+        if not isinstance(if_override, dict):
+            continue
         if "failed" in if_override or "failed" in if_override.get("any", {}):
             return False
 
@@ -145,7 +153,6 @@ def get_requires_for_build_sdist(
 
     return [
         *cmake_requires,
-        *requires.variants(),
         *requires.dynamic_metadata(),
     ]
 

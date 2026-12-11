@@ -93,18 +93,12 @@ class IGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Group.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Group.'''
 
     @builtins.property
     @jsii.member(jsii_name="groupRef")
     def group_ref(self) -> "GroupReference":
-        '''(experimental) A reference to a Group resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Group resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Group.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Group.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_xray.IGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="groupRef")
     def group_ref(self) -> "GroupReference":
-        '''(experimental) A reference to a Group resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Group resource.'''
         return typing.cast("GroupReference", jsii.get(self, "groupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IResourcePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IResourcePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_xray.IResourcePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         return typing.cast("ResourcePolicyReference", jsii.get(self, "resourcePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class ISamplingRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SamplingRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SamplingRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="samplingRuleRef")
     def sampling_rule_ref(self) -> "SamplingRuleReference":
-        '''(experimental) A reference to a SamplingRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SamplingRule resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _ISamplingRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SamplingRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SamplingRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_xray.ISamplingRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="samplingRuleRef")
     def sampling_rule_ref(self) -> "SamplingRuleReference":
-        '''(experimental) A reference to a SamplingRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SamplingRule resource.'''
         return typing.cast("SamplingRuleReference", jsii.get(self, "samplingRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -230,18 +194,12 @@ class ITransactionSearchConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TransactionSearchConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TransactionSearchConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="transactionSearchConfigRef")
     def transaction_search_config_ref(self) -> "TransactionSearchConfigReference":
-        '''(experimental) A reference to a TransactionSearchConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TransactionSearchConfig resource.'''
         ...
 
 
@@ -249,20 +207,14 @@ class _ITransactionSearchConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TransactionSearchConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TransactionSearchConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_xray.ITransactionSearchConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="transactionSearchConfigRef")
     def transaction_search_config_ref(self) -> "TransactionSearchConfigReference":
-        '''(experimental) A reference to a TransactionSearchConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TransactionSearchConfig resource.'''
         return typing.cast("TransactionSearchConfigReference", jsii.get(self, "transactionSearchConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

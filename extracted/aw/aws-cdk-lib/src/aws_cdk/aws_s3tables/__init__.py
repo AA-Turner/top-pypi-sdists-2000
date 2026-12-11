@@ -295,6 +295,1187 @@ class CfnNamespaceProps:
         )
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_s3tables_8ca3fb7b.IStorageLensRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnStorageLens(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_s3tables.CfnStorageLens",
+):
+    '''Resource Type definition for AWS::S3Tables::StorageLens.
+
+    Creates an S3 Storage Lens configuration for table buckets.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-storagelens.html
+    :cloudformationResource: AWS::S3Tables::StorageLens
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_s3tables as s3tables
+        
+        cfn_storage_lens = s3tables.CfnStorageLens(self, "MyCfnStorageLens",
+            advanced_metrics_categories=["advancedMetricsCategories"],
+            is_enabled=False,
+            storage_lens_configuration_id="storageLensConfigurationId",
+        
+            # the properties below are optional
+            aws_org=s3tables.CfnStorageLens.AwsOrgProperty(
+                arn="arn"
+            ),
+            data_export=s3tables.CfnStorageLens.DataExportProperty(
+                cloud_watch_metrics=s3tables.CfnStorageLens.CloudWatchMetricsProperty(
+                    is_enabled=False
+                ),
+                s3_bucket_destination=s3tables.CfnStorageLens.S3BucketDestinationProperty(
+                    account_id="accountId",
+                    arn="arn",
+                    format="format",
+                    output_schema_version="outputSchemaVersion",
+        
+                    # the properties below are optional
+                    encryption=s3tables.CfnStorageLens.EncryptionConfigurationProperty(
+                        sse_algorithm="sseAlgorithm",
+        
+                        # the properties below are optional
+                        kms_key_arn="kmsKeyArn"
+                    ),
+                    prefix="prefix"
+                ),
+                storage_lens_table_destination=s3tables.CfnStorageLens.StorageLensTableDestinationProperty(
+                    is_enabled=False,
+        
+                    # the properties below are optional
+                    encryption=s3tables.CfnStorageLens.EncryptionConfigurationProperty(
+                        sse_algorithm="sseAlgorithm",
+        
+                        # the properties below are optional
+                        kms_key_arn="kmsKeyArn"
+                    )
+                )
+            ),
+            exclude=s3tables.CfnStorageLens.StorageLensScopeProperty(
+                regions=["regions"],
+                table_buckets=["tableBuckets"]
+            ),
+            include=s3tables.CfnStorageLens.StorageLensScopeProperty(
+                regions=["regions"],
+                table_buckets=["tableBuckets"]
+            ),
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        advanced_metrics_categories: typing.Sequence[builtins.str],
+        is_enabled: typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"],
+        storage_lens_configuration_id: builtins.str,
+        aws_org: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.AwsOrgProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        data_export: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.DataExportProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        exclude: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.StorageLensScopeProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        include: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.StorageLensScopeProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::S3Tables::StorageLens``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param advanced_metrics_categories: The advanced metrics categories enabled for the Storage Lens configuration. An empty list enables free metrics only.
+        :param is_enabled: Indicates whether the Storage Lens configuration is enabled.
+        :param storage_lens_configuration_id: The customer-provided identifier of the Storage Lens configuration. Unique within the account and region.
+        :param aws_org: Specifies the AWS Organization for an organization-level Storage Lens configuration.
+        :param data_export: Specifies where Storage Lens metrics are exported.
+        :param exclude: Specifies a set of table buckets and regions that scope the Storage Lens configuration. Include and Exclude cannot both be set.
+        :param include: Specifies a set of table buckets and regions that scope the Storage Lens configuration. Include and Exclude cannot both be set.
+        :param tags: User tags (key-value pairs) to associate with the Storage Lens configuration.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7b26af754812a7d1babe18be1f2518b83e5ead57e2c9d4d704e63574839a071c)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnStorageLensProps(
+            advanced_metrics_categories=advanced_metrics_categories,
+            is_enabled=is_enabled,
+            storage_lens_configuration_id=storage_lens_configuration_id,
+            aws_org=aws_org,
+            data_export=data_export,
+            exclude=exclude,
+            include=include,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForStorageLens")
+    @builtins.classmethod
+    def arn_for_storage_lens(
+        cls,
+        resource: "_aws_s3tables_8ca3fb7b.IStorageLensRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__501f6fad5675adc95f8a536168bb587b86d70242be809b32c279e4bf81509687)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForStorageLens", [resource]))
+
+    @jsii.member(jsii_name="isCfnStorageLens")
+    @builtins.classmethod
+    def is_cfn_storage_lens(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnStorageLens.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0cd76a29c76d8d98df87a90f53e8925ef30a6605feef815980395dd7e3b0c552)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnStorageLens", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8c4b115e73c8b0c260a55443ae6b3e13b4d7f5aec9d5389e14368ebde8e672e0)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a520ad7af2bb37200ef9724d7a69d388b375b6027848136ebdb800a7933c4812)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStorageLensArn")
+    def attr_storage_lens_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the Storage Lens configuration.
+
+        :cloudformationAttribute: StorageLensArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrStorageLensArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="storageLensRef")
+    def storage_lens_ref(self) -> "_aws_s3tables_8ca3fb7b.StorageLensReference":
+        '''A reference to a StorageLens resource.'''
+        return typing.cast("_aws_s3tables_8ca3fb7b.StorageLensReference", jsii.get(self, "storageLensRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="advancedMetricsCategories")
+    def advanced_metrics_categories(self) -> typing.List[builtins.str]:
+        '''The advanced metrics categories enabled for the Storage Lens configuration.'''
+        return typing.cast(typing.List[builtins.str], jsii.get(self, "advancedMetricsCategories"))
+
+    @advanced_metrics_categories.setter
+    def advanced_metrics_categories(self, value: typing.List[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__3354f01636fd7518a7db15459e210cadcf2528023110b56c2a0a753f7c75ce49)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "advancedMetricsCategories", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="isEnabled")
+    def is_enabled(
+        self,
+    ) -> typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]:
+        '''Indicates whether the Storage Lens configuration is enabled.'''
+        return typing.cast(typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"], jsii.get(self, "isEnabled"))
+
+    @is_enabled.setter
+    def is_enabled(
+        self,
+        value: typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1c04d717f1aead1c7ecc86d387f188441f8ad990987052b31fc949b8c77ab864)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "isEnabled", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="storageLensConfigurationId")
+    def storage_lens_configuration_id(self) -> builtins.str:
+        '''The customer-provided identifier of the Storage Lens configuration.'''
+        return typing.cast(builtins.str, jsii.get(self, "storageLensConfigurationId"))
+
+    @storage_lens_configuration_id.setter
+    def storage_lens_configuration_id(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f33c863b38197cc309816c062005f4066b2474489eafed07645084c1c84273f7)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "storageLensConfigurationId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="awsOrg")
+    def aws_org(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.AwsOrgProperty"]]:
+        '''Specifies the AWS Organization for an organization-level Storage Lens configuration.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.AwsOrgProperty"]], jsii.get(self, "awsOrg"))
+
+    @aws_org.setter
+    def aws_org(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.AwsOrgProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d59bf6bb4218d6e4be0cd410374ee9fa3e79c1b1d0dde47e270242d42613d26c)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "awsOrg", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="dataExport")
+    def data_export(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.DataExportProperty"]]:
+        '''Specifies where Storage Lens metrics are exported.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.DataExportProperty"]], jsii.get(self, "dataExport"))
+
+    @data_export.setter
+    def data_export(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.DataExportProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a5a0c25ea75049e721308e291b9da0e09197476f4594591e3161224a3d479653)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "dataExport", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="exclude")
+    def exclude(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.StorageLensScopeProperty"]]:
+        '''Specifies a set of table buckets and regions that scope the Storage Lens configuration.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.StorageLensScopeProperty"]], jsii.get(self, "exclude"))
+
+    @exclude.setter
+    def exclude(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.StorageLensScopeProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__199d792914a7066e4d2d94b26c892b0a2e44848f379e45937719b036fc8f7fe0)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "exclude", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="include")
+    def include(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.StorageLensScopeProperty"]]:
+        '''Specifies a set of table buckets and regions that scope the Storage Lens configuration.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.StorageLensScopeProperty"]], jsii.get(self, "include"))
+
+    @include.setter
+    def include(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.StorageLensScopeProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0721b0fbf069fe0fadc2ecfe76b20ce1481017bd8382e306d8a297ab3d36da55)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "include", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''User tags (key-value pairs) to associate with the Storage Lens configuration.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__af89c71e39defca9bfe6850365264158e8315628687f3c4fe40a934e8bb0e9f7)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3tables.CfnStorageLens.AwsOrgProperty",
+        jsii_struct_bases=[],
+        name_mapping={"arn": "arn"},
+    )
+    class AwsOrgProperty:
+        def __init__(self, *, arn: builtins.str) -> None:
+            '''Specifies the AWS Organization for an organization-level Storage Lens configuration.
+
+            :param arn: The ARN of the AWS Organization.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-awsorg.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3tables as s3tables
+                
+                aws_org_property = s3tables.CfnStorageLens.AwsOrgProperty(
+                    arn="arn"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__0919fe5799f31ecdbe7a6e215952456d4651aba0e6dc6fb49536432187feaf49)
+                check_type(argname="argument arn", value=arn, expected_type=type_hints["arn"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "arn": arn,
+            }
+
+        @builtins.property
+        def arn(self) -> builtins.str:
+            '''The ARN of the AWS Organization.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-awsorg.html#cfn-s3tables-storagelens-awsorg-arn
+            '''
+            result = self._values.get("arn")
+            assert result is not None, "Required property 'arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AwsOrgProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3tables.CfnStorageLens.CloudWatchMetricsProperty",
+        jsii_struct_bases=[],
+        name_mapping={"is_enabled": "isEnabled"},
+    )
+    class CloudWatchMetricsProperty:
+        def __init__(
+            self,
+            *,
+            is_enabled: typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"],
+        ) -> None:
+            '''Specifies whether Storage Lens metrics are published to CloudWatch.
+
+            :param is_enabled: Indicates whether CloudWatch publishing is enabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-cloudwatchmetrics.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3tables as s3tables
+                
+                cloud_watch_metrics_property = s3tables.CfnStorageLens.CloudWatchMetricsProperty(
+                    is_enabled=False
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__5ab1652d1d444d3f1b250464c61093c8053fbe9edbaed28aa8e3ed7b3a308185)
+                check_type(argname="argument is_enabled", value=is_enabled, expected_type=type_hints["is_enabled"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "is_enabled": is_enabled,
+            }
+
+        @builtins.property
+        def is_enabled(
+            self,
+        ) -> typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]:
+            '''Indicates whether CloudWatch publishing is enabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-cloudwatchmetrics.html#cfn-s3tables-storagelens-cloudwatchmetrics-isenabled
+            '''
+            result = self._values.get("is_enabled")
+            assert result is not None, "Required property 'is_enabled' is missing"
+            return typing.cast(typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CloudWatchMetricsProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3tables.CfnStorageLens.DataExportProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "cloud_watch_metrics": "cloudWatchMetrics",
+            "s3_bucket_destination": "s3BucketDestination",
+            "storage_lens_table_destination": "storageLensTableDestination",
+        },
+    )
+    class DataExportProperty:
+        def __init__(
+            self,
+            *,
+            cloud_watch_metrics: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.CloudWatchMetricsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            s3_bucket_destination: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.S3BucketDestinationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            storage_lens_table_destination: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.StorageLensTableDestinationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''Specifies where Storage Lens metrics are exported.
+
+            :param cloud_watch_metrics: Specifies whether Storage Lens metrics are published to CloudWatch.
+            :param s3_bucket_destination: Specifies the general purpose S3 bucket destination for the Storage Lens metrics export.
+            :param storage_lens_table_destination: Specifies whether Storage Lens metrics are exported to S3 Tables in the account.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-dataexport.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3tables as s3tables
+                
+                data_export_property = s3tables.CfnStorageLens.DataExportProperty(
+                    cloud_watch_metrics=s3tables.CfnStorageLens.CloudWatchMetricsProperty(
+                        is_enabled=False
+                    ),
+                    s3_bucket_destination=s3tables.CfnStorageLens.S3BucketDestinationProperty(
+                        account_id="accountId",
+                        arn="arn",
+                        format="format",
+                        output_schema_version="outputSchemaVersion",
+                
+                        # the properties below are optional
+                        encryption=s3tables.CfnStorageLens.EncryptionConfigurationProperty(
+                            sse_algorithm="sseAlgorithm",
+                
+                            # the properties below are optional
+                            kms_key_arn="kmsKeyArn"
+                        ),
+                        prefix="prefix"
+                    ),
+                    storage_lens_table_destination=s3tables.CfnStorageLens.StorageLensTableDestinationProperty(
+                        is_enabled=False,
+                
+                        # the properties below are optional
+                        encryption=s3tables.CfnStorageLens.EncryptionConfigurationProperty(
+                            sse_algorithm="sseAlgorithm",
+                
+                            # the properties below are optional
+                            kms_key_arn="kmsKeyArn"
+                        )
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__7fcab3a926b943047735e4fb89d714ea2073d47563876b9f4fe36431c06e7ac4)
+                check_type(argname="argument cloud_watch_metrics", value=cloud_watch_metrics, expected_type=type_hints["cloud_watch_metrics"])
+                check_type(argname="argument s3_bucket_destination", value=s3_bucket_destination, expected_type=type_hints["s3_bucket_destination"])
+                check_type(argname="argument storage_lens_table_destination", value=storage_lens_table_destination, expected_type=type_hints["storage_lens_table_destination"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if cloud_watch_metrics is not None:
+                self._values["cloud_watch_metrics"] = cloud_watch_metrics
+            if s3_bucket_destination is not None:
+                self._values["s3_bucket_destination"] = s3_bucket_destination
+            if storage_lens_table_destination is not None:
+                self._values["storage_lens_table_destination"] = storage_lens_table_destination
+
+        @builtins.property
+        def cloud_watch_metrics(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.CloudWatchMetricsProperty"]]:
+            '''Specifies whether Storage Lens metrics are published to CloudWatch.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-dataexport.html#cfn-s3tables-storagelens-dataexport-cloudwatchmetrics
+            '''
+            result = self._values.get("cloud_watch_metrics")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.CloudWatchMetricsProperty"]], result)
+
+        @builtins.property
+        def s3_bucket_destination(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.S3BucketDestinationProperty"]]:
+            '''Specifies the general purpose S3 bucket destination for the Storage Lens metrics export.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-dataexport.html#cfn-s3tables-storagelens-dataexport-s3bucketdestination
+            '''
+            result = self._values.get("s3_bucket_destination")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.S3BucketDestinationProperty"]], result)
+
+        @builtins.property
+        def storage_lens_table_destination(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.StorageLensTableDestinationProperty"]]:
+            '''Specifies whether Storage Lens metrics are exported to S3 Tables in the account.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-dataexport.html#cfn-s3tables-storagelens-dataexport-storagelenstabledestination
+            '''
+            result = self._values.get("storage_lens_table_destination")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.StorageLensTableDestinationProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DataExportProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3tables.CfnStorageLens.EncryptionConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"sse_algorithm": "sseAlgorithm", "kms_key_arn": "kmsKeyArn"},
+    )
+    class EncryptionConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            sse_algorithm: builtins.str,
+            kms_key_arn: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Specifies encryption settings for an export destination.
+
+            :param sse_algorithm: Server-side encryption algorithm.
+            :param kms_key_arn: ARN of the KMS key to use for encryption.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-encryptionconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3tables as s3tables
+                
+                encryption_configuration_property = s3tables.CfnStorageLens.EncryptionConfigurationProperty(
+                    sse_algorithm="sseAlgorithm",
+                
+                    # the properties below are optional
+                    kms_key_arn="kmsKeyArn"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__1adae6bc6f4165b3e9ec8300ec372fab93c9baee3bc1f91695877a5afc23b63c)
+                check_type(argname="argument sse_algorithm", value=sse_algorithm, expected_type=type_hints["sse_algorithm"])
+                check_type(argname="argument kms_key_arn", value=kms_key_arn, expected_type=type_hints["kms_key_arn"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "sse_algorithm": sse_algorithm,
+            }
+            if kms_key_arn is not None:
+                self._values["kms_key_arn"] = kms_key_arn
+
+        @builtins.property
+        def sse_algorithm(self) -> builtins.str:
+            '''Server-side encryption algorithm.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-encryptionconfiguration.html#cfn-s3tables-storagelens-encryptionconfiguration-ssealgorithm
+            '''
+            result = self._values.get("sse_algorithm")
+            assert result is not None, "Required property 'sse_algorithm' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def kms_key_arn(self) -> typing.Optional[builtins.str]:
+            '''ARN of the KMS key to use for encryption.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-encryptionconfiguration.html#cfn-s3tables-storagelens-encryptionconfiguration-kmskeyarn
+            '''
+            result = self._values.get("kms_key_arn")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "EncryptionConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3tables.CfnStorageLens.S3BucketDestinationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "account_id": "accountId",
+            "arn": "arn",
+            "format": "format",
+            "output_schema_version": "outputSchemaVersion",
+            "encryption": "encryption",
+            "prefix": "prefix",
+        },
+    )
+    class S3BucketDestinationProperty:
+        def __init__(
+            self,
+            *,
+            account_id: builtins.str,
+            arn: builtins.str,
+            format: builtins.str,
+            output_schema_version: builtins.str,
+            encryption: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.EncryptionConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            prefix: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Specifies the general purpose S3 bucket destination for the Storage Lens metrics export.
+
+            :param account_id: The AWS account ID that owns the destination bucket. Must match the account that owns the Storage Lens configuration.
+            :param arn: The ARN of the destination bucket.
+            :param format: The export format.
+            :param output_schema_version: The schema version of the export file.
+            :param encryption: Specifies encryption settings for an export destination.
+            :param prefix: The prefix under which the export is written.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-s3bucketdestination.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3tables as s3tables
+                
+                s3_bucket_destination_property = s3tables.CfnStorageLens.S3BucketDestinationProperty(
+                    account_id="accountId",
+                    arn="arn",
+                    format="format",
+                    output_schema_version="outputSchemaVersion",
+                
+                    # the properties below are optional
+                    encryption=s3tables.CfnStorageLens.EncryptionConfigurationProperty(
+                        sse_algorithm="sseAlgorithm",
+                
+                        # the properties below are optional
+                        kms_key_arn="kmsKeyArn"
+                    ),
+                    prefix="prefix"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__4392aa88360dcf140dd990dbd16d7423991842ebc123f600b6c1be835ae70d37)
+                check_type(argname="argument account_id", value=account_id, expected_type=type_hints["account_id"])
+                check_type(argname="argument arn", value=arn, expected_type=type_hints["arn"])
+                check_type(argname="argument format", value=format, expected_type=type_hints["format"])
+                check_type(argname="argument output_schema_version", value=output_schema_version, expected_type=type_hints["output_schema_version"])
+                check_type(argname="argument encryption", value=encryption, expected_type=type_hints["encryption"])
+                check_type(argname="argument prefix", value=prefix, expected_type=type_hints["prefix"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "account_id": account_id,
+                "arn": arn,
+                "format": format,
+                "output_schema_version": output_schema_version,
+            }
+            if encryption is not None:
+                self._values["encryption"] = encryption
+            if prefix is not None:
+                self._values["prefix"] = prefix
+
+        @builtins.property
+        def account_id(self) -> builtins.str:
+            '''The AWS account ID that owns the destination bucket.
+
+            Must match the account that owns the Storage Lens configuration.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-s3bucketdestination.html#cfn-s3tables-storagelens-s3bucketdestination-accountid
+            '''
+            result = self._values.get("account_id")
+            assert result is not None, "Required property 'account_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def arn(self) -> builtins.str:
+            '''The ARN of the destination bucket.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-s3bucketdestination.html#cfn-s3tables-storagelens-s3bucketdestination-arn
+            '''
+            result = self._values.get("arn")
+            assert result is not None, "Required property 'arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def format(self) -> builtins.str:
+            '''The export format.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-s3bucketdestination.html#cfn-s3tables-storagelens-s3bucketdestination-format
+            '''
+            result = self._values.get("format")
+            assert result is not None, "Required property 'format' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def output_schema_version(self) -> builtins.str:
+            '''The schema version of the export file.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-s3bucketdestination.html#cfn-s3tables-storagelens-s3bucketdestination-outputschemaversion
+            '''
+            result = self._values.get("output_schema_version")
+            assert result is not None, "Required property 'output_schema_version' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def encryption(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.EncryptionConfigurationProperty"]]:
+            '''Specifies encryption settings for an export destination.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-s3bucketdestination.html#cfn-s3tables-storagelens-s3bucketdestination-encryption
+            '''
+            result = self._values.get("encryption")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.EncryptionConfigurationProperty"]], result)
+
+        @builtins.property
+        def prefix(self) -> typing.Optional[builtins.str]:
+            '''The prefix under which the export is written.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-s3bucketdestination.html#cfn-s3tables-storagelens-s3bucketdestination-prefix
+            '''
+            result = self._values.get("prefix")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "S3BucketDestinationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3tables.CfnStorageLens.StorageLensScopeProperty",
+        jsii_struct_bases=[],
+        name_mapping={"regions": "regions", "table_buckets": "tableBuckets"},
+    )
+    class StorageLensScopeProperty:
+        def __init__(
+            self,
+            *,
+            regions: typing.Optional[typing.Sequence[builtins.str]] = None,
+            table_buckets: typing.Optional[typing.Sequence[builtins.str]] = None,
+        ) -> None:
+            '''Specifies a set of table buckets and regions that scope the Storage Lens configuration.
+
+            Include and Exclude cannot both be set.
+
+            :param regions: The list of AWS Regions.
+            :param table_buckets: The list of table bucket ARNs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-storagelensscope.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3tables as s3tables
+                
+                storage_lens_scope_property = s3tables.CfnStorageLens.StorageLensScopeProperty(
+                    regions=["regions"],
+                    table_buckets=["tableBuckets"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__1dab30419147ee651a54e16afd2f0efafa9b1b3a98cc6dfdd930a6740403b74c)
+                check_type(argname="argument regions", value=regions, expected_type=type_hints["regions"])
+                check_type(argname="argument table_buckets", value=table_buckets, expected_type=type_hints["table_buckets"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if regions is not None:
+                self._values["regions"] = regions
+            if table_buckets is not None:
+                self._values["table_buckets"] = table_buckets
+
+        @builtins.property
+        def regions(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The list of AWS Regions.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-storagelensscope.html#cfn-s3tables-storagelens-storagelensscope-regions
+            '''
+            result = self._values.get("regions")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def table_buckets(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The list of table bucket ARNs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-storagelensscope.html#cfn-s3tables-storagelens-storagelensscope-tablebuckets
+            '''
+            result = self._values.get("table_buckets")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "StorageLensScopeProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3tables.CfnStorageLens.StorageLensTableDestinationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"is_enabled": "isEnabled", "encryption": "encryption"},
+    )
+    class StorageLensTableDestinationProperty:
+        def __init__(
+            self,
+            *,
+            is_enabled: typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"],
+            encryption: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.EncryptionConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''Specifies whether Storage Lens metrics are exported to S3 Tables in the account.
+
+            :param is_enabled: Indicates whether the S3 Tables export is enabled.
+            :param encryption: Specifies encryption settings for an export destination.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-storagelenstabledestination.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3tables as s3tables
+                
+                storage_lens_table_destination_property = s3tables.CfnStorageLens.StorageLensTableDestinationProperty(
+                    is_enabled=False,
+                
+                    # the properties below are optional
+                    encryption=s3tables.CfnStorageLens.EncryptionConfigurationProperty(
+                        sse_algorithm="sseAlgorithm",
+                
+                        # the properties below are optional
+                        kms_key_arn="kmsKeyArn"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__61ecb103824764d1cd8ce93fe5218eaaed3dd3ead3209aca0dd9f9383264305f)
+                check_type(argname="argument is_enabled", value=is_enabled, expected_type=type_hints["is_enabled"])
+                check_type(argname="argument encryption", value=encryption, expected_type=type_hints["encryption"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "is_enabled": is_enabled,
+            }
+            if encryption is not None:
+                self._values["encryption"] = encryption
+
+        @builtins.property
+        def is_enabled(
+            self,
+        ) -> typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]:
+            '''Indicates whether the S3 Tables export is enabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-storagelenstabledestination.html#cfn-s3tables-storagelens-storagelenstabledestination-isenabled
+            '''
+            result = self._values.get("is_enabled")
+            assert result is not None, "Required property 'is_enabled' is missing"
+            return typing.cast(typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"], result)
+
+        @builtins.property
+        def encryption(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.EncryptionConfigurationProperty"]]:
+            '''Specifies encryption settings for an export destination.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-storagelens-storagelenstabledestination.html#cfn-s3tables-storagelens-storagelenstabledestination-encryption
+            '''
+            result = self._values.get("encryption")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.EncryptionConfigurationProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "StorageLensTableDestinationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_s3tables.CfnStorageLensProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "advanced_metrics_categories": "advancedMetricsCategories",
+        "is_enabled": "isEnabled",
+        "storage_lens_configuration_id": "storageLensConfigurationId",
+        "aws_org": "awsOrg",
+        "data_export": "dataExport",
+        "exclude": "exclude",
+        "include": "include",
+        "tags": "tags",
+    },
+)
+class CfnStorageLensProps:
+    def __init__(
+        self,
+        *,
+        advanced_metrics_categories: typing.Sequence[builtins.str],
+        is_enabled: typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"],
+        storage_lens_configuration_id: builtins.str,
+        aws_org: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.AwsOrgProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        data_export: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.DataExportProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        exclude: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.StorageLensScopeProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        include: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStorageLens.StorageLensScopeProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnStorageLens``.
+
+        :param advanced_metrics_categories: The advanced metrics categories enabled for the Storage Lens configuration. An empty list enables free metrics only.
+        :param is_enabled: Indicates whether the Storage Lens configuration is enabled.
+        :param storage_lens_configuration_id: The customer-provided identifier of the Storage Lens configuration. Unique within the account and region.
+        :param aws_org: Specifies the AWS Organization for an organization-level Storage Lens configuration.
+        :param data_export: Specifies where Storage Lens metrics are exported.
+        :param exclude: Specifies a set of table buckets and regions that scope the Storage Lens configuration. Include and Exclude cannot both be set.
+        :param include: Specifies a set of table buckets and regions that scope the Storage Lens configuration. Include and Exclude cannot both be set.
+        :param tags: User tags (key-value pairs) to associate with the Storage Lens configuration.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-storagelens.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_s3tables as s3tables
+            
+            cfn_storage_lens_props = s3tables.CfnStorageLensProps(
+                advanced_metrics_categories=["advancedMetricsCategories"],
+                is_enabled=False,
+                storage_lens_configuration_id="storageLensConfigurationId",
+            
+                # the properties below are optional
+                aws_org=s3tables.CfnStorageLens.AwsOrgProperty(
+                    arn="arn"
+                ),
+                data_export=s3tables.CfnStorageLens.DataExportProperty(
+                    cloud_watch_metrics=s3tables.CfnStorageLens.CloudWatchMetricsProperty(
+                        is_enabled=False
+                    ),
+                    s3_bucket_destination=s3tables.CfnStorageLens.S3BucketDestinationProperty(
+                        account_id="accountId",
+                        arn="arn",
+                        format="format",
+                        output_schema_version="outputSchemaVersion",
+            
+                        # the properties below are optional
+                        encryption=s3tables.CfnStorageLens.EncryptionConfigurationProperty(
+                            sse_algorithm="sseAlgorithm",
+            
+                            # the properties below are optional
+                            kms_key_arn="kmsKeyArn"
+                        ),
+                        prefix="prefix"
+                    ),
+                    storage_lens_table_destination=s3tables.CfnStorageLens.StorageLensTableDestinationProperty(
+                        is_enabled=False,
+            
+                        # the properties below are optional
+                        encryption=s3tables.CfnStorageLens.EncryptionConfigurationProperty(
+                            sse_algorithm="sseAlgorithm",
+            
+                            # the properties below are optional
+                            kms_key_arn="kmsKeyArn"
+                        )
+                    )
+                ),
+                exclude=s3tables.CfnStorageLens.StorageLensScopeProperty(
+                    regions=["regions"],
+                    table_buckets=["tableBuckets"]
+                ),
+                include=s3tables.CfnStorageLens.StorageLensScopeProperty(
+                    regions=["regions"],
+                    table_buckets=["tableBuckets"]
+                ),
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__3cc95218eb2c3d3860b2ce2c3aba6e8498222663c3eeeb01a0c3d9332de51571)
+            check_type(argname="argument advanced_metrics_categories", value=advanced_metrics_categories, expected_type=type_hints["advanced_metrics_categories"])
+            check_type(argname="argument is_enabled", value=is_enabled, expected_type=type_hints["is_enabled"])
+            check_type(argname="argument storage_lens_configuration_id", value=storage_lens_configuration_id, expected_type=type_hints["storage_lens_configuration_id"])
+            check_type(argname="argument aws_org", value=aws_org, expected_type=type_hints["aws_org"])
+            check_type(argname="argument data_export", value=data_export, expected_type=type_hints["data_export"])
+            check_type(argname="argument exclude", value=exclude, expected_type=type_hints["exclude"])
+            check_type(argname="argument include", value=include, expected_type=type_hints["include"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "advanced_metrics_categories": advanced_metrics_categories,
+            "is_enabled": is_enabled,
+            "storage_lens_configuration_id": storage_lens_configuration_id,
+        }
+        if aws_org is not None:
+            self._values["aws_org"] = aws_org
+        if data_export is not None:
+            self._values["data_export"] = data_export
+        if exclude is not None:
+            self._values["exclude"] = exclude
+        if include is not None:
+            self._values["include"] = include
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def advanced_metrics_categories(self) -> typing.List[builtins.str]:
+        '''The advanced metrics categories enabled for the Storage Lens configuration.
+
+        An empty list enables free metrics only.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-storagelens.html#cfn-s3tables-storagelens-advancedmetricscategories
+        '''
+        result = self._values.get("advanced_metrics_categories")
+        assert result is not None, "Required property 'advanced_metrics_categories' is missing"
+        return typing.cast(typing.List[builtins.str], result)
+
+    @builtins.property
+    def is_enabled(
+        self,
+    ) -> typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]:
+        '''Indicates whether the Storage Lens configuration is enabled.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-storagelens.html#cfn-s3tables-storagelens-isenabled
+        '''
+        result = self._values.get("is_enabled")
+        assert result is not None, "Required property 'is_enabled' is missing"
+        return typing.cast(typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"], result)
+
+    @builtins.property
+    def storage_lens_configuration_id(self) -> builtins.str:
+        '''The customer-provided identifier of the Storage Lens configuration.
+
+        Unique within the account and region.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-storagelens.html#cfn-s3tables-storagelens-storagelensconfigurationid
+        '''
+        result = self._values.get("storage_lens_configuration_id")
+        assert result is not None, "Required property 'storage_lens_configuration_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def aws_org(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.AwsOrgProperty"]]:
+        '''Specifies the AWS Organization for an organization-level Storage Lens configuration.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-storagelens.html#cfn-s3tables-storagelens-awsorg
+        '''
+        result = self._values.get("aws_org")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.AwsOrgProperty"]], result)
+
+    @builtins.property
+    def data_export(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.DataExportProperty"]]:
+        '''Specifies where Storage Lens metrics are exported.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-storagelens.html#cfn-s3tables-storagelens-dataexport
+        '''
+        result = self._values.get("data_export")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.DataExportProperty"]], result)
+
+    @builtins.property
+    def exclude(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.StorageLensScopeProperty"]]:
+        '''Specifies a set of table buckets and regions that scope the Storage Lens configuration.
+
+        Include and Exclude cannot both be set.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-storagelens.html#cfn-s3tables-storagelens-exclude
+        '''
+        result = self._values.get("exclude")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.StorageLensScopeProperty"]], result)
+
+    @builtins.property
+    def include(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.StorageLensScopeProperty"]]:
+        '''Specifies a set of table buckets and regions that scope the Storage Lens configuration.
+
+        Include and Exclude cannot both be set.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-storagelens.html#cfn-s3tables-storagelens-include
+        '''
+        result = self._values.get("include")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStorageLens.StorageLensScopeProperty"]], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''User tags (key-value pairs) to associate with the Storage Lens configuration.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-storagelens.html#cfn-s3tables-storagelens-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnStorageLensProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_s3tables_8ca3fb7b.ITableRef, _aws_cdk_0cae9daa.ITaggableV2)
 class CfnTable(
     _aws_cdk_0cae9daa.CfnResource,
@@ -1249,7 +2430,7 @@ class CfnTable(
             *,
             schema_v2_field_list: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTable.SchemaV2FieldProperty", typing.Dict[builtins.str, typing.Any]]]]],
             schema_v2_field_type: builtins.str,
-            identifier_field_ids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            identifier_field_ids: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             schema_id: typing.Optional[jsii.Number] = None,
         ) -> None:
             '''Contains details about the schema version 2 (V2) for an Iceberg table that supports Apache Iceberg Nested Types (struct, list, map).
@@ -1329,7 +2510,7 @@ class CfnTable(
         @builtins.property
         def identifier_field_ids(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''A list of field IDs that are used as the identifier fields for the table.
 
             Identifier fields uniquely identify a row in the table.
@@ -1337,7 +2518,7 @@ class CfnTable(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-table-icebergschemav2.html#cfn-s3tables-table-icebergschemav2-identifierfieldids
             '''
             result = self._values.get("identifier_field_ids")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def schema_id(self) -> typing.Optional[jsii.Number]:
@@ -3946,6 +5127,8 @@ class CfnTableProps:
 __all__ = [
     "CfnNamespace",
     "CfnNamespaceProps",
+    "CfnStorageLens",
+    "CfnStorageLensProps",
     "CfnTable",
     "CfnTableBucket",
     "CfnTableBucketPolicy",
@@ -4002,6 +5185,167 @@ def _typecheckingstub__5fdadc8758c9f96fac22200567c0d51cfd3e36c943cb9fa46e50cbf9a
     *,
     namespace: builtins.str,
     table_bucket_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7b26af754812a7d1babe18be1f2518b83e5ead57e2c9d4d704e63574839a071c(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    advanced_metrics_categories: typing.Sequence[builtins.str],
+    is_enabled: typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable],
+    storage_lens_configuration_id: builtins.str,
+    aws_org: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.AwsOrgProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    data_export: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.DataExportProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    exclude: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.StorageLensScopeProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    include: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.StorageLensScopeProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__501f6fad5675adc95f8a536168bb587b86d70242be809b32c279e4bf81509687(
+    resource: _aws_s3tables_8ca3fb7b.IStorageLensRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0cd76a29c76d8d98df87a90f53e8925ef30a6605feef815980395dd7e3b0c552(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8c4b115e73c8b0c260a55443ae6b3e13b4d7f5aec9d5389e14368ebde8e672e0(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a520ad7af2bb37200ef9724d7a69d388b375b6027848136ebdb800a7933c4812(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3354f01636fd7518a7db15459e210cadcf2528023110b56c2a0a753f7c75ce49(
+    value: typing.List[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1c04d717f1aead1c7ecc86d387f188441f8ad990987052b31fc949b8c77ab864(
+    value: typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f33c863b38197cc309816c062005f4066b2474489eafed07645084c1c84273f7(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d59bf6bb4218d6e4be0cd410374ee9fa3e79c1b1d0dde47e270242d42613d26c(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnStorageLens.AwsOrgProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a5a0c25ea75049e721308e291b9da0e09197476f4594591e3161224a3d479653(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnStorageLens.DataExportProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__199d792914a7066e4d2d94b26c892b0a2e44848f379e45937719b036fc8f7fe0(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnStorageLens.StorageLensScopeProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0721b0fbf069fe0fadc2ecfe76b20ce1481017bd8382e306d8a297ab3d36da55(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnStorageLens.StorageLensScopeProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__af89c71e39defca9bfe6850365264158e8315628687f3c4fe40a934e8bb0e9f7(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0919fe5799f31ecdbe7a6e215952456d4651aba0e6dc6fb49536432187feaf49(
+    *,
+    arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5ab1652d1d444d3f1b250464c61093c8053fbe9edbaed28aa8e3ed7b3a308185(
+    *,
+    is_enabled: typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7fcab3a926b943047735e4fb89d714ea2073d47563876b9f4fe36431c06e7ac4(
+    *,
+    cloud_watch_metrics: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.CloudWatchMetricsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    s3_bucket_destination: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.S3BucketDestinationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    storage_lens_table_destination: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.StorageLensTableDestinationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1adae6bc6f4165b3e9ec8300ec372fab93c9baee3bc1f91695877a5afc23b63c(
+    *,
+    sse_algorithm: builtins.str,
+    kms_key_arn: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4392aa88360dcf140dd990dbd16d7423991842ebc123f600b6c1be835ae70d37(
+    *,
+    account_id: builtins.str,
+    arn: builtins.str,
+    format: builtins.str,
+    output_schema_version: builtins.str,
+    encryption: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.EncryptionConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    prefix: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1dab30419147ee651a54e16afd2f0efafa9b1b3a98cc6dfdd930a6740403b74c(
+    *,
+    regions: typing.Optional[typing.Sequence[builtins.str]] = None,
+    table_buckets: typing.Optional[typing.Sequence[builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__61ecb103824764d1cd8ce93fe5218eaaed3dd3ead3209aca0dd9f9383264305f(
+    *,
+    is_enabled: typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable],
+    encryption: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.EncryptionConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3cc95218eb2c3d3860b2ce2c3aba6e8498222663c3eeeb01a0c3d9332de51571(
+    *,
+    advanced_metrics_categories: typing.Sequence[builtins.str],
+    is_enabled: typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable],
+    storage_lens_configuration_id: builtins.str,
+    aws_org: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.AwsOrgProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    data_export: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.DataExportProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    exclude: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.StorageLensScopeProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    include: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStorageLens.StorageLensScopeProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4156,7 +5500,7 @@ def _typecheckingstub__56084758b0dca3cdee168a93f36f8d6e489f52256aa69d2dc34766058
     *,
     schema_v2_field_list: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnTable.SchemaV2FieldProperty, typing.Dict[builtins.str, typing.Any]]]]],
     schema_v2_field_type: builtins.str,
-    identifier_field_ids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    identifier_field_ids: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     schema_id: typing.Optional[jsii.Number] = None,
 ) -> None:
     """Type checking stubs"""

@@ -1533,6 +1533,7 @@ class CfnOriginEndpoint(
                 availability_start_time_configuration=mediapackagev2.CfnOriginEndpoint.DashAvailabilityStartTimeConfigurationProperty(
                     fixed_availability_start_time="fixedAvailabilityStartTime"
                 ),
+                bandwidth_reporting_mode="bandwidthReportingMode",
                 base_urls=[mediapackagev2.CfnOriginEndpoint.DashBaseUrlProperty(
                     url="url",
         
@@ -2650,6 +2651,7 @@ class CfnOriginEndpoint(
             "manifest_name": "manifestName",
             "audio_timeline_pattern": "audioTimelinePattern",
             "availability_start_time_configuration": "availabilityStartTimeConfiguration",
+            "bandwidth_reporting_mode": "bandwidthReportingMode",
             "base_urls": "baseUrls",
             "compactness": "compactness",
             "drm_signaling": "drmSignaling",
@@ -2676,6 +2678,7 @@ class CfnOriginEndpoint(
             manifest_name: builtins.str,
             audio_timeline_pattern: typing.Optional[builtins.str] = None,
             availability_start_time_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOriginEndpoint.DashAvailabilityStartTimeConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            bandwidth_reporting_mode: typing.Optional[builtins.str] = None,
             base_urls: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOriginEndpoint.DashBaseUrlProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             compactness: typing.Optional[builtins.str] = None,
             drm_signaling: typing.Optional[builtins.str] = None,
@@ -2699,6 +2702,7 @@ class CfnOriginEndpoint(
             :param manifest_name: A short string that's appended to the endpoint URL. The child manifest name creates a unique path to this endpoint.
             :param audio_timeline_pattern: 
             :param availability_start_time_configuration:  Use this configuration to set a custom availability start time for your DASH manifest.
+            :param bandwidth_reporting_mode: 
             :param base_urls: The base URLs to use for retrieving segments.
             :param compactness: The layout of the DASH manifest that MediaPackage produces. ``STANDARD`` indicates a default manifest, which is compacted. ``NONE`` indicates a full manifest. For information about compactness, see `DASH manifest compactness <https://docs.aws.amazon.com/mediapackage/latest/userguide/compacted.html>`_ in the *AWS Elemental MediaPackage v2 User Guide* .
             :param drm_signaling: Determines how the DASH manifest signals the DRM content.
@@ -2734,6 +2738,7 @@ class CfnOriginEndpoint(
                     availability_start_time_configuration=mediapackagev2.CfnOriginEndpoint.DashAvailabilityStartTimeConfigurationProperty(
                         fixed_availability_start_time="fixedAvailabilityStartTime"
                     ),
+                    bandwidth_reporting_mode="bandwidthReportingMode",
                     base_urls=[mediapackagev2.CfnOriginEndpoint.DashBaseUrlProperty(
                         url="url",
                 
@@ -2804,6 +2809,7 @@ class CfnOriginEndpoint(
                 check_type(argname="argument manifest_name", value=manifest_name, expected_type=type_hints["manifest_name"])
                 check_type(argname="argument audio_timeline_pattern", value=audio_timeline_pattern, expected_type=type_hints["audio_timeline_pattern"])
                 check_type(argname="argument availability_start_time_configuration", value=availability_start_time_configuration, expected_type=type_hints["availability_start_time_configuration"])
+                check_type(argname="argument bandwidth_reporting_mode", value=bandwidth_reporting_mode, expected_type=type_hints["bandwidth_reporting_mode"])
                 check_type(argname="argument base_urls", value=base_urls, expected_type=type_hints["base_urls"])
                 check_type(argname="argument compactness", value=compactness, expected_type=type_hints["compactness"])
                 check_type(argname="argument drm_signaling", value=drm_signaling, expected_type=type_hints["drm_signaling"])
@@ -2828,6 +2834,8 @@ class CfnOriginEndpoint(
                 self._values["audio_timeline_pattern"] = audio_timeline_pattern
             if availability_start_time_configuration is not None:
                 self._values["availability_start_time_configuration"] = availability_start_time_configuration
+            if bandwidth_reporting_mode is not None:
+                self._values["bandwidth_reporting_mode"] = bandwidth_reporting_mode
             if base_urls is not None:
                 self._values["base_urls"] = base_urls
             if compactness is not None:
@@ -2894,6 +2902,14 @@ class CfnOriginEndpoint(
             '''
             result = self._values.get("availability_start_time_configuration")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOriginEndpoint.DashAvailabilityStartTimeConfigurationProperty"]], result)
+
+        @builtins.property
+        def bandwidth_reporting_mode(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mediapackagev2-originendpoint-dashmanifestconfiguration.html#cfn-mediapackagev2-originendpoint-dashmanifestconfiguration-bandwidthreportingmode
+            '''
+            result = self._values.get("bandwidth_reporting_mode")
+            return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
         def base_urls(
@@ -6141,6 +6157,7 @@ class CfnOriginEndpointProps:
                     availability_start_time_configuration=mediapackagev2.CfnOriginEndpoint.DashAvailabilityStartTimeConfigurationProperty(
                         fixed_availability_start_time="fixedAvailabilityStartTime"
                     ),
+                    bandwidth_reporting_mode="bandwidthReportingMode",
                     base_urls=[mediapackagev2.CfnOriginEndpoint.DashBaseUrlProperty(
                         url="url",
             
@@ -7013,6 +7030,7 @@ def _typecheckingstub__20e3bfad4ae40517c778173bab356d7bd208497ee33a09fdc9e380135
     manifest_name: builtins.str,
     audio_timeline_pattern: typing.Optional[builtins.str] = None,
     availability_start_time_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOriginEndpoint.DashAvailabilityStartTimeConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    bandwidth_reporting_mode: typing.Optional[builtins.str] = None,
     base_urls: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOriginEndpoint.DashBaseUrlProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     compactness: typing.Optional[builtins.str] = None,
     drm_signaling: typing.Optional[builtins.str] = None,

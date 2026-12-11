@@ -15,6 +15,7 @@
 """Port of tests/library/screencast.spec.ts."""
 
 import asyncio
+import base64
 import io
 import os
 import time
@@ -98,10 +99,11 @@ def test_SC_001_screencast_start_delivers_frames_via_on_frame_callback(
         # Each frame must be a valid JPEG (starts with FF D8)
         assert frame[0] == 0xFF
         assert frame[1] == 0xD8
-        dimensions = jpeg_dimensions(frame)
-        # Frame should be scaled down to fit the maximum size.
-        assert dimensions["width"] == 500
-        assert dimensions["height"] == 200
+    # Chromium scales the first frame against the window size it had before the viewport
+    # was applied, so only the last frame is reliably scaled down to fit the maximum size.
+    dimensions = jpeg_dimensions(frames[-1])
+    assert dimensions["width"] == 500
+    assert dimensions["height"] == 200
 
     context.close()
 
@@ -378,3 +380,108 @@ def test_SC_015_start_dispose_stops_recording(browser: Browser, tmp_path: Path) 
         ensure_some_frames(page)
     expect_red_frames(video_path, size)
     context.close()
+
+
+def test_SC_040_start_should_record_a_page_opened_in_the_background(
+    browser: Browser, browser_name: str, tmp_path: Path
+) -> None:
+    if browser_name == "firefox":
+        pytest.skip(
+            "fixme: Firefox records the selected tab, see https://github.com/microsoft/playwright-browsers/issues/2779"
+        )
+    size: ViewportSize = {"width": 800, "height": 800}
+    context = browser.new_context(viewport=size)
+    context.new_page()
+    page = context.new_page(background=True)
+    video_path = tmp_path / "background-video.webm"
+    page.screencast.start(path=video_path, size=size)
+    page.evaluate("() => document.body.style.backgroundColor = 'red'")
+    ensure_some_frames(page)
+    page.screencast.stop()
+    expect_red_frames(video_path, size)
+    context.close()
+
+
+def test_SC_039_start_should_record_mp4_video_in_chromium(
+    browser: Browser,
+    browser_type: BrowserType,
+    browser_name: str,
+    tmp_path: Path,
+    launch_arguments: Dict,
+) -> None:
+    context = browser.new_context(viewport={"width": 1000, "height": 400})
+    page = context.new_page()
+    video_path = tmp_path / "video.mp4"
+    if browser_name != "chromium":
+        with pytest.raises(Error) as exc_info:
+            page.screencast.start(path=video_path)
+        assert (
+            "Recording mp4 video is not supported in this browser"
+            in exc_info.value.message
+        )
+        # The failed start does not block the next one.
+        page.screencast.start(path=tmp_path / "video.webm")
+        page.screencast.stop()
+        context.close()
+        return
+
+    # Frames are delivered together with the mp4 recording.
+    frames: List[bytes] = []
+    page.screencast.start(
+        path=video_path,
+        size={"width": 500, "height": 400},
+        on_frame=lambda frame: frames.append(frame["data"]),
+    )
+    page.evaluate("() => document.body.style.backgroundColor = 'red'")
+    ensure_some_frames(page)
+    page.screencast.stop()
+    assert len(frames) > 0
+
+    data = video_path.read_bytes()
+    assert b"av01" in data
+    video = page.evaluate(
+        """async base64 => {
+    const video = document.createElement('video');
+    video.src = 'data:video/mp4;base64,' + base64;
+    await new Promise((resolve, reject) => {
+      video.onloadedmetadata = resolve;
+      video.onerror = () => reject(new Error('Failed to load the video'));
+    });
+    return { width: video.videoWidth, height: video.videoHeight, duration: video.duration };
+  }""",
+        base64.b64encode(data).decode(),
+    )
+    assert video["width"] == 500
+    assert video["height"] == 200
+    assert video["duration"] > 0
+
+    # The second recording works after the first one is stopped.
+    video_path2 = tmp_path / "video2.mp4"
+    page.screencast.start(path=video_path2)
+    page.screencast.stop()
+    assert b"av01" in video_path2.read_bytes()
+
+    context.close()
+
+    # Page close and context close save a recording that was not stopped. As with WebM,
+    # the video stays in artifactsDir, it is not copied to the path.
+    artifacts_dir = tmp_path / "artifacts"
+    browser2 = browser_type.launch(**launch_arguments, artifacts_dir=artifacts_dir)
+    context2 = browser2.new_context()
+    page1 = context2.new_page()
+    page2 = context2.new_page()
+    # Read artifactsDir only when no recording runs. The file of a running recording
+    # is open for writing, and it gets the video data before the recording stops.
+
+    def saved_videos() -> List[Path]:
+        return [
+            file for file in artifacts_dir.iterdir() if b"av01" in file.read_bytes()
+        ]
+
+    page1.screencast.start(path=tmp_path / "video3.mp4")
+    page1.close()
+    assert len(saved_videos()) == 1
+    page2.screencast.start(path=tmp_path / "video4.mp4")
+    context2.close()
+    assert len(saved_videos()) == 2
+    browser2.close()

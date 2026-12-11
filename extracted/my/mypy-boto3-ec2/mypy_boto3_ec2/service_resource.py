@@ -303,6 +303,7 @@ from .type_defs import (
     VolumeAttachmentResponseTypeDef,
     VolumeAttachmentTypeDef,
     VolumeCreateTagsRequestTypeDef,
+    VolumePlacementResponseTypeDef,
     VpcCidrBlockAssociationTypeDef,
     VpcCreateTagsRequestTypeDef,
     VpcEncryptionControlTypeDef,
@@ -4546,6 +4547,7 @@ class Volume(ServiceResource):
     sse_type: SSETypeType
     operator: OperatorResponseTypeDef
     volume_initialization_rate: int
+    volume_placement: VolumePlacementResponseTypeDef
     volume_arn: str
     owner_id: str
     multi_availability_zone_configuration: MultiAvailabilityZoneVolumeConfigurationOutputTypeDef

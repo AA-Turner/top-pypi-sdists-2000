@@ -229,18 +229,12 @@ class IAccessPointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessPoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessPointRef")
     def access_point_ref(self) -> "AccessPointReference":
-        '''(experimental) A reference to a AccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessPoint resource.'''
         ...
 
 
@@ -248,20 +242,14 @@ class _IAccessPointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessPoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3express.IAccessPointRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessPointRef")
     def access_point_ref(self) -> "AccessPointReference":
-        '''(experimental) A reference to a AccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessPoint resource.'''
         return typing.cast("AccessPointReference", jsii.get(self, "accessPointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -274,18 +262,12 @@ class IBucketPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BucketPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BucketPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="bucketPolicyRef")
     def bucket_policy_ref(self) -> "BucketPolicyReference":
-        '''(experimental) A reference to a BucketPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BucketPolicy resource.'''
         ...
 
 
@@ -293,20 +275,14 @@ class _IBucketPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BucketPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BucketPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3express.IBucketPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="bucketPolicyRef")
     def bucket_policy_ref(self) -> "BucketPolicyReference":
-        '''(experimental) A reference to a BucketPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BucketPolicy resource.'''
         return typing.cast("BucketPolicyReference", jsii.get(self, "bucketPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -319,18 +295,12 @@ class IDirectoryBucketRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DirectoryBucket.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DirectoryBucket.'''
 
     @builtins.property
     @jsii.member(jsii_name="directoryBucketRef")
     def directory_bucket_ref(self) -> "DirectoryBucketReference":
-        '''(experimental) A reference to a DirectoryBucket resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DirectoryBucket resource.'''
         ...
 
 
@@ -338,20 +308,14 @@ class _IDirectoryBucketRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DirectoryBucket.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DirectoryBucket.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3express.IDirectoryBucketRef"
 
     @builtins.property
     @jsii.member(jsii_name="directoryBucketRef")
     def directory_bucket_ref(self) -> "DirectoryBucketReference":
-        '''(experimental) A reference to a DirectoryBucket resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DirectoryBucket resource.'''
         return typing.cast("DirectoryBucketReference", jsii.get(self, "directoryBucketRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

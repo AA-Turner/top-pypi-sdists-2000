@@ -17,6 +17,8 @@ use ruff_db::diagnostic::{Annotation, Diagnostic, Span, UnifiedFile};
 use ruff_db::parsed::parsed_module;
 use ruff_python_ast as ast;
 use ruff_python_ast::name::Name;
+use ruff_python_ast::str::TripleQuotes;
+use ruff_python_literal::escape::UnicodeEscape;
 use ruff_text_size::Ranged;
 use smallvec::smallvec_inline;
 use ty_module_resolver::{KnownModule, Module, ModuleName, file_to_module, resolve_module};
@@ -25,6 +27,7 @@ pub use self::annotation_target::is_valid_annotation_target;
 use self::callable::CallableTypeKind;
 pub(crate) use self::callable::UpcastPolicy;
 use self::class::ClassInstanceFlags;
+use self::cycle_marker::CycleMarker;
 pub use self::cyclic::CycleDetector;
 pub(crate) use self::cyclic::TypeTransformer;
 use self::cyclic::{ActiveRecursionDetector, HasIdentity, TypeIdentity};
@@ -143,6 +146,7 @@ mod class_base;
 mod constraints;
 mod context;
 mod context_manager;
+mod cycle_marker;
 mod cycle_widen;
 mod cyclic;
 mod dedicated;
@@ -2538,22 +2542,32 @@ fn object_type_form(db: &dyn Db) -> Type<'_> {
 /// `U` as a nested type. If `U` branches the same way, each layer doubles the
 /// work unless we reuse the result.
 ///
-/// Share this state only through unions, tuples and generic arguments. Start
-/// fresh inside a function, where revisiting that function would trigger its
-/// recursion guard and could change the result for the same union.
+/// Share the union cache through unions, intersections, tuples and generic arguments.
+/// Start a fresh cache for the types inside a function, where revisiting that function
+/// would trigger its recursion guard and could change the result for the same union.
 struct RecursiveTypeNormalizer<'env, 'db> {
     env: &'env ProgramEnvironment<'db>,
-    div: Type<'db>,
+    marker: CycleMarker<'db>,
     nested_unions: FxHashMap<UnionType<'db>, Option<Type<'db>>>,
 }
 
 impl<'env, 'db> RecursiveTypeNormalizer<'env, 'db> {
-    fn new(env: &'env ProgramEnvironment<'db>, div: Type<'db>) -> Self {
+    fn new(env: &'env ProgramEnvironment<'db>, marker: Type<'db>) -> Self {
         Self {
             env,
-            div,
+            marker: CycleMarker::new(marker),
             nested_unions: FxHashMap::default(),
         }
+    }
+
+    /// Record that the result may depend on this head, even if the marker is
+    /// only passed to a fresh normalizer or compared with a different marker.
+    fn marker(&mut self) -> Type<'db> {
+        self.marker.read()
+    }
+
+    fn matches_marker(&mut self, ty: Type<'db>) -> bool {
+        ty.is_divergent() && ty.same_divergent_marker(self.marker())
     }
 
     /// Propagate divergence through nested constructors and keep the outermost one.
@@ -2567,7 +2581,7 @@ impl<'env, 'db> RecursiveTypeNormalizer<'env, 'db> {
         if parent_is_nested {
             result
         } else {
-            Some(result.unwrap_or(self.div))
+            Some(result.unwrap_or_else(|| self.marker()))
         }
     }
 }
@@ -2969,12 +2983,36 @@ impl<'db> Type<'db> {
         self.is_dynamic() && !self.is_divergent()
     }
 
-    /// Returns `true` if this type is an awaitable that should be awaited before being discarded.
+    /// Wraps `self` in `types.CoroutineType[Any, Any, T]`, where `T` is `self`.
+    fn wrap_in_coroutine(self, db: &'db dyn Db, env: &ProgramEnvironment<'db>) -> Self {
+        KnownClass::CoroutineType.to_specialized_instance(
+            db,
+            env,
+            &[Self::any(), Self::any(), self],
+        )
+    }
+
+    /// Returns `Some(R)` if `self` is `types.CoroutineType[Y, S, R]`, otherwise `None`.
+    ///
+    /// This reads the type argument directly. Use [`Self::try_await`] to determine the
+    /// result of awaiting an arbitrary awaitable.
+    fn coroutine_return_type(self, db: &'db dyn Db) -> Option<Self> {
+        let instance = self.as_nominal_instance()?;
+        if !instance.has_known_class(db, KnownClass::CoroutineType) {
+            return None;
+        }
+        let [_, _, result] = instance.ordinary_class(db)?.specialization(db)?.types(db) else {
+            return None;
+        };
+        Some(*result)
+    }
+
+    /// Returns `true` if this type is an coroutine that should be awaited before being discarded.
     ///
     /// Currently checks for instances of `types.CoroutineType` (returned by `async def` calls).
-    /// Unions are considered awaitable only if every element is awaitable.
-    /// Intersections are considered awaitable if any positive element is awaitable.
-    fn is_awaitable(self, db: &'db dyn Db) -> bool {
+    /// Unions are considered coroutines only if *every* element is a coroutine.
+    /// Intersections are considered awaitable if any positive element is a coroutine.
+    fn is_coroutine(self, db: &'db dyn Db) -> bool {
         match self {
             Type::NominalInstance(instance) => {
                 matches!(instance.known_class(db), Some(KnownClass::CoroutineType))
@@ -2983,12 +3021,12 @@ impl<'db> Type<'db> {
                 let elements = union.elements(db);
                 // Guard against empty unions (`Never`), since `all()` on an empty
                 // iterator returns `true`.
-                !elements.is_empty() && elements.iter().all(|ty| ty.is_awaitable(db))
+                !elements.is_empty() && elements.iter().all(|ty| ty.is_coroutine(db))
             }
             Type::Intersection(intersection) => intersection
                 .positive(db)
                 .iter()
-                .any(|ty| ty.is_awaitable(db)),
+                .any(|ty| ty.is_coroutine(db)),
             _ => false,
         }
     }
@@ -3859,6 +3897,7 @@ impl<'db> Type<'db> {
     /// Returns [`DiscardDisjointUnionElementsResult::AllDisjoint`] if every union element is removed.
     /// Non-union inputs, including `Never`, are returned unchanged as
     /// [`DiscardDisjointUnionElementsResult::Retained`].
+    #[expect(clippy::unnecessary_wraps, reason = "Salsa returns None during cycles")]
     fn discard_disjoint_union_elements(
         self,
         db: &'db dyn Db,
@@ -3866,14 +3905,42 @@ impl<'db> Type<'db> {
         target: Type<'db>,
         inferable: TypeVarSet<'db>,
     ) -> DiscardDisjointUnionElementsResult<'db> {
-        let builder = ConstraintSetBuilder::new();
-        let constraints = builder.unlimited();
-        let filtered = self.filter_union(db, env, |elem| {
-            !elem
-                .when_disjoint_from(db, env, target, constraints, inferable)
-                .is_always_satisfied(db, env, inferable)
-        });
-        if filtered.is_never() && !self.is_never() {
+        #[salsa::tracked(returns(copy), cycle_result=|_, _, _, _, _, _| None, heap_size=ruff_memory_usage::heap_size)]
+        fn cached_filter<'db>(
+            db: &'db dyn Db,
+            program: Program<'db>,
+            union: UnionType<'db>,
+            target: Type<'db>,
+            inferable: TypeVarSet<'db>,
+        ) -> Option<Type<'db>> {
+            let env = ProgramEnvironment::from_program(program);
+            Some(filter(db, &env, union, target, inferable))
+        }
+
+        fn filter<'db>(
+            db: &'db dyn Db,
+            env: &ProgramEnvironment<'db>,
+            union: UnionType<'db>,
+            target: Type<'db>,
+            inferable: TypeVarSet<'db>,
+        ) -> Type<'db> {
+            let builder = ConstraintSetBuilder::new();
+            let constraints = builder.unlimited();
+            Type::Union(union).filter_union(db, env, |elem| {
+                !elem
+                    .when_disjoint_from(db, env, target, constraints, inferable)
+                    .is_always_satisfied(db, env, inferable)
+            })
+        }
+
+        let Type::Union(union) = self.resolve_type_alias(db) else {
+            return DiscardDisjointUnionElementsResult::Retained(self);
+        };
+
+        // Recompute against the current provisional types while resolving a cycle.
+        let filtered = cached_filter(db, env.program(db), union, target, inferable)
+            .unwrap_or_else(|| filter(db, env, union, target, inferable));
+        if filtered.is_never() {
             DiscardDisjointUnionElementsResult::AllDisjoint
         } else {
             DiscardDisjointUnionElementsResult::Retained(filtered)
@@ -4036,16 +4103,25 @@ impl<'db> Type<'db> {
         env: &ProgramEnvironment<'db>,
         cycle: &salsa::Cycle,
     ) -> Self {
-        let normalized =
+        let mut normalized =
             self.pending_narrowing_normalized(db, env, Type::divergent(cycle.id()), &|ty| {
                 cycle
                     .head_ids()
                     .any(|id| ty.same_divergent_marker(Type::divergent(id)))
             });
-        cycle.head_ids().fold(normalized, |ty, id| {
-            ty.recursive_type_normalized_impl(db, env, Type::divergent(id), false)
-                .unwrap_or(Type::divergent(id))
-        })
+        for id in cycle.head_ids() {
+            let mut normalizer = RecursiveTypeNormalizer::new(env, Type::divergent(id));
+            let next = normalized
+                .normalize_recursive(db, &mut normalizer, false)
+                .unwrap_or_else(|| normalizer.marker());
+            // If this pass left the type unchanged without reading the marker, the
+            // remaining cycle heads would all repeat the same work.
+            if !normalizer.marker.was_read() && next == normalized {
+                break;
+            }
+            normalized = next;
+        }
+        normalized
     }
 
     /// Discard unresolved narrowing while preserving recursive structure around it. A bare
@@ -4145,8 +4221,7 @@ impl<'db> Type<'db> {
         nested: bool,
     ) -> Option<Self> {
         let env = normalizer.env;
-        let div = normalizer.div;
-        if nested && (self.same_divergent_marker(div) || self.is_pending_narrowing()) {
+        if nested && (normalizer.matches_marker(self) || self.is_pending_narrowing()) {
             return None;
         }
         // Some of these types stay opaque, but pending values in their stored arguments, bounds, or
@@ -4176,88 +4251,97 @@ impl<'db> Type<'db> {
             }
             Type::Union(union) => union.normalize_recursive(db, normalizer, false),
             Type::Intersection(intersection) => intersection
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .normalize_recursive(db, normalizer, nested)
                 .map(Type::Intersection),
             Type::EnumComplement(complement) => complement
                 .to_intersection(db, env)
-                .recursive_type_normalized_impl(db, env, div, nested),
+                .normalize_recursive(db, normalizer, nested),
             Type::Callable(callable) => callable
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), nested)
                 .map(Type::Callable),
             Type::ProtocolInstance(protocol) => protocol
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), nested)
                 .map(Type::ProtocolInstance),
             Type::NominalInstance(instance) => instance
                 .normalize_recursive(db, normalizer, nested)
                 .map(Type::NominalInstance),
             Type::FunctionLiteral(function) => function
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .normalize_recursive(db, normalizer, nested)
                 .map(Type::FunctionLiteral),
             Type::PropertyInstance(property) => property
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), nested)
                 .map(Type::PropertyInstance),
             Type::SlotDescriptor(descriptor) => {
+                let marker = normalizer.marker();
                 let value_type = descriptor
                     .value_type(db)
-                    .recursive_type_normalized_impl(db, env, div, true);
+                    .recursive_type_normalized_impl(db, env, marker, true);
                 // Preserve the outer descriptor so recursive values do not prevent slot lookup
                 // from using the receiver's independently inferred instance storage type.
                 let value_type = if nested {
                     value_type?
                 } else {
-                    value_type.unwrap_or(div)
+                    value_type.unwrap_or(marker)
                 };
                 Some(Type::SlotDescriptor(SlotDescriptorType::new(
                     db, value_type,
                 )))
             }
             Type::KnownBoundMethod(method_kind) => method_kind
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), nested)
                 .map(Type::KnownBoundMethod),
             Type::BoundMethod(method) => method
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), nested)
                 .map(Type::BoundMethod),
             Type::BoundSuper(bound_super) => bound_super
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), nested)
                 .map(Type::BoundSuper),
             Type::GenericAlias(generic) => generic
                 .normalize_recursive(db, normalizer, nested)
                 .map(Type::GenericAlias),
             Type::Recursive(_) => Some(self),
             Type::ClassLiteral(class) => class
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .normalize_recursive(db, normalizer, nested)
                 .map(Type::ClassLiteral),
             Type::SubclassOf(subclass_of) => subclass_of
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), nested)
                 .map(Type::SubclassOf),
             Type::TypeVar(_) => Some(self),
             Type::KnownInstance(known_instance) => known_instance
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), nested)
                 .map(Type::KnownInstance),
-            Type::TypeIs(type_is) => {
-                recursive_type_normalize_type_guard_like(db, env, type_is, div, nested)
-            }
-            Type::TypeGuard(type_guard) => {
-                recursive_type_normalize_type_guard_like(db, env, type_guard, div, nested)
-            }
+            Type::TypeIs(type_is) => recursive_type_normalize_type_guard_like(
+                db,
+                env,
+                type_is,
+                normalizer.marker(),
+                nested,
+            ),
+            Type::TypeGuard(type_guard) => recursive_type_normalize_type_guard_like(
+                db,
+                env,
+                type_guard,
+                normalizer.marker(),
+                nested,
+            ),
             Type::TypeForm(typeform) => typeform
                 .type_argument(db)
-                .recursive_type_normalized_impl(db, env, div, true)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), true)
                 .map(|ty| TypeFormType::from_type_expression(db, ty)),
             Type::Divergent(_) => Some(self),
             Type::Dynamic(dynamic) => Some(Type::Dynamic(dynamic.recursive_type_normalized())),
             Type::TypedDict(typed_dict) => typed_dict
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), nested)
                 .map(Type::TypedDict),
             Type::TypeAlias(_) => Some(self),
             Type::NewTypeInstance(newtype) => newtype
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), nested)
                 .map(Type::NewTypeInstance),
             Type::DataclassDecorator(params) => params
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), nested)
                 .map(Type::DataclassDecorator),
             Type::DataclassTransformer(params) => params
-                .recursive_type_normalized_impl(db, env, div, nested)
+                .recursive_type_normalized_impl(db, env, normalizer.marker(), nested)
                 .map(Type::DataclassTransformer),
             Type::AlwaysFalsy
             | Type::AlwaysTruthy
@@ -10067,6 +10151,31 @@ impl<'db> Type<'db> {
         }
     }
 
+    /// Returns whether the result of [`Self::apply_specialization`] can depend on the supplied
+    /// type arguments, assuming ordinary substitution without materialization.
+    /// Even when this returns `false`, applying the specialization can still normalize the type.
+    ///
+    /// [`any_over_type`] recursively visits union members, tuple elements, and type arguments.
+    /// For `list[T]`, the visitor follows the instance's generic alias to its argument `T`.
+    /// Finding a type variable anywhere in the type suffices to return `true`, even if it
+    /// belongs to a different generic context. A false positive only prevents us from sharing
+    /// a specialization across expected return types.
+    ///
+    /// Dynamic types and class literals are leaves. We conservatively return `true` for other
+    /// forms, such as function literals whose lazily computed signatures can hide type variables.
+    fn may_depend_on_specialization(self, db: &'db dyn Db, env: &ProgramEnvironment<'db>) -> bool {
+        any_over_type(db, env, self, false, |ty| {
+            !matches!(
+                ty,
+                Type::Dynamic(_)
+                    | Type::ClassLiteral(_)
+                    | Type::Union(_)
+                    | Type::NominalInstance(_)
+                    | Type::GenericAlias(_)
+            )
+        })
+    }
+
     /// Applies a specialization to this type, replacing any typevars with the types that they are
     /// specialized to.
     ///
@@ -11194,10 +11303,20 @@ impl<'db> Type<'db> {
                 }
                 LiteralValueTypeKind::Bool(true) => Type::string_literal(db, "True"),
                 LiteralValueTypeKind::Bool(false) => Type::string_literal(db, "False"),
-                LiteralValueTypeKind::String(literal) => Type::string_literal(
-                    db,
-                    compact_str::format_compact!("'{}'", literal.value(db).escape_default()),
-                ),
+                LiteralValueTypeKind::String(literal) => {
+                    let value = literal.value(db);
+                    // How `repr` escapes non-ASCII characters depends on the Python version's
+                    // Unicode database, so we only infer the exact value for ASCII strings.
+                    if value.is_ascii() {
+                        let escape = UnicodeEscape::new_repr(value);
+                        Type::string_literal(
+                            db,
+                            escape.str_repr(TripleQuotes::No).to_compact_string(),
+                        )
+                    } else {
+                        Type::literal_string()
+                    }
+                }
                 LiteralValueTypeKind::LiteralString => Type::literal_string(),
                 _ => KnownClass::Str.to_instance(db, env),
             },

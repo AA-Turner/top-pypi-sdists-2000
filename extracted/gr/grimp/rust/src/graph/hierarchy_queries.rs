@@ -1,4 +1,7 @@
-use crate::graph::{Graph, MODULE_NAMES, Module, ModuleIterator, ModuleToken};
+use crate::errors::{GrimpError, GrimpResult};
+use crate::graph::{
+    ExtendWithDescendants, Graph, MODULE_NAMES, Module, ModuleIterator, ModuleToken,
+};
 use crate::module_expressions::ModuleExpression;
 use rustc_hash::FxHashSet;
 
@@ -37,6 +40,49 @@ impl Graph {
             None => Vec::new(),
         };
         children.into_iter()
+    }
+
+    /// Return the sets of modules to search between, for an importer and an imported module.
+    ///
+    /// If `as_packages` is true, each set includes the descendants of the module. In that case, the
+    /// sets may have modules in common (i.e. one module is a descendant of the other, or they are
+    /// the same module). This is an error unless `ignore_overlap` is true, in which case the shared
+    /// modules - which are the whole of the inner package - are removed from the outer package's
+    /// set. If the modules are the same, the importer set ends up empty.
+    ///
+    /// Passing `ignore_overlap` as true when `as_packages` is false is an error.
+    pub fn get_importer_and_imported_modules(
+        &self,
+        importer: ModuleToken,
+        imported: ModuleToken,
+        as_packages: bool,
+        ignore_overlap: bool,
+    ) -> GrimpResult<(FxHashSet<ModuleToken>, FxHashSet<ModuleToken>)> {
+        if ignore_overlap && !as_packages {
+            return Err(GrimpError::IgnoreOverlapWithoutPackages);
+        }
+        let mut importers = FxHashSet::from_iter([importer]);
+        let mut importeds = FxHashSet::from_iter([imported]);
+        if as_packages {
+            importers.extend_with_descendants(self);
+            importeds.extend_with_descendants(self);
+
+            let shared: FxHashSet<_> = importers.intersection(&importeds).cloned().collect();
+            if !shared.is_empty() {
+                // The shared modules are the whole of the inner package, which is the smaller set.
+                let (inner, outer) = if importers.len() >= importeds.len() {
+                    (imported, &mut importers)
+                } else {
+                    (importer, &mut importeds)
+                };
+                if !ignore_overlap {
+                    let inner_name = self.get_module(inner).unwrap().name();
+                    return Err(GrimpError::ModulesOverlapSuggestIgnoreOverlap(inner_name));
+                }
+                outer.retain(|module| !shared.contains(module));
+            }
+        }
+        Ok((importers, importeds))
     }
 
     /// Returns an iterator over the passed modules descendants.

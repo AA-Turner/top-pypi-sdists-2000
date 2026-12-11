@@ -46,18 +46,12 @@ class IListenerCertificateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ListenerCertificate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ListenerCertificate.'''
 
     @builtins.property
     @jsii.member(jsii_name="listenerCertificateRef")
     def listener_certificate_ref(self) -> "ListenerCertificateReference":
-        '''(experimental) A reference to a ListenerCertificate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ListenerCertificate resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _IListenerCertificateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ListenerCertificate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ListenerCertificate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticloadbalancingv2.IListenerCertificateRef"
 
     @builtins.property
     @jsii.member(jsii_name="listenerCertificateRef")
     def listener_certificate_ref(self) -> "ListenerCertificateReference":
-        '''(experimental) A reference to a ListenerCertificate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ListenerCertificate resource.'''
         return typing.cast("ListenerCertificateReference", jsii.get(self, "listenerCertificateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -93,18 +81,12 @@ class IListenerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Listener.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Listener.'''
 
     @builtins.property
     @jsii.member(jsii_name="listenerRef")
     def listener_ref(self) -> "ListenerReference":
-        '''(experimental) A reference to a Listener resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Listener resource.'''
         ...
 
 
@@ -112,20 +94,14 @@ class _IListenerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Listener.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Listener.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticloadbalancingv2.IListenerRef"
 
     @builtins.property
     @jsii.member(jsii_name="listenerRef")
     def listener_ref(self) -> "ListenerReference":
-        '''(experimental) A reference to a Listener resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Listener resource.'''
         return typing.cast("ListenerReference", jsii.get(self, "listenerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -140,18 +116,12 @@ class IListenerRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ListenerRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ListenerRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="listenerRuleRef")
     def listener_rule_ref(self) -> "ListenerRuleReference":
-        '''(experimental) A reference to a ListenerRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ListenerRule resource.'''
         ...
 
 
@@ -159,20 +129,14 @@ class _IListenerRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ListenerRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ListenerRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticloadbalancingv2.IListenerRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="listenerRuleRef")
     def listener_rule_ref(self) -> "ListenerRuleReference":
-        '''(experimental) A reference to a ListenerRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ListenerRule resource.'''
         return typing.cast("ListenerRuleReference", jsii.get(self, "listenerRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +151,12 @@ class ILoadBalancerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LoadBalancer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LoadBalancer.'''
 
     @builtins.property
     @jsii.member(jsii_name="loadBalancerRef")
     def load_balancer_ref(self) -> "LoadBalancerReference":
-        '''(experimental) A reference to a LoadBalancer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LoadBalancer resource.'''
         ...
 
 
@@ -206,20 +164,14 @@ class _ILoadBalancerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LoadBalancer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LoadBalancer.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticloadbalancingv2.ILoadBalancerRef"
 
     @builtins.property
     @jsii.member(jsii_name="loadBalancerRef")
     def load_balancer_ref(self) -> "LoadBalancerReference":
-        '''(experimental) A reference to a LoadBalancer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LoadBalancer resource.'''
         return typing.cast("LoadBalancerReference", jsii.get(self, "loadBalancerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -234,18 +186,12 @@ class ITargetGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TargetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TargetGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="targetGroupRef")
     def target_group_ref(self) -> "TargetGroupReference":
-        '''(experimental) A reference to a TargetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TargetGroup resource.'''
         ...
 
 
@@ -253,20 +199,14 @@ class _ITargetGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TargetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TargetGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticloadbalancingv2.ITargetGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="targetGroupRef")
     def target_group_ref(self) -> "TargetGroupReference":
-        '''(experimental) A reference to a TargetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TargetGroup resource.'''
         return typing.cast("TargetGroupReference", jsii.get(self, "targetGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -281,18 +221,12 @@ class ITrustStoreRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrustStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrustStore.'''
 
     @builtins.property
     @jsii.member(jsii_name="trustStoreRef")
     def trust_store_ref(self) -> "TrustStoreReference":
-        '''(experimental) A reference to a TrustStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrustStore resource.'''
         ...
 
 
@@ -300,20 +234,14 @@ class _ITrustStoreRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrustStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrustStore.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticloadbalancingv2.ITrustStoreRef"
 
     @builtins.property
     @jsii.member(jsii_name="trustStoreRef")
     def trust_store_ref(self) -> "TrustStoreReference":
-        '''(experimental) A reference to a TrustStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrustStore resource.'''
         return typing.cast("TrustStoreReference", jsii.get(self, "trustStoreRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -328,18 +256,12 @@ class ITrustStoreRevocationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrustStoreRevocation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrustStoreRevocation.'''
 
     @builtins.property
     @jsii.member(jsii_name="trustStoreRevocationRef")
     def trust_store_revocation_ref(self) -> "TrustStoreRevocationReference":
-        '''(experimental) A reference to a TrustStoreRevocation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrustStoreRevocation resource.'''
         ...
 
 
@@ -347,20 +269,14 @@ class _ITrustStoreRevocationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrustStoreRevocation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrustStoreRevocation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elasticloadbalancingv2.ITrustStoreRevocationRef"
 
     @builtins.property
     @jsii.member(jsii_name="trustStoreRevocationRef")
     def trust_store_revocation_ref(self) -> "TrustStoreRevocationReference":
-        '''(experimental) A reference to a TrustStoreRevocation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrustStoreRevocation resource.'''
         return typing.cast("TrustStoreRevocationReference", jsii.get(self, "trustStoreRevocationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

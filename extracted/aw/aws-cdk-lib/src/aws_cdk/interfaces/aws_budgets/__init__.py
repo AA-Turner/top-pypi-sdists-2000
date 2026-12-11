@@ -153,18 +153,12 @@ class IBudgetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Budget.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Budget.'''
 
     @builtins.property
     @jsii.member(jsii_name="budgetRef")
     def budget_ref(self) -> "BudgetReference":
-        '''(experimental) A reference to a Budget resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Budget resource.'''
         ...
 
 
@@ -172,20 +166,14 @@ class _IBudgetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Budget.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Budget.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_budgets.IBudgetRef"
 
     @builtins.property
     @jsii.member(jsii_name="budgetRef")
     def budget_ref(self) -> "BudgetReference":
-        '''(experimental) A reference to a Budget resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Budget resource.'''
         return typing.cast("BudgetReference", jsii.get(self, "budgetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -198,18 +186,12 @@ class IBudgetsActionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BudgetsAction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BudgetsAction.'''
 
     @builtins.property
     @jsii.member(jsii_name="budgetsActionRef")
     def budgets_action_ref(self) -> "BudgetsActionReference":
-        '''(experimental) A reference to a BudgetsAction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BudgetsAction resource.'''
         ...
 
 
@@ -217,20 +199,14 @@ class _IBudgetsActionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BudgetsAction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BudgetsAction.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_budgets.IBudgetsActionRef"
 
     @builtins.property
     @jsii.member(jsii_name="budgetsActionRef")
     def budgets_action_ref(self) -> "BudgetsActionReference":
-        '''(experimental) A reference to a BudgetsAction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BudgetsAction resource.'''
         return typing.cast("BudgetsActionReference", jsii.get(self, "budgetsActionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

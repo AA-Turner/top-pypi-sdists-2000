@@ -117,6 +117,9 @@ pub enum KnownClass {
     /// `django.db.models.fields.related.ForeignKey`
     DjangoForeignKey,
 
+    /// `django.forms.models.ModelForm`
+    DjangoModelForm,
+
     /// `enum.auto`
     Auto,
     /// `enum.Enum`
@@ -166,6 +169,9 @@ pub enum KnownClass {
 
     /// `_pytest.mark.structures._ParametrizeMarkDecorator`
     PytestParametrizeMarkDecorator,
+
+    /// `sqlmodel.main.SQLModel`
+    SqlModelSqlModel,
 
     /// `string.templatelib.Template`
     Template,
@@ -260,8 +266,14 @@ pub enum KnownClass {
     ParamSpec,
     /// `typing._ProtocolMeta`
     ProtocolMeta,
+    /// `typing.AbstractSet`
+    AbstractSet,
+    /// `typing.MutableSet`
+    MutableSet,
     /// `typing.Sequence`
     Sequence,
+    /// `typing.MutableSequence`
+    MutableSequence,
     /// `typing._SpecialForm`
     SpecialForm,
     /// `typing.SupportsIndex`
@@ -400,7 +412,10 @@ impl KnownClass {
             | Self::Iterable
             | Self::Iterator
             | Self::AsyncIterator
+            | Self::AbstractSet
+            | Self::MutableSet
             | Self::Sequence
+            | Self::MutableSequence
             | Self::Mapping
             | Self::MutableMapping
             | Self::ExtensionsTypeVar
@@ -431,6 +446,7 @@ impl KnownClass {
             | Self::DjangoField
             | Self::DjangoDateField
             | Self::DjangoForeignKey
+            | Self::DjangoModelForm
             | Self::FactoryMetaClass
             | Self::PydanticBaseModel
             | Self::PydanticBaseSettings
@@ -438,7 +454,8 @@ impl KnownClass {
             | Self::PydanticSettingsConfigDict
             | Self::PydanticRootModel
             | Self::PydanticStrict
-            | Self::PytestParametrizeMarkDecorator => false,
+            | Self::PytestParametrizeMarkDecorator
+            | Self::SqlModelSqlModel => false,
         }
     }
 
@@ -545,7 +562,10 @@ impl KnownClass {
             | Self::Iterator
             | Self::TyExtensionsIterator
             | Self::AsyncIterator
+            | Self::AbstractSet
+            | Self::MutableSet
             | Self::Sequence
+            | Self::MutableSequence
             | Self::Mapping
             | Self::MutableMapping
             | Self::SupportsKeysAndGetItem
@@ -574,6 +594,7 @@ impl KnownClass {
             | Self::DjangoField
             | Self::DjangoDateField
             | Self::DjangoForeignKey
+            | Self::DjangoModelForm
             | Self::FactoryMetaClass
             | Self::PydanticBaseModel
             | Self::PydanticBaseSettings
@@ -581,7 +602,8 @@ impl KnownClass {
             | Self::PydanticSettingsConfigDict
             | Self::PydanticRootModel
             | Self::PydanticStrict
-            | Self::PytestParametrizeMarkDecorator => Some(Truthiness::Ambiguous),
+            | Self::PytestParametrizeMarkDecorator
+            | Self::SqlModelSqlModel => Some(Truthiness::Ambiguous),
 
             // Evaluating `NotImplementedType` in a boolean context was deprecated in Python 3.9
             // and raises a `TypeError` in Python >=3.14
@@ -638,6 +660,7 @@ impl KnownClass {
             Self::NotImplementedType => Properties::SINGLETON,
 
             Self::ABCMeta => Properties::empty(),
+            Self::AbstractSet => Properties::empty(),
             Self::AsyncGeneratorType => Properties::empty(),
             Self::Auto => Properties::empty(),
             Self::BaseException => Properties::empty(),
@@ -661,6 +684,7 @@ impl KnownClass {
             Self::DjangoField => Properties::empty(),
             Self::DjangoForeignKey => Properties::empty(),
             Self::DjangoModel => Properties::empty(),
+            Self::DjangoModelForm => Properties::empty(),
             Self::Enum => Properties::empty(),
             Self::EnumProperty => Properties::empty(),
             Self::EnumType => Properties::empty(),
@@ -694,6 +718,8 @@ impl KnownClass {
             Self::MethodWrapperType => Properties::empty(),
             Self::ModuleType => Properties::empty(),
             Self::MutableMapping => Properties::empty(),
+            Self::MutableSequence => Properties::empty(),
+            Self::MutableSet => Properties::empty(),
             Self::NewType => Properties::empty(),
             Self::Nonmember => Properties::empty(),
             Self::NotImplementedError => Properties::empty(),
@@ -717,6 +743,7 @@ impl KnownClass {
             Self::Slice => Properties::empty(),
             Self::SpecialForm => Properties::empty(),
             Self::Specialization => Properties::empty(),
+            Self::SqlModelSqlModel => Properties::empty(),
             Self::Staticmethod => Properties::empty(),
             Self::StdlibAlias => Properties::empty(),
             Self::Str => Properties::empty(),
@@ -868,7 +895,10 @@ impl KnownClass {
             Self::Iterator => "Iterator",
             Self::TyExtensionsIterator => "Iterator",
             Self::AsyncIterator => "AsyncIterator",
+            Self::AbstractSet => "AbstractSet",
+            Self::MutableSet => "MutableSet",
             Self::Sequence => "Sequence",
+            Self::MutableSequence => "MutableSequence",
             Self::Mapping => "Mapping",
             Self::MutableMapping => "MutableMapping",
             // For example, `typing.List` is defined as `List = _Alias()` in typeshed
@@ -900,6 +930,7 @@ impl KnownClass {
             Self::DjangoField => "Field",
             Self::DjangoDateField => "DateField",
             Self::DjangoForeignKey => "ForeignKey",
+            Self::DjangoModelForm => "ModelForm",
             Self::FactoryMetaClass => "FactoryMetaClass",
             Self::PydanticBaseModel => "BaseModel",
             Self::PydanticBaseSettings => "BaseSettings",
@@ -908,6 +939,7 @@ impl KnownClass {
             Self::PydanticRootModel => "RootModel",
             Self::PydanticStrict => "Strict",
             Self::PytestParametrizeMarkDecorator => "_ParametrizeMarkDecorator",
+            Self::SqlModelSqlModel => "SQLModel",
         }
     }
 
@@ -1272,7 +1304,10 @@ impl KnownClass {
             | Self::Iterable
             | Self::Iterator
             | Self::AsyncIterator
+            | Self::AbstractSet
+            | Self::MutableSet
             | Self::Sequence
+            | Self::MutableSequence
             | Self::Mapping
             | Self::MutableMapping
             | Self::ProtocolMeta
@@ -1342,6 +1377,7 @@ impl KnownClass {
             Self::DjangoModel => KnownModule::DjangoDbModelsBase,
             Self::DjangoField | Self::DjangoDateField => KnownModule::DjangoDbModelsFields,
             Self::DjangoForeignKey => KnownModule::DjangoDbModelsFieldsRelated,
+            Self::DjangoModelForm => KnownModule::DjangoFormsModels,
             Self::FactoryMetaClass => KnownModule::FactoryBase,
             Self::PydanticBaseModel => KnownModule::PydanticMain,
             Self::PydanticBaseSettings | Self::PydanticSettingsConfigDict => {
@@ -1351,6 +1387,7 @@ impl KnownClass {
             Self::PydanticRootModel => KnownModule::PydanticRootModel,
             Self::PydanticStrict => KnownModule::PydanticTypes,
             Self::PytestParametrizeMarkDecorator => KnownModule::PytestMarkStructures,
+            Self::SqlModelSqlModel => KnownModule::SqlModelMain,
         }
     }
 
@@ -1421,7 +1458,10 @@ impl KnownClass {
             "Iterator" => &[Self::Iterator, Self::TyExtensionsIterator],
             "AsyncIterable" => &[Self::TyExtensionsAsyncIterable],
             "AsyncIterator" => &[Self::AsyncIterator, Self::TyExtensionsAsyncIterator],
+            "AbstractSet" => &[Self::AbstractSet],
+            "MutableSet" => &[Self::MutableSet],
             "Sequence" => &[Self::Sequence],
+            "MutableSequence" => &[Self::MutableSequence],
             "Mapping" => &[Self::Mapping],
             "MutableMapping" => &[Self::MutableMapping],
             "ParamSpec" => &[Self::ParamSpec, Self::ExtensionsParamSpec],
@@ -1475,6 +1515,7 @@ impl KnownClass {
             "_TypedDict" => &[Self::ExtensionTypedDictFallback],
             "TestCase" => &[Self::UnittestTestCase],
             "Model" => &[Self::DjangoModel],
+            "ModelForm" => &[Self::DjangoModelForm],
             "BaseModel" => &[Self::PydanticBaseModel],
             "BaseSettings" => &[Self::PydanticBaseSettings],
             "ConfigDict" => &[Self::PydanticConfigDict],
@@ -1482,6 +1523,7 @@ impl KnownClass {
             "RootModel" => &[Self::PydanticRootModel],
             "Strict" => &[Self::PydanticStrict],
             "_ParametrizeMarkDecorator" => &[Self::PytestParametrizeMarkDecorator],
+            "SQLModel" => &[Self::SqlModelSqlModel],
             _ => return None,
         };
 
@@ -1590,6 +1632,7 @@ impl KnownClass {
             | Self::DjangoField
             | Self::DjangoDateField
             | Self::DjangoForeignKey
+            | Self::DjangoModelForm
             | Self::FactoryMetaClass
             | Self::PydanticBaseModel
             | Self::PydanticBaseSettings
@@ -1597,9 +1640,8 @@ impl KnownClass {
             | Self::PydanticSettingsConfigDict
             | Self::PydanticRootModel
             | Self::PydanticStrict
-            | Self::PytestParametrizeMarkDecorator => {
-                module == self.canonical_module(python_version)
-            }
+            | Self::PytestParametrizeMarkDecorator
+            | Self::SqlModelSqlModel => module == self.canonical_module(python_version),
 
             // no equivalent class exists in typing_extensions, nor ever will
             Self::StdlibAlias => module == self.canonical_module(python_version),
@@ -1615,7 +1657,10 @@ impl KnownClass {
             | Self::Iterable
             | Self::Iterator
             | Self::AsyncIterator
+            | Self::AbstractSet
+            | Self::MutableSet
             | Self::Sequence
+            | Self::MutableSequence
             | Self::Mapping
             | Self::MutableMapping
             | Self::ProtocolMeta

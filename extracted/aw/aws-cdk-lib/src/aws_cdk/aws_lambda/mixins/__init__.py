@@ -63,7 +63,7 @@ class FunctionRuntimeConfig(
             runtime=lambda_.Runtime("custom", lambda_.RuntimeFamily.OTHER),
             handler="index.handler",
             code=lambda_.Code.from_asset(path.join(__dirname, "lambda-handler"))
-        ).with(lambda_.mixins.FunctionRuntimeConfig(
+        ).with_(lambda_.mixins.FunctionRuntimeConfig(
             runtime_arn="arn:aws:lambda:us-east-1:123456789012:runtime/my-python-runtime",
             runtime_alias="stable"
         ))
@@ -133,7 +133,7 @@ class FunctionRuntimeConfigProps:
                 runtime=lambda_.Runtime("custom", lambda_.RuntimeFamily.OTHER),
                 handler="index.handler",
                 code=lambda_.Code.from_asset(path.join(__dirname, "lambda-handler"))
-            ).with(lambda_.mixins.FunctionRuntimeConfig(
+            ).with_(lambda_.mixins.FunctionRuntimeConfig(
                 runtime_arn="arn:aws:lambda:us-east-1:123456789012:runtime/my-python-runtime",
                 runtime_alias="stable"
             ))

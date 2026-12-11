@@ -64,6 +64,56 @@ class TestNodeManagerPopen:
         gm = NodeManager(config, ["popen"])
         assert gm.specs[0].chdir is None
 
+    @pytest.mark.parametrize(
+        "execmodel", ["thread", "main_thread_only", "gevent", "eventlet"]
+    )
+    @pytest.mark.parametrize("as_xspec", [False, True])
+    def test_explicit_execmodel(
+        self, config: pytest.Config, execmodel: str, as_xspec: bool
+    ) -> None:
+        spec_string = f"popen//execmodel={execmodel}//id=worker"
+        spec = execnet.XSpec(spec_string) if as_xspec else spec_string
+
+        hm = NodeManager(config, [spec])
+
+        assert hm.specs[0].execmodel == execmodel
+        assert hm.specs[0].id == "worker"
+        assert hm.group.execmodel.backend == "main_thread_only"
+
+    @pytest.mark.parametrize(
+        "spec, expected_execmodel",
+        [
+            ("popen", "main_thread_only"),
+            ("popen//execmodel=main_thread_only", "main_thread_only"),
+            ("popen//execmodel=thread", "thread"),
+        ],
+    )
+    def test_setup_node_execmodel(
+        self,
+        config: pytest.Config,
+        workercontroller: None,
+        spec: str,
+        expected_execmodel: str,
+    ) -> None:
+        hm = NodeManager(config, [])
+        try:
+            hm.setup_node(execnet.XSpec(f"{spec}//id=worker"), lambda event: None)
+            gateway = hm.group["worker"]
+            channel = gateway.remote_exec(
+                """
+                import threading
+                channel.send((channel.gateway.execmodel.backend,
+                              threading.current_thread() is threading.main_thread()))
+                """
+            )
+            remote_execmodel, is_main_thread = channel.receive(timeout=10)
+            assert remote_execmodel == expected_execmodel
+            if expected_execmodel == "main_thread_only":
+                assert is_main_thread
+            assert gateway.execmodel.backend == "main_thread_only"
+        finally:
+            hm.teardown_nodes()
+
     def test_default_chdir(self, config: pytest.Config) -> None:
         specs = ["ssh=noco", "socket=xyz"]
         for spec in NodeManager(config, specs).specs:
@@ -90,6 +140,55 @@ class TestNodeManagerPopen:
         assert len(hm.group) == 2
         hm.teardown_nodes()
         assert not len(hm.group)
+
+    def test_popen_makegateway_passes_stable_worker_index(
+        self,
+        config: pytest.Config,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        worker_indices: list[tuple[str, int]] = []
+
+        class MockController:
+            def __init__(
+                self,
+                nodemanager: NodeManager,
+                gateway: execnet.Gateway,
+                config: pytest.Config,
+                putevent: object,
+                worker_index: int,
+            ) -> None:
+                worker_indices.append((gateway.id, worker_index))
+
+            def setup(self) -> None:
+                pass
+
+        monkeypatch.setattr(workermanage, "WorkerController", MockController)
+        hm = NodeManager(config, ["popen//id=alpha", "popen//id=beta"])
+        hm.setup_nodes(None)  # type: ignore[arg-type]
+
+        assert worker_indices == [("alpha", 0), ("beta", 1)]
+
+    def test_workerinput_includes_ramp_delay(self, config: pytest.Config) -> None:
+        from xdist.workermanage import WorkerController
+
+        class DummyManager:
+            testrunuid = "testrun"
+            specs = [execnet.XSpec("popen")] * 4
+
+        class DummyGateway:
+            id = "gw2"
+            spec = execnet.XSpec("popen")
+
+        config.option.ramp = 12.0
+        node = WorkerController(
+            nodemanager=DummyManager(),  # type: ignore[arg-type]
+            gateway=DummyGateway(),  # type: ignore[arg-type]
+            config=config,
+            putevent=lambda event: None,
+            worker_index=2,
+        )
+
+        assert node.workerinput["rampdelay"] == 6.0
 
     def test_popens_rsync(
         self,

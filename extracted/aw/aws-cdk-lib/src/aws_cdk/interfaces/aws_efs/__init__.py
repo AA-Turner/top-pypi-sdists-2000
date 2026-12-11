@@ -180,18 +180,12 @@ class IAccessPointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessPoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessPointRef")
     def access_point_ref(self) -> "AccessPointReference":
-        '''(experimental) A reference to a AccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessPoint resource.'''
         ...
 
 
@@ -199,20 +193,14 @@ class _IAccessPointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessPoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_efs.IAccessPointRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessPointRef")
     def access_point_ref(self) -> "AccessPointReference":
-        '''(experimental) A reference to a AccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessPoint resource.'''
         return typing.cast("AccessPointReference", jsii.get(self, "accessPointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -225,18 +213,12 @@ class IFileSystemRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FileSystem.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FileSystem.'''
 
     @builtins.property
     @jsii.member(jsii_name="fileSystemRef")
     def file_system_ref(self) -> "FileSystemReference":
-        '''(experimental) A reference to a FileSystem resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FileSystem resource.'''
         ...
 
 
@@ -244,20 +226,14 @@ class _IFileSystemRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FileSystem.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FileSystem.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_efs.IFileSystemRef"
 
     @builtins.property
     @jsii.member(jsii_name="fileSystemRef")
     def file_system_ref(self) -> "FileSystemReference":
-        '''(experimental) A reference to a FileSystem resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FileSystem resource.'''
         return typing.cast("FileSystemReference", jsii.get(self, "fileSystemRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -270,18 +246,12 @@ class IMountTargetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MountTarget.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MountTarget.'''
 
     @builtins.property
     @jsii.member(jsii_name="mountTargetRef")
     def mount_target_ref(self) -> "MountTargetReference":
-        '''(experimental) A reference to a MountTarget resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MountTarget resource.'''
         ...
 
 
@@ -289,20 +259,14 @@ class _IMountTargetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MountTarget.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MountTarget.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_efs.IMountTargetRef"
 
     @builtins.property
     @jsii.member(jsii_name="mountTargetRef")
     def mount_target_ref(self) -> "MountTargetReference":
-        '''(experimental) A reference to a MountTarget resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MountTarget resource.'''
         return typing.cast("MountTargetReference", jsii.get(self, "mountTargetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

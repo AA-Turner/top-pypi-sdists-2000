@@ -19,8 +19,14 @@ pub enum GrimpError {
     #[error("Container {0} does not exist.")]
     NoSuchContainer(String),
 
-    #[error("Modules have shared descendants.")]
-    SharedDescendants,
+    #[error("Modules overlap.")]
+    ModulesOverlap,
+
+    #[error("Modules overlap; you may ignore imports within {0} by passing ignore_overlap=True.")]
+    ModulesOverlapSuggestIgnoreOverlap(String),
+
+    #[error("ignore_overlap=True can only be used if as_packages=True.")]
+    IgnoreOverlapWithoutPackages,
 
     #[error("{0} is not a valid module expression.")]
     InvalidModuleExpression(String),
@@ -47,6 +53,19 @@ pub enum GrimpError {
     UndecodableFile(String),
 }
 
+impl GrimpError {
+    /// Drop any suggestion to pass `ignore_overlap=True`.
+    ///
+    /// Use this when the error comes back through a public function that has no
+    /// `ignore_overlap` parameter, so the message doesn't suggest one that doesn't exist.
+    pub fn without_ignore_overlap_suggestion(self) -> Self {
+        match self {
+            GrimpError::ModulesOverlapSuggestIgnoreOverlap(_) => GrimpError::ModulesOverlap,
+            other => other,
+        }
+    }
+}
+
 pub type GrimpResult<T> = Result<T, GrimpError>;
 
 impl From<GrimpError> for PyErr {
@@ -56,7 +75,9 @@ impl From<GrimpError> for PyErr {
             GrimpError::NoSuchContainer(_) => {
                 exceptions::NoSuchContainer::new_err(value.to_string())
             }
-            GrimpError::SharedDescendants => PyValueError::new_err(value.to_string()),
+            GrimpError::ModulesOverlap
+            | GrimpError::ModulesOverlapSuggestIgnoreOverlap(_)
+            | GrimpError::IgnoreOverlapWithoutPackages => PyValueError::new_err(value.to_string()),
             GrimpError::InvalidModuleExpression(_) => {
                 exceptions::InvalidModuleExpression::new_err(value.to_string())
             }

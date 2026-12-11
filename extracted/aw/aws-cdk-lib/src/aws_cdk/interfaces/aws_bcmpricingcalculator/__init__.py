@@ -144,18 +144,12 @@ class IBillEstimateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BillEstimate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BillEstimate.'''
 
     @builtins.property
     @jsii.member(jsii_name="billEstimateRef")
     def bill_estimate_ref(self) -> "BillEstimateReference":
-        '''(experimental) A reference to a BillEstimate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BillEstimate resource.'''
         ...
 
 
@@ -163,20 +157,14 @@ class _IBillEstimateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BillEstimate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BillEstimate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_bcmpricingcalculator.IBillEstimateRef"
 
     @builtins.property
     @jsii.member(jsii_name="billEstimateRef")
     def bill_estimate_ref(self) -> "BillEstimateReference":
-        '''(experimental) A reference to a BillEstimate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BillEstimate resource.'''
         return typing.cast("BillEstimateReference", jsii.get(self, "billEstimateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -191,18 +179,12 @@ class IBillScenarioRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BillScenario.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BillScenario.'''
 
     @builtins.property
     @jsii.member(jsii_name="billScenarioRef")
     def bill_scenario_ref(self) -> "BillScenarioReference":
-        '''(experimental) A reference to a BillScenario resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BillScenario resource.'''
         ...
 
 
@@ -210,20 +192,14 @@ class _IBillScenarioRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BillScenario.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BillScenario.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_bcmpricingcalculator.IBillScenarioRef"
 
     @builtins.property
     @jsii.member(jsii_name="billScenarioRef")
     def bill_scenario_ref(self) -> "BillScenarioReference":
-        '''(experimental) A reference to a BillScenario resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BillScenario resource.'''
         return typing.cast("BillScenarioReference", jsii.get(self, "billScenarioRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -238,18 +214,12 @@ class IWorkloadEstimateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WorkloadEstimate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WorkloadEstimate.'''
 
     @builtins.property
     @jsii.member(jsii_name="workloadEstimateRef")
     def workload_estimate_ref(self) -> "WorkloadEstimateReference":
-        '''(experimental) A reference to a WorkloadEstimate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WorkloadEstimate resource.'''
         ...
 
 
@@ -257,20 +227,14 @@ class _IWorkloadEstimateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WorkloadEstimate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WorkloadEstimate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_bcmpricingcalculator.IWorkloadEstimateRef"
 
     @builtins.property
     @jsii.member(jsii_name="workloadEstimateRef")
     def workload_estimate_ref(self) -> "WorkloadEstimateReference":
-        '''(experimental) A reference to a WorkloadEstimate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WorkloadEstimate resource.'''
         return typing.cast("WorkloadEstimateReference", jsii.get(self, "workloadEstimateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

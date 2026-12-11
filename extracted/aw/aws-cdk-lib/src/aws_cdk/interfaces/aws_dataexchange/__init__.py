@@ -142,18 +142,12 @@ class IDataSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataSetRef")
     def data_set_ref(self) -> "DataSetReference":
-        '''(experimental) A reference to a DataSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataSet resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IDataSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_dataexchange.IDataSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="dataSetRef")
     def data_set_ref(self) -> "DataSetReference":
-        '''(experimental) A reference to a DataSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataSet resource.'''
         return typing.cast("DataSetReference", jsii.get(self, "dataSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IEventActionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventAction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventAction.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventActionRef")
     def event_action_ref(self) -> "EventActionReference":
-        '''(experimental) A reference to a EventAction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventAction resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IEventActionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventAction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventAction.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_dataexchange.IEventActionRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventActionRef")
     def event_action_ref(self) -> "EventActionReference":
-        '''(experimental) A reference to a EventAction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventAction resource.'''
         return typing.cast("EventActionReference", jsii.get(self, "eventActionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

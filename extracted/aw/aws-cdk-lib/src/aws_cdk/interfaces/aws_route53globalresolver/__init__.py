@@ -175,6 +175,74 @@ class AccessTokenReference:
 
 
 @jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_route53globalresolver.CoreNetworkEndpointReference",
+    jsii_struct_bases=[],
+    name_mapping={
+        "core_network_endpoint_arn": "coreNetworkEndpointArn",
+        "core_network_endpoint_id": "coreNetworkEndpointId",
+    },
+)
+class CoreNetworkEndpointReference:
+    def __init__(
+        self,
+        *,
+        core_network_endpoint_arn: builtins.str,
+        core_network_endpoint_id: builtins.str,
+    ) -> None:
+        '''A reference to a CoreNetworkEndpoint resource.
+
+        :param core_network_endpoint_arn: The ARN of the CoreNetworkEndpoint resource.
+        :param core_network_endpoint_id: The CoreNetworkEndpointId of the CoreNetworkEndpoint resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_route53globalresolver as interfaces_route53globalresolver
+            
+            core_network_endpoint_reference = interfaces_route53globalresolver.CoreNetworkEndpointReference(
+                core_network_endpoint_arn="coreNetworkEndpointArn",
+                core_network_endpoint_id="coreNetworkEndpointId"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b1420051c2fabfc9f6b339e6a5570ff7b439048556502ea2b63e3b042968ad20)
+            check_type(argname="argument core_network_endpoint_arn", value=core_network_endpoint_arn, expected_type=type_hints["core_network_endpoint_arn"])
+            check_type(argname="argument core_network_endpoint_id", value=core_network_endpoint_id, expected_type=type_hints["core_network_endpoint_id"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "core_network_endpoint_arn": core_network_endpoint_arn,
+            "core_network_endpoint_id": core_network_endpoint_id,
+        }
+
+    @builtins.property
+    def core_network_endpoint_arn(self) -> builtins.str:
+        '''The ARN of the CoreNetworkEndpoint resource.'''
+        result = self._values.get("core_network_endpoint_arn")
+        assert result is not None, "Required property 'core_network_endpoint_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def core_network_endpoint_id(self) -> builtins.str:
+        '''The CoreNetworkEndpointId of the CoreNetworkEndpoint resource.'''
+        result = self._values.get("core_network_endpoint_id")
+        assert result is not None, "Required property 'core_network_endpoint_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CoreNetworkEndpointReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
     jsii_type="aws-cdk-lib.interfaces.aws_route53globalresolver.DnsViewReference",
     jsii_struct_bases=[],
     name_mapping={"dns_view_arn": "dnsViewArn", "dns_view_id": "dnsViewId"},
@@ -481,18 +549,12 @@ class IAccessSourceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessSource.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessSourceRef")
     def access_source_ref(self) -> "AccessSourceReference":
-        '''(experimental) A reference to a AccessSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessSource resource.'''
         ...
 
 
@@ -500,20 +562,14 @@ class _IAccessSourceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessSource.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53globalresolver.IAccessSourceRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessSourceRef")
     def access_source_ref(self) -> "AccessSourceReference":
-        '''(experimental) A reference to a AccessSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessSource resource.'''
         return typing.cast("AccessSourceReference", jsii.get(self, "accessSourceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -528,18 +584,12 @@ class IAccessTokenRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessToken.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessToken.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessTokenRef")
     def access_token_ref(self) -> "AccessTokenReference":
-        '''(experimental) A reference to a AccessToken resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessToken resource.'''
         ...
 
 
@@ -547,24 +597,53 @@ class _IAccessTokenRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessToken.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessToken.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53globalresolver.IAccessTokenRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessTokenRef")
     def access_token_ref(self) -> "AccessTokenReference":
-        '''(experimental) A reference to a AccessToken resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessToken resource.'''
         return typing.cast("AccessTokenReference", jsii.get(self, "accessTokenRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, IAccessTokenRef).__jsii_proxy_class__ = lambda : _IAccessTokenRefProxy
+
+
+@jsii.interface(
+    jsii_type="aws-cdk-lib.interfaces.aws_route53globalresolver.ICoreNetworkEndpointRef"
+)
+class ICoreNetworkEndpointRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a CoreNetworkEndpoint.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="coreNetworkEndpointRef")
+    def core_network_endpoint_ref(self) -> "CoreNetworkEndpointReference":
+        '''A reference to a CoreNetworkEndpoint resource.'''
+        ...
+
+
+class _ICoreNetworkEndpointRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a CoreNetworkEndpoint.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53globalresolver.ICoreNetworkEndpointRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="coreNetworkEndpointRef")
+    def core_network_endpoint_ref(self) -> "CoreNetworkEndpointReference":
+        '''A reference to a CoreNetworkEndpoint resource.'''
+        return typing.cast("CoreNetworkEndpointReference", jsii.get(self, "coreNetworkEndpointRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, ICoreNetworkEndpointRef).__jsii_proxy_class__ = lambda : _ICoreNetworkEndpointRefProxy
 
 
 @jsii.interface(
@@ -575,18 +654,12 @@ class IDnsViewRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DnsView.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DnsView.'''
 
     @builtins.property
     @jsii.member(jsii_name="dnsViewRef")
     def dns_view_ref(self) -> "DnsViewReference":
-        '''(experimental) A reference to a DnsView resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DnsView resource.'''
         ...
 
 
@@ -594,20 +667,14 @@ class _IDnsViewRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DnsView.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DnsView.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53globalresolver.IDnsViewRef"
 
     @builtins.property
     @jsii.member(jsii_name="dnsViewRef")
     def dns_view_ref(self) -> "DnsViewReference":
-        '''(experimental) A reference to a DnsView resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DnsView resource.'''
         return typing.cast("DnsViewReference", jsii.get(self, "dnsViewRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -622,18 +689,12 @@ class IFirewallDomainListRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallDomainList.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallDomainList.'''
 
     @builtins.property
     @jsii.member(jsii_name="firewallDomainListRef")
     def firewall_domain_list_ref(self) -> "FirewallDomainListReference":
-        '''(experimental) A reference to a FirewallDomainList resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallDomainList resource.'''
         ...
 
 
@@ -641,20 +702,14 @@ class _IFirewallDomainListRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallDomainList.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallDomainList.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53globalresolver.IFirewallDomainListRef"
 
     @builtins.property
     @jsii.member(jsii_name="firewallDomainListRef")
     def firewall_domain_list_ref(self) -> "FirewallDomainListReference":
-        '''(experimental) A reference to a FirewallDomainList resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallDomainList resource.'''
         return typing.cast("FirewallDomainListReference", jsii.get(self, "firewallDomainListRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -669,18 +724,12 @@ class IFirewallRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="firewallRuleRef")
     def firewall_rule_ref(self) -> "FirewallRuleReference":
-        '''(experimental) A reference to a FirewallRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallRule resource.'''
         ...
 
 
@@ -688,20 +737,14 @@ class _IFirewallRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FirewallRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FirewallRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53globalresolver.IFirewallRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="firewallRuleRef")
     def firewall_rule_ref(self) -> "FirewallRuleReference":
-        '''(experimental) A reference to a FirewallRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FirewallRule resource.'''
         return typing.cast("FirewallRuleReference", jsii.get(self, "firewallRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -716,18 +759,12 @@ class IGlobalResolverRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GlobalResolver.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GlobalResolver.'''
 
     @builtins.property
     @jsii.member(jsii_name="globalResolverRef")
     def global_resolver_ref(self) -> "GlobalResolverReference":
-        '''(experimental) A reference to a GlobalResolver resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GlobalResolver resource.'''
         ...
 
 
@@ -735,20 +772,14 @@ class _IGlobalResolverRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GlobalResolver.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GlobalResolver.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53globalresolver.IGlobalResolverRef"
 
     @builtins.property
     @jsii.member(jsii_name="globalResolverRef")
     def global_resolver_ref(self) -> "GlobalResolverReference":
-        '''(experimental) A reference to a GlobalResolver resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GlobalResolver resource.'''
         return typing.cast("GlobalResolverReference", jsii.get(self, "globalResolverRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -763,18 +794,12 @@ class IHostedZoneAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a HostedZoneAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a HostedZoneAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="hostedZoneAssociationRef")
     def hosted_zone_association_ref(self) -> "HostedZoneAssociationReference":
-        '''(experimental) A reference to a HostedZoneAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a HostedZoneAssociation resource.'''
         ...
 
 
@@ -782,20 +807,14 @@ class _IHostedZoneAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a HostedZoneAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a HostedZoneAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53globalresolver.IHostedZoneAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="hostedZoneAssociationRef")
     def hosted_zone_association_ref(self) -> "HostedZoneAssociationReference":
-        '''(experimental) A reference to a HostedZoneAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a HostedZoneAssociation resource.'''
         return typing.cast("HostedZoneAssociationReference", jsii.get(self, "hostedZoneAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -805,6 +824,7 @@ typing.cast(typing.Any, IHostedZoneAssociationRef).__jsii_proxy_class__ = lambda
 __all__ = [
     "AccessSourceReference",
     "AccessTokenReference",
+    "CoreNetworkEndpointReference",
     "DnsViewReference",
     "FirewallDomainListReference",
     "FirewallRuleReference",
@@ -812,6 +832,7 @@ __all__ = [
     "HostedZoneAssociationReference",
     "IAccessSourceRef",
     "IAccessTokenRef",
+    "ICoreNetworkEndpointRef",
     "IDnsViewRef",
     "IFirewallDomainListRef",
     "IFirewallRuleRef",
@@ -833,6 +854,14 @@ def _typecheckingstub__98cee02a2dfca9b88f3bd39bb0d554f4c48f820540347722509412f15
     *,
     access_token_arn: builtins.str,
     access_token_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b1420051c2fabfc9f6b339e6a5570ff7b439048556502ea2b63e3b042968ad20(
+    *,
+    core_network_endpoint_arn: builtins.str,
+    core_network_endpoint_id: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -875,5 +904,5 @@ def _typecheckingstub__c40a4f2751aeb02ce2d4be9c6762ddcf84547cfee1e971d2cb868e212
     """Type checking stubs"""
     pass
 
-for cls in [IAccessSourceRef, IAccessTokenRef, IDnsViewRef, IFirewallDomainListRef, IFirewallRuleRef, IGlobalResolverRef, IHostedZoneAssociationRef]:
+for cls in [IAccessSourceRef, IAccessTokenRef, ICoreNetworkEndpointRef, IDnsViewRef, IFirewallDomainListRef, IFirewallRuleRef, IGlobalResolverRef, IHostedZoneAssociationRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

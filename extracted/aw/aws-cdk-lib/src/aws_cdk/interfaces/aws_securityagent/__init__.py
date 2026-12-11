@@ -191,18 +191,12 @@ class IAgentSpaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AgentSpace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AgentSpace.'''
 
     @builtins.property
     @jsii.member(jsii_name="agentSpaceRef")
     def agent_space_ref(self) -> "AgentSpaceReference":
-        '''(experimental) A reference to a AgentSpace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AgentSpace resource.'''
         ...
 
 
@@ -210,20 +204,14 @@ class _IAgentSpaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AgentSpace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AgentSpace.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_securityagent.IAgentSpaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="agentSpaceRef")
     def agent_space_ref(self) -> "AgentSpaceReference":
-        '''(experimental) A reference to a AgentSpace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AgentSpace resource.'''
         return typing.cast("AgentSpaceReference", jsii.get(self, "agentSpaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -236,18 +224,12 @@ class IApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         ...
 
 
@@ -255,20 +237,14 @@ class _IApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_securityagent.IApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         return typing.cast("ApplicationReference", jsii.get(self, "applicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -281,18 +257,12 @@ class IArtifactRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Artifact.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Artifact.'''
 
     @builtins.property
     @jsii.member(jsii_name="artifactRef")
     def artifact_ref(self) -> "ArtifactReference":
-        '''(experimental) A reference to a Artifact resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Artifact resource.'''
         ...
 
 
@@ -300,20 +270,14 @@ class _IArtifactRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Artifact.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Artifact.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_securityagent.IArtifactRef"
 
     @builtins.property
     @jsii.member(jsii_name="artifactRef")
     def artifact_ref(self) -> "ArtifactReference":
-        '''(experimental) A reference to a Artifact resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Artifact resource.'''
         return typing.cast("ArtifactReference", jsii.get(self, "artifactRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -326,18 +290,12 @@ class IIntegrationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Integration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Integration.'''
 
     @builtins.property
     @jsii.member(jsii_name="integrationRef")
     def integration_ref(self) -> "IntegrationReference":
-        '''(experimental) A reference to a Integration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Integration resource.'''
         ...
 
 
@@ -345,20 +303,14 @@ class _IIntegrationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Integration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Integration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_securityagent.IIntegrationRef"
 
     @builtins.property
     @jsii.member(jsii_name="integrationRef")
     def integration_ref(self) -> "IntegrationReference":
-        '''(experimental) A reference to a Integration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Integration resource.'''
         return typing.cast("IntegrationReference", jsii.get(self, "integrationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -371,18 +323,12 @@ class IPentestRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pentest.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pentest.'''
 
     @builtins.property
     @jsii.member(jsii_name="pentestRef")
     def pentest_ref(self) -> "PentestReference":
-        '''(experimental) A reference to a Pentest resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pentest resource.'''
         ...
 
 
@@ -390,20 +336,14 @@ class _IPentestRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pentest.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pentest.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_securityagent.IPentestRef"
 
     @builtins.property
     @jsii.member(jsii_name="pentestRef")
     def pentest_ref(self) -> "PentestReference":
-        '''(experimental) A reference to a Pentest resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pentest resource.'''
         return typing.cast("PentestReference", jsii.get(self, "pentestRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -418,18 +358,12 @@ class IPrivateConnectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrivateConnection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrivateConnection.'''
 
     @builtins.property
     @jsii.member(jsii_name="privateConnectionRef")
     def private_connection_ref(self) -> "PrivateConnectionReference":
-        '''(experimental) A reference to a PrivateConnection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrivateConnection resource.'''
         ...
 
 
@@ -437,20 +371,14 @@ class _IPrivateConnectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrivateConnection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrivateConnection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_securityagent.IPrivateConnectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="privateConnectionRef")
     def private_connection_ref(self) -> "PrivateConnectionReference":
-        '''(experimental) A reference to a PrivateConnection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrivateConnection resource.'''
         return typing.cast("PrivateConnectionReference", jsii.get(self, "privateConnectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -465,18 +393,12 @@ class ISecurityRequirementPackRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SecurityRequirementPack.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SecurityRequirementPack.'''
 
     @builtins.property
     @jsii.member(jsii_name="securityRequirementPackRef")
     def security_requirement_pack_ref(self) -> "SecurityRequirementPackReference":
-        '''(experimental) A reference to a SecurityRequirementPack resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SecurityRequirementPack resource.'''
         ...
 
 
@@ -484,20 +406,14 @@ class _ISecurityRequirementPackRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SecurityRequirementPack.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SecurityRequirementPack.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_securityagent.ISecurityRequirementPackRef"
 
     @builtins.property
     @jsii.member(jsii_name="securityRequirementPackRef")
     def security_requirement_pack_ref(self) -> "SecurityRequirementPackReference":
-        '''(experimental) A reference to a SecurityRequirementPack resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SecurityRequirementPack resource.'''
         return typing.cast("SecurityRequirementPackReference", jsii.get(self, "securityRequirementPackRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -510,18 +426,12 @@ class ITargetDomainRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TargetDomain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TargetDomain.'''
 
     @builtins.property
     @jsii.member(jsii_name="targetDomainRef")
     def target_domain_ref(self) -> "TargetDomainReference":
-        '''(experimental) A reference to a TargetDomain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TargetDomain resource.'''
         ...
 
 
@@ -529,20 +439,14 @@ class _ITargetDomainRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TargetDomain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TargetDomain.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_securityagent.ITargetDomainRef"
 
     @builtins.property
     @jsii.member(jsii_name="targetDomainRef")
     def target_domain_ref(self) -> "TargetDomainReference":
-        '''(experimental) A reference to a TargetDomain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TargetDomain resource.'''
         return typing.cast("TargetDomainReference", jsii.get(self, "targetDomainRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

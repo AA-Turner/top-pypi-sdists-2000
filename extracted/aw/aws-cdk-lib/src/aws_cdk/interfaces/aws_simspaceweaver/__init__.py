@@ -44,18 +44,12 @@ class ISimulationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Simulation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Simulation.'''
 
     @builtins.property
     @jsii.member(jsii_name="simulationRef")
     def simulation_ref(self) -> "SimulationReference":
-        '''(experimental) A reference to a Simulation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Simulation resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _ISimulationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Simulation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Simulation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_simspaceweaver.ISimulationRef"
 
     @builtins.property
     @jsii.member(jsii_name="simulationRef")
     def simulation_ref(self) -> "SimulationReference":
-        '''(experimental) A reference to a Simulation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Simulation resource.'''
         return typing.cast("SimulationReference", jsii.get(self, "simulationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -114,18 +114,12 @@ class IAutoScalingGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AutoScalingGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AutoScalingGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="autoScalingGroupRef")
     def auto_scaling_group_ref(self) -> "AutoScalingGroupReference":
-        '''(experimental) A reference to a AutoScalingGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AutoScalingGroup resource.'''
         ...
 
 
@@ -133,20 +127,14 @@ class _IAutoScalingGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AutoScalingGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AutoScalingGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_autoscaling.IAutoScalingGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="autoScalingGroupRef")
     def auto_scaling_group_ref(self) -> "AutoScalingGroupReference":
-        '''(experimental) A reference to a AutoScalingGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AutoScalingGroup resource.'''
         return typing.cast("AutoScalingGroupReference", jsii.get(self, "autoScalingGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -161,18 +149,12 @@ class ILaunchConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="launchConfigurationRef")
     def launch_configuration_ref(self) -> "LaunchConfigurationReference":
-        '''(experimental) A reference to a LaunchConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchConfiguration resource.'''
         ...
 
 
@@ -180,20 +162,14 @@ class _ILaunchConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_autoscaling.ILaunchConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="launchConfigurationRef")
     def launch_configuration_ref(self) -> "LaunchConfigurationReference":
-        '''(experimental) A reference to a LaunchConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchConfiguration resource.'''
         return typing.cast("LaunchConfigurationReference", jsii.get(self, "launchConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -206,18 +182,12 @@ class ILifecycleHookRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LifecycleHook.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LifecycleHook.'''
 
     @builtins.property
     @jsii.member(jsii_name="lifecycleHookRef")
     def lifecycle_hook_ref(self) -> "LifecycleHookReference":
-        '''(experimental) A reference to a LifecycleHook resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LifecycleHook resource.'''
         ...
 
 
@@ -225,20 +195,14 @@ class _ILifecycleHookRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LifecycleHook.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LifecycleHook.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_autoscaling.ILifecycleHookRef"
 
     @builtins.property
     @jsii.member(jsii_name="lifecycleHookRef")
     def lifecycle_hook_ref(self) -> "LifecycleHookReference":
-        '''(experimental) A reference to a LifecycleHook resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LifecycleHook resource.'''
         return typing.cast("LifecycleHookReference", jsii.get(self, "lifecycleHookRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -251,18 +215,12 @@ class IScalingPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScalingPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScalingPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="scalingPolicyRef")
     def scaling_policy_ref(self) -> "ScalingPolicyReference":
-        '''(experimental) A reference to a ScalingPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScalingPolicy resource.'''
         ...
 
 
@@ -270,20 +228,14 @@ class _IScalingPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScalingPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScalingPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_autoscaling.IScalingPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="scalingPolicyRef")
     def scaling_policy_ref(self) -> "ScalingPolicyReference":
-        '''(experimental) A reference to a ScalingPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScalingPolicy resource.'''
         return typing.cast("ScalingPolicyReference", jsii.get(self, "scalingPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -296,18 +248,12 @@ class IScheduledActionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScheduledAction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScheduledAction.'''
 
     @builtins.property
     @jsii.member(jsii_name="scheduledActionRef")
     def scheduled_action_ref(self) -> "ScheduledActionReference":
-        '''(experimental) A reference to a ScheduledAction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScheduledAction resource.'''
         ...
 
 
@@ -315,20 +261,14 @@ class _IScheduledActionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScheduledAction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScheduledAction.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_autoscaling.IScheduledActionRef"
 
     @builtins.property
     @jsii.member(jsii_name="scheduledActionRef")
     def scheduled_action_ref(self) -> "ScheduledActionReference":
-        '''(experimental) A reference to a ScheduledAction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScheduledAction resource.'''
         return typing.cast("ScheduledActionReference", jsii.get(self, "scheduledActionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -341,18 +281,12 @@ class IWarmPoolRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WarmPool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WarmPool.'''
 
     @builtins.property
     @jsii.member(jsii_name="warmPoolRef")
     def warm_pool_ref(self) -> "WarmPoolReference":
-        '''(experimental) A reference to a WarmPool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WarmPool resource.'''
         ...
 
 
@@ -360,20 +294,14 @@ class _IWarmPoolRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WarmPool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WarmPool.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_autoscaling.IWarmPoolRef"
 
     @builtins.property
     @jsii.member(jsii_name="warmPoolRef")
     def warm_pool_ref(self) -> "WarmPoolReference":
-        '''(experimental) A reference to a WarmPool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WarmPool resource.'''
         return typing.cast("WarmPoolReference", jsii.get(self, "warmPoolRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

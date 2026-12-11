@@ -3419,6 +3419,8 @@ class CfnWorkload(
             industry_type="industryType",
             non_aws_regions=["nonAwsRegions"],
             notes="notes",
+            pillar_priorities=["pillarPriorities"],
+            profile_arns=["profileArns"],
             review_owner="reviewOwner",
             tags=[wellarchitected.CfnWorkload.TagsItemsProperty(
                 key="key",
@@ -3444,6 +3446,8 @@ class CfnWorkload(
         industry_type: typing.Optional[builtins.str] = None,
         non_aws_regions: typing.Optional[typing.Sequence[builtins.str]] = None,
         notes: typing.Optional[builtins.str] = None,
+        pillar_priorities: typing.Optional[typing.Sequence[builtins.str]] = None,
+        profile_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
         review_owner: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["CfnWorkload.TagsItemsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
@@ -3463,6 +3467,8 @@ class CfnWorkload(
         :param industry_type: The industry type for the workload.
         :param non_aws_regions: The list of non-Amazon Web Services Regions associated with the workload.
         :param notes: The notes associated with the workload.
+        :param pillar_priorities: The priorities of the pillars, which are used to order items in the improvement plan. Each pillar is represented by its pillar ID.
+        :param profile_arns: The list of profile ARNs associated with the workload.
         :param review_owner: The review owner of the workload.
         :param tags: The tags associated with the workload.
         '''
@@ -3483,6 +3489,8 @@ class CfnWorkload(
             industry_type=industry_type,
             non_aws_regions=non_aws_regions,
             notes=notes,
+            pillar_priorities=pillar_priorities,
+            profile_arns=profile_arns,
             review_owner=review_owner,
             tags=tags,
         )
@@ -3760,6 +3768,35 @@ class CfnWorkload(
         jsii.set(self, "notes", value)
 
     @builtins.property
+    @jsii.member(jsii_name="pillarPriorities")
+    def pillar_priorities(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''The priorities of the pillars, which are used to order items in the improvement plan.'''
+        return typing.cast(typing.Optional[typing.List[builtins.str]], jsii.get(self, "pillarPriorities"))
+
+    @pillar_priorities.setter
+    def pillar_priorities(
+        self,
+        value: typing.Optional[typing.List[builtins.str]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__948478b1c93dbaf5422c806b7a3582da6091a1817b6e53def60142710e1fabbd)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "pillarPriorities", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="profileArns")
+    def profile_arns(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''The list of profile ARNs associated with the workload.'''
+        return typing.cast(typing.Optional[typing.List[builtins.str]], jsii.get(self, "profileArns"))
+
+    @profile_arns.setter
+    def profile_arns(self, value: typing.Optional[typing.List[builtins.str]]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__5a32acc6e88f4a1affcd51b47532a7c6ce7dc9455f3d063883cb67e38f86cfce)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "profileArns", value)
+
+    @builtins.property
     @jsii.member(jsii_name="reviewOwner")
     def review_owner(self) -> typing.Optional[builtins.str]:
         '''The review owner of the workload.'''
@@ -3943,6 +3980,8 @@ class CfnWorkload(
         "industry_type": "industryType",
         "non_aws_regions": "nonAwsRegions",
         "notes": "notes",
+        "pillar_priorities": "pillarPriorities",
+        "profile_arns": "profileArns",
         "review_owner": "reviewOwner",
         "tags": "tags",
     },
@@ -3963,6 +4002,8 @@ class CfnWorkloadProps:
         industry_type: typing.Optional[builtins.str] = None,
         non_aws_regions: typing.Optional[typing.Sequence[builtins.str]] = None,
         notes: typing.Optional[builtins.str] = None,
+        pillar_priorities: typing.Optional[typing.Sequence[builtins.str]] = None,
+        profile_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
         review_owner: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["CfnWorkload.TagsItemsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
@@ -3980,6 +4021,8 @@ class CfnWorkloadProps:
         :param industry_type: The industry type for the workload.
         :param non_aws_regions: The list of non-Amazon Web Services Regions associated with the workload.
         :param notes: The notes associated with the workload.
+        :param pillar_priorities: The priorities of the pillars, which are used to order items in the improvement plan. Each pillar is represented by its pillar ID.
+        :param profile_arns: The list of profile ARNs associated with the workload.
         :param review_owner: The review owner of the workload.
         :param tags: The tags associated with the workload.
 
@@ -4010,6 +4053,8 @@ class CfnWorkloadProps:
                 industry_type="industryType",
                 non_aws_regions=["nonAwsRegions"],
                 notes="notes",
+                pillar_priorities=["pillarPriorities"],
+                profile_arns=["profileArns"],
                 review_owner="reviewOwner",
                 tags=[wellarchitected.CfnWorkload.TagsItemsProperty(
                     key="key",
@@ -4031,6 +4076,8 @@ class CfnWorkloadProps:
             check_type(argname="argument industry_type", value=industry_type, expected_type=type_hints["industry_type"])
             check_type(argname="argument non_aws_regions", value=non_aws_regions, expected_type=type_hints["non_aws_regions"])
             check_type(argname="argument notes", value=notes, expected_type=type_hints["notes"])
+            check_type(argname="argument pillar_priorities", value=pillar_priorities, expected_type=type_hints["pillar_priorities"])
+            check_type(argname="argument profile_arns", value=profile_arns, expected_type=type_hints["profile_arns"])
             check_type(argname="argument review_owner", value=review_owner, expected_type=type_hints["review_owner"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
@@ -4055,6 +4102,10 @@ class CfnWorkloadProps:
             self._values["non_aws_regions"] = non_aws_regions
         if notes is not None:
             self._values["notes"] = notes
+        if pillar_priorities is not None:
+            self._values["pillar_priorities"] = pillar_priorities
+        if profile_arns is not None:
+            self._values["profile_arns"] = profile_arns
         if review_owner is not None:
             self._values["review_owner"] = review_owner
         if tags is not None:
@@ -4173,6 +4224,26 @@ class CfnWorkloadProps:
         '''
         result = self._values.get("notes")
         return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def pillar_priorities(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''The priorities of the pillars, which are used to order items in the improvement plan.
+
+        Each pillar is represented by its pillar ID.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-wellarchitected-workload.html#cfn-wellarchitected-workload-pillarpriorities
+        '''
+        result = self._values.get("pillar_priorities")
+        return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+    @builtins.property
+    def profile_arns(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''The list of profile ARNs associated with the workload.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-wellarchitected-workload.html#cfn-wellarchitected-workload-profilearns
+        '''
+        result = self._values.get("profile_arns")
+        return typing.cast(typing.Optional[typing.List[builtins.str]], result)
 
     @builtins.property
     def review_owner(self) -> typing.Optional[builtins.str]:
@@ -4872,6 +4943,8 @@ def _typecheckingstub__4d52e7a7eb957793ce58ed149bcfb3977ffeb20ab4fce172d1635ca5d
     industry_type: typing.Optional[builtins.str] = None,
     non_aws_regions: typing.Optional[typing.Sequence[builtins.str]] = None,
     notes: typing.Optional[builtins.str] = None,
+    pillar_priorities: typing.Optional[typing.Sequence[builtins.str]] = None,
+    profile_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
     review_owner: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[CfnWorkload.TagsItemsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
@@ -4974,6 +5047,18 @@ def _typecheckingstub__cfa77fd63d5c619668f39e8807f847f54c49776d21fff1db34894f4dc
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__948478b1c93dbaf5422c806b7a3582da6091a1817b6e53def60142710e1fabbd(
+    value: typing.Optional[typing.List[builtins.str]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5a32acc6e88f4a1affcd51b47532a7c6ce7dc9455f3d063883cb67e38f86cfce(
+    value: typing.Optional[typing.List[builtins.str]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__a0980eb3400a16810c27593ca01f8ffa88a4588f5590b9bded0216410ec5bb45(
     value: typing.Optional[builtins.str],
 ) -> None:
@@ -5016,6 +5101,8 @@ def _typecheckingstub__7bb9484a54387f7189d815f9c93db7e83b23f9d277c0ef4c8b1623441
     industry_type: typing.Optional[builtins.str] = None,
     non_aws_regions: typing.Optional[typing.Sequence[builtins.str]] = None,
     notes: typing.Optional[builtins.str] = None,
+    pillar_priorities: typing.Optional[typing.Sequence[builtins.str]] = None,
+    profile_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
     review_owner: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[CfnWorkload.TagsItemsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:

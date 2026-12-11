@@ -90,6 +90,13 @@ class DSession:
         nodes = self.nodemanager.setup_nodes(putevent=self.queue.put)
         self._active_nodes.update(nodes)
         self._session = session
+        ramp = self.config.getoption("ramp")
+        if ramp:
+            workers = len(nodes)
+            workers_noun = "worker" if workers == 1 else "workers"
+            self.report_line(
+                f"ramping test start over {ramp:g}s across {workers} {workers_noun}"
+            )
 
     @pytest.hookimpl
     def pytest_sessionfinish(self) -> None:
@@ -199,6 +206,13 @@ class DSession:
         workerready before shutdown was triggered.
         """
         self.config.hook.pytest_testnodedown(node=node, error=None)
+        if node.workeroutput["exitstatus"] == pytest.ExitCode.USAGE_ERROR:
+            self._active_nodes.remove(node)
+            messages = node.workeroutput.get("usage_error")
+            if messages is None:
+                messages = [f"{node} exited with a usage error"]
+            self.triggershutdown()
+            raise pytest.UsageError(*messages)
         if node.workeroutput["exitstatus"] == 2:  # keyboard-interrupt
             self.shouldstop = f"{node} received keyboard-interrupt"
             self.worker_errordown(node, "keyboard-interrupt")
@@ -272,7 +286,10 @@ class DSession:
             terminalreporter.write_sep("=", f"xdist: {self._summary_report}")
 
     def worker_collectionfinish(
-        self, node: WorkerController, ids: Sequence[str]
+        self,
+        node: WorkerController,
+        ids: Sequence[str],
+        group_names: Sequence[str | None] | None = None,
     ) -> None:
         """Worker has finished test collection.
 
@@ -290,13 +307,17 @@ class DSession:
         assert self._session is not None
         self._session.testscollected = len(ids)
         assert self.sched is not None
-        self.sched.add_node_collection(node, ids)
+        self.sched.add_node_collection(node, ids, group_names)
         if self.terminal:
             self.trdist.setstatus(
                 node.gateway.spec, WorkerStatus.CollectionDone, tests_collected=len(ids)
             )
         if self.sched.collection_is_completed:
-            if self.terminal and not self.sched.has_pending:
+            if (
+                self.terminal
+                and not self.sched.has_pending
+                and not self.config.option.no_header
+            ):
                 self.trdist.ensure_show_status()
                 self.terminal.write_line("")
                 if self.config.option.verbose > 0:
@@ -480,7 +501,7 @@ class TerminalDistReporter:
         self.tr.write_line(msg)
 
     def ensure_show_status(self) -> None:
-        if not self._isatty:
+        if not self._isatty and not self.config.option.no_header:
             self.write_line(self.getstatus())
 
     def setstatus(
@@ -504,6 +525,8 @@ class TerminalDistReporter:
         return "bringing up nodes..."
 
     def rewrite(self, line: str, newline: bool = False) -> None:
+        if self.config.option.no_header:
+            return
         pline = line + " " * max(self._lastlen - len(line), 0)
         if newline:
             self._lastlen = 0
@@ -582,7 +605,7 @@ def get_workers_status_line(
         # All workers collect the same number of items, so we grab
         # the total number of items from the first worker.
         first = status_and_items[0]
-        status, tests_collected = first
+        _status, tests_collected = first
         tests_noun = "item" if tests_collected == 1 else "items"
         return f"{total_workers} {workers_noun} [{tests_collected} {tests_noun}]"
     if WorkerStatus.CollectionDone in statuses:

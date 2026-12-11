@@ -93,18 +93,12 @@ class IFleetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Fleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Fleet.'''
 
     @builtins.property
     @jsii.member(jsii_name="fleetRef")
     def fleet_ref(self) -> "FleetReference":
-        '''(experimental) A reference to a Fleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Fleet resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IFleetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Fleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Fleet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codebuild.IFleetRef"
 
     @builtins.property
     @jsii.member(jsii_name="fleetRef")
     def fleet_ref(self) -> "FleetReference":
-        '''(experimental) A reference to a Fleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Fleet resource.'''
         return typing.cast("FleetReference", jsii.get(self, "fleetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IProjectRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Project.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Project.'''
 
     @builtins.property
     @jsii.member(jsii_name="projectRef")
     def project_ref(self) -> "ProjectReference":
-        '''(experimental) A reference to a Project resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Project resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IProjectRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Project.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Project.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codebuild.IProjectRef"
 
     @builtins.property
     @jsii.member(jsii_name="projectRef")
     def project_ref(self) -> "ProjectReference":
-        '''(experimental) A reference to a Project resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Project resource.'''
         return typing.cast("ProjectReference", jsii.get(self, "projectRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class IReportGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReportGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReportGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="reportGroupRef")
     def report_group_ref(self) -> "ReportGroupReference":
-        '''(experimental) A reference to a ReportGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReportGroup resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _IReportGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReportGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReportGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codebuild.IReportGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="reportGroupRef")
     def report_group_ref(self) -> "ReportGroupReference":
-        '''(experimental) A reference to a ReportGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReportGroup resource.'''
         return typing.cast("ReportGroupReference", jsii.get(self, "reportGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -228,18 +192,12 @@ class ISourceCredentialRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SourceCredential.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SourceCredential.'''
 
     @builtins.property
     @jsii.member(jsii_name="sourceCredentialRef")
     def source_credential_ref(self) -> "SourceCredentialReference":
-        '''(experimental) A reference to a SourceCredential resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SourceCredential resource.'''
         ...
 
 
@@ -247,20 +205,14 @@ class _ISourceCredentialRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SourceCredential.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SourceCredential.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codebuild.ISourceCredentialRef"
 
     @builtins.property
     @jsii.member(jsii_name="sourceCredentialRef")
     def source_credential_ref(self) -> "SourceCredentialReference":
-        '''(experimental) A reference to a SourceCredential resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SourceCredential resource.'''
         return typing.cast("SourceCredentialReference", jsii.get(self, "sourceCredentialRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

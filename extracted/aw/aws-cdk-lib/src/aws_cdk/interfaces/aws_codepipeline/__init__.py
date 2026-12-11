@@ -127,18 +127,12 @@ class ICustomActionTypeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomActionType.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomActionType.'''
 
     @builtins.property
     @jsii.member(jsii_name="customActionTypeRef")
     def custom_action_type_ref(self) -> "CustomActionTypeReference":
-        '''(experimental) A reference to a CustomActionType resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomActionType resource.'''
         ...
 
 
@@ -146,20 +140,14 @@ class _ICustomActionTypeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomActionType.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomActionType.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codepipeline.ICustomActionTypeRef"
 
     @builtins.property
     @jsii.member(jsii_name="customActionTypeRef")
     def custom_action_type_ref(self) -> "CustomActionTypeReference":
-        '''(experimental) A reference to a CustomActionType resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomActionType resource.'''
         return typing.cast("CustomActionTypeReference", jsii.get(self, "customActionTypeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -172,18 +160,12 @@ class IPipelineRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pipeline.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pipeline.'''
 
     @builtins.property
     @jsii.member(jsii_name="pipelineRef")
     def pipeline_ref(self) -> "PipelineReference":
-        '''(experimental) A reference to a Pipeline resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pipeline resource.'''
         ...
 
 
@@ -191,20 +173,14 @@ class _IPipelineRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pipeline.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pipeline.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codepipeline.IPipelineRef"
 
     @builtins.property
     @jsii.member(jsii_name="pipelineRef")
     def pipeline_ref(self) -> "PipelineReference":
-        '''(experimental) A reference to a Pipeline resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pipeline resource.'''
         return typing.cast("PipelineReference", jsii.get(self, "pipelineRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -217,18 +193,12 @@ class IWebhookRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Webhook.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Webhook.'''
 
     @builtins.property
     @jsii.member(jsii_name="webhookRef")
     def webhook_ref(self) -> "WebhookReference":
-        '''(experimental) A reference to a Webhook resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Webhook resource.'''
         ...
 
 
@@ -236,20 +206,14 @@ class _IWebhookRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Webhook.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Webhook.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codepipeline.IWebhookRef"
 
     @builtins.property
     @jsii.member(jsii_name="webhookRef")
     def webhook_ref(self) -> "WebhookReference":
-        '''(experimental) A reference to a Webhook resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Webhook resource.'''
         return typing.cast("WebhookReference", jsii.get(self, "webhookRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -163,18 +163,12 @@ class IEnabledBaselineRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EnabledBaseline.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EnabledBaseline.'''
 
     @builtins.property
     @jsii.member(jsii_name="enabledBaselineRef")
     def enabled_baseline_ref(self) -> "EnabledBaselineReference":
-        '''(experimental) A reference to a EnabledBaseline resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EnabledBaseline resource.'''
         ...
 
 
@@ -182,20 +176,14 @@ class _IEnabledBaselineRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EnabledBaseline.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EnabledBaseline.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_controltower.IEnabledBaselineRef"
 
     @builtins.property
     @jsii.member(jsii_name="enabledBaselineRef")
     def enabled_baseline_ref(self) -> "EnabledBaselineReference":
-        '''(experimental) A reference to a EnabledBaseline resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EnabledBaseline resource.'''
         return typing.cast("EnabledBaselineReference", jsii.get(self, "enabledBaselineRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -208,18 +196,12 @@ class IEnabledControlRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EnabledControl.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EnabledControl.'''
 
     @builtins.property
     @jsii.member(jsii_name="enabledControlRef")
     def enabled_control_ref(self) -> "EnabledControlReference":
-        '''(experimental) A reference to a EnabledControl resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EnabledControl resource.'''
         ...
 
 
@@ -227,20 +209,14 @@ class _IEnabledControlRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EnabledControl.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EnabledControl.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_controltower.IEnabledControlRef"
 
     @builtins.property
     @jsii.member(jsii_name="enabledControlRef")
     def enabled_control_ref(self) -> "EnabledControlReference":
-        '''(experimental) A reference to a EnabledControl resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EnabledControl resource.'''
         return typing.cast("EnabledControlReference", jsii.get(self, "enabledControlRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -253,18 +229,12 @@ class ILandingZoneRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LandingZone.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LandingZone.'''
 
     @builtins.property
     @jsii.member(jsii_name="landingZoneRef")
     def landing_zone_ref(self) -> "LandingZoneReference":
-        '''(experimental) A reference to a LandingZone resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LandingZone resource.'''
         ...
 
 
@@ -272,20 +242,14 @@ class _ILandingZoneRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LandingZone.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LandingZone.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_controltower.ILandingZoneRef"
 
     @builtins.property
     @jsii.member(jsii_name="landingZoneRef")
     def landing_zone_ref(self) -> "LandingZoneReference":
-        '''(experimental) A reference to a LandingZone resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LandingZone resource.'''
         return typing.cast("LandingZoneReference", jsii.get(self, "landingZoneRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

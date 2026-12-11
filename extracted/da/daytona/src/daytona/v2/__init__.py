@@ -104,6 +104,10 @@ from .types import (
     GitConfigScope,
     GitStatus,
     Image,
+    ImageBuild,
+    ImageBuildCause,
+    ImageBuildChargeStatus,
+    ImageBuildStatus,
     CpuArch,
     DockerfileImageSource,
     ImageRef,
@@ -379,6 +383,7 @@ from .types import (
     SignedPreviewLink,
     TerminalSize,
     SandboxClass,
+    GpuType,
     WaitResult,
     Volume,
     VolumeSearchSort,
@@ -395,6 +400,7 @@ ImageV2 = Image
 ResourcesV2 = Resources
 SandboxV2 = Sandbox
 SandboxClassV2 = SandboxClass
+GpuTypeV2 = GpuType
 SandboxStateV2 = SandboxState
 SecretV2 = Secret
 VolumeMountV2 = VolumeMount
@@ -549,7 +555,11 @@ __all__ = [
     "GoneError",
     "IdleOutOfRangeError",
     "Image",
+    "ImageBuild",
+    "ImageBuildCause",
+    "ImageBuildChargeStatus",
     "ImageBuildFailedError",
+    "ImageBuildStatus",
     "ImageBuildTimeoutError",
     "ImageBuilder",
     "ImageClassMismatchError",
@@ -775,6 +785,7 @@ __all__ = [
     "UnsupportedMediaTypeError",
     "UnsupportedOperationError",
     "SandboxClass",
+    "GpuType",
     "WaitResult",
     "ProcessReason",
     "AsyncWatchHandle",
@@ -785,6 +796,7 @@ __all__ = [
     "ResourcesV2",
     "SandboxV2",
     "SandboxClassV2",
+    "GpuTypeV2",
     "SandboxStateV2",
     "SecretV2",
     "VolumeMountV2",

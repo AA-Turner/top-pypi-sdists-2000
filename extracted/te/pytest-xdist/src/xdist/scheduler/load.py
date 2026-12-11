@@ -125,7 +125,10 @@ class LoadScheduling:
         self.node2pending[node] = []
 
     def add_node_collection(
-        self, node: WorkerController, collection: Sequence[str]
+        self,
+        node: WorkerController,
+        collection: Sequence[str],
+        group_names: Sequence[str | None] | None = None,
     ) -> None:
         """Add the collected test items from a node.
 
@@ -227,7 +230,7 @@ class LoadScheduling:
         if not pending:
             return None
 
-        # The node crashed, reassing pending items
+        # The node crashed, reassign pending items
         assert self.collection is not None
         crashitem = self.collection[pending.pop(0)]
         self.pending.extend(pending)

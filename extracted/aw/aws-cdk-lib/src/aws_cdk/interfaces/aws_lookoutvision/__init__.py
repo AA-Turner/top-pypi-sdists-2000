@@ -44,18 +44,12 @@ class IProjectRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Project.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Project.'''
 
     @builtins.property
     @jsii.member(jsii_name="projectRef")
     def project_ref(self) -> "ProjectReference":
-        '''(experimental) A reference to a Project resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Project resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IProjectRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Project.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Project.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lookoutvision.IProjectRef"
 
     @builtins.property
     @jsii.member(jsii_name="projectRef")
     def project_ref(self) -> "ProjectReference":
-        '''(experimental) A reference to a Project resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Project resource.'''
         return typing.cast("ProjectReference", jsii.get(self, "projectRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

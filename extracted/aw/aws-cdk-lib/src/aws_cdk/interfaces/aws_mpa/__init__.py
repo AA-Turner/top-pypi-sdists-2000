@@ -93,18 +93,12 @@ class IApprovalTeamRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApprovalTeam.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApprovalTeam.'''
 
     @builtins.property
     @jsii.member(jsii_name="approvalTeamRef")
     def approval_team_ref(self) -> "ApprovalTeamReference":
-        '''(experimental) A reference to a ApprovalTeam resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApprovalTeam resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IApprovalTeamRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApprovalTeam.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApprovalTeam.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mpa.IApprovalTeamRef"
 
     @builtins.property
     @jsii.member(jsii_name="approvalTeamRef")
     def approval_team_ref(self) -> "ApprovalTeamReference":
-        '''(experimental) A reference to a ApprovalTeam resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApprovalTeam resource.'''
         return typing.cast("ApprovalTeamReference", jsii.get(self, "approvalTeamRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IIdentitySourceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdentitySource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdentitySource.'''
 
     @builtins.property
     @jsii.member(jsii_name="identitySourceRef")
     def identity_source_ref(self) -> "IdentitySourceReference":
-        '''(experimental) A reference to a IdentitySource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdentitySource resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IIdentitySourceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdentitySource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdentitySource.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mpa.IIdentitySourceRef"
 
     @builtins.property
     @jsii.member(jsii_name="identitySourceRef")
     def identity_source_ref(self) -> "IdentitySourceReference":
-        '''(experimental) A reference to a IdentitySource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdentitySource resource.'''
         return typing.cast("IdentitySourceReference", jsii.get(self, "identitySourceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

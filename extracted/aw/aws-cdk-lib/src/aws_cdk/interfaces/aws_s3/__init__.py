@@ -406,18 +406,12 @@ class IAccessGrantRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessGrant.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessGrant.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessGrantRef")
     def access_grant_ref(self) -> "AccessGrantReference":
-        '''(experimental) A reference to a AccessGrant resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessGrant resource.'''
         ...
 
 
@@ -425,20 +419,14 @@ class _IAccessGrantRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessGrant.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessGrant.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3.IAccessGrantRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessGrantRef")
     def access_grant_ref(self) -> "AccessGrantReference":
-        '''(experimental) A reference to a AccessGrant resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessGrant resource.'''
         return typing.cast("AccessGrantReference", jsii.get(self, "accessGrantRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -451,18 +439,12 @@ class IAccessGrantsInstanceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessGrantsInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessGrantsInstance.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessGrantsInstanceRef")
     def access_grants_instance_ref(self) -> "AccessGrantsInstanceReference":
-        '''(experimental) A reference to a AccessGrantsInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessGrantsInstance resource.'''
         ...
 
 
@@ -470,20 +452,14 @@ class _IAccessGrantsInstanceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessGrantsInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessGrantsInstance.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3.IAccessGrantsInstanceRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessGrantsInstanceRef")
     def access_grants_instance_ref(self) -> "AccessGrantsInstanceReference":
-        '''(experimental) A reference to a AccessGrantsInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessGrantsInstance resource.'''
         return typing.cast("AccessGrantsInstanceReference", jsii.get(self, "accessGrantsInstanceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -496,18 +472,12 @@ class IAccessGrantsLocationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessGrantsLocation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessGrantsLocation.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessGrantsLocationRef")
     def access_grants_location_ref(self) -> "AccessGrantsLocationReference":
-        '''(experimental) A reference to a AccessGrantsLocation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessGrantsLocation resource.'''
         ...
 
 
@@ -515,20 +485,14 @@ class _IAccessGrantsLocationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessGrantsLocation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessGrantsLocation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3.IAccessGrantsLocationRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessGrantsLocationRef")
     def access_grants_location_ref(self) -> "AccessGrantsLocationReference":
-        '''(experimental) A reference to a AccessGrantsLocation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessGrantsLocation resource.'''
         return typing.cast("AccessGrantsLocationReference", jsii.get(self, "accessGrantsLocationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -541,18 +505,12 @@ class IAccessPointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessPoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessPointRef")
     def access_point_ref(self) -> "AccessPointReference":
-        '''(experimental) A reference to a AccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessPoint resource.'''
         ...
 
 
@@ -560,20 +518,14 @@ class _IAccessPointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessPoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3.IAccessPointRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessPointRef")
     def access_point_ref(self) -> "AccessPointReference":
-        '''(experimental) A reference to a AccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessPoint resource.'''
         return typing.cast("AccessPointReference", jsii.get(self, "accessPointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -586,18 +538,12 @@ class IBucketPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BucketPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BucketPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="bucketPolicyRef")
     def bucket_policy_ref(self) -> "BucketPolicyReference":
-        '''(experimental) A reference to a BucketPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BucketPolicy resource.'''
         ...
 
 
@@ -605,20 +551,14 @@ class _IBucketPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BucketPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BucketPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3.IBucketPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="bucketPolicyRef")
     def bucket_policy_ref(self) -> "BucketPolicyReference":
-        '''(experimental) A reference to a BucketPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BucketPolicy resource.'''
         return typing.cast("BucketPolicyReference", jsii.get(self, "bucketPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -631,18 +571,12 @@ class IBucketRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Bucket.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Bucket.'''
 
     @builtins.property
     @jsii.member(jsii_name="bucketRef")
     def bucket_ref(self) -> "BucketReference":
-        '''(experimental) A reference to a Bucket resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Bucket resource.'''
         ...
 
 
@@ -650,20 +584,14 @@ class _IBucketRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Bucket.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Bucket.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3.IBucketRef"
 
     @builtins.property
     @jsii.member(jsii_name="bucketRef")
     def bucket_ref(self) -> "BucketReference":
-        '''(experimental) A reference to a Bucket resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Bucket resource.'''
         return typing.cast("BucketReference", jsii.get(self, "bucketRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -678,20 +606,14 @@ class IMultiRegionAccessPointPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MultiRegionAccessPointPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MultiRegionAccessPointPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="multiRegionAccessPointPolicyRef")
     def multi_region_access_point_policy_ref(
         self,
     ) -> "MultiRegionAccessPointPolicyReference":
-        '''(experimental) A reference to a MultiRegionAccessPointPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MultiRegionAccessPointPolicy resource.'''
         ...
 
 
@@ -699,10 +621,7 @@ class _IMultiRegionAccessPointPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MultiRegionAccessPointPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MultiRegionAccessPointPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3.IMultiRegionAccessPointPolicyRef"
 
@@ -711,10 +630,7 @@ class _IMultiRegionAccessPointPolicyRefProxy(
     def multi_region_access_point_policy_ref(
         self,
     ) -> "MultiRegionAccessPointPolicyReference":
-        '''(experimental) A reference to a MultiRegionAccessPointPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MultiRegionAccessPointPolicy resource.'''
         return typing.cast("MultiRegionAccessPointPolicyReference", jsii.get(self, "multiRegionAccessPointPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -727,18 +643,12 @@ class IMultiRegionAccessPointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MultiRegionAccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MultiRegionAccessPoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="multiRegionAccessPointRef")
     def multi_region_access_point_ref(self) -> "MultiRegionAccessPointReference":
-        '''(experimental) A reference to a MultiRegionAccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MultiRegionAccessPoint resource.'''
         ...
 
 
@@ -746,20 +656,14 @@ class _IMultiRegionAccessPointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MultiRegionAccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MultiRegionAccessPoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3.IMultiRegionAccessPointRef"
 
     @builtins.property
     @jsii.member(jsii_name="multiRegionAccessPointRef")
     def multi_region_access_point_ref(self) -> "MultiRegionAccessPointReference":
-        '''(experimental) A reference to a MultiRegionAccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MultiRegionAccessPoint resource.'''
         return typing.cast("MultiRegionAccessPointReference", jsii.get(self, "multiRegionAccessPointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -772,18 +676,12 @@ class IStorageLensGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StorageLensGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StorageLensGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="storageLensGroupRef")
     def storage_lens_group_ref(self) -> "StorageLensGroupReference":
-        '''(experimental) A reference to a StorageLensGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StorageLensGroup resource.'''
         ...
 
 
@@ -791,20 +689,14 @@ class _IStorageLensGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StorageLensGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StorageLensGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3.IStorageLensGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="storageLensGroupRef")
     def storage_lens_group_ref(self) -> "StorageLensGroupReference":
-        '''(experimental) A reference to a StorageLensGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StorageLensGroup resource.'''
         return typing.cast("StorageLensGroupReference", jsii.get(self, "storageLensGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -817,18 +709,12 @@ class IStorageLensRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StorageLens.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StorageLens.'''
 
     @builtins.property
     @jsii.member(jsii_name="storageLensRef")
     def storage_lens_ref(self) -> "StorageLensReference":
-        '''(experimental) A reference to a StorageLens resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StorageLens resource.'''
         ...
 
 
@@ -836,20 +722,14 @@ class _IStorageLensRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StorageLens.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StorageLens.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3.IStorageLensRef"
 
     @builtins.property
     @jsii.member(jsii_name="storageLensRef")
     def storage_lens_ref(self) -> "StorageLensReference":
-        '''(experimental) A reference to a StorageLens resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StorageLens resource.'''
         return typing.cast("StorageLensReference", jsii.get(self, "storageLensRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

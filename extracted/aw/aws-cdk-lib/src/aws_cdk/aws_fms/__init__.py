@@ -755,7 +755,7 @@ class CfnPolicy(
                                 ),
                                 ipv6_cidr_block="ipv6CidrBlock",
                                 port_range=fms.CfnPolicy.PortRangeProperty(
-                                    from=123,
+                                    from_=123,
                                     to=123
                                 )
                             )],
@@ -772,7 +772,7 @@ class CfnPolicy(
                                 ),
                                 ipv6_cidr_block="ipv6CidrBlock",
                                 port_range=fms.CfnPolicy.PortRangeProperty(
-                                    from=123,
+                                    from_=123,
                                     to=123
                                 )
                             )]
@@ -1418,7 +1418,7 @@ class CfnPolicy(
                             ),
                             ipv6_cidr_block="ipv6CidrBlock",
                             port_range=fms.CfnPolicy.PortRangeProperty(
-                                from=123,
+                                from_=123,
                                 to=123
                             )
                         )],
@@ -1435,7 +1435,7 @@ class CfnPolicy(
                             ),
                             ipv6_cidr_block="ipv6CidrBlock",
                             port_range=fms.CfnPolicy.PortRangeProperty(
-                                from=123,
+                                from_=123,
                                 to=123
                             )
                         )]
@@ -1534,7 +1534,7 @@ class CfnPolicy(
                     ),
                     ipv6_cidr_block="ipv6CidrBlock",
                     port_range=fms.CfnPolicy.PortRangeProperty(
-                        from=123,
+                        from_=123,
                         to=123
                     )
                 )
@@ -1702,7 +1702,7 @@ class CfnPolicy(
                         ),
                         ipv6_cidr_block="ipv6CidrBlock",
                         port_range=fms.CfnPolicy.PortRangeProperty(
-                            from=123,
+                            from_=123,
                             to=123
                         )
                     )],
@@ -1719,7 +1719,7 @@ class CfnPolicy(
                         ),
                         ipv6_cidr_block="ipv6CidrBlock",
                         port_range=fms.CfnPolicy.PortRangeProperty(
-                            from=123,
+                            from_=123,
                             to=123
                         )
                     )]
@@ -1925,7 +1925,7 @@ class CfnPolicy(
                                 ),
                                 ipv6_cidr_block="ipv6CidrBlock",
                                 port_range=fms.CfnPolicy.PortRangeProperty(
-                                    from=123,
+                                    from_=123,
                                     to=123
                                 )
                             )],
@@ -1942,7 +1942,7 @@ class CfnPolicy(
                                 ),
                                 ipv6_cidr_block="ipv6CidrBlock",
                                 port_range=fms.CfnPolicy.PortRangeProperty(
-                                    from=123,
+                                    from_=123,
                                     to=123
                                 )
                             )]
@@ -2107,7 +2107,7 @@ class CfnPolicy(
                 from aws_cdk import aws_fms as fms
                 
                 port_range_property = fms.CfnPolicy.PortRangeProperty(
-                    from=123,
+                    from_=123,
                     to=123
                 )
             '''
@@ -2283,7 +2283,7 @@ class CfnPolicy(
                                     ),
                                     ipv6_cidr_block="ipv6CidrBlock",
                                     port_range=fms.CfnPolicy.PortRangeProperty(
-                                        from=123,
+                                        from_=123,
                                         to=123
                                     )
                                 )],
@@ -2300,7 +2300,7 @@ class CfnPolicy(
                                     ),
                                     ipv6_cidr_block="ipv6CidrBlock",
                                     port_range=fms.CfnPolicy.PortRangeProperty(
-                                        from=123,
+                                        from_=123,
                                         to=123
                                     )
                                 )]
@@ -2616,7 +2616,7 @@ class CfnPolicyProps:
                                     ),
                                     ipv6_cidr_block="ipv6CidrBlock",
                                     port_range=fms.CfnPolicy.PortRangeProperty(
-                                        from=123,
+                                        from_=123,
                                         to=123
                                     )
                                 )],
@@ -2633,7 +2633,7 @@ class CfnPolicyProps:
                                     ),
                                     ipv6_cidr_block="ipv6CidrBlock",
                                     port_range=fms.CfnPolicy.PortRangeProperty(
-                                        from=123,
+                                        from_=123,
                                         to=123
                                     )
                                 )]

@@ -195,20 +195,14 @@ class IConfigurationSetEventDestinationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfigurationSetEventDestination.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfigurationSetEventDestination.'''
 
     @builtins.property
     @jsii.member(jsii_name="configurationSetEventDestinationRef")
     def configuration_set_event_destination_ref(
         self,
     ) -> "ConfigurationSetEventDestinationReference":
-        '''(experimental) A reference to a ConfigurationSetEventDestination resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfigurationSetEventDestination resource.'''
         ...
 
 
@@ -216,10 +210,7 @@ class _IConfigurationSetEventDestinationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfigurationSetEventDestination.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfigurationSetEventDestination.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpointemail.IConfigurationSetEventDestinationRef"
 
@@ -228,10 +219,7 @@ class _IConfigurationSetEventDestinationRefProxy(
     def configuration_set_event_destination_ref(
         self,
     ) -> "ConfigurationSetEventDestinationReference":
-        '''(experimental) A reference to a ConfigurationSetEventDestination resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfigurationSetEventDestination resource.'''
         return typing.cast("ConfigurationSetEventDestinationReference", jsii.get(self, "configurationSetEventDestinationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -246,18 +234,12 @@ class IConfigurationSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfigurationSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfigurationSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="configurationSetRef")
     def configuration_set_ref(self) -> "ConfigurationSetReference":
-        '''(experimental) A reference to a ConfigurationSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfigurationSet resource.'''
         ...
 
 
@@ -265,20 +247,14 @@ class _IConfigurationSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfigurationSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfigurationSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpointemail.IConfigurationSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="configurationSetRef")
     def configuration_set_ref(self) -> "ConfigurationSetReference":
-        '''(experimental) A reference to a ConfigurationSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfigurationSet resource.'''
         return typing.cast("ConfigurationSetReference", jsii.get(self, "configurationSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -293,18 +269,12 @@ class IDedicatedIpPoolRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DedicatedIpPool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DedicatedIpPool.'''
 
     @builtins.property
     @jsii.member(jsii_name="dedicatedIpPoolRef")
     def dedicated_ip_pool_ref(self) -> "DedicatedIpPoolReference":
-        '''(experimental) A reference to a DedicatedIpPool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DedicatedIpPool resource.'''
         ...
 
 
@@ -312,20 +282,14 @@ class _IDedicatedIpPoolRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DedicatedIpPool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DedicatedIpPool.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpointemail.IDedicatedIpPoolRef"
 
     @builtins.property
     @jsii.member(jsii_name="dedicatedIpPoolRef")
     def dedicated_ip_pool_ref(self) -> "DedicatedIpPoolReference":
-        '''(experimental) A reference to a DedicatedIpPool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DedicatedIpPool resource.'''
         return typing.cast("DedicatedIpPoolReference", jsii.get(self, "dedicatedIpPoolRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -338,18 +302,12 @@ class IIdentityRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Identity.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Identity.'''
 
     @builtins.property
     @jsii.member(jsii_name="identityRef")
     def identity_ref(self) -> "IdentityReference":
-        '''(experimental) A reference to a Identity resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Identity resource.'''
         ...
 
 
@@ -357,20 +315,14 @@ class _IIdentityRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Identity.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Identity.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpointemail.IIdentityRef"
 
     @builtins.property
     @jsii.member(jsii_name="identityRef")
     def identity_ref(self) -> "IdentityReference":
-        '''(experimental) A reference to a Identity resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Identity resource.'''
         return typing.cast("IdentityReference", jsii.get(self, "identityRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

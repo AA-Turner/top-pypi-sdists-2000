@@ -519,18 +519,12 @@ class IChannelPlacementGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ChannelPlacementGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ChannelPlacementGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="channelPlacementGroupRef")
     def channel_placement_group_ref(self) -> "ChannelPlacementGroupReference":
-        '''(experimental) A reference to a ChannelPlacementGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ChannelPlacementGroup resource.'''
         ...
 
 
@@ -538,20 +532,14 @@ class _IChannelPlacementGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ChannelPlacementGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ChannelPlacementGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.IChannelPlacementGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="channelPlacementGroupRef")
     def channel_placement_group_ref(self) -> "ChannelPlacementGroupReference":
-        '''(experimental) A reference to a ChannelPlacementGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ChannelPlacementGroup resource.'''
         return typing.cast("ChannelPlacementGroupReference", jsii.get(self, "channelPlacementGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -564,18 +552,12 @@ class IChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         ...
 
 
@@ -583,20 +565,14 @@ class _IChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.IChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         return typing.cast("ChannelReference", jsii.get(self, "channelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -611,20 +587,14 @@ class ICloudWatchAlarmTemplateGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudWatchAlarmTemplateGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudWatchAlarmTemplateGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="cloudWatchAlarmTemplateGroupRef")
     def cloud_watch_alarm_template_group_ref(
         self,
     ) -> "CloudWatchAlarmTemplateGroupReference":
-        '''(experimental) A reference to a CloudWatchAlarmTemplateGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudWatchAlarmTemplateGroup resource.'''
         ...
 
 
@@ -632,10 +602,7 @@ class _ICloudWatchAlarmTemplateGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudWatchAlarmTemplateGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudWatchAlarmTemplateGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.ICloudWatchAlarmTemplateGroupRef"
 
@@ -644,10 +611,7 @@ class _ICloudWatchAlarmTemplateGroupRefProxy(
     def cloud_watch_alarm_template_group_ref(
         self,
     ) -> "CloudWatchAlarmTemplateGroupReference":
-        '''(experimental) A reference to a CloudWatchAlarmTemplateGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudWatchAlarmTemplateGroup resource.'''
         return typing.cast("CloudWatchAlarmTemplateGroupReference", jsii.get(self, "cloudWatchAlarmTemplateGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -662,18 +626,12 @@ class ICloudWatchAlarmTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudWatchAlarmTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudWatchAlarmTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="cloudWatchAlarmTemplateRef")
     def cloud_watch_alarm_template_ref(self) -> "CloudWatchAlarmTemplateReference":
-        '''(experimental) A reference to a CloudWatchAlarmTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudWatchAlarmTemplate resource.'''
         ...
 
 
@@ -681,20 +639,14 @@ class _ICloudWatchAlarmTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudWatchAlarmTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudWatchAlarmTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.ICloudWatchAlarmTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="cloudWatchAlarmTemplateRef")
     def cloud_watch_alarm_template_ref(self) -> "CloudWatchAlarmTemplateReference":
-        '''(experimental) A reference to a CloudWatchAlarmTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudWatchAlarmTemplate resource.'''
         return typing.cast("CloudWatchAlarmTemplateReference", jsii.get(self, "cloudWatchAlarmTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -707,18 +659,12 @@ class IClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         ...
 
 
@@ -726,20 +672,14 @@ class _IClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.IClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         return typing.cast("ClusterReference", jsii.get(self, "clusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -754,20 +694,14 @@ class IEventBridgeRuleTemplateGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventBridgeRuleTemplateGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventBridgeRuleTemplateGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventBridgeRuleTemplateGroupRef")
     def event_bridge_rule_template_group_ref(
         self,
     ) -> "EventBridgeRuleTemplateGroupReference":
-        '''(experimental) A reference to a EventBridgeRuleTemplateGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventBridgeRuleTemplateGroup resource.'''
         ...
 
 
@@ -775,10 +709,7 @@ class _IEventBridgeRuleTemplateGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventBridgeRuleTemplateGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventBridgeRuleTemplateGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.IEventBridgeRuleTemplateGroupRef"
 
@@ -787,10 +718,7 @@ class _IEventBridgeRuleTemplateGroupRefProxy(
     def event_bridge_rule_template_group_ref(
         self,
     ) -> "EventBridgeRuleTemplateGroupReference":
-        '''(experimental) A reference to a EventBridgeRuleTemplateGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventBridgeRuleTemplateGroup resource.'''
         return typing.cast("EventBridgeRuleTemplateGroupReference", jsii.get(self, "eventBridgeRuleTemplateGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -805,18 +733,12 @@ class IEventBridgeRuleTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventBridgeRuleTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventBridgeRuleTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventBridgeRuleTemplateRef")
     def event_bridge_rule_template_ref(self) -> "EventBridgeRuleTemplateReference":
-        '''(experimental) A reference to a EventBridgeRuleTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventBridgeRuleTemplate resource.'''
         ...
 
 
@@ -824,20 +746,14 @@ class _IEventBridgeRuleTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventBridgeRuleTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventBridgeRuleTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.IEventBridgeRuleTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventBridgeRuleTemplateRef")
     def event_bridge_rule_template_ref(self) -> "EventBridgeRuleTemplateReference":
-        '''(experimental) A reference to a EventBridgeRuleTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventBridgeRuleTemplate resource.'''
         return typing.cast("EventBridgeRuleTemplateReference", jsii.get(self, "eventBridgeRuleTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -850,18 +766,12 @@ class IInputRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Input.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Input.'''
 
     @builtins.property
     @jsii.member(jsii_name="inputRef")
     def input_ref(self) -> "InputReference":
-        '''(experimental) A reference to a Input resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Input resource.'''
         ...
 
 
@@ -869,20 +779,14 @@ class _IInputRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Input.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Input.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.IInputRef"
 
     @builtins.property
     @jsii.member(jsii_name="inputRef")
     def input_ref(self) -> "InputReference":
-        '''(experimental) A reference to a Input resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Input resource.'''
         return typing.cast("InputReference", jsii.get(self, "inputRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -897,18 +801,12 @@ class IInputSecurityGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InputSecurityGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InputSecurityGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="inputSecurityGroupRef")
     def input_security_group_ref(self) -> "InputSecurityGroupReference":
-        '''(experimental) A reference to a InputSecurityGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InputSecurityGroup resource.'''
         ...
 
 
@@ -916,20 +814,14 @@ class _IInputSecurityGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InputSecurityGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InputSecurityGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.IInputSecurityGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="inputSecurityGroupRef")
     def input_security_group_ref(self) -> "InputSecurityGroupReference":
-        '''(experimental) A reference to a InputSecurityGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InputSecurityGroup resource.'''
         return typing.cast("InputSecurityGroupReference", jsii.get(self, "inputSecurityGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -942,18 +834,12 @@ class IMultiplexRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Multiplex.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Multiplex.'''
 
     @builtins.property
     @jsii.member(jsii_name="multiplexRef")
     def multiplex_ref(self) -> "MultiplexReference":
-        '''(experimental) A reference to a Multiplex resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Multiplex resource.'''
         ...
 
 
@@ -961,20 +847,14 @@ class _IMultiplexRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Multiplex.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Multiplex.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.IMultiplexRef"
 
     @builtins.property
     @jsii.member(jsii_name="multiplexRef")
     def multiplex_ref(self) -> "MultiplexReference":
-        '''(experimental) A reference to a Multiplex resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Multiplex resource.'''
         return typing.cast("MultiplexReference", jsii.get(self, "multiplexRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -987,18 +867,12 @@ class IMultiplexprogramRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Multiplexprogram.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Multiplexprogram.'''
 
     @builtins.property
     @jsii.member(jsii_name="multiplexprogramRef")
     def multiplexprogram_ref(self) -> "MultiplexprogramReference":
-        '''(experimental) A reference to a Multiplexprogram resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Multiplexprogram resource.'''
         ...
 
 
@@ -1006,20 +880,14 @@ class _IMultiplexprogramRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Multiplexprogram.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Multiplexprogram.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.IMultiplexprogramRef"
 
     @builtins.property
     @jsii.member(jsii_name="multiplexprogramRef")
     def multiplexprogram_ref(self) -> "MultiplexprogramReference":
-        '''(experimental) A reference to a Multiplexprogram resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Multiplexprogram resource.'''
         return typing.cast("MultiplexprogramReference", jsii.get(self, "multiplexprogramRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1032,18 +900,12 @@ class INetworkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Network.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Network.'''
 
     @builtins.property
     @jsii.member(jsii_name="networkRef")
     def network_ref(self) -> "NetworkReference":
-        '''(experimental) A reference to a Network resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Network resource.'''
         ...
 
 
@@ -1051,20 +913,14 @@ class _INetworkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Network.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Network.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.INetworkRef"
 
     @builtins.property
     @jsii.member(jsii_name="networkRef")
     def network_ref(self) -> "NetworkReference":
-        '''(experimental) A reference to a Network resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Network resource.'''
         return typing.cast("NetworkReference", jsii.get(self, "networkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1077,18 +933,12 @@ class INodeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Node.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Node.'''
 
     @builtins.property
     @jsii.member(jsii_name="nodeRef")
     def node_ref(self) -> "NodeReference":
-        '''(experimental) A reference to a Node resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Node resource.'''
         ...
 
 
@@ -1096,20 +946,14 @@ class _INodeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Node.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Node.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.INodeRef"
 
     @builtins.property
     @jsii.member(jsii_name="nodeRef")
     def node_ref(self) -> "NodeReference":
-        '''(experimental) A reference to a Node resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Node resource.'''
         return typing.cast("NodeReference", jsii.get(self, "nodeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1122,18 +966,12 @@ class ISdiSourceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SdiSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SdiSource.'''
 
     @builtins.property
     @jsii.member(jsii_name="sdiSourceRef")
     def sdi_source_ref(self) -> "SdiSourceReference":
-        '''(experimental) A reference to a SdiSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SdiSource resource.'''
         ...
 
 
@@ -1141,20 +979,14 @@ class _ISdiSourceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SdiSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SdiSource.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.ISdiSourceRef"
 
     @builtins.property
     @jsii.member(jsii_name="sdiSourceRef")
     def sdi_source_ref(self) -> "SdiSourceReference":
-        '''(experimental) A reference to a SdiSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SdiSource resource.'''
         return typing.cast("SdiSourceReference", jsii.get(self, "sdiSourceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1167,18 +999,12 @@ class ISignalMapRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SignalMap.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SignalMap.'''
 
     @builtins.property
     @jsii.member(jsii_name="signalMapRef")
     def signal_map_ref(self) -> "SignalMapReference":
-        '''(experimental) A reference to a SignalMap resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SignalMap resource.'''
         ...
 
 
@@ -1186,20 +1012,14 @@ class _ISignalMapRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SignalMap.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SignalMap.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_medialive.ISignalMapRef"
 
     @builtins.property
     @jsii.member(jsii_name="signalMapRef")
     def signal_map_ref(self) -> "SignalMapReference":
-        '''(experimental) A reference to a SignalMap resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SignalMap resource.'''
         return typing.cast("SignalMapReference", jsii.get(self, "signalMapRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

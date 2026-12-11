@@ -189,6 +189,34 @@ def _parameter_defaults(function: Any) -> dict[str, Any]:
     }
 
 
+def prepare_task_arguments(
+    execution: Execution, task_dependencies: dict[str, Any]
+) -> tuple[tuple[Any, ...], dict[str, Any]]:
+    """Combine the caller's arguments with the resolved dependencies for the call."""
+    defaults = {
+        name: parameter.default
+        for name, parameter in get_signature(execution.function).parameters.items()
+        if parameter.kind is inspect.Parameter.POSITIONAL_ONLY
+    }
+    if defaults.keys().isdisjoint(task_dependencies):
+        return execution.args, {**execution.kwargs, **task_dependencies}
+
+    # Only the positional-only arguments move.  A decorator around the task can
+    # read the caller's keywords and add its own, so those stay as they came.
+    values = {
+        **defaults,
+        **execution.bind_arguments().arguments,
+        **task_dependencies,
+    }
+    by_keyword = {
+        name: value for name, value in task_dependencies.items() if name not in defaults
+    }
+    # A dependency fills a positional-only slot only when the caller passed too
+    # few positional arguments to reach it, so there are none after these.
+    args = tuple(values[name] for name in defaults)
+    return args, {**execution.kwargs, **by_keyword}
+
+
 @asynccontextmanager
 async def resolved_dependencies(
     worker: Worker, execution: Execution
@@ -216,8 +244,13 @@ async def resolved_dependencies(
                             arguments[slot] = FailedDependency(name, error)
 
                     parameters = get_dependency_parameters(execution.function)
+                    signature = get_signature(execution.function)
                     for parameter, dependency in parameters.items():
-                        if parameter in execution.kwargs:
+                        if (
+                            parameter in execution.kwargs
+                            and signature.parameters[parameter].kind
+                            is not inspect.Parameter.POSITIONAL_ONLY
+                        ):
                             arguments[parameter] = execution.kwargs[parameter]
                             continue
 

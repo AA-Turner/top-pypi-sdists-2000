@@ -425,7 +425,7 @@ ds.create_resolver("QueryGetTestsResolver",
         "params": {
             "headers": {},
             "query_string": {},
-            "body": {"from": 0, "size": 50}
+            "body": {"from_": 0, "size": 50}
         }
     })),
     response_mapping_template=appsync.MappingTemplate.from_string("""[
@@ -26597,7 +26597,7 @@ class OpenSearchDataSource(
                 "params": {
                     "headers": {},
                     "query_string": {},
-                    "body": {"from": 0, "size": 50}
+                    "body": {"from_": 0, "size": 50}
                 }
             })),
             response_mapping_template=appsync.MappingTemplate.from_string("""[

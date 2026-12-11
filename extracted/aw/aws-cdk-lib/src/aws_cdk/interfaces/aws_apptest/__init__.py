@@ -44,18 +44,12 @@ class ITestCaseRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TestCase.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TestCase.'''
 
     @builtins.property
     @jsii.member(jsii_name="testCaseRef")
     def test_case_ref(self) -> "TestCaseReference":
-        '''(experimental) A reference to a TestCase resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TestCase resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _ITestCaseRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TestCase.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TestCase.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_apptest.ITestCaseRef"
 
     @builtins.property
     @jsii.member(jsii_name="testCaseRef")
     def test_case_ref(self) -> "TestCaseReference":
-        '''(experimental) A reference to a TestCase resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TestCase resource.'''
         return typing.cast("TestCaseReference", jsii.get(self, "testCaseRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

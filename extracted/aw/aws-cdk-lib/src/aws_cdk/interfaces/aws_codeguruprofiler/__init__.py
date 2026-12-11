@@ -46,18 +46,12 @@ class IProfilingGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProfilingGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProfilingGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="profilingGroupRef")
     def profiling_group_ref(self) -> "ProfilingGroupReference":
-        '''(experimental) A reference to a ProfilingGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProfilingGroup resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _IProfilingGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProfilingGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProfilingGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codeguruprofiler.IProfilingGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="profilingGroupRef")
     def profiling_group_ref(self) -> "ProfilingGroupReference":
-        '''(experimental) A reference to a ProfilingGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProfilingGroup resource.'''
         return typing.cast("ProfilingGroupReference", jsii.get(self, "profilingGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

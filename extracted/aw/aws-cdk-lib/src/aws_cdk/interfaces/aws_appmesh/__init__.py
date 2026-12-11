@@ -93,18 +93,12 @@ class IGatewayRouteRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GatewayRoute.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GatewayRoute.'''
 
     @builtins.property
     @jsii.member(jsii_name="gatewayRouteRef")
     def gateway_route_ref(self) -> "GatewayRouteReference":
-        '''(experimental) A reference to a GatewayRoute resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GatewayRoute resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IGatewayRouteRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GatewayRoute.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GatewayRoute.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appmesh.IGatewayRouteRef"
 
     @builtins.property
     @jsii.member(jsii_name="gatewayRouteRef")
     def gateway_route_ref(self) -> "GatewayRouteReference":
-        '''(experimental) A reference to a GatewayRoute resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GatewayRoute resource.'''
         return typing.cast("GatewayRouteReference", jsii.get(self, "gatewayRouteRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IMeshRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Mesh.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Mesh.'''
 
     @builtins.property
     @jsii.member(jsii_name="meshRef")
     def mesh_ref(self) -> "MeshReference":
-        '''(experimental) A reference to a Mesh resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Mesh resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IMeshRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Mesh.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Mesh.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appmesh.IMeshRef"
 
     @builtins.property
     @jsii.member(jsii_name="meshRef")
     def mesh_ref(self) -> "MeshReference":
-        '''(experimental) A reference to a Mesh resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Mesh resource.'''
         return typing.cast("MeshReference", jsii.get(self, "meshRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class IRouteRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Route.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Route.'''
 
     @builtins.property
     @jsii.member(jsii_name="routeRef")
     def route_ref(self) -> "RouteReference":
-        '''(experimental) A reference to a Route resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Route resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _IRouteRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Route.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Route.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appmesh.IRouteRef"
 
     @builtins.property
     @jsii.member(jsii_name="routeRef")
     def route_ref(self) -> "RouteReference":
-        '''(experimental) A reference to a Route resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Route resource.'''
         return typing.cast("RouteReference", jsii.get(self, "routeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -228,18 +192,12 @@ class IVirtualGatewayRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VirtualGateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VirtualGateway.'''
 
     @builtins.property
     @jsii.member(jsii_name="virtualGatewayRef")
     def virtual_gateway_ref(self) -> "VirtualGatewayReference":
-        '''(experimental) A reference to a VirtualGateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VirtualGateway resource.'''
         ...
 
 
@@ -247,20 +205,14 @@ class _IVirtualGatewayRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VirtualGateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VirtualGateway.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appmesh.IVirtualGatewayRef"
 
     @builtins.property
     @jsii.member(jsii_name="virtualGatewayRef")
     def virtual_gateway_ref(self) -> "VirtualGatewayReference":
-        '''(experimental) A reference to a VirtualGateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VirtualGateway resource.'''
         return typing.cast("VirtualGatewayReference", jsii.get(self, "virtualGatewayRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -273,18 +225,12 @@ class IVirtualNodeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VirtualNode.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VirtualNode.'''
 
     @builtins.property
     @jsii.member(jsii_name="virtualNodeRef")
     def virtual_node_ref(self) -> "VirtualNodeReference":
-        '''(experimental) A reference to a VirtualNode resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VirtualNode resource.'''
         ...
 
 
@@ -292,20 +238,14 @@ class _IVirtualNodeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VirtualNode.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VirtualNode.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appmesh.IVirtualNodeRef"
 
     @builtins.property
     @jsii.member(jsii_name="virtualNodeRef")
     def virtual_node_ref(self) -> "VirtualNodeReference":
-        '''(experimental) A reference to a VirtualNode resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VirtualNode resource.'''
         return typing.cast("VirtualNodeReference", jsii.get(self, "virtualNodeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -318,18 +258,12 @@ class IVirtualRouterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VirtualRouter.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VirtualRouter.'''
 
     @builtins.property
     @jsii.member(jsii_name="virtualRouterRef")
     def virtual_router_ref(self) -> "VirtualRouterReference":
-        '''(experimental) A reference to a VirtualRouter resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VirtualRouter resource.'''
         ...
 
 
@@ -337,20 +271,14 @@ class _IVirtualRouterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VirtualRouter.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VirtualRouter.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appmesh.IVirtualRouterRef"
 
     @builtins.property
     @jsii.member(jsii_name="virtualRouterRef")
     def virtual_router_ref(self) -> "VirtualRouterReference":
-        '''(experimental) A reference to a VirtualRouter resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VirtualRouter resource.'''
         return typing.cast("VirtualRouterReference", jsii.get(self, "virtualRouterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -363,18 +291,12 @@ class IVirtualServiceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VirtualService.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VirtualService.'''
 
     @builtins.property
     @jsii.member(jsii_name="virtualServiceRef")
     def virtual_service_ref(self) -> "VirtualServiceReference":
-        '''(experimental) A reference to a VirtualService resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VirtualService resource.'''
         ...
 
 
@@ -382,20 +304,14 @@ class _IVirtualServiceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VirtualService.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VirtualService.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_appmesh.IVirtualServiceRef"
 
     @builtins.property
     @jsii.member(jsii_name="virtualServiceRef")
     def virtual_service_ref(self) -> "VirtualServiceReference":
-        '''(experimental) A reference to a VirtualService resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VirtualService resource.'''
         return typing.cast("VirtualServiceReference", jsii.get(self, "virtualServiceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

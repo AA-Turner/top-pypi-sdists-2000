@@ -206,18 +206,12 @@ class IComponentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Component.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Component.'''
 
     @builtins.property
     @jsii.member(jsii_name="componentRef")
     def component_ref(self) -> "ComponentReference":
-        '''(experimental) A reference to a Component resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Component resource.'''
         ...
 
 
@@ -225,20 +219,14 @@ class _IComponentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Component.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Component.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_amplifyuibuilder.IComponentRef"
 
     @builtins.property
     @jsii.member(jsii_name="componentRef")
     def component_ref(self) -> "ComponentReference":
-        '''(experimental) A reference to a Component resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Component resource.'''
         return typing.cast("ComponentReference", jsii.get(self, "componentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -251,18 +239,12 @@ class IFormRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Form.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Form.'''
 
     @builtins.property
     @jsii.member(jsii_name="formRef")
     def form_ref(self) -> "FormReference":
-        '''(experimental) A reference to a Form resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Form resource.'''
         ...
 
 
@@ -270,20 +252,14 @@ class _IFormRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Form.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Form.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_amplifyuibuilder.IFormRef"
 
     @builtins.property
     @jsii.member(jsii_name="formRef")
     def form_ref(self) -> "FormReference":
-        '''(experimental) A reference to a Form resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Form resource.'''
         return typing.cast("FormReference", jsii.get(self, "formRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -296,18 +272,12 @@ class IThemeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Theme.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Theme.'''
 
     @builtins.property
     @jsii.member(jsii_name="themeRef")
     def theme_ref(self) -> "ThemeReference":
-        '''(experimental) A reference to a Theme resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Theme resource.'''
         ...
 
 
@@ -315,20 +285,14 @@ class _IThemeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Theme.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Theme.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_amplifyuibuilder.IThemeRef"
 
     @builtins.property
     @jsii.member(jsii_name="themeRef")
     def theme_ref(self) -> "ThemeReference":
-        '''(experimental) A reference to a Theme resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Theme resource.'''
         return typing.cast("ThemeReference", jsii.get(self, "themeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

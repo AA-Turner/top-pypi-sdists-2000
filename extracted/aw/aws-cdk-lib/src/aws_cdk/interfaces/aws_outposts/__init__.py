@@ -44,18 +44,12 @@ class IOutpostRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Outpost.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Outpost.'''
 
     @builtins.property
     @jsii.member(jsii_name="outpostRef")
     def outpost_ref(self) -> "OutpostReference":
-        '''(experimental) A reference to a Outpost resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Outpost resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IOutpostRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Outpost.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Outpost.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_outposts.IOutpostRef"
 
     @builtins.property
     @jsii.member(jsii_name="outpostRef")
     def outpost_ref(self) -> "OutpostReference":
-        '''(experimental) A reference to a Outpost resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Outpost resource.'''
         return typing.cast("OutpostReference", jsii.get(self, "outpostRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class ISiteRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Site.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Site.'''
 
     @builtins.property
     @jsii.member(jsii_name="siteRef")
     def site_ref(self) -> "SiteReference":
-        '''(experimental) A reference to a Site resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Site resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _ISiteRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Site.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Site.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_outposts.ISiteRef"
 
     @builtins.property
     @jsii.member(jsii_name="siteRef")
     def site_ref(self) -> "SiteReference":
-        '''(experimental) A reference to a Site resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Site resource.'''
         return typing.cast("SiteReference", jsii.get(self, "siteRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

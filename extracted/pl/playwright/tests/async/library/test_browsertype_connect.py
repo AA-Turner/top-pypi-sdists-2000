@@ -33,7 +33,6 @@ from typing import (
     List,
     Optional,
 )
-from urllib.parse import urlparse
 
 import pytest
 
@@ -43,6 +42,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.async_api import (
     Browser,
     BrowserType,
+    ConnectLaunchOptions,
     Error,
     Page,
     Playwright,
@@ -53,6 +53,7 @@ from tests.helpers.fixed_response_server import FixedResponseServer
 from tests.helpers.remote_server import (
     KIND_LAUNCH_SERVER,
     KIND_RUN_SERVER,
+    ChildProcess,
     RemoteServerStarter,
     RunServer,
     redirect_port_forwarding_for_test,
@@ -66,12 +67,27 @@ from ..utils import Utils
 KINDS = [KIND_LAUNCH_SERVER, KIND_RUN_SERVER]
 
 
+@pytest.fixture
+def child_process() -> Generator[Callable[..., ChildProcess], None, None]:
+    """Port of the childProcess fixture in tests/config/commonFixtures.ts."""
+    processes: List[ChildProcess] = []
+
+    def start(command: List[str]) -> ChildProcess:
+        process = ChildProcess(command)
+        processes.append(process)
+        return process
+
+    yield start
+    for process in processes:
+        process.kill()
+
+
 async def connect_browser(
     browser_type: BrowserType,
     launch_arguments: Dict,
     ws_endpoint: str,
     redirect_port_for_test: Optional[int] = None,
-    launch_options: Optional[Dict[str, Any]] = None,
+    launch_options: Optional[ConnectLaunchOptions] = None,
     headers: Optional[Dict[str, str]] = None,
     **options: Any,
 ) -> Browser:
@@ -79,12 +95,12 @@ async def connect_browser(
     with redirect_port_forwarding_for_test(browser_type, redirect_port_for_test):
         return await browser_type.connect(
             ws_endpoint,
-            headers={
-                "x-playwright-launch-options": json.dumps(
-                    {**launch_arguments, **(launch_options or {})}
-                ),
-                **(headers or {}),
+            launch_options={
+                "headless": launch_arguments.get("headless"),
+                "channel": launch_arguments.get("channel"),
+                **(launch_options or {}),
             },
+            headers=headers,
             **options,
         )
 
@@ -305,7 +321,7 @@ async def test_BT_037_should_print_custom_ws_close_error(
     server.once_web_socket_connection(handle_ws)
     with pytest.raises(Error) as exc_info:
         await connect(f"ws://localhost:{server.PORT}/ws")
-    assert "BrowserType.connect: Oh my!" in exc_info.value.message
+    assert "Oh my!" in exc_info.value.message
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -471,7 +487,7 @@ async def test_BT_044_should_timeout_in_socket_while_connecting(
     server.set_route("/ws-slow", handle_ws_slow)
     with pytest.raises(Error) as exc_info:
         await connect(f"ws://localhost:{server.PORT}/ws-slow", timeout=1000)
-    assert "BrowserType.connect: Timeout 1000ms exceeded" in exc_info.value.message
+    assert "Timeout 1000ms exceeded" in exc_info.value.message
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -484,7 +500,7 @@ async def test_BT_045_should_timeout_in_connect_while_connecting(
     server.once_web_socket_connection(server_web_sockets.append)
     with pytest.raises(Error) as exc_info:
         await connect(f"ws://localhost:{server.PORT}/ws", timeout=100)
-    assert "BrowserType.connect: Timeout 100ms exceeded" in exc_info.value.message
+    assert "Timeout 100ms exceeded" in exc_info.value.message
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -493,6 +509,7 @@ async def test_BT_046_should_send_extra_headers_with_connect_request(
     connect: Callable[..., Awaitable[Browser]],
     server: Server,
 ) -> None:
+    server.once_web_socket_connection(lambda ws: ws.sendClose())
     request_future = server.wait_for_web_socket_connection_request()
     with suppress(Error):
         await connect(
@@ -501,7 +518,6 @@ async def test_BT_046_should_send_extra_headers_with_connect_request(
                 "User-Agent": "Playwright",
                 "foo": "bar",
             },
-            timeout=100,
         )
     request = await request_future
     assert request.headers["user-agent"] == "Playwright"
@@ -1140,8 +1156,9 @@ async def test_BT_071_should_be_able_to_connect_when_the_ws_endpoint_is_passed_a
     remote_server = start_remote_server(kind)
     browser = await browser_type.connect(
         endpoint=remote_server.ws_endpoint,
-        headers={
-            "x-playwright-launch-options": json.dumps(launch_arguments),
+        launch_options={
+            "headless": launch_arguments.get("headless"),
+            "channel": launch_arguments.get("channel"),
         },
     )
     page = await browser.new_page()
@@ -1374,20 +1391,6 @@ async def test_BT_078_set_input_files_should_preserve_last_modified_timestamp(
         assert (
             abs(timestamps[i] - expected_timestamps[i]) <= 1000
         ), f"expected: {expected_timestamps}; actual: {timestamps}"
-
-
-@pytest.mark.parametrize("kind", KINDS)
-async def test_BT_079_should_connect_over_http(
-    kind: str,
-    connect: Callable[..., Awaitable[Browser]],
-    start_remote_server: RemoteServerStarter,
-) -> None:
-    remote_server = start_remote_server(kind)
-
-    url = urlparse(remote_server.ws_endpoint)
-    browser = await connect(f"http://localhost:{url.port}")
-    assert browser.version
-    await browser.close()
 
 
 def skip_socks_proxy(kind: str) -> None:
@@ -1836,6 +1839,37 @@ async def test_BT_093_should_refuse_connecting_when_versions_do_not_match(
     assert "client version: v" + client_version() in exc_info.value.message
 
 
+async def test_BT_105_run_server_should_exit_when_stdin_closes(
+    child_process: Callable[..., ChildProcess],
+) -> None:
+    node, cli = compute_driver_executable()
+    server = child_process([node, cli, "run-server", "--port=0"])
+    await asyncio.to_thread(server.wait_for_output, "Listening on ")
+    assert server.process.stdin
+    server.process.stdin.close()
+    # Python: a zero return code means exitCode: 0 and signal: null.
+    assert await asyncio.to_thread(server.exit_code) == 0
+
+
+async def test_BT_108_run_server_should_accept_only_the_host_headers_from_allowed_hosts(
+    connect: Callable[..., Awaitable[Browser]],
+) -> None:
+    server = RunServer(allowed_hosts=["playwright:3000", "pw.example.com"])
+    for host in ["playwright:3000", "pw.example.com"]:
+        browser = await connect(server.ws_endpoint, headers={"Host": host})
+        page = await browser.new_page()
+        assert await page.evaluate("1 + 2") == 3
+        await browser.close()
+    with pytest.raises(Error) as host_error:
+        await connect(server.ws_endpoint, headers={"Host": "other:3000"})
+    assert "403 Forbidden" in host_error.value.message
+    # The list replaces the default one.
+    with pytest.raises(Error) as default_host_error:
+        await connect(server.ws_endpoint)
+    assert "403 Forbidden" in default_host_error.value.message
+    server.close()
+
+
 async def test_BT_094_should_filter_local_paths_from_unsafe_launch_options(
     connect: Callable[..., Awaitable[Browser]],
     start_remote_server: RemoteServerStarter,
@@ -1872,23 +1906,3 @@ async def test_BT_094_should_filter_local_paths_from_unsafe_launch_options(
 
     actions = trace_actions(read_trace(trace_path))
     assert "Frame.setContent" in actions
-
-
-async def test_BT_095_should_timeout_after_redirect_when_connecting_over_http(
-    playwright: Playwright,
-    connect: Callable[..., Awaitable[Browser]],
-    server: Server,
-) -> None:
-    server.set_redirect("/connect/json", "/connect/slow")
-    aborted: List[bool] = []
-
-    def handle_slow(request: TestServerRequest) -> None:
-        request.notifyFinish().addErrback(lambda _: aborted.append(True))
-
-    server.set_route("/connect/slow", handle_slow)
-    with pytest.raises(Error) as exc_info:
-        await connect(
-            f"{server.PREFIX}/connect", timeout=2000, headers={"Connection": "Close"}
-        )
-    assert "Timeout 2000ms exceeded." in exc_info.value.message
-    await poll(playwright, lambda: aborted == [True])

@@ -46,18 +46,12 @@ class IRepositoryAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RepositoryAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RepositoryAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="repositoryAssociationRef")
     def repository_association_ref(self) -> "RepositoryAssociationReference":
-        '''(experimental) A reference to a RepositoryAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RepositoryAssociation resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _IRepositoryAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RepositoryAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RepositoryAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codegurureviewer.IRepositoryAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="repositoryAssociationRef")
     def repository_association_ref(self) -> "RepositoryAssociationReference":
-        '''(experimental) A reference to a RepositoryAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RepositoryAssociation resource.'''
         return typing.cast("RepositoryAssociationReference", jsii.get(self, "repositoryAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

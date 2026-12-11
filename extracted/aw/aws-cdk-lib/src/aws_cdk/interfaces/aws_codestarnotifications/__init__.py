@@ -46,18 +46,12 @@ class INotificationRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotificationRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotificationRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="notificationRuleRef")
     def notification_rule_ref(self) -> "NotificationRuleReference":
-        '''(experimental) A reference to a NotificationRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotificationRule resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _INotificationRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotificationRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotificationRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codestarnotifications.INotificationRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="notificationRuleRef")
     def notification_rule_ref(self) -> "NotificationRuleReference":
-        '''(experimental) A reference to a NotificationRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotificationRule resource.'''
         return typing.cast("NotificationRuleReference", jsii.get(self, "notificationRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -47,6 +47,14 @@ def skip_firefox_headed(browser_name: str, headless: bool) -> None:
         pytest.skip("Firefox headed produces a different image.")
 
 
+@pytest.fixture
+def skip_firefox_headed_animations(browser_name: str, headless: bool) -> None:
+    if browser_name == "firefox" and not headless:
+        pytest.skip(
+            "Firefox headed produces a different image: https://github.com/microsoft/playwright-browsers/issues/2714"
+        )
+
+
 CARET_CONTENT = """
       <!-- Refer to stylesheet from other origin. Accessing this
            stylesheet rules will throw.
@@ -301,6 +309,27 @@ def test_SS_011_page_screenshot_should_take_full_page_screenshots(
 
 
 @pytest.mark.usefixtures("skip_firefox_headed")
+def test_SS_097_page_screenshot_should_take_full_page_screenshots_of_svg_documents(
+    page: Page, server: Server
+) -> None:
+    page.set_viewport_size({"width": 500, "height": 500})
+
+    def handler(req: TestServerRequest) -> None:
+        req.setHeader("Content-Type", "image/svg+xml")
+        req.write(
+            b'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000"><rect width="800" height="1000" fill="orange"/></svg>'
+        )
+        req.finish()
+
+    server.set_route("/full-page.svg", handler)
+    page.goto(server.PREFIX + "/full-page.svg")
+    svg_screenshot = decode_image(page.screenshot(full_page=True))
+    assert svg_screenshot.width == 800
+    assert svg_screenshot.height == 1000
+    assert pixel(svg_screenshot, 799, 999) == (255, 165, 0, 255)
+
+
+@pytest.mark.usefixtures("skip_firefox_headed")
 def test_SS_012_page_screenshot_should_take_full_page_screenshots_and_mask_elements_outside_of_it(
     page: Page, server: Server, assert_to_be_golden: GoldenAssert
 ) -> None:
@@ -518,7 +547,7 @@ def test_SS_095_page_screenshot_should_capture_webgl_canvas_after_its_drawing_bu
             "WebGL is not available on Intel macOS - https://bugs.webkit.org/show_bug.cgi?id=278277"
         )
 
-    page.set_viewport_size({"width": 200, "height": 200})
+    page.set_viewport_size({"width": 300, "height": 300})
     page.set_content(
         '<body style="margin:0"><div style="width:100px;height:100px;background:rgb(0,255,0)"></div></body>'
     )
@@ -945,6 +974,32 @@ def test_SS_051_page_screenshot_mask_option_should_remove_elements_based_on_attr
     assert display == ""
 
 
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
+def test_SS_098_page_screenshot_animations_should_preserve_scroll_animation_progress_during_screenshots(
+    page: Page, utils: Utils
+) -> None:
+    page.set_content(
+        """
+      <style>
+        @keyframes reveal { from { opacity: 0 } to { opacity: 1 } }
+        body { timeline-scope: --progress; }
+        #scroller { width: 100px; overflow-x: auto; scroll-timeline: --progress x; }
+        #content { width: 200px; height: 20px; }
+        #indicator { width: 40px; height: 40px; background: red;
+          animation: reveal linear both; animation-timeline: --progress; }
+      </style>
+      <div id="scroller"><div id="content"></div></div>
+      <div id="indicator"></div>
+    """
+    )
+    utils.rafraf(page)
+    expected = page.screenshot(animations="allow")
+    actual = page.screenshot(animations="disabled")
+    assert compare_images(actual, expected) is None
+    assert page.screenshot(animations="allow") == expected
+
+
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
 def test_SS_052_page_screenshot_animations_should_not_capture_infinite_css_animation(
     page: Page, server: Server, utils: Utils
 ) -> None:
@@ -957,6 +1012,7 @@ def test_SS_052_page_screenshot_animations_should_not_capture_infinite_css_anima
         assert new_screenshot == screenshot
 
 
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
 def test_SS_053_page_screenshot_animations_should_not_capture_pseudo_element_css_animation(
     page: Page, server: Server, utils: Utils
 ) -> None:
@@ -969,6 +1025,7 @@ def test_SS_053_page_screenshot_animations_should_not_capture_pseudo_element_css
         assert new_screenshot == screenshot
 
 
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
 def test_SS_054_page_screenshot_animations_should_not_capture_css_animations_in_shadow_dom(
     page: Page, server: Server, utils: Utils
 ) -> None:
@@ -980,6 +1037,7 @@ def test_SS_054_page_screenshot_animations_should_not_capture_css_animations_in_
         assert new_screenshot == screenshot
 
 
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
 def test_SS_056_page_screenshot_animations_should_resume_infinite_animations(
     page: Page, server: Server, utils: Utils
 ) -> None:
@@ -991,6 +1049,7 @@ def test_SS_056_page_screenshot_animations_should_resume_infinite_animations(
     assert compare_images(buffer1, buffer2, max_diff_pixels=50) is not None
 
 
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
 def test_SS_057_page_screenshot_animations_should_not_capture_infinite_web_animations(
     page: Page, server: Server, utils: Utils
 ) -> None:
@@ -1008,6 +1067,7 @@ def test_SS_057_page_screenshot_animations_should_not_capture_infinite_web_anima
     assert compare_images(buffer1, buffer2, max_diff_pixels=50) is not None
 
 
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
 def test_SS_058_page_screenshot_animations_should_fire_transitionend_for_finite_transitions(
     page: Page, server: Server, utils: Utils
 ) -> None:
@@ -1035,6 +1095,7 @@ def test_SS_058_page_screenshot_animations_should_fire_transitionend_for_finite_
     assert page.evaluate("() => window['__TRANSITION_END']") is True
 
 
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
 def test_SS_059_page_screenshot_animations_should_capture_screenshots_after_layoutchanges_in_transitionend_event(
     page: Page, server: Server, utils: Utils
 ) -> None:
@@ -1074,6 +1135,7 @@ def test_SS_059_page_screenshot_animations_should_capture_screenshots_after_layo
     assert screenshot1 == screenshot2
 
 
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
 def test_SS_060_page_screenshot_animations_should_not_change_animation_with_playback_rate_equal_to_0(
     page: Page, server: Server, utils: Utils
 ) -> None:
@@ -1102,6 +1164,7 @@ def test_SS_060_page_screenshot_animations_should_not_change_animation_with_play
     )
 
 
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
 def test_SS_061_page_screenshot_animations_should_trigger_particular_events_for_css_transitions(
     page: Page, server: Server
 ) -> None:
@@ -1129,6 +1192,7 @@ def test_SS_061_page_screenshot_animations_should_trigger_particular_events_for_
     ]
 
 
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
 def test_SS_062_page_screenshot_animations_should_trigger_particular_events_for_i_nfinite_css_animation(
     page: Page, server: Server
 ) -> None:
@@ -1156,6 +1220,7 @@ def test_SS_062_page_screenshot_animations_should_trigger_particular_events_for_
     ]
 
 
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
 def test_SS_063_page_screenshot_animations_should_trigger_particular_events_for_finite_css_animation(
     page: Page, server: Server
 ) -> None:
@@ -1192,6 +1257,7 @@ def test_SS_063_page_screenshot_animations_should_trigger_particular_events_for_
     ]
 
 
+@pytest.mark.usefixtures("skip_firefox_headed_animations")
 def test_SS_064_page_screenshot_animations_should_wait_for_fonts_to_load(
     page: Page, server: Server, browser_name: str, is_win: bool
 ) -> None:

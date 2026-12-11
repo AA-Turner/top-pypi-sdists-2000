@@ -139,6 +139,8 @@ class Locator:
         # Not ported: util.inspect.custom is Node.js only; __repr__() is the Python
         # counterpart.
 
+    # Not ported: selectorForQuery() supports locateOnlyVisible (langs: js).
+
     def _wrap_api_call(
         self,
         func: Callable[[ApiZone], Awaitable[R]],
@@ -756,7 +758,21 @@ class Locator:
         )
         return result["snapshot"]
 
-    # Not ported: ariaSnapshotJSON() is JavaScript only (langs: js).
+    async def aria_snapshot_json(
+        self,
+        timeout: Optional[float],
+        depth: Optional[int],
+        mode: Optional[Literal["ai", "default"]],
+        boxes: Optional[bool],
+    ) -> Any:
+        result = await self._frame._channel.ariaSnapshotJSON(
+            mode=mode,
+            selector=self._selector,
+            depth=depth,
+            boxes=boxes,
+            timeout=self._frame._timeout(timeout),
+        )
+        return result["snapshot"]
 
     @api_call(title="Scroll into view")
     async def scroll_into_view_if_needed(self, timeout: Optional[float]) -> None:

@@ -73,6 +73,777 @@ else:
     _constructs_77d1e7e8 = _LazyImport("constructs")
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_redshiftserverless_d9862add.IExpressConfigurationRef)
+class CfnExpressConfiguration(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_redshiftserverless.CfnExpressConfiguration",
+):
+    '''Resource Type definition for AWS::RedshiftServerless::ExpressConfiguration, the configuration of Amazon Redshift Serverless with express configuration.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-redshiftserverless-expressconfiguration.html
+    :cloudformationResource: AWS::RedshiftServerless::ExpressConfiguration
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_redshiftserverless as redshiftserverless
+        
+        cfn_express_configuration = redshiftserverless.CfnExpressConfiguration(self, "MyCfnExpressConfiguration",
+            config_parameters=[redshiftserverless.CfnExpressConfiguration.ConfigParameterProperty(
+                parameter_key="parameterKey",
+                parameter_value="parameterValue"
+            )],
+            logging_configuration=redshiftserverless.CfnExpressConfiguration.LoggingConfigurationProperty(
+                log_destination_type="logDestinationType",
+                log_exports=["logExports"],
+                s3_table_action="s3TableAction",
+                s3_table_granularity="s3TableGranularity",
+                s3_table_kms_key_id="s3TableKmsKeyId",
+                s3_table_names=["s3TableNames"],
+                s3_table_publish_status=redshiftserverless.CfnExpressConfiguration.S3TablePublishStatusProperty(
+                    enabled_all=False,
+                    last_ingestion_times={
+                        "last_ingestion_times_key": "lastIngestionTimes"
+                    },
+                    s3_table_namespace="s3TableNamespace",
+                    s3_tables=["s3Tables"]
+                )
+            ),
+            max_capacity=123
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        config_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExpressConfiguration.ConfigParameterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        logging_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExpressConfiguration.LoggingConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        max_capacity: typing.Optional[jsii.Number] = None,
+    ) -> None:
+        '''Create a new ``AWS::RedshiftServerless::ExpressConfiguration``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param config_parameters: An array of parameters to set for advanced control over a database. The options are auto_mv, datestyle, enable_case_sensitive_identifier, enable_large_strings_opt_in, enable_user_activity_logging, query_group, search_path, use_fips_ssl, and the query monitoring metrics max_io_skew, max_join_row_count, max_nested_loop_join_row_count, max_query_blocks_read, max_query_execution_time, max_query_queue_time, max_query_temp_blocks_to_disk, max_return_row_count, and max_scan_row_count. Parameters you haven't set are returned with their default values.
+        :param logging_configuration: The logging configuration for the express configuration, including Amazon S3 Tables system-table log publishing.
+        :param max_capacity: The maximum data-warehouse capacity Amazon Redshift Serverless uses to serve queries, in Redshift Processing Units (RPUs). To remove a previously set maximum capacity, specify -1. Not returned when no maximum capacity is set.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0cec6589716e82dd5ca76b9e897309ef82399a7546048514c3c10adcf81faec0)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnExpressConfigurationProps(
+            config_parameters=config_parameters,
+            logging_configuration=logging_configuration,
+            max_capacity=max_capacity,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="isCfnExpressConfiguration")
+    @builtins.classmethod
+    def is_cfn_express_configuration(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnExpressConfiguration.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9348055099bc4acc9f818cf69ba6d408d70dcfa8aa9145466b176dfd2d6a43aa)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnExpressConfiguration", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4d068aa68ce1dee4ca60d11bb3b89a8588645f7fbc5dd3fe42860539563ccbc6)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c3709c65af5c8cdd1719e676968476e2accc5cc5c3236bfab1a4dc7b26002068)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrDbName")
+    def attr_db_name(self) -> builtins.str:
+        '''The name of the database.
+
+        The value is always dev.
+
+        :cloudformationAttribute: DbName
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrDbName"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrEndpoint")
+    def attr_endpoint(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The endpoint used to connect to Amazon Redshift Serverless with express configuration.
+
+        The port is always 5439. Not returned in AWS Regions where the endpoint is not yet available.
+
+        :cloudformationAttribute: Endpoint
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrEndpoint"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrLoggingConfigurationS3TablePublishStatus")
+    def attr_logging_configuration_s3_table_publish_status(
+        self,
+    ) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The current state of S3 Tables log publishing.
+
+        :cloudformationAttribute: LoggingConfiguration.S3TablePublishStatus
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrLoggingConfigurationS3TablePublishStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrWorkgroupArn")
+    def attr_workgroup_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of Amazon Redshift Serverless with express configuration.
+
+        :cloudformationAttribute: WorkgroupArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrWorkgroupArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrWorkgroupName")
+    def attr_workgroup_name(self) -> builtins.str:
+        '''The name of Amazon Redshift Serverless with express configuration.
+
+        The value is always express-default.
+
+        :cloudformationAttribute: WorkgroupName
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrWorkgroupName"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="expressConfigurationRef")
+    def express_configuration_ref(
+        self,
+    ) -> "_aws_redshiftserverless_d9862add.ExpressConfigurationReference":
+        '''A reference to a ExpressConfiguration resource.'''
+        return typing.cast("_aws_redshiftserverless_d9862add.ExpressConfigurationReference", jsii.get(self, "expressConfigurationRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="configParameters")
+    def config_parameters(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExpressConfiguration.ConfigParameterProperty"]]]]:
+        '''An array of parameters to set for advanced control over a database.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExpressConfiguration.ConfigParameterProperty"]]]], jsii.get(self, "configParameters"))
+
+    @config_parameters.setter
+    def config_parameters(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExpressConfiguration.ConfigParameterProperty"]]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__629470877ad94e85904e4be465b6de889b65e449ab85ea48f46465df259a5ddb)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "configParameters", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="loggingConfiguration")
+    def logging_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExpressConfiguration.LoggingConfigurationProperty"]]:
+        '''The logging configuration for the express configuration, including Amazon S3 Tables system-table log publishing.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExpressConfiguration.LoggingConfigurationProperty"]], jsii.get(self, "loggingConfiguration"))
+
+    @logging_configuration.setter
+    def logging_configuration(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExpressConfiguration.LoggingConfigurationProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__41289e69cd9978d7397ea534aeac7d7013dc4e12b1e954560898524785546177)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "loggingConfiguration", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="maxCapacity")
+    def max_capacity(self) -> typing.Optional[jsii.Number]:
+        '''The maximum data-warehouse capacity Amazon Redshift Serverless uses to serve queries, in Redshift Processing Units (RPUs).'''
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "maxCapacity"))
+
+    @max_capacity.setter
+    def max_capacity(self, value: typing.Optional[jsii.Number]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9c744bba3f9577cb5abfeb2bfcb51b851f623d71e438f99eb48f306341278a53)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "maxCapacity", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_redshiftserverless.CfnExpressConfiguration.ConfigParameterProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "parameter_key": "parameterKey",
+            "parameter_value": "parameterValue",
+        },
+    )
+    class ConfigParameterProperty:
+        def __init__(
+            self,
+            *,
+            parameter_key: typing.Optional[builtins.str] = None,
+            parameter_value: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''
+            :param parameter_key: 
+            :param parameter_value: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-configparameter.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_redshiftserverless as redshiftserverless
+                
+                config_parameter_property = redshiftserverless.CfnExpressConfiguration.ConfigParameterProperty(
+                    parameter_key="parameterKey",
+                    parameter_value="parameterValue"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__5aa168536861581861b8a1311f9510d2c95977bccf18a69decb54b4bc11371c1)
+                check_type(argname="argument parameter_key", value=parameter_key, expected_type=type_hints["parameter_key"])
+                check_type(argname="argument parameter_value", value=parameter_value, expected_type=type_hints["parameter_value"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if parameter_key is not None:
+                self._values["parameter_key"] = parameter_key
+            if parameter_value is not None:
+                self._values["parameter_value"] = parameter_value
+
+        @builtins.property
+        def parameter_key(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-configparameter.html#cfn-redshiftserverless-expressconfiguration-configparameter-parameterkey
+            '''
+            result = self._values.get("parameter_key")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def parameter_value(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-configparameter.html#cfn-redshiftserverless-expressconfiguration-configparameter-parametervalue
+            '''
+            result = self._values.get("parameter_value")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ConfigParameterProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_redshiftserverless.CfnExpressConfiguration.EndpointProperty",
+        jsii_struct_bases=[],
+        name_mapping={"address": "address", "port": "port"},
+    )
+    class EndpointProperty:
+        def __init__(
+            self,
+            *,
+            address: typing.Optional[builtins.str] = None,
+            port: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''The endpoint used to connect to Amazon Redshift Serverless with express configuration.
+
+            The port is always 5439. Not returned in AWS Regions where the endpoint is not yet available.
+
+            :param address: The DNS address of the endpoint.
+            :param port: The port that Amazon Redshift Serverless listens on. The value is always 5439.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-endpoint.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_redshiftserverless as redshiftserverless
+                
+                endpoint_property = redshiftserverless.CfnExpressConfiguration.EndpointProperty(
+                    address="address",
+                    port=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__60362ad4b201b260f8a56c0381a778648580efceb479fb07599b34edeb70740f)
+                check_type(argname="argument address", value=address, expected_type=type_hints["address"])
+                check_type(argname="argument port", value=port, expected_type=type_hints["port"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if address is not None:
+                self._values["address"] = address
+            if port is not None:
+                self._values["port"] = port
+
+        @builtins.property
+        def address(self) -> typing.Optional[builtins.str]:
+            '''The DNS address of the endpoint.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-endpoint.html#cfn-redshiftserverless-expressconfiguration-endpoint-address
+            '''
+            result = self._values.get("address")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def port(self) -> typing.Optional[jsii.Number]:
+            '''The port that Amazon Redshift Serverless listens on.
+
+            The value is always 5439.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-endpoint.html#cfn-redshiftserverless-expressconfiguration-endpoint-port
+            '''
+            result = self._values.get("port")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "EndpointProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_redshiftserverless.CfnExpressConfiguration.LoggingConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "log_destination_type": "logDestinationType",
+            "log_exports": "logExports",
+            "s3_table_action": "s3TableAction",
+            "s3_table_granularity": "s3TableGranularity",
+            "s3_table_kms_key_id": "s3TableKmsKeyId",
+            "s3_table_names": "s3TableNames",
+            "s3_table_publish_status": "s3TablePublishStatus",
+        },
+    )
+    class LoggingConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            log_destination_type: typing.Optional[builtins.str] = None,
+            log_exports: typing.Optional[typing.Sequence[builtins.str]] = None,
+            s3_table_action: typing.Optional[builtins.str] = None,
+            s3_table_granularity: typing.Optional[builtins.str] = None,
+            s3_table_kms_key_id: typing.Optional[builtins.str] = None,
+            s3_table_names: typing.Optional[typing.Sequence[builtins.str]] = None,
+            s3_table_publish_status: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExpressConfiguration.S3TablePublishStatusProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''The logging configuration for the express configuration, including Amazon S3 Tables system-table log publishing.
+
+            :param log_destination_type: The destination type for log publishing.
+            :param log_exports: The types of logs exported to Amazon CloudWatch for the workgroup. An empty list means no logs are exported.
+            :param s3_table_action: Whether to enable or disable S3 Tables log publishing.
+            :param s3_table_granularity: The scope for S3 Tables publishing.
+            :param s3_table_kms_key_id: The KMS key used to encrypt the published S3 Tables.
+            :param s3_table_names: The system tables (or "all") to publish to S3 Tables.
+            :param s3_table_publish_status: The current state of S3 Tables log publishing.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-loggingconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_redshiftserverless as redshiftserverless
+                
+                logging_configuration_property = redshiftserverless.CfnExpressConfiguration.LoggingConfigurationProperty(
+                    log_destination_type="logDestinationType",
+                    log_exports=["logExports"],
+                    s3_table_action="s3TableAction",
+                    s3_table_granularity="s3TableGranularity",
+                    s3_table_kms_key_id="s3TableKmsKeyId",
+                    s3_table_names=["s3TableNames"],
+                    s3_table_publish_status=redshiftserverless.CfnExpressConfiguration.S3TablePublishStatusProperty(
+                        enabled_all=False,
+                        last_ingestion_times={
+                            "last_ingestion_times_key": "lastIngestionTimes"
+                        },
+                        s3_table_namespace="s3TableNamespace",
+                        s3_tables=["s3Tables"]
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__ce1e04a075fcfc02b8280351c163c71ae223d34118f9b07d30038b2a2221956b)
+                check_type(argname="argument log_destination_type", value=log_destination_type, expected_type=type_hints["log_destination_type"])
+                check_type(argname="argument log_exports", value=log_exports, expected_type=type_hints["log_exports"])
+                check_type(argname="argument s3_table_action", value=s3_table_action, expected_type=type_hints["s3_table_action"])
+                check_type(argname="argument s3_table_granularity", value=s3_table_granularity, expected_type=type_hints["s3_table_granularity"])
+                check_type(argname="argument s3_table_kms_key_id", value=s3_table_kms_key_id, expected_type=type_hints["s3_table_kms_key_id"])
+                check_type(argname="argument s3_table_names", value=s3_table_names, expected_type=type_hints["s3_table_names"])
+                check_type(argname="argument s3_table_publish_status", value=s3_table_publish_status, expected_type=type_hints["s3_table_publish_status"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if log_destination_type is not None:
+                self._values["log_destination_type"] = log_destination_type
+            if log_exports is not None:
+                self._values["log_exports"] = log_exports
+            if s3_table_action is not None:
+                self._values["s3_table_action"] = s3_table_action
+            if s3_table_granularity is not None:
+                self._values["s3_table_granularity"] = s3_table_granularity
+            if s3_table_kms_key_id is not None:
+                self._values["s3_table_kms_key_id"] = s3_table_kms_key_id
+            if s3_table_names is not None:
+                self._values["s3_table_names"] = s3_table_names
+            if s3_table_publish_status is not None:
+                self._values["s3_table_publish_status"] = s3_table_publish_status
+
+        @builtins.property
+        def log_destination_type(self) -> typing.Optional[builtins.str]:
+            '''The destination type for log publishing.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-loggingconfiguration.html#cfn-redshiftserverless-expressconfiguration-loggingconfiguration-logdestinationtype
+            '''
+            result = self._values.get("log_destination_type")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def log_exports(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The types of logs exported to Amazon CloudWatch for the workgroup.
+
+            An empty list means no logs are exported.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-loggingconfiguration.html#cfn-redshiftserverless-expressconfiguration-loggingconfiguration-logexports
+            '''
+            result = self._values.get("log_exports")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def s3_table_action(self) -> typing.Optional[builtins.str]:
+            '''Whether to enable or disable S3 Tables log publishing.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-loggingconfiguration.html#cfn-redshiftserverless-expressconfiguration-loggingconfiguration-s3tableaction
+            '''
+            result = self._values.get("s3_table_action")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def s3_table_granularity(self) -> typing.Optional[builtins.str]:
+            '''The scope for S3 Tables publishing.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-loggingconfiguration.html#cfn-redshiftserverless-expressconfiguration-loggingconfiguration-s3tablegranularity
+            '''
+            result = self._values.get("s3_table_granularity")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def s3_table_kms_key_id(self) -> typing.Optional[builtins.str]:
+            '''The KMS key used to encrypt the published S3 Tables.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-loggingconfiguration.html#cfn-redshiftserverless-expressconfiguration-loggingconfiguration-s3tablekmskeyid
+            '''
+            result = self._values.get("s3_table_kms_key_id")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def s3_table_names(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The system tables (or "all") to publish to S3 Tables.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-loggingconfiguration.html#cfn-redshiftserverless-expressconfiguration-loggingconfiguration-s3tablenames
+            '''
+            result = self._values.get("s3_table_names")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def s3_table_publish_status(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExpressConfiguration.S3TablePublishStatusProperty"]]:
+            '''The current state of S3 Tables log publishing.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-loggingconfiguration.html#cfn-redshiftserverless-expressconfiguration-loggingconfiguration-s3tablepublishstatus
+            '''
+            result = self._values.get("s3_table_publish_status")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExpressConfiguration.S3TablePublishStatusProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "LoggingConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_redshiftserverless.CfnExpressConfiguration.S3TablePublishStatusProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "enabled_all": "enabledAll",
+            "last_ingestion_times": "lastIngestionTimes",
+            "s3_table_namespace": "s3TableNamespace",
+            "s3_tables": "s3Tables",
+        },
+    )
+    class S3TablePublishStatusProperty:
+        def __init__(
+            self,
+            *,
+            enabled_all: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            last_ingestion_times: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]] = None,
+            s3_table_namespace: typing.Optional[builtins.str] = None,
+            s3_tables: typing.Optional[typing.Sequence[builtins.str]] = None,
+        ) -> None:
+            '''The current state of S3 Tables log publishing.
+
+            :param enabled_all: True when enrolled in every current and future system table rather than an explicit list.
+            :param last_ingestion_times: Map of system table name to the last ingestion time (ISO-8601).
+            :param s3_table_namespace: The identifier of the namespace in the S3 table bucket that holds the published tables.
+            :param s3_tables: The system tables currently being published.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-s3tablepublishstatus.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_redshiftserverless as redshiftserverless
+                
+                s3_table_publish_status_property = redshiftserverless.CfnExpressConfiguration.S3TablePublishStatusProperty(
+                    enabled_all=False,
+                    last_ingestion_times={
+                        "last_ingestion_times_key": "lastIngestionTimes"
+                    },
+                    s3_table_namespace="s3TableNamespace",
+                    s3_tables=["s3Tables"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__e4b18184375548059d0e963f8dd9a29a09ff8506348d88ccb86141e048700543)
+                check_type(argname="argument enabled_all", value=enabled_all, expected_type=type_hints["enabled_all"])
+                check_type(argname="argument last_ingestion_times", value=last_ingestion_times, expected_type=type_hints["last_ingestion_times"])
+                check_type(argname="argument s3_table_namespace", value=s3_table_namespace, expected_type=type_hints["s3_table_namespace"])
+                check_type(argname="argument s3_tables", value=s3_tables, expected_type=type_hints["s3_tables"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if enabled_all is not None:
+                self._values["enabled_all"] = enabled_all
+            if last_ingestion_times is not None:
+                self._values["last_ingestion_times"] = last_ingestion_times
+            if s3_table_namespace is not None:
+                self._values["s3_table_namespace"] = s3_table_namespace
+            if s3_tables is not None:
+                self._values["s3_tables"] = s3_tables
+
+        @builtins.property
+        def enabled_all(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''True when enrolled in every current and future system table rather than an explicit list.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-s3tablepublishstatus.html#cfn-redshiftserverless-expressconfiguration-s3tablepublishstatus-enabledall
+            '''
+            result = self._values.get("enabled_all")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        @builtins.property
+        def last_ingestion_times(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]]:
+            '''Map of system table name to the last ingestion time (ISO-8601).
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-s3tablepublishstatus.html#cfn-redshiftserverless-expressconfiguration-s3tablepublishstatus-lastingestiontimes
+            '''
+            result = self._values.get("last_ingestion_times")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]], result)
+
+        @builtins.property
+        def s3_table_namespace(self) -> typing.Optional[builtins.str]:
+            '''The identifier of the namespace in the S3 table bucket that holds the published tables.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-s3tablepublishstatus.html#cfn-redshiftserverless-expressconfiguration-s3tablepublishstatus-s3tablenamespace
+            '''
+            result = self._values.get("s3_table_namespace")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def s3_tables(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The system tables currently being published.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-redshiftserverless-expressconfiguration-s3tablepublishstatus.html#cfn-redshiftserverless-expressconfiguration-s3tablepublishstatus-s3tables
+            '''
+            result = self._values.get("s3_tables")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "S3TablePublishStatusProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_redshiftserverless.CfnExpressConfigurationProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "config_parameters": "configParameters",
+        "logging_configuration": "loggingConfiguration",
+        "max_capacity": "maxCapacity",
+    },
+)
+class CfnExpressConfigurationProps:
+    def __init__(
+        self,
+        *,
+        config_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExpressConfiguration.ConfigParameterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        logging_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnExpressConfiguration.LoggingConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        max_capacity: typing.Optional[jsii.Number] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnExpressConfiguration``.
+
+        :param config_parameters: An array of parameters to set for advanced control over a database. The options are auto_mv, datestyle, enable_case_sensitive_identifier, enable_large_strings_opt_in, enable_user_activity_logging, query_group, search_path, use_fips_ssl, and the query monitoring metrics max_io_skew, max_join_row_count, max_nested_loop_join_row_count, max_query_blocks_read, max_query_execution_time, max_query_queue_time, max_query_temp_blocks_to_disk, max_return_row_count, and max_scan_row_count. Parameters you haven't set are returned with their default values.
+        :param logging_configuration: The logging configuration for the express configuration, including Amazon S3 Tables system-table log publishing.
+        :param max_capacity: The maximum data-warehouse capacity Amazon Redshift Serverless uses to serve queries, in Redshift Processing Units (RPUs). To remove a previously set maximum capacity, specify -1. Not returned when no maximum capacity is set.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-redshiftserverless-expressconfiguration.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_redshiftserverless as redshiftserverless
+            
+            cfn_express_configuration_props = redshiftserverless.CfnExpressConfigurationProps(
+                config_parameters=[redshiftserverless.CfnExpressConfiguration.ConfigParameterProperty(
+                    parameter_key="parameterKey",
+                    parameter_value="parameterValue"
+                )],
+                logging_configuration=redshiftserverless.CfnExpressConfiguration.LoggingConfigurationProperty(
+                    log_destination_type="logDestinationType",
+                    log_exports=["logExports"],
+                    s3_table_action="s3TableAction",
+                    s3_table_granularity="s3TableGranularity",
+                    s3_table_kms_key_id="s3TableKmsKeyId",
+                    s3_table_names=["s3TableNames"],
+                    s3_table_publish_status=redshiftserverless.CfnExpressConfiguration.S3TablePublishStatusProperty(
+                        enabled_all=False,
+                        last_ingestion_times={
+                            "last_ingestion_times_key": "lastIngestionTimes"
+                        },
+                        s3_table_namespace="s3TableNamespace",
+                        s3_tables=["s3Tables"]
+                    )
+                ),
+                max_capacity=123
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9e1f1a58711d5af3c86c80ec54bff2bafc16944fc4f61d4abebb1d8bcb232ef5)
+            check_type(argname="argument config_parameters", value=config_parameters, expected_type=type_hints["config_parameters"])
+            check_type(argname="argument logging_configuration", value=logging_configuration, expected_type=type_hints["logging_configuration"])
+            check_type(argname="argument max_capacity", value=max_capacity, expected_type=type_hints["max_capacity"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {}
+        if config_parameters is not None:
+            self._values["config_parameters"] = config_parameters
+        if logging_configuration is not None:
+            self._values["logging_configuration"] = logging_configuration
+        if max_capacity is not None:
+            self._values["max_capacity"] = max_capacity
+
+    @builtins.property
+    def config_parameters(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExpressConfiguration.ConfigParameterProperty"]]]]:
+        '''An array of parameters to set for advanced control over a database.
+
+        The options are auto_mv, datestyle, enable_case_sensitive_identifier, enable_large_strings_opt_in, enable_user_activity_logging, query_group, search_path, use_fips_ssl, and the query monitoring metrics max_io_skew, max_join_row_count, max_nested_loop_join_row_count, max_query_blocks_read, max_query_execution_time, max_query_queue_time, max_query_temp_blocks_to_disk, max_return_row_count, and max_scan_row_count. Parameters you haven't set are returned with their default values.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-redshiftserverless-expressconfiguration.html#cfn-redshiftserverless-expressconfiguration-configparameters
+        '''
+        result = self._values.get("config_parameters")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExpressConfiguration.ConfigParameterProperty"]]]], result)
+
+    @builtins.property
+    def logging_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExpressConfiguration.LoggingConfigurationProperty"]]:
+        '''The logging configuration for the express configuration, including Amazon S3 Tables system-table log publishing.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-redshiftserverless-expressconfiguration.html#cfn-redshiftserverless-expressconfiguration-loggingconfiguration
+        '''
+        result = self._values.get("logging_configuration")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnExpressConfiguration.LoggingConfigurationProperty"]], result)
+
+    @builtins.property
+    def max_capacity(self) -> typing.Optional[jsii.Number]:
+        '''The maximum data-warehouse capacity Amazon Redshift Serverless uses to serve queries, in Redshift Processing Units (RPUs).
+
+        To remove a previously set maximum capacity, specify -1. Not returned when no maximum capacity is set.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-redshiftserverless-expressconfiguration.html#cfn-redshiftserverless-expressconfiguration-maxcapacity
+        '''
+        result = self._values.get("max_capacity")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnExpressConfigurationProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_redshiftserverless_d9862add.INamespaceRef, _aws_cdk_0cae9daa.ITaggable)
 class CfnNamespace(
     _aws_cdk_0cae9daa.CfnResource,
@@ -3738,6 +4509,8 @@ class CfnWorkgroupProps:
 
 
 __all__ = [
+    "CfnExpressConfiguration",
+    "CfnExpressConfigurationProps",
     "CfnNamespace",
     "CfnNamespaceProps",
     "CfnSnapshot",
@@ -3747,6 +4520,101 @@ __all__ = [
 ]
 
 publication.publish()
+
+def _typecheckingstub__0cec6589716e82dd5ca76b9e897309ef82399a7546048514c3c10adcf81faec0(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    config_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExpressConfiguration.ConfigParameterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    logging_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExpressConfiguration.LoggingConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    max_capacity: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9348055099bc4acc9f818cf69ba6d408d70dcfa8aa9145466b176dfd2d6a43aa(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4d068aa68ce1dee4ca60d11bb3b89a8588645f7fbc5dd3fe42860539563ccbc6(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c3709c65af5c8cdd1719e676968476e2accc5cc5c3236bfab1a4dc7b26002068(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__629470877ad94e85904e4be465b6de889b65e449ab85ea48f46465df259a5ddb(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnExpressConfiguration.ConfigParameterProperty]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__41289e69cd9978d7397ea534aeac7d7013dc4e12b1e954560898524785546177(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnExpressConfiguration.LoggingConfigurationProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9c744bba3f9577cb5abfeb2bfcb51b851f623d71e438f99eb48f306341278a53(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5aa168536861581861b8a1311f9510d2c95977bccf18a69decb54b4bc11371c1(
+    *,
+    parameter_key: typing.Optional[builtins.str] = None,
+    parameter_value: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__60362ad4b201b260f8a56c0381a778648580efceb479fb07599b34edeb70740f(
+    *,
+    address: typing.Optional[builtins.str] = None,
+    port: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ce1e04a075fcfc02b8280351c163c71ae223d34118f9b07d30038b2a2221956b(
+    *,
+    log_destination_type: typing.Optional[builtins.str] = None,
+    log_exports: typing.Optional[typing.Sequence[builtins.str]] = None,
+    s3_table_action: typing.Optional[builtins.str] = None,
+    s3_table_granularity: typing.Optional[builtins.str] = None,
+    s3_table_kms_key_id: typing.Optional[builtins.str] = None,
+    s3_table_names: typing.Optional[typing.Sequence[builtins.str]] = None,
+    s3_table_publish_status: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExpressConfiguration.S3TablePublishStatusProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e4b18184375548059d0e963f8dd9a29a09ff8506348d88ccb86141e048700543(
+    *,
+    enabled_all: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    last_ingestion_times: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, builtins.str]]] = None,
+    s3_table_namespace: typing.Optional[builtins.str] = None,
+    s3_tables: typing.Optional[typing.Sequence[builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9e1f1a58711d5af3c86c80ec54bff2bafc16944fc4f61d4abebb1d8bcb232ef5(
+    *,
+    config_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExpressConfiguration.ConfigParameterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    logging_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnExpressConfiguration.LoggingConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    max_capacity: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
 
 def _typecheckingstub__e517382d9f55a518348d7299a7ce6c5be66bae2202f4223bf3c891a7dd669682(
     scope: _constructs_77d1e7e8.Construct,

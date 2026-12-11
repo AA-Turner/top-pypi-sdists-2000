@@ -44,18 +44,12 @@ class IRepositoryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Repository.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Repository.'''
 
     @builtins.property
     @jsii.member(jsii_name="repositoryRef")
     def repository_ref(self) -> "RepositoryReference":
-        '''(experimental) A reference to a Repository resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Repository resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IRepositoryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Repository.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Repository.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codecommit.IRepositoryRef"
 
     @builtins.property
     @jsii.member(jsii_name="repositoryRef")
     def repository_ref(self) -> "RepositoryReference":
-        '''(experimental) A reference to a Repository resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Repository resource.'''
         return typing.cast("RepositoryReference", jsii.get(self, "repositoryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

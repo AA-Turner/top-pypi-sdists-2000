@@ -242,7 +242,7 @@ fn = lambda_.Function(self, "MyFunction",
 
 if fn.timeout:
     cloudwatch.Alarm(self, "MyAlarm",
-        metric=fn.metric_duration().with(
+        metric=fn.metric_duration().with_(
             statistic="Maximum"
         ),
         evaluation_periods=1,
@@ -1321,7 +1321,7 @@ import aws_cdk.aws_dynamodb as dynamodb
 fn.add_event_source(eventsources.DynamoEventSource(table,
     starting_position=lambda_.StartingPosition.LATEST,
     filters=[lambda_.FilterCriteria.filter({
-        "event_name": lambda_.FilterRule.or("INSERT", "MODIFY"),
+        "event_name": lambda_.FilterRule.or_("INSERT", "MODIFY"),
         "dynamodb": {
             "NewImage": {
                 "status": {"S": lambda_.FilterRule.begins_with("approved")}
@@ -1678,12 +1678,64 @@ fn = lambda_.Function(self, "MyFunction",
 ```
 
 *Note:* If adding the `durableConfig` property to an existing lambda function, a resource replacement will be triggered.
-For the resource replacement to succeed, you cannot explicitly set the `functionName` parameter, or else it will
-result in CloudFormation deployment errors. Modifying the parameters within `durableConfig` will not trigger a resource replacement.
+For the resource replacement to succeed, you cannot keep the same explicitly set `functionName`. Use a new name or
+omit it, or else it will result in CloudFormation deployment errors. Modifying the parameters within `durableConfig` will not trigger a resource replacement.
 
 *Further Note:* Deletion for durable functions will wait for all running executions to complete. CloudFormation will wait up to 1 hour,
 after which the stack update or deletion will timeout. If you have functions that are stuck deleting, please check if there
 are any running executions for the function.
+
+Lambda encrypts durable execution data at rest by default. To use a
+customer managed key instead, pass it through `durableConfig.kmsKey`:
+
+```python
+import aws_cdk.aws_kms as kms
+
+
+kms_key = kms.Key(self, "MyKey")
+fn = lambda_.Function(self, "MyFunction",
+    function_name="my-durable-function",
+    runtime=lambda_.Runtime.NODEJS_LATEST,
+    handler="index.handler",
+    code=lambda_.Code.from_asset(path.join(__dirname, "lambda-handler")),
+    durable_config=lambda.DurableConfig(execution_timeout=Duration.hours(1), retention_period=Duration.days(30), kms_key=kms_key)
+)
+```
+
+The key must be a symmetric encryption key in the function's Region, not an alias. CDK grants the
+permissions from
+[Encrypting Lambda durable execution data](https://docs.aws.amazon.com/lambda/latest/dg/durable-encryption.html)
+in two places:
+
+* The execution role gets `kms:Decrypt` in its IAM policy, conditioned on `kms:ViaService` and the
+  function's encryption context. KMS applies this IAM policy only when the key policy has the default
+  root statement. A `kms.Key` has it unless you pass your own `policy` without it. CDK cannot add a
+  policy to a role imported with `mutable: false`, so grant that role `kms:Decrypt` yourself.
+* The key policy gets a statement for the Lambda service principal, with `kms:Decrypt` and
+  `kms:GenerateDataKey`, conditioned on `aws:SourceAccount`, `aws:SourceArn` and the encryption context.
+
+If the key is imported, or is a `kms.CfnKey` whose `keyPolicy` is not a JSON object, CDK cannot edit the
+key policy and emits the `durableConfigKmsKeyPolicyNotEditable` warning. Add the Lambda service principal
+statement to the key policy yourself.
+
+If the key is in another account, CDK emits the `durableConfigKmsKeyCrossAccount` warning. The key policy
+must then also allow the execution role, the identity that deploys the function, and durable execution
+operators. Add those statements yourself.
+
+CDK adds no statements for the function author or for durable execution operators. With the default root
+statement, the identity that deploys the function needs `kms:DescribeKey`, `kms:Decrypt` and
+`kms:GenerateDataKey` in its IAM policies, and operators need `kms:Decrypt` in theirs.
+
+Set `functionName` to a literal string to scope the statements to the function. Without it, they match
+every function in the account and Region, and CDK emits a warning. Adding `durableConfig` to an existing
+function replaces it, so you can set a new literal `functionName` in the same deployment. Don't keep an
+existing custom name, as the note above describes. If the function already has `durableConfig`, setting
+`functionName` replaces it.
+
+CDK adds these statements only for the key currently set in `durableConfig.kmsKey`. Removing or switching
+it removes them from the old key's policy and the role's policy on the next deployment, and running
+executions keep the key they started with. Before you do, grant the old key yourself, and keep the grant
+until running executions on it finish. Operators who read retained executions need their own `kms:Decrypt`.
 
 ## AutoScaling
 
@@ -1697,15 +1749,15 @@ import aws_cdk.aws_applicationautoscaling as appscaling
 alias = fn.add_alias("prod")
 
 # Create AutoScaling target
-as = alias.add_auto_scaling(max_capacity=50)
+as_ = alias.add_auto_scaling(max_capacity=50)
 
 # Configure Target Tracking
-as.scale_on_utilization(
+as_.scale_on_utilization(
     utilization_target=0.5
 )
 
 # Configure Scheduled Scaling
-as.scale_on_schedule("ScaleUpInTheMorning",
+as_.scale_on_schedule("ScaleUpInTheMorning",
     schedule=appscaling.Schedule.cron(hour="8", minute="0"),
     min_capacity=20
 )
@@ -2266,7 +2318,7 @@ lambda_.Function(self, "MyFunction",
     runtime=lambda_.Runtime("custom", lambda_.RuntimeFamily.OTHER),
     handler="index.handler",
     code=lambda_.Code.from_asset(path.join(__dirname, "lambda-handler"))
-).with(lambda_.mixins.FunctionRuntimeConfig(
+).with_(lambda_.mixins.FunctionRuntimeConfig(
     runtime_arn="arn:aws:lambda:us-east-1:123456789012:runtime/my-python-runtime",
     runtime_alias="stable"
 ))
@@ -2917,7 +2969,7 @@ lambda_.Function(self, "MyFunction",
     runtime=lambda_.Runtime("custom", lambda_.RuntimeFamily.OTHER),
     handler="index.handler",
     code=lambda_.Code.from_asset(path.join(__dirname, "lambda-handler"))
-).with(lambda_.mixins.FunctionRuntimeConfig(
+).with_(lambda_.mixins.FunctionRuntimeConfig(
     runtime_arn="arn:aws:lambda:us-east-1:123456789012:runtime/my-python-runtime",
     runtime_alias="stable"
 ))
@@ -2926,7 +2978,7 @@ lambda_.CfnFunction(self, "MyCfnFunction",
     handler="index.handler",
     code=lambda.CfnFunction.CodeProperty(s3_bucket="my-bucket", s3_key="function.zip"),
     role=role.role_arn
-).with(lambda_.mixins.FunctionRuntimeConfig(
+).with_(lambda_.mixins.FunctionRuntimeConfig(
     runtime_arn="arn:aws:lambda:us-east-1:123456789012:runtime/my-python-runtime",
     runtime_alias="stable"
 ))
@@ -4768,15 +4820,15 @@ class AutoScalingOptions:
             alias = fn.add_alias("prod")
             
             # Create AutoScaling target
-            as = alias.add_auto_scaling(max_capacity=50)
+            as_ = alias.add_auto_scaling(max_capacity=50)
             
             # Configure Target Tracking
-            as.scale_on_utilization(
+            as_.scale_on_utilization(
                 utilization_target=0.5
             )
             
             # Configure Scheduled Scaling
-            as.scale_on_schedule("ScaleUpInTheMorning",
+            as_.scale_on_schedule("ScaleUpInTheMorning",
                 schedule=appscaling.Schedule.cron(hour="8", minute="0"),
                 min_capacity=20
             )
@@ -6781,7 +6833,7 @@ class CfnCapacityProvider(
         def __init__(
             self,
             *,
-            explicit_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            explicit_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
             mode: typing.Optional[builtins.str] = None,
         ) -> None:
             '''Configuration that defines how tags are propagated to managed resources.
@@ -6820,7 +6872,7 @@ class CfnCapacityProvider(
         @builtins.property
         def explicit_tags(
             self,
-        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
             '''A list of tags to explicitly propagate to managed resources.
 
             Maximum of 40 tags.
@@ -6828,7 +6880,7 @@ class CfnCapacityProvider(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-lambda-capacityprovider-propagatetagsconfig.html#cfn-lambda-capacityprovider-propagatetagsconfig-explicittags
             '''
             result = self._values.get("explicit_tags")
-            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], result)
 
         @builtins.property
         def mode(self) -> typing.Optional[builtins.str]:
@@ -10899,7 +10951,7 @@ class CfnFunction(
             runtime=lambda_.Runtime("custom", lambda_.RuntimeFamily.OTHER),
             handler="index.handler",
             code=lambda_.Code.from_asset(path.join(__dirname, "lambda-handler"))
-        ).with(lambda_.mixins.FunctionRuntimeConfig(
+        ).with_(lambda_.mixins.FunctionRuntimeConfig(
             runtime_arn="arn:aws:lambda:us-east-1:123456789012:runtime/my-python-runtime",
             runtime_alias="stable"
         ))
@@ -10908,7 +10960,7 @@ class CfnFunction(
             handler="index.handler",
             code=lambda.CfnFunction.CodeProperty(s3_bucket="my-bucket", s3_key="function.zip"),
             role=role.role_arn
-        ).with(lambda_.mixins.FunctionRuntimeConfig(
+        ).with_(lambda_.mixins.FunctionRuntimeConfig(
             runtime_arn="arn:aws:lambda:us-east-1:123456789012:runtime/my-python-runtime",
             runtime_alias="stable"
         ))
@@ -13421,7 +13473,7 @@ class CfnFunctionProps:
                 runtime=lambda_.Runtime("custom", lambda_.RuntimeFamily.OTHER),
                 handler="index.handler",
                 code=lambda_.Code.from_asset(path.join(__dirname, "lambda-handler"))
-            ).with(lambda_.mixins.FunctionRuntimeConfig(
+            ).with_(lambda_.mixins.FunctionRuntimeConfig(
                 runtime_arn="arn:aws:lambda:us-east-1:123456789012:runtime/my-python-runtime",
                 runtime_alias="stable"
             ))
@@ -13430,7 +13482,7 @@ class CfnFunctionProps:
                 handler="index.handler",
                 code=lambda.CfnFunction.CodeProperty(s3_bucket="my-bucket", s3_key="function.zip"),
                 role=role.role_arn
-            ).with(lambda_.mixins.FunctionRuntimeConfig(
+            ).with_(lambda_.mixins.FunctionRuntimeConfig(
                 runtime_arn="arn:aws:lambda:us-east-1:123456789012:runtime/my-python-runtime",
                 runtime_alias="stable"
             ))
@@ -22389,7 +22441,7 @@ class CfnWebFunctionRevision(
         def __init__(self, *, runtime: builtins.str) -> None:
             '''The runtime configuration for the revision.
 
-            :param runtime: The runtime identifier.
+            :param runtime: The runtime identifier. Either a short runtime name (for example, nodejs24.x) or a Lambda runtime ARN.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-lambda-webfunctionrevision-runtimeconfig.html
             :exampleMetadata: fixture=_generated
@@ -22414,6 +22466,8 @@ class CfnWebFunctionRevision(
         @builtins.property
         def runtime(self) -> builtins.str:
             '''The runtime identifier.
+
+            Either a short runtime name (for example, nodejs24.x) or a Lambda runtime ARN.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-lambda-webfunctionrevision-runtimeconfig.html#cfn-lambda-webfunctionrevision-runtimeconfig-runtime
             '''
@@ -24783,6 +24837,7 @@ typing.cast(typing.Any, DockerImageCode).__jsii_proxy_class__ = lambda : _Docker
     jsii_struct_bases=[],
     name_mapping={
         "execution_timeout": "executionTimeout",
+        "kms_key": "kmsKey",
         "retention_period": "retentionPeriod",
     },
 )
@@ -24791,6 +24846,7 @@ class DurableConfig:
         self,
         *,
         execution_timeout: "_aws_cdk_0cae9daa.Duration",
+        kms_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
         retention_period: typing.Optional["_aws_cdk_0cae9daa.Duration"] = None,
     ) -> None:
         '''Configuration for durable functions.
@@ -24798,6 +24854,7 @@ class DurableConfig:
         Lambda durable functions allow for long-running executions with persistent state.
 
         :param execution_timeout: The amount of time that Lambda allows a durable function to run before stopping it. Must be between 1 and 31,622,400 seconds (366 days).
+        :param kms_key: The AWS KMS customer managed key that encrypts durable execution data at rest. The key must be a symmetric encryption key in the function's Region. CDK requires the key itself, not an alias. It is separate from ``environmentEncryption``. CDK grants the execution role ``kms:Decrypt`` through its IAM policy, and adds the Lambda service principal statement to the key policy when CDK can edit it. Set ``functionName`` to a literal string to scope both to this function; without one, they match every function in the account and Region. Default: - Lambda encrypts durable execution data at rest by default.
         :param retention_period: The number of days after a durable execution is closed that Lambda retains its history. Must be between 1 and 90 days. The underlying configuration is expressed in whole numbers of days. Providing a Duration that does not represent a whole number of days will result in a runtime or deployment error. Default: Duration.days(14)
 
         :exampleMetadata: infused
@@ -24814,10 +24871,13 @@ class DurableConfig:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__e8f86dce25cadfc04a058e64fe90920598220b2e237ce98dec4e37a0432cb9cb)
             check_type(argname="argument execution_timeout", value=execution_timeout, expected_type=type_hints["execution_timeout"])
+            check_type(argname="argument kms_key", value=kms_key, expected_type=type_hints["kms_key"])
             check_type(argname="argument retention_period", value=retention_period, expected_type=type_hints["retention_period"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "execution_timeout": execution_timeout,
         }
+        if kms_key is not None:
+            self._values["kms_key"] = kms_key
         if retention_period is not None:
             self._values["retention_period"] = retention_period
 
@@ -24830,6 +24890,23 @@ class DurableConfig:
         result = self._values.get("execution_timeout")
         assert result is not None, "Required property 'execution_timeout' is missing"
         return typing.cast("_aws_cdk_0cae9daa.Duration", result)
+
+    @builtins.property
+    def kms_key(self) -> typing.Optional["_aws_kms_18db7412.IKeyRef"]:
+        '''The AWS KMS customer managed key that encrypts durable execution data at rest.
+
+        The key must be a symmetric encryption key in the function's Region. CDK requires the key itself,
+        not an alias. It is separate from ``environmentEncryption``. CDK grants the execution role ``kms:Decrypt``
+        through its IAM policy, and adds the Lambda service principal statement to the key policy when CDK can
+        edit it. Set ``functionName`` to a literal string to scope both to this function; without one, they match
+        every function in the account and Region.
+
+        :default: - Lambda encrypts durable execution data at rest by default.
+
+        :see: https://docs.aws.amazon.com/lambda/latest/dg/durable-encryption.html
+        '''
+        result = self._values.get("kms_key")
+        return typing.cast(typing.Optional["_aws_kms_18db7412.IKeyRef"], result)
 
     @builtins.property
     def retention_period(self) -> typing.Optional["_aws_cdk_0cae9daa.Duration"]:
@@ -27024,7 +27101,7 @@ class FilterCriteria(
         fn.add_event_source(eventsources.DynamoEventSource(table,
             starting_position=lambda_.StartingPosition.LATEST,
             filters=[lambda_.FilterCriteria.filter({
-                "event_name": lambda_.FilterRule.or("INSERT", "MODIFY"),
+                "event_name": lambda_.FilterRule.or_("INSERT", "MODIFY"),
                 "dynamodb": {
                     "NewImage": {
                         "status": {"S": lambda_.FilterRule.begins_with("approved")}
@@ -27073,7 +27150,7 @@ class FilterRule(
         fn.add_event_source(eventsources.DynamoEventSource(table,
             starting_position=lambda_.StartingPosition.LATEST,
             filters=[lambda_.FilterCriteria.filter({
-                "event_name": lambda_.FilterRule.or("INSERT", "MODIFY"),
+                "event_name": lambda_.FilterRule.or_("INSERT", "MODIFY"),
                 "dynamodb": {
                     "NewImage": {
                         "status": {"S": lambda_.FilterRule.begins_with("approved")}
@@ -27135,7 +27212,7 @@ class FilterRule(
     @builtins.classmethod
     def is_equal(
         cls,
-        item: typing.Union[builtins.str, jsii.Number, builtins.bool],
+        item: typing.Union[builtins.bool, jsii.Number, builtins.str],
     ) -> typing.Any:
         '''Equals comparison operator.
 
@@ -27610,6 +27687,7 @@ class FunctionOptions(EventInvokeConfigOptions):
                     execution_timeout=cdk.Duration.minutes(30),
             
                     # the properties below are optional
+                    kms_key=key_ref,
                     retention_period=cdk.Duration.minutes(30)
                 ),
                 environment={
@@ -36354,7 +36432,7 @@ class RuntimeFamily(enum.Enum):
             runtime=lambda_.Runtime("custom", lambda_.RuntimeFamily.OTHER),
             handler="index.handler",
             code=lambda_.Code.from_asset(path.join(__dirname, "lambda-handler"))
-        ).with(lambda_.mixins.FunctionRuntimeConfig(
+        ).with_(lambda_.mixins.FunctionRuntimeConfig(
             runtime_arn="arn:aws:lambda:us-east-1:123456789012:runtime/my-python-runtime",
             runtime_alias="stable"
         ))
@@ -38552,15 +38630,15 @@ class UtilizationScalingOptions(
             alias = fn.add_alias("prod")
             
             # Create AutoScaling target
-            as = alias.add_auto_scaling(max_capacity=50)
+            as_ = alias.add_auto_scaling(max_capacity=50)
             
             # Configure Target Tracking
-            as.scale_on_utilization(
+            as_.scale_on_utilization(
                 utilization_target=0.5
             )
             
             # Configure Scheduled Scaling
-            as.scale_on_schedule("ScaleUpInTheMorning",
+            as_.scale_on_schedule("ScaleUpInTheMorning",
                 schedule=appscaling.Schedule.cron(hour="8", minute="0"),
                 min_capacity=20
             )
@@ -42572,6 +42650,13 @@ class WebFunctionRuntime(
     def NODEJS_24_X(cls) -> "WebFunctionRuntime":
         '''Node.js 24.x runtime.'''
         return typing.cast("WebFunctionRuntime", jsii.sget(cls, "NODEJS_24_X"))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="NODEJS_26_X")
+    @builtins.classmethod
+    def NODEJS_26_X(cls) -> "WebFunctionRuntime":
+        '''Node.js 26.x runtime.'''
+        return typing.cast("WebFunctionRuntime", jsii.sget(cls, "NODEJS_26_X"))
 
     @jsii.python.classproperty
     @jsii.member(jsii_name="NODEJS_LATEST")
@@ -49743,7 +49828,7 @@ def _typecheckingstub__dc4c978cf6a4fccae276db5549b7db57915557a7aee97385981b3d21e
 
 def _typecheckingstub__e2bef775281948534834421ca30ce0023f2b77cfc498f6239eecb260a1647d3a(
     *,
-    explicit_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    explicit_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
     mode: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
@@ -52533,6 +52618,7 @@ def _typecheckingstub__5da1bfa983f51013181a622617f984d1361ab84bd63c101a85256915a
 def _typecheckingstub__e8f86dce25cadfc04a058e64fe90920598220b2e237ce98dec4e37a0432cb9cb(
     *,
     execution_timeout: _aws_cdk_0cae9daa.Duration,
+    kms_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
     retention_period: typing.Optional[_aws_cdk_0cae9daa.Duration] = None,
 ) -> None:
     """Type checking stubs"""
@@ -52728,7 +52814,7 @@ def _typecheckingstub__e532ccec0d2d2a11fd00b0da70142d367dca7a52eb785533bf0fe354f
     pass
 
 def _typecheckingstub__6ffacf0ca301bfbc6a30c7fc32201cecba4e3530eb53e51d1b21c3349a4e5ba5(
-    item: typing.Union[builtins.str, jsii.Number, builtins.bool],
+    item: typing.Union[builtins.bool, jsii.Number, builtins.str],
 ) -> None:
     """Type checking stubs"""
     pass

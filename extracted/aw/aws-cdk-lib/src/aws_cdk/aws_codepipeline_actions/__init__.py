@@ -455,6 +455,131 @@ test_action = codepipeline_actions.CodeBuildAction(
 )
 ```
 
+#### Overriding the CodeBuild service role
+
+Pass `serviceRoleOverride` to override the CodeBuild project's default service role for
+builds triggered by this action — useful when a project is shared across pipelines and you
+want to grant each one custom permissions without making the shared service role overly
+permissive. CDK grants `iam:PassRole` on it, limited to CodeBuild, to the role the action runs
+as: the action's `role` if you set one, the role CDK creates for the action, or the pipeline
+role when `usePipelineRoleForActions` is set. The identity that deploys the pipeline, for CDK
+the CloudFormation execution role, must also have `iam:PassRole` on the override role.
+
+The role must be in the same account as the project, and its trust policy must allow
+`codebuild.amazonaws.com` to assume it. If the project is in a different account or region
+than the pipeline, create the role in the project's stack with
+`roleName: PhysicalName.GENERATE_IF_NEEDED`. If the pipeline is in the same account and region
+as the role but in a different stack, for example a central roles stack, import the role into
+the pipeline's stack with `Role.fromRoleArn()`. Passing a role from another stack in the same
+environment directly fails with a cyclic reference, because the pipeline stack reads the role's
+ARN while the artifact bucket grant writes the pipeline's bucket into the role's policy.
+
+CDK grants the override role access to the pipeline artifact bucket the action uses and its
+KMS key: read, or read/write if the action has outputs. For a cross-region action this is the
+replication bucket in the action's region. A role imported with `mutable: false` gets no
+statement in its own policy: CDK then grants it through the bucket's resource policy only if
+the role is in another account or was imported with `addGrantsToResources: true`, so otherwise
+grant it the bucket yourself. CDK grants nothing else to the override role, and
+the action stops granting the project's role access to the artifact bucket and to the action's
+source connections, CodeCommit repositories and environment variable secrets, so a shared
+project's role does not collect those permissions for builds it never runs. Other actions that
+use the same project without an override still grant them to the project's role as before.
+Grant the override role everything else the build needs, for example:
+
+* encrypt/decrypt on the project's own `encryptionKey`, if it has one;
+* CloudWatch Logs for `/aws/codebuild/<project name>`, or the project's `logging` destinations;
+* test report groups, if the buildspec publishes reports;
+* `UseConnection` for CodeConnections sources with `codeBuildCloneOutput: true`, and
+  `codecommit:GitPull` for CodeCommit sources with `codeBuildCloneOutput: true`;
+* `PARAMETER_STORE` and `SECRETS_MANAGER` environment variables, and the KMS keys that encrypt
+  them;
+* anything else the project's configuration relies on, such as VPC access, a custom ECR build
+  image or its registry credentials, Session Manager, or statements added with
+  `project.addToRolePolicy()`.
+
+CodeBuild encrypts build outputs with the project's encryption key. If the project has no
+`encryptionKey` of its own and the artifact bucket uses a customer-managed KMS key in the
+project's account and region, CDK still sets that key on the project (for a project defined in
+CDK) and grants the project's role encrypt/decrypt on it.
+
+For example, to scope a shared project's builds to one repository:
+
+```python
+# pipeline: codepipeline.Pipeline
+# project: codebuild.PipelineProject # shared with other pipelines
+# source_output: codepipeline.Artifact
+
+connection_arn = "arn:aws:codeconnections:us-east-1:123456789012:connection/12345678-abcd-12ab-34cdef5678gh"
+
+# Only builds of this project, in its account, can assume the role
+build_role = iam.Role(self, "BuildRole",
+    assumed_by=iam.ServicePrincipal("codebuild.amazonaws.com",
+        conditions={
+            "StringEquals": {
+                "aws:SourceAccount": project.env.account,
+                "aws:SourceArn": project.project_arn
+            }
+        }
+    )
+)
+# CDK grants the artifact bucket. If the project has its own encryptionKey,
+# also call key.grantEncryptDecrypt(buildRole).
+
+account = project.env.account
+region = project.env.region
+
+# Write the build logs
+log_group_arn = Stack.of(project).format_arn(
+    service="logs",
+    account=account,
+    region=region,
+    resource="log-group",
+    arn_format=ArnFormat.COLON_RESOURCE_NAME,
+    resource_name=f"/aws/codebuild/{project.projectName}"
+)
+build_role.add_to_policy(iam.PolicyStatement(
+    actions=["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+    resources=[log_group_arn, f"{logGroupArn}:*"]
+))
+
+# Publish test and coverage reports
+build_role.add_to_policy(iam.PolicyStatement(
+    actions=["codebuild:CreateReportGroup", "codebuild:CreateReport", "codebuild:UpdateReport", "codebuild:BatchPutTestCases", "codebuild:BatchPutCodeCoverages"
+    ],
+    resources=[Stack.of(project).format_arn(
+        service="codebuild",
+        account=account,
+        region=region,
+        resource="report-group",
+        resource_name=f"{project.projectName}-*"
+    )]
+))
+
+# Clone only the repository this pipeline builds (needed when the source action sets
+# codeBuildCloneOutput: true). Use your connection ARN's service prefix for both the
+# action and the condition key: `codeconnections` here, `codestar-connections` for older
+# connections.
+build_role.add_to_policy(iam.PolicyStatement(
+    actions=["codeconnections:UseConnection"],
+    resources=[connection_arn],
+    conditions={"StringEquals": {"codeconnections:FullRepositoryId": "my-org/my-repo"}}
+))
+
+pipeline.add_stage(
+    stage_name="Build",
+    actions=[codepipeline_actions.CodeBuildAction(
+        action_name="CodeBuild",
+        project=project,
+        input=source_output,
+        service_role_override=build_role
+    )]
+)
+```
+
+For more on scoping a build role to one repository, see
+[Add CodeBuild GitClone permissions for connections](https://docs.aws.amazon.com/codepipeline/latest/userguide/troubleshooting.html#codebuild-role-connections)
+in the CodePipeline User Guide.
+
 #### Multiple inputs and outputs
 
 When you want to have multiple inputs and/or outputs for a Project used in a
@@ -1911,6 +2036,7 @@ if typing.TYPE_CHECKING:
     import aws_cdk.aws_stepfunctions as _aws_stepfunctions_24675d1b
     import aws_cdk.interfaces.aws_codepipeline as _aws_codepipeline_bd15694d
     import aws_cdk.interfaces.aws_ecr as _aws_ecr_984bcfb2
+    import aws_cdk.interfaces.aws_iam as _aws_iam_632e20f6
     import constructs as _constructs_77d1e7e8
 else:
 
@@ -1925,6 +2051,7 @@ else:
     _aws_elasticloadbalancingv2_1d9af53a = _LazyImport("aws_cdk.aws_elasticloadbalancingv2")
     _aws_events_27c08586 = _LazyImport("aws_cdk.aws_events")
     _aws_iam_1f54b5e8 = _LazyImport("aws_cdk.aws_iam")
+    _aws_iam_632e20f6 = _LazyImport("aws_cdk.interfaces.aws_iam")
     _aws_kms_ff87d74a = _LazyImport("aws_cdk.aws_kms")
     _aws_lambda_b8f2f472 = _LazyImport("aws_cdk.aws_lambda")
     _aws_s3_01158f40 = _LazyImport("aws_cdk.aws_s3")
@@ -4867,6 +4994,7 @@ class CodeBuildAction(
         execute_batch_build: typing.Optional[builtins.bool] = None,
         extra_inputs: typing.Optional[typing.Sequence["_aws_codepipeline_decee548.Artifact"]] = None,
         outputs: typing.Optional[typing.Sequence["_aws_codepipeline_decee548.Artifact"]] = None,
+        service_role_override: typing.Optional['_IRoleRef_IGrantable'] = None,
         type: typing.Optional["CodeBuildActionType"] = None,
         role: typing.Optional["_aws_iam_1f54b5e8.IRole"] = None,
         action_name: builtins.str,
@@ -4882,6 +5010,7 @@ class CodeBuildAction(
         :param execute_batch_build: Trigger a batch build. Enabling this will enable batch builds on the CodeBuild project. Default: false
         :param extra_inputs: The list of additional input Artifacts for this action. The directories the additional inputs will be available at are available during the project's build in the CODEBUILD_SRC_DIR_ environment variables. The project's build always starts in the directory with the primary input artifact checked out, the one pointed to by the ``input`` property. For more information, see https://docs.aws.amazon.com/codebuild/latest/userguide/sample-multi-in-out.html .
         :param outputs: The list of output Artifacts for this action. **Note**: if you specify more than one output Artifact here, you cannot use the primary 'artifacts' section of the buildspec; you have to use the 'secondary-artifacts' section instead. See https://docs.aws.amazon.com/codebuild/latest/userguide/sample-multi-in-out.html for details. Default: the action will not have any outputs
+        :param service_role_override: A service role to use for this CodeBuild action, overriding the CodeBuild project's default service role for builds triggered by this pipeline action. Maps to the CodePipeline ``ServiceRoleArnOverride`` action configuration property. The role must be in the same account as the CodeBuild project, and its trust policy must allow ``codebuild.amazonaws.com`` to assume it. A role from another stack in the pipeline's account and region must be imported into the pipeline's stack with ``Role.fromRoleArn()``, or synthesis fails with a cyclic reference between the stacks. CDK grants ``iam:PassRole`` on this role, limited to CodeBuild, to the role the action runs as: the action's ``role`` if you set one, the role CDK creates for the action (in the project's account for a cross-account action), or the pipeline role when ``usePipelineRoleForActions`` is set. The identity that deploys the pipeline (for CDK, the CloudFormation execution role) must also have ``iam:PassRole`` on this role. CDK grants this role access to the pipeline artifact bucket the action uses, and its KMS key: read, or read/write if the action has outputs. For a cross-region action that is the replication bucket in the action's region. A role imported with ``mutable: false`` gets no statement in its own policy: CDK then grants it through the bucket's resource policy only if the role is in another account or was imported with ``addGrantsToResources: true``, so otherwise grant it the bucket yourself. CDK grants nothing else to this role, and this action stops granting the project's role access to the artifact bucket, source connections, CodeCommit repositories and environment variable secrets. Grant this role everything else the build needs. CodeBuild encrypts build outputs with the project's encryption key. If the project has no ``encryptionKey`` of its own and the artifact bucket uses a customer-managed KMS key in the project's account and region, CDK still sets that key on the project (for a project defined in CDK) and grants the project's role encrypt/decrypt on it. If the project has its own ``encryptionKey``, grant this role access to that key too. Default: - no override; the CodeBuild project's default service role is used
         :param type: The type of the action that determines its CodePipeline Category - Build, or Test. Default: CodeBuildActionType.BUILD
         :param role: The Role in which context's this Action will be executing in. The Pipeline's Role will assume this Role (the required permissions for that will be granted automatically) right before executing this Action. This Action will be passed into your ``IAction.bind`` method in the ``ActionBindOptions.role`` property. Default: a new Role will be generated
         :param action_name: The physical, human-readable name of the Action. Note that Action names must be unique within a single Stage.
@@ -4897,6 +5026,7 @@ class CodeBuildAction(
             execute_batch_build=execute_batch_build,
             extra_inputs=extra_inputs,
             outputs=outputs,
+            service_role_override=service_role_override,
             type=type,
             role=role,
             action_name=action_name,
@@ -4965,6 +5095,7 @@ class CodeBuildAction(
         "execute_batch_build": "executeBatchBuild",
         "extra_inputs": "extraInputs",
         "outputs": "outputs",
+        "service_role_override": "serviceRoleOverride",
         "type": "type",
     },
 )
@@ -4984,6 +5115,7 @@ class CodeBuildActionProps(_aws_codepipeline_decee548.CommonAwsActionProps):
         execute_batch_build: typing.Optional[builtins.bool] = None,
         extra_inputs: typing.Optional[typing.Sequence["_aws_codepipeline_decee548.Artifact"]] = None,
         outputs: typing.Optional[typing.Sequence["_aws_codepipeline_decee548.Artifact"]] = None,
+        service_role_override: typing.Optional['_IRoleRef_IGrantable'] = None,
         type: typing.Optional["CodeBuildActionType"] = None,
     ) -> None:
         '''Construction properties of the ``CodeBuildAction CodeBuild build CodePipeline action``.
@@ -5000,6 +5132,7 @@ class CodeBuildActionProps(_aws_codepipeline_decee548.CommonAwsActionProps):
         :param execute_batch_build: Trigger a batch build. Enabling this will enable batch builds on the CodeBuild project. Default: false
         :param extra_inputs: The list of additional input Artifacts for this action. The directories the additional inputs will be available at are available during the project's build in the CODEBUILD_SRC_DIR_ environment variables. The project's build always starts in the directory with the primary input artifact checked out, the one pointed to by the ``input`` property. For more information, see https://docs.aws.amazon.com/codebuild/latest/userguide/sample-multi-in-out.html .
         :param outputs: The list of output Artifacts for this action. **Note**: if you specify more than one output Artifact here, you cannot use the primary 'artifacts' section of the buildspec; you have to use the 'secondary-artifacts' section instead. See https://docs.aws.amazon.com/codebuild/latest/userguide/sample-multi-in-out.html for details. Default: the action will not have any outputs
+        :param service_role_override: A service role to use for this CodeBuild action, overriding the CodeBuild project's default service role for builds triggered by this pipeline action. Maps to the CodePipeline ``ServiceRoleArnOverride`` action configuration property. The role must be in the same account as the CodeBuild project, and its trust policy must allow ``codebuild.amazonaws.com`` to assume it. A role from another stack in the pipeline's account and region must be imported into the pipeline's stack with ``Role.fromRoleArn()``, or synthesis fails with a cyclic reference between the stacks. CDK grants ``iam:PassRole`` on this role, limited to CodeBuild, to the role the action runs as: the action's ``role`` if you set one, the role CDK creates for the action (in the project's account for a cross-account action), or the pipeline role when ``usePipelineRoleForActions`` is set. The identity that deploys the pipeline (for CDK, the CloudFormation execution role) must also have ``iam:PassRole`` on this role. CDK grants this role access to the pipeline artifact bucket the action uses, and its KMS key: read, or read/write if the action has outputs. For a cross-region action that is the replication bucket in the action's region. A role imported with ``mutable: false`` gets no statement in its own policy: CDK then grants it through the bucket's resource policy only if the role is in another account or was imported with ``addGrantsToResources: true``, so otherwise grant it the bucket yourself. CDK grants nothing else to this role, and this action stops granting the project's role access to the artifact bucket, source connections, CodeCommit repositories and environment variable secrets. Grant this role everything else the build needs. CodeBuild encrypts build outputs with the project's encryption key. If the project has no ``encryptionKey`` of its own and the artifact bucket uses a customer-managed KMS key in the project's account and region, CDK still sets that key on the project (for a project defined in CDK) and grants the project's role encrypt/decrypt on it. If the project has its own ``encryptionKey``, grant this role access to that key too. Default: - no override; the CodeBuild project's default service role is used
         :param type: The type of the action that determines its CodePipeline Category - Build, or Test. Default: CodeBuildActionType.BUILD
 
         :exampleMetadata: infused
@@ -5073,6 +5206,7 @@ class CodeBuildActionProps(_aws_codepipeline_decee548.CommonAwsActionProps):
             check_type(argname="argument execute_batch_build", value=execute_batch_build, expected_type=type_hints["execute_batch_build"])
             check_type(argname="argument extra_inputs", value=extra_inputs, expected_type=type_hints["extra_inputs"])
             check_type(argname="argument outputs", value=outputs, expected_type=type_hints["outputs"])
+            check_type(argname="argument service_role_override", value=service_role_override, expected_type=type_hints["service_role_override"])
             check_type(argname="argument type", value=type, expected_type=type_hints["type"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "action_name": action_name,
@@ -5097,6 +5231,8 @@ class CodeBuildActionProps(_aws_codepipeline_decee548.CommonAwsActionProps):
             self._values["extra_inputs"] = extra_inputs
         if outputs is not None:
             self._values["outputs"] = outputs
+        if service_role_override is not None:
+            self._values["service_role_override"] = service_role_override
         if type is not None:
             self._values["type"] = type
 
@@ -5245,6 +5381,45 @@ class CodeBuildActionProps(_aws_codepipeline_decee548.CommonAwsActionProps):
         '''
         result = self._values.get("outputs")
         return typing.cast(typing.Optional[typing.List["_aws_codepipeline_decee548.Artifact"]], result)
+
+    @builtins.property
+    def service_role_override(self) -> typing.Optional['_IRoleRef_IGrantable']:
+        '''A service role to use for this CodeBuild action, overriding the CodeBuild project's default service role for builds triggered by this pipeline action.
+
+        Maps to the CodePipeline ``ServiceRoleArnOverride`` action configuration property.
+        The role must be in the same account as the CodeBuild project, and its trust
+        policy must allow ``codebuild.amazonaws.com`` to assume it. A role from another stack
+        in the pipeline's account and region must be imported into the pipeline's stack with
+        ``Role.fromRoleArn()``, or synthesis fails with a cyclic reference between the stacks.
+
+        CDK grants ``iam:PassRole`` on this role, limited to CodeBuild, to the role the
+        action runs as: the action's ``role`` if you set one, the role CDK creates for the
+        action (in the project's account for a cross-account action), or the pipeline role
+        when ``usePipelineRoleForActions`` is set. The identity that deploys the pipeline (for
+        CDK, the CloudFormation execution role) must also have ``iam:PassRole`` on this role.
+
+        CDK grants this role access to the pipeline artifact bucket the action uses, and
+        its KMS key: read, or read/write if the action has outputs. For a cross-region
+        action that is the replication bucket in the action's region. A role imported with
+        ``mutable: false`` gets no statement in its own policy: CDK then grants it through the
+        bucket's resource policy only if the role is in another account or was imported with
+        ``addGrantsToResources: true``, so otherwise grant it the bucket yourself. CDK grants
+        nothing else to this role, and this action stops granting the project's role access to the
+        artifact bucket, source connections, CodeCommit repositories and environment
+        variable secrets. Grant this role everything else the build needs.
+
+        CodeBuild encrypts build outputs with the project's encryption key. If the project
+        has no ``encryptionKey`` of its own and the artifact bucket uses a customer-managed KMS
+        key in the project's account and region, CDK still sets that key on the project (for
+        a project defined in CDK) and grants the project's role encrypt/decrypt on it. If the project has its own
+        ``encryptionKey``, grant this role access to that key too.
+
+        :default: - no override; the CodeBuild project's default service role is used
+
+        :see: https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CodeBuild.html
+        '''
+        result = self._values.get("service_role_override")
+        return typing.cast(typing.Optional['_IRoleRef_IGrantable'], result)
 
     @builtins.property
     def type(self) -> typing.Optional["CodeBuildActionType"]:
@@ -15819,6 +15994,7 @@ def _typecheckingstub__77e2968aa8c207047e7717dfdcae9aa86248f595b422de9a8766f1905
     execute_batch_build: typing.Optional[builtins.bool] = None,
     extra_inputs: typing.Optional[typing.Sequence[_aws_codepipeline_decee548.Artifact]] = None,
     outputs: typing.Optional[typing.Sequence[_aws_codepipeline_decee548.Artifact]] = None,
+    service_role_override: typing.Optional['_IRoleRef_IGrantable'] = None,
     type: typing.Optional[CodeBuildActionType] = None,
 ) -> None:
     """Type checking stubs"""
@@ -16678,5 +16854,8 @@ def _typecheckingstub__f767a7af4c7a4c7e8b968b8d74d0bedaa20760581e9bc35fda6834632
     """Type checking stubs"""
     pass
 
-for cls in [ICustomEventRule, IJenkinsProvider]:
+class _IRoleRef_IGrantable(_aws_iam_632e20f6.IRoleRef, _aws_iam_1f54b5e8.IGrantable, typing_extensions.Protocol):
+    pass
+
+for cls in [ICustomEventRule, IJenkinsProvider, _IRoleRef_IGrantable]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

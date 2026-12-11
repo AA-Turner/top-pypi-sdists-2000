@@ -20,8 +20,10 @@ from typing import Any, Callable, Dict, List
 
 import pytest
 
+from playwright._impl.utils.tasks import fire_and_forget
 from playwright.async_api import Error, JSHandle, Page
 from tests.server import Server, TestServerRequest
+from tests.utils import TARGET_CLOSED_ERROR_MESSAGE
 
 
 async def poll_until_equal(
@@ -231,10 +233,7 @@ async def test_EF_014_should_throw_for_duplicate_registrations(page: Page) -> No
     await page.expose_function("foo", lambda: None)
     with pytest.raises(Error) as exc_info:
         await page.expose_function("foo", lambda: None)
-    assert (
-        'Page.expose_function: Function "foo" has been already registered'
-        in exc_info.value.message
-    )
+    assert 'Function "foo" has been already registered' in exc_info.value.message
 
 
 async def test_EF_015_should_work_with_set_content(page: Page, server: Server) -> None:
@@ -316,3 +315,15 @@ async def test_EF_021_expose_binding_should_work_in_parallel(page: Page) -> None
             window.bar();
         }"""
     )
+
+
+async def test_EF_029_should_not_crash_when_the_page_closes_during_expose_binding(
+    page: Page,
+) -> None:
+    exposed = asyncio.ensure_future(page.expose_binding("foo", lambda source: None))
+    fire_and_forget(page.evaluate("() => window.close()"))
+    # The binding is either installed before the page closes, or the call fails.
+    try:
+        await exposed
+    except Error as error:
+        assert TARGET_CLOSED_ERROR_MESSAGE in error.message

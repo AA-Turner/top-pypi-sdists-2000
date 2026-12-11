@@ -158,18 +158,12 @@ class IAwsLogSourceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AwsLogSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AwsLogSource.'''
 
     @builtins.property
     @jsii.member(jsii_name="awsLogSourceRef")
     def aws_log_source_ref(self) -> "AwsLogSourceReference":
-        '''(experimental) A reference to a AwsLogSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AwsLogSource resource.'''
         ...
 
 
@@ -177,20 +171,14 @@ class _IAwsLogSourceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AwsLogSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AwsLogSource.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_securitylake.IAwsLogSourceRef"
 
     @builtins.property
     @jsii.member(jsii_name="awsLogSourceRef")
     def aws_log_source_ref(self) -> "AwsLogSourceReference":
-        '''(experimental) A reference to a AwsLogSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AwsLogSource resource.'''
         return typing.cast("AwsLogSourceReference", jsii.get(self, "awsLogSourceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -203,18 +191,12 @@ class IDataLakeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataLake.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataLake.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataLakeRef")
     def data_lake_ref(self) -> "DataLakeReference":
-        '''(experimental) A reference to a DataLake resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataLake resource.'''
         ...
 
 
@@ -222,20 +204,14 @@ class _IDataLakeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataLake.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataLake.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_securitylake.IDataLakeRef"
 
     @builtins.property
     @jsii.member(jsii_name="dataLakeRef")
     def data_lake_ref(self) -> "DataLakeReference":
-        '''(experimental) A reference to a DataLake resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataLake resource.'''
         return typing.cast("DataLakeReference", jsii.get(self, "dataLakeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -250,18 +226,12 @@ class ISubscriberNotificationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SubscriberNotification.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SubscriberNotification.'''
 
     @builtins.property
     @jsii.member(jsii_name="subscriberNotificationRef")
     def subscriber_notification_ref(self) -> "SubscriberNotificationReference":
-        '''(experimental) A reference to a SubscriberNotification resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SubscriberNotification resource.'''
         ...
 
 
@@ -269,20 +239,14 @@ class _ISubscriberNotificationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SubscriberNotification.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SubscriberNotification.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_securitylake.ISubscriberNotificationRef"
 
     @builtins.property
     @jsii.member(jsii_name="subscriberNotificationRef")
     def subscriber_notification_ref(self) -> "SubscriberNotificationReference":
-        '''(experimental) A reference to a SubscriberNotification resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SubscriberNotification resource.'''
         return typing.cast("SubscriberNotificationReference", jsii.get(self, "subscriberNotificationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -295,18 +259,12 @@ class ISubscriberRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Subscriber.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Subscriber.'''
 
     @builtins.property
     @jsii.member(jsii_name="subscriberRef")
     def subscriber_ref(self) -> "SubscriberReference":
-        '''(experimental) A reference to a Subscriber resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Subscriber resource.'''
         ...
 
 
@@ -314,20 +272,14 @@ class _ISubscriberRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Subscriber.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Subscriber.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_securitylake.ISubscriberRef"
 
     @builtins.property
     @jsii.member(jsii_name="subscriberRef")
     def subscriber_ref(self) -> "SubscriberReference":
-        '''(experimental) A reference to a Subscriber resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Subscriber resource.'''
         return typing.cast("SubscriberReference", jsii.get(self, "subscriberRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

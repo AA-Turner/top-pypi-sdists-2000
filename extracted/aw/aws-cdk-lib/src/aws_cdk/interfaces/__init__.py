@@ -180,9 +180,11 @@ __all__ = [
     "aws_aiops",
     "aws_amazonmq",
     "aws_amplify",
+    "aws_amplifygen3",
     "aws_amplifyuibuilder",
     "aws_apigateway",
     "aws_apigatewayv2",
+    "aws_apiportal",
     "aws_appconfig",
     "aws_appfabric",
     "aws_appflow",
@@ -198,6 +200,7 @@ __all__ = [
     "aws_aps",
     "aws_arcregionswitch",
     "aws_arczonalshift",
+    "aws_assurance",
     "aws_athena",
     "aws_auditmanager",
     "aws_autoscaling",
@@ -226,6 +229,7 @@ __all__ = [
     "aws_cleanrooms",
     "aws_cleanroomsml",
     "aws_cloud9",
+    "aws_cloudextensions",
     "aws_cloudformation",
     "aws_cloudfront",
     "aws_cloudhsm",
@@ -250,6 +254,7 @@ __all__ = [
     "aws_connectcampaigns",
     "aws_connectcampaignsv2",
     "aws_controltower",
+    "aws_credentialbroker",
     "aws_cur",
     "aws_customerprofiles",
     "aws_databrew",
@@ -280,6 +285,7 @@ __all__ = [
     "aws_elasticache",
     "aws_elasticbeanstalk",
     "aws_elasticloadbalancing",
+    "aws_elasticloadbalancingproxy",
     "aws_elasticloadbalancingv2",
     "aws_elasticsearch",
     "aws_elementalinference",
@@ -385,6 +391,7 @@ __all__ = [
     "aws_odb",
     "aws_omics",
     "aws_opensearch",
+    "aws_opensearchmemory",
     "aws_opensearchserverless",
     "aws_opensearchservice",
     "aws_opsworks",
@@ -502,9 +509,11 @@ if typing.TYPE_CHECKING:
     from . import aws_aiops as aws_aiops
     from . import aws_amazonmq as aws_amazonmq
     from . import aws_amplify as aws_amplify
+    from . import aws_amplifygen3 as aws_amplifygen3
     from . import aws_amplifyuibuilder as aws_amplifyuibuilder
     from . import aws_apigateway as aws_apigateway
     from . import aws_apigatewayv2 as aws_apigatewayv2
+    from . import aws_apiportal as aws_apiportal
     from . import aws_appconfig as aws_appconfig
     from . import aws_appfabric as aws_appfabric
     from . import aws_appflow as aws_appflow
@@ -520,6 +529,7 @@ if typing.TYPE_CHECKING:
     from . import aws_aps as aws_aps
     from . import aws_arcregionswitch as aws_arcregionswitch
     from . import aws_arczonalshift as aws_arczonalshift
+    from . import aws_assurance as aws_assurance
     from . import aws_athena as aws_athena
     from . import aws_auditmanager as aws_auditmanager
     from . import aws_autoscaling as aws_autoscaling
@@ -548,6 +558,7 @@ if typing.TYPE_CHECKING:
     from . import aws_cleanrooms as aws_cleanrooms
     from . import aws_cleanroomsml as aws_cleanroomsml
     from . import aws_cloud9 as aws_cloud9
+    from . import aws_cloudextensions as aws_cloudextensions
     from . import aws_cloudformation as aws_cloudformation
     from . import aws_cloudfront as aws_cloudfront
     from . import aws_cloudhsm as aws_cloudhsm
@@ -572,6 +583,7 @@ if typing.TYPE_CHECKING:
     from . import aws_connectcampaigns as aws_connectcampaigns
     from . import aws_connectcampaignsv2 as aws_connectcampaignsv2
     from . import aws_controltower as aws_controltower
+    from . import aws_credentialbroker as aws_credentialbroker
     from . import aws_cur as aws_cur
     from . import aws_customerprofiles as aws_customerprofiles
     from . import aws_databrew as aws_databrew
@@ -602,6 +614,7 @@ if typing.TYPE_CHECKING:
     from . import aws_elasticache as aws_elasticache
     from . import aws_elasticbeanstalk as aws_elasticbeanstalk
     from . import aws_elasticloadbalancing as aws_elasticloadbalancing
+    from . import aws_elasticloadbalancingproxy as aws_elasticloadbalancingproxy
     from . import aws_elasticloadbalancingv2 as aws_elasticloadbalancingv2
     from . import aws_elasticsearch as aws_elasticsearch
     from . import aws_elementalinference as aws_elementalinference
@@ -707,6 +720,7 @@ if typing.TYPE_CHECKING:
     from . import aws_odb as aws_odb
     from . import aws_omics as aws_omics
     from . import aws_opensearch as aws_opensearch
+    from . import aws_opensearchmemory as aws_opensearchmemory
     from . import aws_opensearchserverless as aws_opensearchserverless
     from . import aws_opensearchservice as aws_opensearchservice
     from . import aws_opsworks as aws_opsworks
@@ -822,9 +836,11 @@ _SUBMODULES = {
     "aws_aiops",
     "aws_amazonmq",
     "aws_amplify",
+    "aws_amplifygen3",
     "aws_amplifyuibuilder",
     "aws_apigateway",
     "aws_apigatewayv2",
+    "aws_apiportal",
     "aws_appconfig",
     "aws_appfabric",
     "aws_appflow",
@@ -840,6 +856,7 @@ _SUBMODULES = {
     "aws_aps",
     "aws_arcregionswitch",
     "aws_arczonalshift",
+    "aws_assurance",
     "aws_athena",
     "aws_auditmanager",
     "aws_autoscaling",
@@ -868,6 +885,7 @@ _SUBMODULES = {
     "aws_cleanrooms",
     "aws_cleanroomsml",
     "aws_cloud9",
+    "aws_cloudextensions",
     "aws_cloudformation",
     "aws_cloudfront",
     "aws_cloudhsm",
@@ -892,6 +910,7 @@ _SUBMODULES = {
     "aws_connectcampaigns",
     "aws_connectcampaignsv2",
     "aws_controltower",
+    "aws_credentialbroker",
     "aws_cur",
     "aws_customerprofiles",
     "aws_databrew",
@@ -922,6 +941,7 @@ _SUBMODULES = {
     "aws_elasticache",
     "aws_elasticbeanstalk",
     "aws_elasticloadbalancing",
+    "aws_elasticloadbalancingproxy",
     "aws_elasticloadbalancingv2",
     "aws_elasticsearch",
     "aws_elementalinference",
@@ -1027,6 +1047,7 @@ _SUBMODULES = {
     "aws_odb",
     "aws_omics",
     "aws_opensearch",
+    "aws_opensearchmemory",
     "aws_opensearchserverless",
     "aws_opensearchservice",
     "aws_opsworks",

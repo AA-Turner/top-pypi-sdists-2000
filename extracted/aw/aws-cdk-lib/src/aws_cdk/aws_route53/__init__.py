@@ -1795,8 +1795,10 @@ class CfnHealthCheck(
                 ),
                 child_health_checks=["childHealthChecks"],
                 enable_sni=False,
+                endpoint_type="endpointType",
                 failure_threshold=123,
                 fully_qualified_domain_name="fullyQualifiedDomainName",
+                health_check_source_id="healthCheckSourceId",
                 health_threshold=123,
                 insufficient_data_health_status="insufficientDataHealthStatus",
                 inverted=False,
@@ -2053,8 +2055,10 @@ class CfnHealthCheck(
             "alarm_identifier": "alarmIdentifier",
             "child_health_checks": "childHealthChecks",
             "enable_sni": "enableSni",
+            "endpoint_type": "endpointType",
             "failure_threshold": "failureThreshold",
             "fully_qualified_domain_name": "fullyQualifiedDomainName",
+            "health_check_source_id": "healthCheckSourceId",
             "health_threshold": "healthThreshold",
             "insufficient_data_health_status": "insufficientDataHealthStatus",
             "inverted": "inverted",
@@ -2076,8 +2080,10 @@ class CfnHealthCheck(
             alarm_identifier: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnHealthCheck.AlarmIdentifierProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             child_health_checks: typing.Optional[typing.Sequence[builtins.str]] = None,
             enable_sni: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            endpoint_type: typing.Optional[builtins.str] = None,
             failure_threshold: typing.Optional[jsii.Number] = None,
             fully_qualified_domain_name: typing.Optional[builtins.str] = None,
+            health_check_source_id: typing.Optional[builtins.str] = None,
             health_threshold: typing.Optional[jsii.Number] = None,
             insufficient_data_health_status: typing.Optional[builtins.str] = None,
             inverted: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
@@ -2096,8 +2102,10 @@ class CfnHealthCheck(
             :param alarm_identifier: A complex type that identifies the CloudWatch alarm that you want Amazon Route 53 health checkers to use to determine whether the specified health check is healthy.
             :param child_health_checks: (CALCULATED Health Checks Only) A complex type that contains one ``ChildHealthCheck`` element for each health check that you want to associate with a ``CALCULATED`` health check.
             :param enable_sni: Specify whether you want Amazon Route 53 to send the value of ``FullyQualifiedDomainName`` to the endpoint in the ``client_hello`` message during TLS negotiation. This allows the endpoint to respond to ``HTTPS`` health check requests with the applicable SSL/TLS certificate. Some endpoints require that ``HTTPS`` requests include the host name in the ``client_hello`` message. If you don't enable SNI, the status of the health check will be ``SSL alert handshake_failure`` . A health check can also have that status for other reasons. If SNI is enabled and you're still getting the error, check the SSL/TLS configuration on your endpoint and confirm that your certificate is valid. The SSL/TLS certificate on your endpoint includes a domain name in the ``Common Name`` field and possibly several more in the ``Subject Alternative Names`` field. One of the domain names in the certificate should match the value that you specify for ``FullyQualifiedDomainName`` . If the endpoint responds to the ``client_hello`` message with a certificate that does not include the domain name that you specified in ``FullyQualifiedDomainName`` , a health checker will retry the handshake. In the second attempt, the health checker will omit ``FullyQualifiedDomainName`` from the ``client_hello`` message.
+            :param endpoint_type: Whether the health check targets a public endpoint or a private endpoint inside a VPC. Defaults to PUBLIC. Adding this property to an existing health check's template replaces the health check; leave it unset for existing public health checks.
             :param failure_threshold: The number of consecutive health checks that an endpoint must pass or fail for Amazon Route 53 to change the current status of the endpoint from unhealthy to healthy or vice versa. For more information, see `How Amazon Route 53 Determines Whether an Endpoint Is Healthy <https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html>`_ in the *Amazon Route 53 Developer Guide* . ``FailureThreshold`` is not supported when you specify a value for ``Type`` of ``RECOVERY_CONTROL`` . Otherwise, if you don't specify a value for ``FailureThreshold`` , the default value is three health checks.
             :param fully_qualified_domain_name: Amazon Route 53 behavior depends on whether you specify a value for ``IPAddress`` . *If you specify a value for* ``IPAddress`` : Amazon Route 53 sends health check requests to the specified IPv4 or IPv6 address and passes the value of ``FullyQualifiedDomainName`` in the ``Host`` header for all health checks except TCP health checks. This is typically the fully qualified DNS name of the endpoint on which you want Route 53 to perform health checks. When Route 53 checks the health of an endpoint, here is how it constructs the ``Host`` header: - If you specify a value of ``80`` for ``Port`` and ``HTTP`` or ``HTTP_STR_MATCH`` for ``Type`` , Route 53 passes the value of ``FullyQualifiedDomainName`` to the endpoint in the Host header. - If you specify a value of ``443`` for ``Port`` and ``HTTPS`` or ``HTTPS_STR_MATCH`` for ``Type`` , Route 53 passes the value of ``FullyQualifiedDomainName`` to the endpoint in the ``Host`` header. - If you specify another value for ``Port`` and any value except ``TCP`` for ``Type`` , Route 53 passes ``FullyQualifiedDomainName:Port`` to the endpoint in the ``Host`` header. If you don't specify a value for ``FullyQualifiedDomainName`` , Route 53 substitutes the value of ``IPAddress`` in the ``Host`` header in each of the preceding cases. *If you don't specify a value for ``IPAddress``* : Route 53 sends a DNS request to the domain that you specify for ``FullyQualifiedDomainName`` at the interval that you specify for ``RequestInterval`` . Using an IPv4 address that DNS returns, Route 53 then checks the health of the endpoint. .. epigraph:: If you don't specify a value for ``IPAddress`` , Route 53 uses only IPv4 to send health checks to the endpoint. If there's no record with a type of A for the name that you specify for ``FullyQualifiedDomainName`` , the health check fails with a "DNS resolution failed" error. If you want to check the health of multiple records that have the same name and type, such as multiple weighted records, and if you choose to specify the endpoint only by ``FullyQualifiedDomainName`` , we recommend that you create a separate health check for each endpoint. For example, create a health check for each HTTP server that is serving content for www.example.com. For the value of ``FullyQualifiedDomainName`` , specify the domain name of the server (such as us-east-2-www.example.com), not the name of the records (www.example.com). .. epigraph:: In this configuration, if you create a health check for which the value of ``FullyQualifiedDomainName`` matches the name of the records and you then associate the health check with those records, health check results will be unpredictable. In addition, if the value that you specify for ``Type`` is ``HTTP`` , ``HTTPS`` , ``HTTP_STR_MATCH`` , or ``HTTPS_STR_MATCH`` , Route 53 passes the value of ``FullyQualifiedDomainName`` in the ``Host`` header, as it does when you specify a value for ``IPAddress`` . If the value of ``Type`` is ``TCP`` , Route 53 doesn't pass a ``Host`` header.
+            :param health_check_source_id: The ID of the health check source that Route 53 uses to reach a private endpoint. Required when EndpointType is PRIVATE.
             :param health_threshold: The number of child health checks that are associated with a ``CALCULATED`` health check that Amazon Route 53 must consider healthy for the ``CALCULATED`` health check to be considered healthy. To specify the child health checks that you want to associate with a ``CALCULATED`` health check, use the `ChildHealthChecks <https://docs.aws.amazon.com/Route53/latest/APIReference/API_UpdateHealthCheck.html#Route53-UpdateHealthCheck-request-ChildHealthChecks>`_ element. Note the following: - If you specify a number greater than the number of child health checks, Route 53 always considers this health check to be unhealthy. - If you specify ``0`` , Route 53 always considers this health check to be healthy.
             :param insufficient_data_health_status: When CloudWatch has insufficient data about the metric to determine the alarm state, the status that you want Amazon Route 53 to assign to the health check: - ``Healthy`` : Route 53 considers the health check to be healthy. - ``Unhealthy`` : Route 53 considers the health check to be unhealthy. - ``LastKnownStatus`` : Route 53 uses the status of the health check from the last time that CloudWatch had sufficient data to determine the alarm state. For new health checks that have no last known status, the default status for the health check is healthy.
             :param inverted: Specify whether you want Amazon Route 53 to invert the status of a health check, for example, to consider a health check unhealthy when it otherwise would be considered healthy.
@@ -2129,8 +2137,10 @@ class CfnHealthCheck(
                     ),
                     child_health_checks=["childHealthChecks"],
                     enable_sni=False,
+                    endpoint_type="endpointType",
                     failure_threshold=123,
                     fully_qualified_domain_name="fullyQualifiedDomainName",
+                    health_check_source_id="healthCheckSourceId",
                     health_threshold=123,
                     insufficient_data_health_status="insufficientDataHealthStatus",
                     inverted=False,
@@ -2150,8 +2160,10 @@ class CfnHealthCheck(
                 check_type(argname="argument alarm_identifier", value=alarm_identifier, expected_type=type_hints["alarm_identifier"])
                 check_type(argname="argument child_health_checks", value=child_health_checks, expected_type=type_hints["child_health_checks"])
                 check_type(argname="argument enable_sni", value=enable_sni, expected_type=type_hints["enable_sni"])
+                check_type(argname="argument endpoint_type", value=endpoint_type, expected_type=type_hints["endpoint_type"])
                 check_type(argname="argument failure_threshold", value=failure_threshold, expected_type=type_hints["failure_threshold"])
                 check_type(argname="argument fully_qualified_domain_name", value=fully_qualified_domain_name, expected_type=type_hints["fully_qualified_domain_name"])
+                check_type(argname="argument health_check_source_id", value=health_check_source_id, expected_type=type_hints["health_check_source_id"])
                 check_type(argname="argument health_threshold", value=health_threshold, expected_type=type_hints["health_threshold"])
                 check_type(argname="argument insufficient_data_health_status", value=insufficient_data_health_status, expected_type=type_hints["insufficient_data_health_status"])
                 check_type(argname="argument inverted", value=inverted, expected_type=type_hints["inverted"])
@@ -2172,10 +2184,14 @@ class CfnHealthCheck(
                 self._values["child_health_checks"] = child_health_checks
             if enable_sni is not None:
                 self._values["enable_sni"] = enable_sni
+            if endpoint_type is not None:
+                self._values["endpoint_type"] = endpoint_type
             if failure_threshold is not None:
                 self._values["failure_threshold"] = failure_threshold
             if fully_qualified_domain_name is not None:
                 self._values["fully_qualified_domain_name"] = fully_qualified_domain_name
+            if health_check_source_id is not None:
+                self._values["health_check_source_id"] = health_check_source_id
             if health_threshold is not None:
                 self._values["health_threshold"] = health_threshold
             if insufficient_data_health_status is not None:
@@ -2277,6 +2293,17 @@ class CfnHealthCheck(
             return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
 
         @builtins.property
+        def endpoint_type(self) -> typing.Optional[builtins.str]:
+            '''Whether the health check targets a public endpoint or a private endpoint inside a VPC.
+
+            Defaults to PUBLIC. Adding this property to an existing health check's template replaces the health check; leave it unset for existing public health checks.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-healthcheck-healthcheckconfig.html#cfn-route53-healthcheck-healthcheckconfig-endpointtype
+            '''
+            result = self._values.get("endpoint_type")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
         def failure_threshold(self) -> typing.Optional[jsii.Number]:
             '''The number of consecutive health checks that an endpoint must pass or fail for Amazon Route 53 to change the current status of the endpoint from unhealthy to healthy or vice versa.
 
@@ -2324,6 +2351,17 @@ class CfnHealthCheck(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-healthcheck-healthcheckconfig.html#cfn-route53-healthcheck-healthcheckconfig-fullyqualifieddomainname
             '''
             result = self._values.get("fully_qualified_domain_name")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def health_check_source_id(self) -> typing.Optional[builtins.str]:
+            '''The ID of the health check source that Route 53 uses to reach a private endpoint.
+
+            Required when EndpointType is PRIVATE.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-healthcheck-healthcheckconfig.html#cfn-route53-healthcheck-healthcheckconfig-healthchecksourceid
+            '''
+            result = self._values.get("health_check_source_id")
             return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
@@ -2614,8 +2652,10 @@ class CfnHealthCheckProps:
                     ),
                     child_health_checks=["childHealthChecks"],
                     enable_sni=False,
+                    endpoint_type="endpointType",
                     failure_threshold=123,
                     fully_qualified_domain_name="fullyQualifiedDomainName",
+                    health_check_source_id="healthCheckSourceId",
                     health_threshold=123,
                     insufficient_data_health_status="insufficientDataHealthStatus",
                     inverted=False,
@@ -3207,10 +3247,20 @@ class CfnHostedZone(
         cfn_hosted_zone = route53.CfnHostedZone(self, "MyCfnHostedZone",
             delegation_set_id="delegationSetId",
             hosted_zone_config=route53.CfnHostedZone.HostedZoneConfigProperty(
-                comment="comment"
+                comment="comment",
+                hosted_zone_tier="hostedZoneTier"
             ),
             hosted_zone_features=route53.CfnHostedZone.HostedZoneFeaturesProperty(
-                enable_accelerated_recovery=False
+                change_guardrails=[route53.CfnHostedZone.ChangeGuardrailProperty(
+                    name="name",
+                    status="status"
+                )],
+                change_history=route53.CfnHostedZone.ChangeHistoryProperty(
+                    retention_starts_at="retentionStartsAt",
+                    status="status"
+                ),
+                enable_accelerated_recovery=False,
+                enable_public_dns_fallback=False
             ),
             hosted_zone_tags=[route53.CfnHostedZone.HostedZoneTagProperty(
                 key="key",
@@ -3324,6 +3374,16 @@ class CfnHostedZone(
     def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
         '''The CloudFormation resource type name for this resource class.'''
         return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrHostedZoneFeaturesChangeHistory")
+    def attr_hosted_zone_features_change_history(
+        self,
+    ) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''
+        :cloudformationAttribute: HostedZoneFeatures.ChangeHistory
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrHostedZoneFeaturesChangeHistory"))
 
     @builtins.property
     @jsii.member(jsii_name="attrId")
@@ -3483,17 +3543,161 @@ class CfnHostedZone(
         jsii.set(self, "vpcs", value)
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_route53.CfnHostedZone.ChangeGuardrailProperty",
+        jsii_struct_bases=[],
+        name_mapping={"name": "name", "status": "status"},
+    )
+    class ChangeGuardrailProperty:
+        def __init__(self, *, name: builtins.str, status: builtins.str) -> None:
+            '''
+            :param name: The name of the Change Guardrail.
+            :param status: The status of the Change Guardrail. ENABLED makes Route 53 block the corresponding destructive change; DISABLED turns the guardrail off.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-changeguardrail.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_route53 as route53
+                
+                change_guardrail_property = route53.CfnHostedZone.ChangeGuardrailProperty(
+                    name="name",
+                    status="status"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__33b43a8d700c8e226734c352eb2aa6173a8bd0d7d74a8b14fb45d51f3ba0619d)
+                check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+                check_type(argname="argument status", value=status, expected_type=type_hints["status"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "name": name,
+                "status": status,
+            }
+
+        @builtins.property
+        def name(self) -> builtins.str:
+            '''The name of the Change Guardrail.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-changeguardrail.html#cfn-route53-hostedzone-changeguardrail-name
+            '''
+            result = self._values.get("name")
+            assert result is not None, "Required property 'name' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def status(self) -> builtins.str:
+            '''The status of the Change Guardrail.
+
+            ENABLED makes Route 53 block the corresponding destructive change; DISABLED turns the guardrail off.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-changeguardrail.html#cfn-route53-hostedzone-changeguardrail-status
+            '''
+            result = self._values.get("status")
+            assert result is not None, "Required property 'status' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ChangeGuardrailProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_route53.CfnHostedZone.ChangeHistoryProperty",
+        jsii_struct_bases=[],
+        name_mapping={"retention_starts_at": "retentionStartsAt", "status": "status"},
+    )
+    class ChangeHistoryProperty:
+        def __init__(
+            self,
+            *,
+            retention_starts_at: typing.Optional[builtins.str] = None,
+            status: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''
+            :param retention_starts_at: The earliest time the hosted zone's change history can be read from, as an ISO 8601 timestamp. Present only when Status is ENABLED.
+            :param status: Whether change history is enabled for the hosted zone.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-changehistory.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_route53 as route53
+                
+                change_history_property = route53.CfnHostedZone.ChangeHistoryProperty(
+                    retention_starts_at="retentionStartsAt",
+                    status="status"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__1cd97b557cc04dffd374aa599bf469c4c85b5c07f7b667135536acd744d89ec4)
+                check_type(argname="argument retention_starts_at", value=retention_starts_at, expected_type=type_hints["retention_starts_at"])
+                check_type(argname="argument status", value=status, expected_type=type_hints["status"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if retention_starts_at is not None:
+                self._values["retention_starts_at"] = retention_starts_at
+            if status is not None:
+                self._values["status"] = status
+
+        @builtins.property
+        def retention_starts_at(self) -> typing.Optional[builtins.str]:
+            '''The earliest time the hosted zone's change history can be read from, as an ISO 8601 timestamp.
+
+            Present only when Status is ENABLED.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-changehistory.html#cfn-route53-hostedzone-changehistory-retentionstartsat
+            '''
+            result = self._values.get("retention_starts_at")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def status(self) -> typing.Optional[builtins.str]:
+            '''Whether change history is enabled for the hosted zone.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-changehistory.html#cfn-route53-hostedzone-changehistory-status
+            '''
+            result = self._values.get("status")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ChangeHistoryProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_route53.CfnHostedZone.HostedZoneConfigProperty",
         jsii_struct_bases=[],
-        name_mapping={"comment": "comment"},
+        name_mapping={"comment": "comment", "hosted_zone_tier": "hostedZoneTier"},
     )
     class HostedZoneConfigProperty:
-        def __init__(self, *, comment: typing.Optional[builtins.str] = None) -> None:
+        def __init__(
+            self,
+            *,
+            comment: typing.Optional[builtins.str] = None,
+            hosted_zone_tier: typing.Optional[builtins.str] = None,
+        ) -> None:
             '''A complex type that contains an optional comment about your hosted zone.
 
             If you don't want to specify a comment, omit both the ``HostedZoneConfig`` and ``Comment`` elements.
 
             :param comment: Any comments that you want to include about the hosted zone.
+            :param hosted_zone_tier: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzoneconfig.html
             :exampleMetadata: fixture=_generated
@@ -3505,15 +3709,19 @@ class CfnHostedZone(
                 from aws_cdk import aws_route53 as route53
                 
                 hosted_zone_config_property = route53.CfnHostedZone.HostedZoneConfigProperty(
-                    comment="comment"
+                    comment="comment",
+                    hosted_zone_tier="hostedZoneTier"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__b9b576716f26dcf7d2edeb0bc854e42f45e229b4fdb03469e0a6e4aa92f0c562)
                 check_type(argname="argument comment", value=comment, expected_type=type_hints["comment"])
+                check_type(argname="argument hosted_zone_tier", value=hosted_zone_tier, expected_type=type_hints["hosted_zone_tier"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
             if comment is not None:
                 self._values["comment"] = comment
+            if hosted_zone_tier is not None:
+                self._values["hosted_zone_tier"] = hosted_zone_tier
 
         @builtins.property
         def comment(self) -> typing.Optional[builtins.str]:
@@ -3522,6 +3730,14 @@ class CfnHostedZone(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzoneconfig.html#cfn-route53-hostedzone-hostedzoneconfig-comment
             '''
             result = self._values.get("comment")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def hosted_zone_tier(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzoneconfig.html#cfn-route53-hostedzone-hostedzoneconfig-hostedzonetier
+            '''
+            result = self._values.get("hosted_zone_tier")
             return typing.cast(typing.Optional[builtins.str], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
@@ -3538,17 +3754,28 @@ class CfnHostedZone(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_route53.CfnHostedZone.HostedZoneFeaturesProperty",
         jsii_struct_bases=[],
-        name_mapping={"enable_accelerated_recovery": "enableAcceleratedRecovery"},
+        name_mapping={
+            "change_guardrails": "changeGuardrails",
+            "change_history": "changeHistory",
+            "enable_accelerated_recovery": "enableAcceleratedRecovery",
+            "enable_public_dns_fallback": "enablePublicDnsFallback",
+        },
     )
     class HostedZoneFeaturesProperty:
         def __init__(
             self,
             *,
+            change_guardrails: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnHostedZone.ChangeGuardrailProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            change_history: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnHostedZone.ChangeHistoryProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             enable_accelerated_recovery: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            enable_public_dns_fallback: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         ) -> None:
             '''Represents the features configuration for a hosted zone, including the status of various features and any associated failure reasons.
 
+            :param change_guardrails: 
+            :param change_history: 
             :param enable_accelerated_recovery: 
+            :param enable_public_dns_fallback: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzonefeatures.html
             :exampleMetadata: fixture=_generated
@@ -3560,15 +3787,53 @@ class CfnHostedZone(
                 from aws_cdk import aws_route53 as route53
                 
                 hosted_zone_features_property = route53.CfnHostedZone.HostedZoneFeaturesProperty(
-                    enable_accelerated_recovery=False
+                    change_guardrails=[route53.CfnHostedZone.ChangeGuardrailProperty(
+                        name="name",
+                        status="status"
+                    )],
+                    change_history=route53.CfnHostedZone.ChangeHistoryProperty(
+                        retention_starts_at="retentionStartsAt",
+                        status="status"
+                    ),
+                    enable_accelerated_recovery=False,
+                    enable_public_dns_fallback=False
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__65b7e3792574e39c38d03eccca85840878de51f8638bf7e3eefde06b18ec6134)
+                check_type(argname="argument change_guardrails", value=change_guardrails, expected_type=type_hints["change_guardrails"])
+                check_type(argname="argument change_history", value=change_history, expected_type=type_hints["change_history"])
                 check_type(argname="argument enable_accelerated_recovery", value=enable_accelerated_recovery, expected_type=type_hints["enable_accelerated_recovery"])
+                check_type(argname="argument enable_public_dns_fallback", value=enable_public_dns_fallback, expected_type=type_hints["enable_public_dns_fallback"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if change_guardrails is not None:
+                self._values["change_guardrails"] = change_guardrails
+            if change_history is not None:
+                self._values["change_history"] = change_history
             if enable_accelerated_recovery is not None:
                 self._values["enable_accelerated_recovery"] = enable_accelerated_recovery
+            if enable_public_dns_fallback is not None:
+                self._values["enable_public_dns_fallback"] = enable_public_dns_fallback
+
+        @builtins.property
+        def change_guardrails(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnHostedZone.ChangeGuardrailProperty"]]]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzonefeatures.html#cfn-route53-hostedzone-hostedzonefeatures-changeguardrails
+            '''
+            result = self._values.get("change_guardrails")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnHostedZone.ChangeGuardrailProperty"]]]], result)
+
+        @builtins.property
+        def change_history(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnHostedZone.ChangeHistoryProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzonefeatures.html#cfn-route53-hostedzone-hostedzonefeatures-changehistory
+            '''
+            result = self._values.get("change_history")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnHostedZone.ChangeHistoryProperty"]], result)
 
         @builtins.property
         def enable_accelerated_recovery(
@@ -3578,6 +3843,16 @@ class CfnHostedZone(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzonefeatures.html#cfn-route53-hostedzone-hostedzonefeatures-enableacceleratedrecovery
             '''
             result = self._values.get("enable_accelerated_recovery")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        @builtins.property
+        def enable_public_dns_fallback(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzonefeatures.html#cfn-route53-hostedzone-hostedzonefeatures-enablepublicdnsfallback
+            '''
+            result = self._values.get("enable_public_dns_fallback")
             return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
@@ -3844,10 +4119,20 @@ class CfnHostedZoneProps:
             cfn_hosted_zone_props = route53.CfnHostedZoneProps(
                 delegation_set_id="delegationSetId",
                 hosted_zone_config=route53.CfnHostedZone.HostedZoneConfigProperty(
-                    comment="comment"
+                    comment="comment",
+                    hosted_zone_tier="hostedZoneTier"
                 ),
                 hosted_zone_features=route53.CfnHostedZone.HostedZoneFeaturesProperty(
-                    enable_accelerated_recovery=False
+                    change_guardrails=[route53.CfnHostedZone.ChangeGuardrailProperty(
+                        name="name",
+                        status="status"
+                    )],
+                    change_history=route53.CfnHostedZone.ChangeHistoryProperty(
+                        retention_starts_at="retentionStartsAt",
+                        status="status"
+                    ),
+                    enable_accelerated_recovery=False,
+                    enable_public_dns_fallback=False
                 ),
                 hosted_zone_tags=[route53.CfnHostedZone.HostedZoneTagProperty(
                     key="key",
@@ -4610,6 +4895,10 @@ class CfnRecordSet(
                 # the properties below are optional
                 evaluate_target_health=False
             ),
+            az_affinity=route53.CfnRecordSet.AZAffinityProperty(
+                location_id="locationId",
+                location_type="locationType"
+            ),
             cidr_routing_config=route53.CfnRecordSet.CidrRoutingConfigProperty(
                 collection_id="collectionId",
                 location_name="locationName"
@@ -4641,6 +4930,7 @@ class CfnRecordSet(
         name: builtins.str,
         type: builtins.str,
         alias_target: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRecordSet.AliasTargetProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        az_affinity: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRecordSet.AZAffinityProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         cidr_routing_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRecordSet.CidrRoutingConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         comment: typing.Optional[builtins.str] = None,
         failover: typing.Optional[builtins.str] = None,
@@ -4662,6 +4952,7 @@ class CfnRecordSet(
         :param name: The name of the record that you want to create, update, or delete. Enter a fully qualified domain name, for example, ``www.example.com`` . You can optionally include a trailing dot. If you omit the trailing dot, Amazon Route 53 assumes that the domain name that you specify is fully qualified. This means that Route 53 treats ``www.example.com`` (without a trailing dot) and ``www.example.com.`` (with a trailing dot) as identical. For information about how to specify characters other than ``a-z`` , ``0-9`` , and ``-`` (hyphen) and how to specify internationalized domain names, see `DNS Domain Name Format <https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/DomainNameFormat.html>`_ in the *Amazon Route 53 Developer Guide* . You can use the asterisk (*) wildcard to replace the leftmost label in a domain name, for example, ``*.example.com`` . Note the following: - The * must replace the entire label. For example, you can't specify ``*prod.example.com`` or ``prod*.example.com`` . - The * can't replace any of the middle labels, for example, marketing.*.example.com. - If you include * in any position other than the leftmost label in a domain name, DNS treats it as an * character (ASCII 42), not as a wildcard. .. epigraph:: You can't use the * wildcard for resource records sets that have a type of NS.
         :param type: The DNS record type. For information about different record types and how data is encoded for them, see `Supported DNS Resource Record Types <https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/ResourceRecordTypes.html>`_ in the *Amazon Route 53 Developer Guide* . Valid values for basic resource record sets: ``A`` | ``AAAA`` | ``CAA`` | ``CNAME`` | ``DS`` | ``MX`` | ``NAPTR`` | ``NS`` | ``PTR`` | ``SOA`` | ``SPF`` | ``SRV`` | ``TXT`` | ``TLSA`` | ``SSHFP`` | ``SVCB`` | ``HTTPS`` Values for weighted, latency, geolocation, and failover resource record sets: ``A`` | ``AAAA`` | ``CAA`` | ``CNAME`` | ``MX`` | ``NAPTR`` | ``PTR`` | ``SPF`` | ``SRV`` | ``TXT`` | ``TLSA`` | ``SSHFP`` | ``SVCB`` | ``HTTPS`` . When creating a group of weighted, latency, geolocation, or failover resource record sets, specify the same value for all of the resource record sets in the group. Valid values for multivalue answer resource record sets: ``A`` | ``AAAA`` | ``MX`` | ``NAPTR`` | ``PTR`` | ``SPF`` | ``SRV`` | ``TXT`` | ``CAA`` | ``TLSA`` | ``SSHFP`` | ``SVCB`` | ``HTTPS`` .. epigraph:: SPF records were formerly used to verify the identity of the sender of email messages. However, we no longer recommend that you create resource record sets for which the value of ``Type`` is ``SPF`` . RFC 7208, *Sender Policy Framework (SPF) for Authorizing Use of Domains in Email, Version 1* , has been updated to say, "...[I]ts existence and mechanism defined in [RFC4408] have led to some interoperability issues. Accordingly, its use is no longer appropriate for SPF version 1; implementations are not to use it." In RFC 7208, see section 14.1, `The SPF DNS Record Type <https://docs.aws.amazon.com/http://tools.ietf.org/html/rfc7208#section-14.1>`_ . Values for alias resource record sets: - *Amazon API Gateway custom regional APIs and edge-optimized APIs:* ``A`` - *CloudFront distributions:* ``A`` If IPv6 is enabled for the distribution, create two resource record sets to route traffic to your distribution, one with a value of ``A`` and one with a value of ``AAAA`` . - *Amazon API Gateway environment that has a regionalized subdomain* : ``A`` - *ELB load balancers:* ``A`` | ``AAAA`` - *Amazon S3 buckets:* ``A`` - *Amazon Virtual Private Cloud interface VPC endpoints* ``A`` - *Another resource record set in this hosted zone:* Specify the type of the resource record set that you're creating the alias for. All values are supported except ``NS`` and ``SOA`` . .. epigraph:: If you're creating an alias record that has the same name as the hosted zone (known as the zone apex), you can't route traffic to a record for which the value of ``Type`` is ``CNAME`` . This is because the alias record must have the same type as the record you're routing traffic to, and creating a CNAME record for the zone apex isn't supported even for an alias record.
         :param alias_target: *Alias resource record sets only:* Information about the AWS resource, such as a CloudFront distribution or an Amazon S3 bucket, that you want to route traffic to. If you're creating resource records sets for a private hosted zone, note the following: - You can't create an alias resource record set in a private hosted zone to route traffic to a CloudFront distribution. - For information about creating failover resource record sets in a private hosted zone, see `Configuring Failover in a Private Hosted Zone <https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-private-hosted-zones.html>`_ in the *Amazon Route 53 Developer Guide* .
+        :param az_affinity: 
         :param cidr_routing_config: The object that is specified in resource record set object when you are linking a resource record set to a CIDR location. A ``LocationName`` with an asterisk “*” can be used to create a default CIDR record. ``CollectionId`` is still required for default record.
         :param comment: *Optional:* Any comments you want to include about a change batch request.
         :param failover: *Failover resource record sets only:* To configure failover, you add the ``Failover`` element to two resource record sets. For one resource record set, you specify ``PRIMARY`` as the value for ``Failover`` ; for the other resource record set, you specify ``SECONDARY`` . In addition, you include the ``HealthCheckId`` element and specify the health check that you want Amazon Route 53 to perform for each resource record set. Except where noted, the following failover behaviors assume that you have included the ``HealthCheckId`` element in both resource record sets: - When the primary resource record set is healthy, Route 53 responds to DNS queries with the applicable value from the primary resource record set regardless of the health of the secondary resource record set. - When the primary resource record set is unhealthy and the secondary resource record set is healthy, Route 53 responds to DNS queries with the applicable value from the secondary resource record set. - When the secondary resource record set is unhealthy, Route 53 responds to DNS queries with the applicable value from the primary resource record set regardless of the health of the primary resource record set. - If you omit the ``HealthCheckId`` element for the secondary resource record set, and if the primary resource record set is unhealthy, Route 53 always responds to DNS queries with the applicable value from the secondary resource record set. This is true regardless of the health of the associated endpoint. You can't create non-failover resource record sets that have the same values for the ``Name`` and ``Type`` elements as failover resource record sets. For failover alias resource record sets, you must also include the ``EvaluateTargetHealth`` element and set the value to true. For more information about configuring failover for Route 53, see the following topics in the *Amazon Route 53 Developer Guide* : - `Route 53 Health Checks and DNS Failover <https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover.html>`_ - `Configuring Failover in a Private Hosted Zone <https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-private-hosted-zones.html>`_
@@ -4684,6 +4975,7 @@ class CfnRecordSet(
             name=name,
             type=type,
             alias_target=alias_target,
+            az_affinity=az_affinity,
             cidr_routing_config=cidr_routing_config,
             comment=comment,
             failover=failover,
@@ -4803,6 +5095,23 @@ class CfnRecordSet(
             type_hints = cached_type_hints(_typecheckingstub__b0a16cf391736226a70d1a59be2ffd652193be54e61b33e07b2b502b7444ebc0)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "aliasTarget", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="azAffinity")
+    def az_affinity(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRecordSet.AZAffinityProperty"]]:
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRecordSet.AZAffinityProperty"]], jsii.get(self, "azAffinity"))
+
+    @az_affinity.setter
+    def az_affinity(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRecordSet.AZAffinityProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f829d124d74470e2cd01e1ec5ab178d399088c05f1c83d1eae10952a686fc9a3)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "azAffinity", value)
 
     @builtins.property
     @jsii.member(jsii_name="cidrRoutingConfig")
@@ -4993,6 +5302,76 @@ class CfnRecordSet(
             type_hints = cached_type_hints(_typecheckingstub__166c0517a88d98d1b7fe07fa34082de049ec954fde21b5c1376524e3c7146134)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "weight", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_route53.CfnRecordSet.AZAffinityProperty",
+        jsii_struct_bases=[],
+        name_mapping={"location_id": "locationId", "location_type": "locationType"},
+    )
+    class AZAffinityProperty:
+        def __init__(
+            self,
+            *,
+            location_id: builtins.str,
+            location_type: builtins.str,
+        ) -> None:
+            '''
+            :param location_id: The ID of the location, for example an Availability Zone ID such as use1-az1, or a Region such as us-east-1.
+            :param location_type: The type of the source location that the record set's answers apply to.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-recordset-azaffinity.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_route53 as route53
+                
+                a_z_affinity_property = route53.CfnRecordSet.AZAffinityProperty(
+                    location_id="locationId",
+                    location_type="locationType"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__0bc98cc2f177a2d30c9967eb9aca9abda47a5f9b9a42117586035394cdc53296)
+                check_type(argname="argument location_id", value=location_id, expected_type=type_hints["location_id"])
+                check_type(argname="argument location_type", value=location_type, expected_type=type_hints["location_type"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "location_id": location_id,
+                "location_type": location_type,
+            }
+
+        @builtins.property
+        def location_id(self) -> builtins.str:
+            '''The ID of the location, for example an Availability Zone ID such as use1-az1, or a Region such as us-east-1.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-recordset-azaffinity.html#cfn-route53-recordset-azaffinity-locationid
+            '''
+            result = self._values.get("location_id")
+            assert result is not None, "Required property 'location_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def location_type(self) -> builtins.str:
+            '''The type of the source location that the record set's answers apply to.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-recordset-azaffinity.html#cfn-route53-recordset-azaffinity-locationtype
+            '''
+            result = self._values.get("location_type")
+            assert result is not None, "Required property 'location_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AZAffinityProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
 
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_route53.CfnRecordSet.AliasTargetProperty",
@@ -6862,6 +7241,7 @@ class CfnRecordSetGroupProps:
         "name": "name",
         "type": "type",
         "alias_target": "aliasTarget",
+        "az_affinity": "azAffinity",
         "cidr_routing_config": "cidrRoutingConfig",
         "comment": "comment",
         "failover": "failover",
@@ -6884,6 +7264,7 @@ class CfnRecordSetProps:
         name: builtins.str,
         type: builtins.str,
         alias_target: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRecordSet.AliasTargetProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        az_affinity: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRecordSet.AZAffinityProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         cidr_routing_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRecordSet.CidrRoutingConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         comment: typing.Optional[builtins.str] = None,
         failover: typing.Optional[builtins.str] = None,
@@ -6903,6 +7284,7 @@ class CfnRecordSetProps:
         :param name: The name of the record that you want to create, update, or delete. Enter a fully qualified domain name, for example, ``www.example.com`` . You can optionally include a trailing dot. If you omit the trailing dot, Amazon Route 53 assumes that the domain name that you specify is fully qualified. This means that Route 53 treats ``www.example.com`` (without a trailing dot) and ``www.example.com.`` (with a trailing dot) as identical. For information about how to specify characters other than ``a-z`` , ``0-9`` , and ``-`` (hyphen) and how to specify internationalized domain names, see `DNS Domain Name Format <https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/DomainNameFormat.html>`_ in the *Amazon Route 53 Developer Guide* . You can use the asterisk (*) wildcard to replace the leftmost label in a domain name, for example, ``*.example.com`` . Note the following: - The * must replace the entire label. For example, you can't specify ``*prod.example.com`` or ``prod*.example.com`` . - The * can't replace any of the middle labels, for example, marketing.*.example.com. - If you include * in any position other than the leftmost label in a domain name, DNS treats it as an * character (ASCII 42), not as a wildcard. .. epigraph:: You can't use the * wildcard for resource records sets that have a type of NS.
         :param type: The DNS record type. For information about different record types and how data is encoded for them, see `Supported DNS Resource Record Types <https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/ResourceRecordTypes.html>`_ in the *Amazon Route 53 Developer Guide* . Valid values for basic resource record sets: ``A`` | ``AAAA`` | ``CAA`` | ``CNAME`` | ``DS`` | ``MX`` | ``NAPTR`` | ``NS`` | ``PTR`` | ``SOA`` | ``SPF`` | ``SRV`` | ``TXT`` | ``TLSA`` | ``SSHFP`` | ``SVCB`` | ``HTTPS`` Values for weighted, latency, geolocation, and failover resource record sets: ``A`` | ``AAAA`` | ``CAA`` | ``CNAME`` | ``MX`` | ``NAPTR`` | ``PTR`` | ``SPF`` | ``SRV`` | ``TXT`` | ``TLSA`` | ``SSHFP`` | ``SVCB`` | ``HTTPS`` . When creating a group of weighted, latency, geolocation, or failover resource record sets, specify the same value for all of the resource record sets in the group. Valid values for multivalue answer resource record sets: ``A`` | ``AAAA`` | ``MX`` | ``NAPTR`` | ``PTR`` | ``SPF`` | ``SRV`` | ``TXT`` | ``CAA`` | ``TLSA`` | ``SSHFP`` | ``SVCB`` | ``HTTPS`` .. epigraph:: SPF records were formerly used to verify the identity of the sender of email messages. However, we no longer recommend that you create resource record sets for which the value of ``Type`` is ``SPF`` . RFC 7208, *Sender Policy Framework (SPF) for Authorizing Use of Domains in Email, Version 1* , has been updated to say, "...[I]ts existence and mechanism defined in [RFC4408] have led to some interoperability issues. Accordingly, its use is no longer appropriate for SPF version 1; implementations are not to use it." In RFC 7208, see section 14.1, `The SPF DNS Record Type <https://docs.aws.amazon.com/http://tools.ietf.org/html/rfc7208#section-14.1>`_ . Values for alias resource record sets: - *Amazon API Gateway custom regional APIs and edge-optimized APIs:* ``A`` - *CloudFront distributions:* ``A`` If IPv6 is enabled for the distribution, create two resource record sets to route traffic to your distribution, one with a value of ``A`` and one with a value of ``AAAA`` . - *Amazon API Gateway environment that has a regionalized subdomain* : ``A`` - *ELB load balancers:* ``A`` | ``AAAA`` - *Amazon S3 buckets:* ``A`` - *Amazon Virtual Private Cloud interface VPC endpoints* ``A`` - *Another resource record set in this hosted zone:* Specify the type of the resource record set that you're creating the alias for. All values are supported except ``NS`` and ``SOA`` . .. epigraph:: If you're creating an alias record that has the same name as the hosted zone (known as the zone apex), you can't route traffic to a record for which the value of ``Type`` is ``CNAME`` . This is because the alias record must have the same type as the record you're routing traffic to, and creating a CNAME record for the zone apex isn't supported even for an alias record.
         :param alias_target: *Alias resource record sets only:* Information about the AWS resource, such as a CloudFront distribution or an Amazon S3 bucket, that you want to route traffic to. If you're creating resource records sets for a private hosted zone, note the following: - You can't create an alias resource record set in a private hosted zone to route traffic to a CloudFront distribution. - For information about creating failover resource record sets in a private hosted zone, see `Configuring Failover in a Private Hosted Zone <https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-private-hosted-zones.html>`_ in the *Amazon Route 53 Developer Guide* .
+        :param az_affinity: 
         :param cidr_routing_config: The object that is specified in resource record set object when you are linking a resource record set to a CIDR location. A ``LocationName`` with an asterisk “*” can be used to create a default CIDR record. ``CollectionId`` is still required for default record.
         :param comment: *Optional:* Any comments you want to include about a change batch request.
         :param failover: *Failover resource record sets only:* To configure failover, you add the ``Failover`` element to two resource record sets. For one resource record set, you specify ``PRIMARY`` as the value for ``Failover`` ; for the other resource record set, you specify ``SECONDARY`` . In addition, you include the ``HealthCheckId`` element and specify the health check that you want Amazon Route 53 to perform for each resource record set. Except where noted, the following failover behaviors assume that you have included the ``HealthCheckId`` element in both resource record sets: - When the primary resource record set is healthy, Route 53 responds to DNS queries with the applicable value from the primary resource record set regardless of the health of the secondary resource record set. - When the primary resource record set is unhealthy and the secondary resource record set is healthy, Route 53 responds to DNS queries with the applicable value from the secondary resource record set. - When the secondary resource record set is unhealthy, Route 53 responds to DNS queries with the applicable value from the primary resource record set regardless of the health of the primary resource record set. - If you omit the ``HealthCheckId`` element for the secondary resource record set, and if the primary resource record set is unhealthy, Route 53 always responds to DNS queries with the applicable value from the secondary resource record set. This is true regardless of the health of the associated endpoint. You can't create non-failover resource record sets that have the same values for the ``Name`` and ``Type`` elements as failover resource record sets. For failover alias resource record sets, you must also include the ``EvaluateTargetHealth`` element and set the value to true. For more information about configuring failover for Route 53, see the following topics in the *Amazon Route 53 Developer Guide* : - `Route 53 Health Checks and DNS Failover <https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover.html>`_ - `Configuring Failover in a Private Hosted Zone <https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-private-hosted-zones.html>`_
@@ -6938,6 +7320,10 @@ class CfnRecordSetProps:
                     # the properties below are optional
                     evaluate_target_health=False
                 ),
+                az_affinity=route53.CfnRecordSet.AZAffinityProperty(
+                    location_id="locationId",
+                    location_type="locationType"
+                ),
                 cidr_routing_config=route53.CfnRecordSet.CidrRoutingConfigProperty(
                     collection_id="collectionId",
                     location_name="locationName"
@@ -6965,6 +7351,7 @@ class CfnRecordSetProps:
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
             check_type(argname="argument type", value=type, expected_type=type_hints["type"])
             check_type(argname="argument alias_target", value=alias_target, expected_type=type_hints["alias_target"])
+            check_type(argname="argument az_affinity", value=az_affinity, expected_type=type_hints["az_affinity"])
             check_type(argname="argument cidr_routing_config", value=cidr_routing_config, expected_type=type_hints["cidr_routing_config"])
             check_type(argname="argument comment", value=comment, expected_type=type_hints["comment"])
             check_type(argname="argument failover", value=failover, expected_type=type_hints["failover"])
@@ -6984,6 +7371,8 @@ class CfnRecordSetProps:
         }
         if alias_target is not None:
             self._values["alias_target"] = alias_target
+        if az_affinity is not None:
+            self._values["az_affinity"] = az_affinity
         if cidr_routing_config is not None:
             self._values["cidr_routing_config"] = cidr_routing_config
         if comment is not None:
@@ -7088,6 +7477,16 @@ class CfnRecordSetProps:
         '''
         result = self._values.get("alias_target")
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRecordSet.AliasTargetProperty"]], result)
+
+    @builtins.property
+    def az_affinity(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRecordSet.AZAffinityProperty"]]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-route53-recordset.html#cfn-route53-recordset-azaffinity
+        '''
+        result = self._values.get("az_affinity")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRecordSet.AZAffinityProperty"]], result)
 
     @builtins.property
     def cidr_routing_config(
@@ -19887,8 +20286,10 @@ def _typecheckingstub__5f6870a18d2b0b32e1b106470763dd03bb4bfa75e0234e29a176b8b51
     alarm_identifier: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnHealthCheck.AlarmIdentifierProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     child_health_checks: typing.Optional[typing.Sequence[builtins.str]] = None,
     enable_sni: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    endpoint_type: typing.Optional[builtins.str] = None,
     failure_threshold: typing.Optional[jsii.Number] = None,
     fully_qualified_domain_name: typing.Optional[builtins.str] = None,
+    health_check_source_id: typing.Optional[builtins.str] = None,
     health_threshold: typing.Optional[jsii.Number] = None,
     insufficient_data_health_status: typing.Optional[builtins.str] = None,
     inverted: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
@@ -20072,16 +20473,36 @@ def _typecheckingstub__45fa6589ea7645f299a1666ba66ea7f49172916fae56fe49b48ee2d8b
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__33b43a8d700c8e226734c352eb2aa6173a8bd0d7d74a8b14fb45d51f3ba0619d(
+    *,
+    name: builtins.str,
+    status: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1cd97b557cc04dffd374aa599bf469c4c85b5c07f7b667135536acd744d89ec4(
+    *,
+    retention_starts_at: typing.Optional[builtins.str] = None,
+    status: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__b9b576716f26dcf7d2edeb0bc854e42f45e229b4fdb03469e0a6e4aa92f0c562(
     *,
     comment: typing.Optional[builtins.str] = None,
+    hosted_zone_tier: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
 
 def _typecheckingstub__65b7e3792574e39c38d03eccca85840878de51f8638bf7e3eefde06b18ec6134(
     *,
+    change_guardrails: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnHostedZone.ChangeGuardrailProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    change_history: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnHostedZone.ChangeHistoryProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     enable_accelerated_recovery: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    enable_public_dns_fallback: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -20247,6 +20668,7 @@ def _typecheckingstub__5260f62d2297374b2126da361d614f7922d306048a751f4287d4f7b25
     name: builtins.str,
     type: builtins.str,
     alias_target: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRecordSet.AliasTargetProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    az_affinity: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRecordSet.AZAffinityProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     cidr_routing_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRecordSet.CidrRoutingConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     comment: typing.Optional[builtins.str] = None,
     failover: typing.Optional[builtins.str] = None,
@@ -20296,6 +20718,12 @@ def _typecheckingstub__0d764bdec1a7fb5aef453f572d560d1b8aed69fb8dcfec021e5660608
 
 def _typecheckingstub__b0a16cf391736226a70d1a59be2ffd652193be54e61b33e07b2b502b7444ebc0(
     value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnRecordSet.AliasTargetProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f829d124d74470e2cd01e1ec5ab178d399088c05f1c83d1eae10952a686fc9a3(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnRecordSet.AZAffinityProperty]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -20374,6 +20802,14 @@ def _typecheckingstub__6235e7f8dad691c76887db81a7b5573fb5ed22b4706905208bbca87c9
 
 def _typecheckingstub__166c0517a88d98d1b7fe07fa34082de049ec954fde21b5c1376524e3c7146134(
     value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0bc98cc2f177a2d30c9967eb9aca9abda47a5f9b9a42117586035394cdc53296(
+    *,
+    location_id: builtins.str,
+    location_type: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -20539,6 +20975,7 @@ def _typecheckingstub__07806684fd0bcb683322d42ae67181582216fa4e1371a7133012bf489
     name: builtins.str,
     type: builtins.str,
     alias_target: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRecordSet.AliasTargetProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    az_affinity: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRecordSet.AZAffinityProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     cidr_routing_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRecordSet.CidrRoutingConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     comment: typing.Optional[builtins.str] = None,
     failover: typing.Optional[builtins.str] = None,

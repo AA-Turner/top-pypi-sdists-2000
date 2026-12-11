@@ -193,18 +193,12 @@ class IApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         ...
 
 
@@ -212,20 +206,14 @@ class _IApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_refactorspaces.IApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         return typing.cast("ApplicationReference", jsii.get(self, "applicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -238,18 +226,12 @@ class IEnvironmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Environment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Environment.'''
 
     @builtins.property
     @jsii.member(jsii_name="environmentRef")
     def environment_ref(self) -> "EnvironmentReference":
-        '''(experimental) A reference to a Environment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Environment resource.'''
         ...
 
 
@@ -257,20 +239,14 @@ class _IEnvironmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Environment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Environment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_refactorspaces.IEnvironmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="environmentRef")
     def environment_ref(self) -> "EnvironmentReference":
-        '''(experimental) A reference to a Environment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Environment resource.'''
         return typing.cast("EnvironmentReference", jsii.get(self, "environmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -283,18 +259,12 @@ class IRouteRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Route.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Route.'''
 
     @builtins.property
     @jsii.member(jsii_name="routeRef")
     def route_ref(self) -> "RouteReference":
-        '''(experimental) A reference to a Route resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Route resource.'''
         ...
 
 
@@ -302,20 +272,14 @@ class _IRouteRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Route.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Route.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_refactorspaces.IRouteRef"
 
     @builtins.property
     @jsii.member(jsii_name="routeRef")
     def route_ref(self) -> "RouteReference":
-        '''(experimental) A reference to a Route resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Route resource.'''
         return typing.cast("RouteReference", jsii.get(self, "routeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -328,18 +292,12 @@ class IServiceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Service.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Service.'''
 
     @builtins.property
     @jsii.member(jsii_name="serviceRef")
     def service_ref(self) -> "ServiceReference":
-        '''(experimental) A reference to a Service resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Service resource.'''
         ...
 
 
@@ -347,20 +305,14 @@ class _IServiceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Service.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Service.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_refactorspaces.IServiceRef"
 
     @builtins.property
     @jsii.member(jsii_name="serviceRef")
     def service_ref(self) -> "ServiceReference":
-        '''(experimental) A reference to a Service resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Service resource.'''
         return typing.cast("ServiceReference", jsii.get(self, "serviceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

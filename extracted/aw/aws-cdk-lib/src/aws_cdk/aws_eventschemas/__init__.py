@@ -867,6 +867,14 @@ class CfnRegistryPolicy(
         return typing.cast(builtins.str, jsii.get(self, "attrId"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrRevisionId")
+    def attr_revision_id(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: RevisionId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrRevisionId"))
+
+    @builtins.property
     @jsii.member(jsii_name="cfnProperties")
     def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
         return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))

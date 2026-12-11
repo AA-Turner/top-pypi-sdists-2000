@@ -93,18 +93,12 @@ class IAdapterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Adapter.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Adapter.'''
 
     @builtins.property
     @jsii.member(jsii_name="adapterRef")
     def adapter_ref(self) -> "AdapterReference":
-        '''(experimental) A reference to a Adapter resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Adapter resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IAdapterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Adapter.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Adapter.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_textract.IAdapterRef"
 
     @builtins.property
     @jsii.member(jsii_name="adapterRef")
     def adapter_ref(self) -> "AdapterReference":
-        '''(experimental) A reference to a Adapter resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Adapter resource.'''
         return typing.cast("AdapterReference", jsii.get(self, "adapterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

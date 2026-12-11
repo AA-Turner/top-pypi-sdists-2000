@@ -469,18 +469,12 @@ class IAliasRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Alias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Alias.'''
 
     @builtins.property
     @jsii.member(jsii_name="aliasRef")
     def alias_ref(self) -> "AliasReference":
-        '''(experimental) A reference to a Alias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Alias resource.'''
         ...
 
 
@@ -488,20 +482,14 @@ class _IAliasRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Alias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Alias.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_gamelift.IAliasRef"
 
     @builtins.property
     @jsii.member(jsii_name="aliasRef")
     def alias_ref(self) -> "AliasReference":
-        '''(experimental) A reference to a Alias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Alias resource.'''
         return typing.cast("AliasReference", jsii.get(self, "aliasRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -514,18 +502,12 @@ class IBuildRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Build.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Build.'''
 
     @builtins.property
     @jsii.member(jsii_name="buildRef")
     def build_ref(self) -> "BuildReference":
-        '''(experimental) A reference to a Build resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Build resource.'''
         ...
 
 
@@ -533,20 +515,14 @@ class _IBuildRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Build.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Build.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_gamelift.IBuildRef"
 
     @builtins.property
     @jsii.member(jsii_name="buildRef")
     def build_ref(self) -> "BuildReference":
-        '''(experimental) A reference to a Build resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Build resource.'''
         return typing.cast("BuildReference", jsii.get(self, "buildRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -559,18 +535,12 @@ class IContainerFleetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContainerFleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContainerFleet.'''
 
     @builtins.property
     @jsii.member(jsii_name="containerFleetRef")
     def container_fleet_ref(self) -> "ContainerFleetReference":
-        '''(experimental) A reference to a ContainerFleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContainerFleet resource.'''
         ...
 
 
@@ -578,20 +548,14 @@ class _IContainerFleetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContainerFleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContainerFleet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_gamelift.IContainerFleetRef"
 
     @builtins.property
     @jsii.member(jsii_name="containerFleetRef")
     def container_fleet_ref(self) -> "ContainerFleetReference":
-        '''(experimental) A reference to a ContainerFleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContainerFleet resource.'''
         return typing.cast("ContainerFleetReference", jsii.get(self, "containerFleetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -606,18 +570,12 @@ class IContainerGroupDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContainerGroupDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContainerGroupDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="containerGroupDefinitionRef")
     def container_group_definition_ref(self) -> "ContainerGroupDefinitionReference":
-        '''(experimental) A reference to a ContainerGroupDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContainerGroupDefinition resource.'''
         ...
 
 
@@ -625,20 +583,14 @@ class _IContainerGroupDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContainerGroupDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContainerGroupDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_gamelift.IContainerGroupDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="containerGroupDefinitionRef")
     def container_group_definition_ref(self) -> "ContainerGroupDefinitionReference":
-        '''(experimental) A reference to a ContainerGroupDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContainerGroupDefinition resource.'''
         return typing.cast("ContainerGroupDefinitionReference", jsii.get(self, "containerGroupDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -651,18 +603,12 @@ class IFleetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Fleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Fleet.'''
 
     @builtins.property
     @jsii.member(jsii_name="fleetRef")
     def fleet_ref(self) -> "FleetReference":
-        '''(experimental) A reference to a Fleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Fleet resource.'''
         ...
 
 
@@ -670,20 +616,14 @@ class _IFleetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Fleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Fleet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_gamelift.IFleetRef"
 
     @builtins.property
     @jsii.member(jsii_name="fleetRef")
     def fleet_ref(self) -> "FleetReference":
-        '''(experimental) A reference to a Fleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Fleet resource.'''
         return typing.cast("FleetReference", jsii.get(self, "fleetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -696,18 +636,12 @@ class IGameServerGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GameServerGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GameServerGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="gameServerGroupRef")
     def game_server_group_ref(self) -> "GameServerGroupReference":
-        '''(experimental) A reference to a GameServerGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GameServerGroup resource.'''
         ...
 
 
@@ -715,20 +649,14 @@ class _IGameServerGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GameServerGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GameServerGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_gamelift.IGameServerGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="gameServerGroupRef")
     def game_server_group_ref(self) -> "GameServerGroupReference":
-        '''(experimental) A reference to a GameServerGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GameServerGroup resource.'''
         return typing.cast("GameServerGroupReference", jsii.get(self, "gameServerGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -741,18 +669,12 @@ class IGameSessionQueueRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GameSessionQueue.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GameSessionQueue.'''
 
     @builtins.property
     @jsii.member(jsii_name="gameSessionQueueRef")
     def game_session_queue_ref(self) -> "GameSessionQueueReference":
-        '''(experimental) A reference to a GameSessionQueue resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GameSessionQueue resource.'''
         ...
 
 
@@ -760,20 +682,14 @@ class _IGameSessionQueueRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GameSessionQueue.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GameSessionQueue.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_gamelift.IGameSessionQueueRef"
 
     @builtins.property
     @jsii.member(jsii_name="gameSessionQueueRef")
     def game_session_queue_ref(self) -> "GameSessionQueueReference":
-        '''(experimental) A reference to a GameSessionQueue resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GameSessionQueue resource.'''
         return typing.cast("GameSessionQueueReference", jsii.get(self, "gameSessionQueueRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -786,18 +702,12 @@ class ILocationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Location.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Location.'''
 
     @builtins.property
     @jsii.member(jsii_name="locationRef")
     def location_ref(self) -> "LocationReference":
-        '''(experimental) A reference to a Location resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Location resource.'''
         ...
 
 
@@ -805,20 +715,14 @@ class _ILocationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Location.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Location.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_gamelift.ILocationRef"
 
     @builtins.property
     @jsii.member(jsii_name="locationRef")
     def location_ref(self) -> "LocationReference":
-        '''(experimental) A reference to a Location resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Location resource.'''
         return typing.cast("LocationReference", jsii.get(self, "locationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -833,18 +737,12 @@ class IMatchmakingConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MatchmakingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MatchmakingConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="matchmakingConfigurationRef")
     def matchmaking_configuration_ref(self) -> "MatchmakingConfigurationReference":
-        '''(experimental) A reference to a MatchmakingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MatchmakingConfiguration resource.'''
         ...
 
 
@@ -852,20 +750,14 @@ class _IMatchmakingConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MatchmakingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MatchmakingConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_gamelift.IMatchmakingConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="matchmakingConfigurationRef")
     def matchmaking_configuration_ref(self) -> "MatchmakingConfigurationReference":
-        '''(experimental) A reference to a MatchmakingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MatchmakingConfiguration resource.'''
         return typing.cast("MatchmakingConfigurationReference", jsii.get(self, "matchmakingConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -878,18 +770,12 @@ class IMatchmakingRuleSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MatchmakingRuleSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MatchmakingRuleSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="matchmakingRuleSetRef")
     def matchmaking_rule_set_ref(self) -> "MatchmakingRuleSetReference":
-        '''(experimental) A reference to a MatchmakingRuleSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MatchmakingRuleSet resource.'''
         ...
 
 
@@ -897,20 +783,14 @@ class _IMatchmakingRuleSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MatchmakingRuleSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MatchmakingRuleSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_gamelift.IMatchmakingRuleSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="matchmakingRuleSetRef")
     def matchmaking_rule_set_ref(self) -> "MatchmakingRuleSetReference":
-        '''(experimental) A reference to a MatchmakingRuleSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MatchmakingRuleSet resource.'''
         return typing.cast("MatchmakingRuleSetReference", jsii.get(self, "matchmakingRuleSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -923,18 +803,12 @@ class IScriptRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Script.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Script.'''
 
     @builtins.property
     @jsii.member(jsii_name="scriptRef")
     def script_ref(self) -> "ScriptReference":
-        '''(experimental) A reference to a Script resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Script resource.'''
         ...
 
 
@@ -942,20 +816,14 @@ class _IScriptRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Script.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Script.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_gamelift.IScriptRef"
 
     @builtins.property
     @jsii.member(jsii_name="scriptRef")
     def script_ref(self) -> "ScriptReference":
-        '''(experimental) A reference to a Script resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Script resource.'''
         return typing.cast("ScriptReference", jsii.get(self, "scriptRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

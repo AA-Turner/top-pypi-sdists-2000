@@ -196,8 +196,10 @@ class LoadScopeScheduling:
                 "Unable to identify crashitem on a workload with pending items"
             )
 
-        # Made uncompleted work unit available again
-        self.workqueue.update(workload)
+        # Make uncompleted work units available again
+        for scope, work_unit in workload.items():
+            if any(not completed for completed in work_unit.values()):
+                self.workqueue[scope] = work_unit
 
         for node in self.assigned_work:
             self._reschedule(node)
@@ -205,7 +207,10 @@ class LoadScopeScheduling:
         return crashitem
 
     def add_node_collection(
-        self, node: WorkerController, collection: Sequence[str]
+        self,
+        node: WorkerController,
+        collection: Sequence[str],
+        group_names: Sequence[str | None] | None = None,
     ) -> None:
         """Add the collected test items from a node.
 
@@ -231,6 +236,15 @@ class LoadScopeScheduling:
                     self.collection, collection, other_node.gateway.id, node.gateway.id
                 )
                 self.log(msg)
+                rep = pytest.CollectReport(
+                    nodeid=node.gateway.id,
+                    outcome="failed",
+                    longrepr=msg,
+                    result=[],
+                )
+                self.config.hook.pytest_collectreport(report=rep)
+                # An unregistered node never gets work, so it would block the session from ending
+                node.shutdown()
                 return
 
         self.registered_collections[node] = list(collection)
@@ -278,6 +292,12 @@ class LoadScopeScheduling:
             for nodeid, completed in work_unit.items()
             if not completed
         ]
+        if not nodeids_indexes:
+            # Raise since this is an internal error that may result in a hanging worker
+            # See #1323
+            raise RuntimeError(
+                "Trying to assign a work unit with no pending items to a node"
+            )
 
         node.send_runtest_some(nodeids_indexes)
 
@@ -320,6 +340,11 @@ class LoadScopeScheduling:
         if node.shutting_down:
             return
 
+        # A replacement still collecting cannot map node ids to indexes yet;
+        # it gets work once its own collection is registered
+        if node not in self.registered_collections:
+            return
+
         # Check that more work is available
         if not self.workqueue:
             node.shutdown()
@@ -352,6 +377,12 @@ class LoadScopeScheduling:
         if self.collection is not None:
             for node in self.nodes:
                 self._reschedule(node)
+            # Ensure nodes have at least two work units if possible,
+            # since workers need a "next item" before running the current one.
+            # (A restarted worker has no item before calling _reschedule()
+            # for the first time.)
+            for node in self.nodes:
+                self._reschedule(node)
             return
 
         # Check that all nodes collected the same tests
@@ -381,24 +412,28 @@ class LoadScopeScheduling:
             for scope, nodeids in unsorted_workqueue.items():
                 self.workqueue[scope] = nodeids
 
+        # A replacement for a worker that crashed before scheduling may still be collecting
+        nodes = [node for node in self.nodes if node in self.registered_collections]
+
         # Avoid having more workers than work
-        extra_nodes = len(self.nodes) - len(self.workqueue)
+        extra_nodes = len(nodes) - len(self.workqueue)
 
         if extra_nodes > 0:
             self.log(f"Shutting down {extra_nodes} nodes")
 
-            for _ in range(extra_nodes):
-                unused_node, assigned = self.assigned_work.popitem()
+            for unused_node in nodes[-extra_nodes:]:
+                del self.assigned_work[unused_node]
 
                 self.log(f"Shutting down unused node {unused_node}")
                 unused_node.shutdown()
+            nodes = nodes[:-extra_nodes]
 
         # Assign initial workload
-        for node in self.nodes:
+        for node in nodes:
             self._assign_work_unit(node)
 
         # Ensure nodes start with at least two work units if possible (#277)
-        for node in self.nodes:
+        for node in nodes:
             self._reschedule(node)
 
         # Initial distribution sent all tests, start node shutdown

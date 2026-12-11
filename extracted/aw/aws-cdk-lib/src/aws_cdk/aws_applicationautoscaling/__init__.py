@@ -6789,25 +6789,21 @@ class Schedule(
 
     Example::
 
-        from aws_cdk import TimeZone
-        # resource: SomeScalableResource
-        
-        
-        capacity = resource.auto_scale_capacity(
-            min_capacity=1,
-            max_capacity=50
-        )
-        
-        capacity.scale_on_schedule("PrescaleInTheMorning",
-            schedule=appscaling.Schedule.cron(hour="8", minute="0"),
-            min_capacity=20,
-            time_zone=TimeZone.AMERICA_DENVER
-        )
-        
-        capacity.scale_on_schedule("AllowDownscalingAtNight",
-            schedule=appscaling.Schedule.cron(hour="20", minute="0"),
-            min_capacity=1,
-            time_zone=TimeZone.AMERICA_DENVER
+        from aws_cdk.aws_events_targets import Tag
+        vpc = ec2.Vpc(self, "Vpc", max_azs=1)
+        cluster = ecs.Cluster(self, "EcsCluster", vpc=vpc)
+        scheduled_fargate_task = ecs_patterns.ScheduledFargateTask(self, "ScheduledFargateTask",
+            cluster=cluster,
+            scheduled_fargate_task_image_options=ecsPatterns.ScheduledFargateTaskImageOptions(
+                image=ecs.ContainerImage.from_registry("amazon/amazon-ecs-sample"),
+                memory_limit_mi_b=512
+            ),
+            schedule=appscaling.Schedule.expression("rate(1 minute)"),
+            tags=[Tag(
+                key="my-tag",
+                value="my-tag-value"
+            )
+            ]
         )
     '''
 

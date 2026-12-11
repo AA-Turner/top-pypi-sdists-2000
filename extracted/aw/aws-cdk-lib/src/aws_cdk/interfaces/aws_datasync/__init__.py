@@ -93,18 +93,12 @@ class IAgentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Agent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Agent.'''
 
     @builtins.property
     @jsii.member(jsii_name="agentRef")
     def agent_ref(self) -> "AgentReference":
-        '''(experimental) A reference to a Agent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Agent resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IAgentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Agent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Agent.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.IAgentRef"
 
     @builtins.property
     @jsii.member(jsii_name="agentRef")
     def agent_ref(self) -> "AgentReference":
-        '''(experimental) A reference to a Agent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Agent resource.'''
         return typing.cast("AgentReference", jsii.get(self, "agentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class ILocationAzureBlobRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationAzureBlob.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationAzureBlob.'''
 
     @builtins.property
     @jsii.member(jsii_name="locationAzureBlobRef")
     def location_azure_blob_ref(self) -> "LocationAzureBlobReference":
-        '''(experimental) A reference to a LocationAzureBlob resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationAzureBlob resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _ILocationAzureBlobRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationAzureBlob.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationAzureBlob.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.ILocationAzureBlobRef"
 
     @builtins.property
     @jsii.member(jsii_name="locationAzureBlobRef")
     def location_azure_blob_ref(self) -> "LocationAzureBlobReference":
-        '''(experimental) A reference to a LocationAzureBlob resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationAzureBlob resource.'''
         return typing.cast("LocationAzureBlobReference", jsii.get(self, "locationAzureBlobRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class ILocationEFSRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationEFS.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationEFS.'''
 
     @builtins.property
     @jsii.member(jsii_name="locationEfsRef")
     def location_efs_ref(self) -> "LocationEFSReference":
-        '''(experimental) A reference to a LocationEFS resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationEFS resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _ILocationEFSRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationEFS.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationEFS.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.ILocationEFSRef"
 
     @builtins.property
     @jsii.member(jsii_name="locationEfsRef")
     def location_efs_ref(self) -> "LocationEFSReference":
-        '''(experimental) A reference to a LocationEFS resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationEFS resource.'''
         return typing.cast("LocationEFSReference", jsii.get(self, "locationEfsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -228,18 +192,12 @@ class ILocationFSxLustreRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationFSxLustre.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationFSxLustre.'''
 
     @builtins.property
     @jsii.member(jsii_name="locationFSxLustreRef")
     def location_f_sx_lustre_ref(self) -> "LocationFSxLustreReference":
-        '''(experimental) A reference to a LocationFSxLustre resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationFSxLustre resource.'''
         ...
 
 
@@ -247,20 +205,14 @@ class _ILocationFSxLustreRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationFSxLustre.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationFSxLustre.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.ILocationFSxLustreRef"
 
     @builtins.property
     @jsii.member(jsii_name="locationFSxLustreRef")
     def location_f_sx_lustre_ref(self) -> "LocationFSxLustreReference":
-        '''(experimental) A reference to a LocationFSxLustre resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationFSxLustre resource.'''
         return typing.cast("LocationFSxLustreReference", jsii.get(self, "locationFSxLustreRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -273,18 +225,12 @@ class ILocationFSxONTAPRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationFSxONTAP.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationFSxONTAP.'''
 
     @builtins.property
     @jsii.member(jsii_name="locationFSxOntapRef")
     def location_f_sx_ontap_ref(self) -> "LocationFSxONTAPReference":
-        '''(experimental) A reference to a LocationFSxONTAP resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationFSxONTAP resource.'''
         ...
 
 
@@ -292,20 +238,14 @@ class _ILocationFSxONTAPRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationFSxONTAP.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationFSxONTAP.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.ILocationFSxONTAPRef"
 
     @builtins.property
     @jsii.member(jsii_name="locationFSxOntapRef")
     def location_f_sx_ontap_ref(self) -> "LocationFSxONTAPReference":
-        '''(experimental) A reference to a LocationFSxONTAP resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationFSxONTAP resource.'''
         return typing.cast("LocationFSxONTAPReference", jsii.get(self, "locationFSxOntapRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -318,18 +258,12 @@ class ILocationFSxOpenZFSRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationFSxOpenZFS.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationFSxOpenZFS.'''
 
     @builtins.property
     @jsii.member(jsii_name="locationFSxOpenZfsRef")
     def location_f_sx_open_zfs_ref(self) -> "LocationFSxOpenZFSReference":
-        '''(experimental) A reference to a LocationFSxOpenZFS resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationFSxOpenZFS resource.'''
         ...
 
 
@@ -337,20 +271,14 @@ class _ILocationFSxOpenZFSRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationFSxOpenZFS.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationFSxOpenZFS.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.ILocationFSxOpenZFSRef"
 
     @builtins.property
     @jsii.member(jsii_name="locationFSxOpenZfsRef")
     def location_f_sx_open_zfs_ref(self) -> "LocationFSxOpenZFSReference":
-        '''(experimental) A reference to a LocationFSxOpenZFS resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationFSxOpenZFS resource.'''
         return typing.cast("LocationFSxOpenZFSReference", jsii.get(self, "locationFSxOpenZfsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -363,18 +291,12 @@ class ILocationFSxWindowsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationFSxWindows.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationFSxWindows.'''
 
     @builtins.property
     @jsii.member(jsii_name="locationFSxWindowsRef")
     def location_f_sx_windows_ref(self) -> "LocationFSxWindowsReference":
-        '''(experimental) A reference to a LocationFSxWindows resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationFSxWindows resource.'''
         ...
 
 
@@ -382,20 +304,14 @@ class _ILocationFSxWindowsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationFSxWindows.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationFSxWindows.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.ILocationFSxWindowsRef"
 
     @builtins.property
     @jsii.member(jsii_name="locationFSxWindowsRef")
     def location_f_sx_windows_ref(self) -> "LocationFSxWindowsReference":
-        '''(experimental) A reference to a LocationFSxWindows resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationFSxWindows resource.'''
         return typing.cast("LocationFSxWindowsReference", jsii.get(self, "locationFSxWindowsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -408,18 +324,12 @@ class ILocationHDFSRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationHDFS.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationHDFS.'''
 
     @builtins.property
     @jsii.member(jsii_name="locationHdfsRef")
     def location_hdfs_ref(self) -> "LocationHDFSReference":
-        '''(experimental) A reference to a LocationHDFS resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationHDFS resource.'''
         ...
 
 
@@ -427,20 +337,14 @@ class _ILocationHDFSRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationHDFS.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationHDFS.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.ILocationHDFSRef"
 
     @builtins.property
     @jsii.member(jsii_name="locationHdfsRef")
     def location_hdfs_ref(self) -> "LocationHDFSReference":
-        '''(experimental) A reference to a LocationHDFS resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationHDFS resource.'''
         return typing.cast("LocationHDFSReference", jsii.get(self, "locationHdfsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -453,18 +357,12 @@ class ILocationNFSRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationNFS.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationNFS.'''
 
     @builtins.property
     @jsii.member(jsii_name="locationNfsRef")
     def location_nfs_ref(self) -> "LocationNFSReference":
-        '''(experimental) A reference to a LocationNFS resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationNFS resource.'''
         ...
 
 
@@ -472,20 +370,14 @@ class _ILocationNFSRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationNFS.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationNFS.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.ILocationNFSRef"
 
     @builtins.property
     @jsii.member(jsii_name="locationNfsRef")
     def location_nfs_ref(self) -> "LocationNFSReference":
-        '''(experimental) A reference to a LocationNFS resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationNFS resource.'''
         return typing.cast("LocationNFSReference", jsii.get(self, "locationNfsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -500,18 +392,12 @@ class ILocationObjectStorageRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationObjectStorage.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationObjectStorage.'''
 
     @builtins.property
     @jsii.member(jsii_name="locationObjectStorageRef")
     def location_object_storage_ref(self) -> "LocationObjectStorageReference":
-        '''(experimental) A reference to a LocationObjectStorage resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationObjectStorage resource.'''
         ...
 
 
@@ -519,20 +405,14 @@ class _ILocationObjectStorageRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationObjectStorage.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationObjectStorage.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.ILocationObjectStorageRef"
 
     @builtins.property
     @jsii.member(jsii_name="locationObjectStorageRef")
     def location_object_storage_ref(self) -> "LocationObjectStorageReference":
-        '''(experimental) A reference to a LocationObjectStorage resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationObjectStorage resource.'''
         return typing.cast("LocationObjectStorageReference", jsii.get(self, "locationObjectStorageRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -545,18 +425,12 @@ class ILocationS3Ref(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationS3.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationS3.'''
 
     @builtins.property
     @jsii.member(jsii_name="locationS3Ref")
     def location_s3_ref(self) -> "LocationS3Reference":
-        '''(experimental) A reference to a LocationS3 resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationS3 resource.'''
         ...
 
 
@@ -564,20 +438,14 @@ class _ILocationS3RefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationS3.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationS3.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.ILocationS3Ref"
 
     @builtins.property
     @jsii.member(jsii_name="locationS3Ref")
     def location_s3_ref(self) -> "LocationS3Reference":
-        '''(experimental) A reference to a LocationS3 resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationS3 resource.'''
         return typing.cast("LocationS3Reference", jsii.get(self, "locationS3Ref"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -590,18 +458,12 @@ class ILocationSMBRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationSMB.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationSMB.'''
 
     @builtins.property
     @jsii.member(jsii_name="locationSmbRef")
     def location_smb_ref(self) -> "LocationSMBReference":
-        '''(experimental) A reference to a LocationSMB resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationSMB resource.'''
         ...
 
 
@@ -609,20 +471,14 @@ class _ILocationSMBRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LocationSMB.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LocationSMB.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.ILocationSMBRef"
 
     @builtins.property
     @jsii.member(jsii_name="locationSmbRef")
     def location_smb_ref(self) -> "LocationSMBReference":
-        '''(experimental) A reference to a LocationSMB resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LocationSMB resource.'''
         return typing.cast("LocationSMBReference", jsii.get(self, "locationSmbRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -635,18 +491,12 @@ class ITaskRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Task.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Task.'''
 
     @builtins.property
     @jsii.member(jsii_name="taskRef")
     def task_ref(self) -> "TaskReference":
-        '''(experimental) A reference to a Task resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Task resource.'''
         ...
 
 
@@ -654,20 +504,14 @@ class _ITaskRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Task.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Task.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_datasync.ITaskRef"
 
     @builtins.property
     @jsii.member(jsii_name="taskRef")
     def task_ref(self) -> "TaskReference":
-        '''(experimental) A reference to a Task resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Task resource.'''
         return typing.cast("TaskReference", jsii.get(self, "taskRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

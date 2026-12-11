@@ -727,18 +727,12 @@ class IADMChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ADMChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ADMChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="admChannelRef")
     def adm_channel_ref(self) -> "ADMChannelReference":
-        '''(experimental) A reference to a ADMChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ADMChannel resource.'''
         ...
 
 
@@ -746,20 +740,14 @@ class _IADMChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ADMChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ADMChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IADMChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="admChannelRef")
     def adm_channel_ref(self) -> "ADMChannelReference":
-        '''(experimental) A reference to a ADMChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ADMChannel resource.'''
         return typing.cast("ADMChannelReference", jsii.get(self, "admChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -772,18 +760,12 @@ class IAPNSChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a APNSChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a APNSChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="apnsChannelRef")
     def apns_channel_ref(self) -> "APNSChannelReference":
-        '''(experimental) A reference to a APNSChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a APNSChannel resource.'''
         ...
 
 
@@ -791,20 +773,14 @@ class _IAPNSChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a APNSChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a APNSChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IAPNSChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="apnsChannelRef")
     def apns_channel_ref(self) -> "APNSChannelReference":
-        '''(experimental) A reference to a APNSChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a APNSChannel resource.'''
         return typing.cast("APNSChannelReference", jsii.get(self, "apnsChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -817,18 +793,12 @@ class IAPNSSandboxChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a APNSSandboxChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a APNSSandboxChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="apnsSandboxChannelRef")
     def apns_sandbox_channel_ref(self) -> "APNSSandboxChannelReference":
-        '''(experimental) A reference to a APNSSandboxChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a APNSSandboxChannel resource.'''
         ...
 
 
@@ -836,20 +806,14 @@ class _IAPNSSandboxChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a APNSSandboxChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a APNSSandboxChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IAPNSSandboxChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="apnsSandboxChannelRef")
     def apns_sandbox_channel_ref(self) -> "APNSSandboxChannelReference":
-        '''(experimental) A reference to a APNSSandboxChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a APNSSandboxChannel resource.'''
         return typing.cast("APNSSandboxChannelReference", jsii.get(self, "apnsSandboxChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -862,18 +826,12 @@ class IAPNSVoipChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a APNSVoipChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a APNSVoipChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="apnsVoipChannelRef")
     def apns_voip_channel_ref(self) -> "APNSVoipChannelReference":
-        '''(experimental) A reference to a APNSVoipChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a APNSVoipChannel resource.'''
         ...
 
 
@@ -881,20 +839,14 @@ class _IAPNSVoipChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a APNSVoipChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a APNSVoipChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IAPNSVoipChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="apnsVoipChannelRef")
     def apns_voip_channel_ref(self) -> "APNSVoipChannelReference":
-        '''(experimental) A reference to a APNSVoipChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a APNSVoipChannel resource.'''
         return typing.cast("APNSVoipChannelReference", jsii.get(self, "apnsVoipChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -909,18 +861,12 @@ class IAPNSVoipSandboxChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a APNSVoipSandboxChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a APNSVoipSandboxChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="apnsVoipSandboxChannelRef")
     def apns_voip_sandbox_channel_ref(self) -> "APNSVoipSandboxChannelReference":
-        '''(experimental) A reference to a APNSVoipSandboxChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a APNSVoipSandboxChannel resource.'''
         ...
 
 
@@ -928,20 +874,14 @@ class _IAPNSVoipSandboxChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a APNSVoipSandboxChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a APNSVoipSandboxChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IAPNSVoipSandboxChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="apnsVoipSandboxChannelRef")
     def apns_voip_sandbox_channel_ref(self) -> "APNSVoipSandboxChannelReference":
-        '''(experimental) A reference to a APNSVoipSandboxChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a APNSVoipSandboxChannel resource.'''
         return typing.cast("APNSVoipSandboxChannelReference", jsii.get(self, "apnsVoipSandboxChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -954,18 +894,12 @@ class IAppRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a App.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a App.'''
 
     @builtins.property
     @jsii.member(jsii_name="appRef")
     def app_ref(self) -> "AppReference":
-        '''(experimental) A reference to a App resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a App resource.'''
         ...
 
 
@@ -973,20 +907,14 @@ class _IAppRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a App.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a App.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IAppRef"
 
     @builtins.property
     @jsii.member(jsii_name="appRef")
     def app_ref(self) -> "AppReference":
-        '''(experimental) A reference to a App resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a App resource.'''
         return typing.cast("AppReference", jsii.get(self, "appRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1001,18 +929,12 @@ class IApplicationSettingsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationSettings.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationSettingsRef")
     def application_settings_ref(self) -> "ApplicationSettingsReference":
-        '''(experimental) A reference to a ApplicationSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationSettings resource.'''
         ...
 
 
@@ -1020,20 +942,14 @@ class _IApplicationSettingsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationSettings.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IApplicationSettingsRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationSettingsRef")
     def application_settings_ref(self) -> "ApplicationSettingsReference":
-        '''(experimental) A reference to a ApplicationSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationSettings resource.'''
         return typing.cast("ApplicationSettingsReference", jsii.get(self, "applicationSettingsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1046,18 +962,12 @@ class IBaiduChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BaiduChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BaiduChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="baiduChannelRef")
     def baidu_channel_ref(self) -> "BaiduChannelReference":
-        '''(experimental) A reference to a BaiduChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BaiduChannel resource.'''
         ...
 
 
@@ -1065,20 +975,14 @@ class _IBaiduChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BaiduChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BaiduChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IBaiduChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="baiduChannelRef")
     def baidu_channel_ref(self) -> "BaiduChannelReference":
-        '''(experimental) A reference to a BaiduChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BaiduChannel resource.'''
         return typing.cast("BaiduChannelReference", jsii.get(self, "baiduChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1091,18 +995,12 @@ class ICampaignRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Campaign.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Campaign.'''
 
     @builtins.property
     @jsii.member(jsii_name="campaignRef")
     def campaign_ref(self) -> "CampaignReference":
-        '''(experimental) A reference to a Campaign resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Campaign resource.'''
         ...
 
 
@@ -1110,20 +1008,14 @@ class _ICampaignRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Campaign.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Campaign.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.ICampaignRef"
 
     @builtins.property
     @jsii.member(jsii_name="campaignRef")
     def campaign_ref(self) -> "CampaignReference":
-        '''(experimental) A reference to a Campaign resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Campaign resource.'''
         return typing.cast("CampaignReference", jsii.get(self, "campaignRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1136,18 +1028,12 @@ class IEmailChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EmailChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EmailChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="emailChannelRef")
     def email_channel_ref(self) -> "EmailChannelReference":
-        '''(experimental) A reference to a EmailChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EmailChannel resource.'''
         ...
 
 
@@ -1155,20 +1041,14 @@ class _IEmailChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EmailChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EmailChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IEmailChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="emailChannelRef")
     def email_channel_ref(self) -> "EmailChannelReference":
-        '''(experimental) A reference to a EmailChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EmailChannel resource.'''
         return typing.cast("EmailChannelReference", jsii.get(self, "emailChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1181,18 +1061,12 @@ class IEmailTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EmailTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EmailTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="emailTemplateRef")
     def email_template_ref(self) -> "EmailTemplateReference":
-        '''(experimental) A reference to a EmailTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EmailTemplate resource.'''
         ...
 
 
@@ -1200,20 +1074,14 @@ class _IEmailTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EmailTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EmailTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IEmailTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="emailTemplateRef")
     def email_template_ref(self) -> "EmailTemplateReference":
-        '''(experimental) A reference to a EmailTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EmailTemplate resource.'''
         return typing.cast("EmailTemplateReference", jsii.get(self, "emailTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1226,18 +1094,12 @@ class IEventStreamRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventStream.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventStream.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventStreamRef")
     def event_stream_ref(self) -> "EventStreamReference":
-        '''(experimental) A reference to a EventStream resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventStream resource.'''
         ...
 
 
@@ -1245,20 +1107,14 @@ class _IEventStreamRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventStream.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventStream.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IEventStreamRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventStreamRef")
     def event_stream_ref(self) -> "EventStreamReference":
-        '''(experimental) A reference to a EventStream resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventStream resource.'''
         return typing.cast("EventStreamReference", jsii.get(self, "eventStreamRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1271,18 +1127,12 @@ class IGCMChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GCMChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GCMChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="gcmChannelRef")
     def gcm_channel_ref(self) -> "GCMChannelReference":
-        '''(experimental) A reference to a GCMChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GCMChannel resource.'''
         ...
 
 
@@ -1290,20 +1140,14 @@ class _IGCMChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GCMChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GCMChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IGCMChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="gcmChannelRef")
     def gcm_channel_ref(self) -> "GCMChannelReference":
-        '''(experimental) A reference to a GCMChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GCMChannel resource.'''
         return typing.cast("GCMChannelReference", jsii.get(self, "gcmChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1316,18 +1160,12 @@ class IInAppTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InAppTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InAppTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="inAppTemplateRef")
     def in_app_template_ref(self) -> "InAppTemplateReference":
-        '''(experimental) A reference to a InAppTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InAppTemplate resource.'''
         ...
 
 
@@ -1335,20 +1173,14 @@ class _IInAppTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InAppTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InAppTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IInAppTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="inAppTemplateRef")
     def in_app_template_ref(self) -> "InAppTemplateReference":
-        '''(experimental) A reference to a InAppTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InAppTemplate resource.'''
         return typing.cast("InAppTemplateReference", jsii.get(self, "inAppTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1361,18 +1193,12 @@ class IPushTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PushTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PushTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="pushTemplateRef")
     def push_template_ref(self) -> "PushTemplateReference":
-        '''(experimental) A reference to a PushTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PushTemplate resource.'''
         ...
 
 
@@ -1380,20 +1206,14 @@ class _IPushTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PushTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PushTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IPushTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="pushTemplateRef")
     def push_template_ref(self) -> "PushTemplateReference":
-        '''(experimental) A reference to a PushTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PushTemplate resource.'''
         return typing.cast("PushTemplateReference", jsii.get(self, "pushTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1406,18 +1226,12 @@ class ISMSChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SMSChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SMSChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="smsChannelRef")
     def sms_channel_ref(self) -> "SMSChannelReference":
-        '''(experimental) A reference to a SMSChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SMSChannel resource.'''
         ...
 
 
@@ -1425,20 +1239,14 @@ class _ISMSChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SMSChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SMSChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.ISMSChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="smsChannelRef")
     def sms_channel_ref(self) -> "SMSChannelReference":
-        '''(experimental) A reference to a SMSChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SMSChannel resource.'''
         return typing.cast("SMSChannelReference", jsii.get(self, "smsChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1451,18 +1259,12 @@ class ISegmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Segment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Segment.'''
 
     @builtins.property
     @jsii.member(jsii_name="segmentRef")
     def segment_ref(self) -> "SegmentReference":
-        '''(experimental) A reference to a Segment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Segment resource.'''
         ...
 
 
@@ -1470,20 +1272,14 @@ class _ISegmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Segment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Segment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.ISegmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="segmentRef")
     def segment_ref(self) -> "SegmentReference":
-        '''(experimental) A reference to a Segment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Segment resource.'''
         return typing.cast("SegmentReference", jsii.get(self, "segmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1496,18 +1292,12 @@ class ISmsTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SmsTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SmsTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="smsTemplateRef")
     def sms_template_ref(self) -> "SmsTemplateReference":
-        '''(experimental) A reference to a SmsTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SmsTemplate resource.'''
         ...
 
 
@@ -1515,20 +1305,14 @@ class _ISmsTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SmsTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SmsTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.ISmsTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="smsTemplateRef")
     def sms_template_ref(self) -> "SmsTemplateReference":
-        '''(experimental) A reference to a SmsTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SmsTemplate resource.'''
         return typing.cast("SmsTemplateReference", jsii.get(self, "smsTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1541,18 +1325,12 @@ class IVoiceChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VoiceChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VoiceChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="voiceChannelRef")
     def voice_channel_ref(self) -> "VoiceChannelReference":
-        '''(experimental) A reference to a VoiceChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VoiceChannel resource.'''
         ...
 
 
@@ -1560,20 +1338,14 @@ class _IVoiceChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VoiceChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VoiceChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pinpoint.IVoiceChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="voiceChannelRef")
     def voice_channel_ref(self) -> "VoiceChannelReference":
-        '''(experimental) A reference to a VoiceChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VoiceChannel resource.'''
         return typing.cast("VoiceChannelReference", jsii.get(self, "voiceChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

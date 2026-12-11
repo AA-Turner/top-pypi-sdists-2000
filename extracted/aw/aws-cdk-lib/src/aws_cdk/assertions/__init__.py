@@ -431,12 +431,12 @@ not match the pattern specified.
 
 # The following will NOT throw an assertion error
 template.has_resource_properties("Foo::Bar", {
-    "Fred": Match.not(["Flob"])
+    "Fred": Match.not_(["Flob"])
 })
 
 # The following will throw an assertion error
 template.has_resource_properties("Foo::Bar", Match.object_like({
-    "Fred": Match.not(["Flob", "Cat"])
+    "Fred": Match.not_(["Flob", "Cat"])
 }))
 ```
 

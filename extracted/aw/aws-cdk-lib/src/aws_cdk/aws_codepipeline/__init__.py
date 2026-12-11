@@ -12012,21 +12012,32 @@ class StageOptions(StageProps):
 
         Example::
 
-            import aws_cdk.aws_stepfunctions as stepfunctions
+            # pipeline: codepipeline.Pipeline
             
-            pipeline = codepipeline.Pipeline(self, "MyPipeline")
-            start_state = stepfunctions.Pass(self, "StartState")
-            simple_state_machine = stepfunctions.StateMachine(self, "SimpleStateMachine",
-                definition=start_state
+            
+            source_output = codepipeline.Artifact()
+            source_action = codepipeline_actions.CodeStarConnectionsSourceAction(
+                action_name="CodeStarConnectionsSourceAction",
+                output=source_output,
+                connection_arn="your-connection-arn",
+                owner="your-owner",
+                repo="your-repo"
             )
-            step_function_action = codepipeline_actions.StepFunctionInvokeAction(
-                action_name="Invoke",
-                state_machine=simple_state_machine,
-                state_machine_input=codepipeline_actions.StateMachineInput.literal({"IsHelloWorldExample": True})
+            
+            scan_output = codepipeline.Artifact()
+            scan_action = codepipeline_actions.InspectorSourceCodeScanAction(
+                action_name="InspectorSourceCodeScanAction",
+                input=source_output,
+                output=scan_output
+            )
+            
+            pipeline.add_stage(
+                stage_name="Source",
+                actions=[source_action]
             )
             pipeline.add_stage(
-                stage_name="StepFunctions",
-                actions=[step_function_action]
+                stage_name="Scan",
+                actions=[scan_action]
             )
         '''
         if isinstance(before_entry, dict):

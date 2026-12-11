@@ -5202,6 +5202,19 @@ class CfnImageBuilder(
                 endpoint_type="endpointType",
                 vpce_id="vpceId"
             )],
+            agent_access_config=appstream.CfnImageBuilder.AgentAccessConfigProperty(
+                screen_image_format="screenImageFormat",
+                screen_resolution="screenResolution",
+                settings=[appstream.CfnImageBuilder.AgentAccessSettingProperty(
+                    agent_action="agentAction",
+                    permission="permission"
+                )],
+        
+                # the properties below are optional
+                s3_bucket_arn="s3BucketArn",
+                screenshots_upload_enabled=False,
+                user_control_mode="userControlMode"
+            ),
             appstream_agent_version="appstreamAgentVersion",
             description="description",
             disable_imdsv1=False,
@@ -5238,6 +5251,7 @@ class CfnImageBuilder(
         instance_type: builtins.str,
         name: builtins.str,
         access_endpoints: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnImageBuilder.AccessEndpointProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        agent_access_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnImageBuilder.AgentAccessConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         appstream_agent_version: typing.Optional[builtins.str] = None,
         description: typing.Optional[builtins.str] = None,
         disable_imdsv1: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
@@ -5260,6 +5274,7 @@ class CfnImageBuilder(
         :param instance_type: The instance type to use when launching the image builder. The following instance types are available:. - stream.standard.small - stream.standard.medium - stream.standard.large - stream.compute.large - stream.compute.xlarge - stream.compute.2xlarge - stream.compute.4xlarge - stream.compute.8xlarge - stream.memory.large - stream.memory.xlarge - stream.memory.2xlarge - stream.memory.4xlarge - stream.memory.8xlarge - stream.memory.z1d.large - stream.memory.z1d.xlarge - stream.memory.z1d.2xlarge - stream.memory.z1d.3xlarge - stream.memory.z1d.6xlarge - stream.memory.z1d.12xlarge - stream.graphics-design.large - stream.graphics-design.xlarge - stream.graphics-design.2xlarge - stream.graphics-design.4xlarge - stream.graphics.g4dn.xlarge - stream.graphics.g4dn.2xlarge - stream.graphics.g4dn.4xlarge - stream.graphics.g4dn.8xlarge - stream.graphics.g4dn.12xlarge - stream.graphics.g4dn.16xlarge - stream.graphics.g5.xlarge - stream.graphics.g5.2xlarge - stream.graphics.g5.4xlarge - stream.graphics.g5.8xlarge - stream.graphics.g5.16xlarge - stream.graphics.g5.12xlarge - stream.graphics.g5.24xlarge - stream.graphics.g6.xlarge - stream.graphics.g6.2xlarge - stream.graphics.g6.4xlarge - stream.graphics.g6.8xlarge - stream.graphics.g6.16xlarge - stream.graphics.g6.12xlarge - stream.graphics.g6.24xlarge - stream.graphics.gr6.4xlarge - stream.graphics.gr6.8xlarge - stream.graphics.g6f.large - stream.graphics.g6f.xlarge - stream.graphics.g6f.2xlarge - stream.graphics.g6f.4xlarge - stream.graphics.gr6f.4xlarge
         :param name: A unique name for the image builder.
         :param access_endpoints: The list of virtual private cloud (VPC) interface endpoint objects. Administrators can connect to the image builder only through the specified endpoints.
+        :param agent_access_config: The configuration for agent access on an image builder. Agent access enables AI agents to interact with the image builder desktop.
         :param appstream_agent_version: The version of the WorkSpaces Applications agent to use for this image builder. To use the latest version of the WorkSpaces Applications agent, specify [LATEST].
         :param description: The description to display.
         :param disable_imdsv1: 
@@ -5283,6 +5298,7 @@ class CfnImageBuilder(
             instance_type=instance_type,
             name=name,
             access_endpoints=access_endpoints,
+            agent_access_config=agent_access_config,
             appstream_agent_version=appstream_agent_version,
             description=description,
             disable_imdsv1=disable_imdsv1,
@@ -5456,6 +5472,24 @@ class CfnImageBuilder(
             type_hints = cached_type_hints(_typecheckingstub__746e4a9e3f48985b9bf8079b3d895e3a8b0a7748caeb868365ff2a47e2ed9d36)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "accessEndpoints", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="agentAccessConfig")
+    def agent_access_config(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnImageBuilder.AgentAccessConfigProperty"]]:
+        '''The configuration for agent access on an image builder.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnImageBuilder.AgentAccessConfigProperty"]], jsii.get(self, "agentAccessConfig"))
+
+    @agent_access_config.setter
+    def agent_access_config(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnImageBuilder.AgentAccessConfigProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ef6766f119f735e44c2c7266504f956c8bb5697c895135685e48ed651f3c1f7c)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "agentAccessConfig", value)
 
     @builtins.property
     @jsii.member(jsii_name="appstreamAgentVersion")
@@ -5743,6 +5777,236 @@ class CfnImageBuilder(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_appstream.CfnImageBuilder.AgentAccessConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "screen_image_format": "screenImageFormat",
+            "screen_resolution": "screenResolution",
+            "settings": "settings",
+            "s3_bucket_arn": "s3BucketArn",
+            "screenshots_upload_enabled": "screenshotsUploadEnabled",
+            "user_control_mode": "userControlMode",
+        },
+    )
+    class AgentAccessConfigProperty:
+        def __init__(
+            self,
+            *,
+            screen_image_format: builtins.str,
+            screen_resolution: builtins.str,
+            settings: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnImageBuilder.AgentAccessSettingProperty", typing.Dict[builtins.str, typing.Any]]]]],
+            s3_bucket_arn: typing.Optional[builtins.str] = None,
+            screenshots_upload_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            user_control_mode: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The configuration for agent access on an image builder.
+
+            Agent access enables AI agents to interact with the image builder desktop.
+
+            :param screen_image_format: The image format for agent screen captures.
+            :param screen_resolution: The screen resolution for the agent streaming environment.
+            :param settings: The list of agent access settings that define permissions for each agent action. You must specify at least one setting. Agent actions that aren't listed are disabled, so list only the actions that you enable.
+            :param s3_bucket_arn: The Amazon Resource Name (ARN) of the Amazon S3 bucket where agent screenshots are stored. Required when ScreenshotsUploadEnabled is true.
+            :param screenshots_upload_enabled: Indicates whether screenshot uploads to Amazon S3 are enabled for agent sessions.
+            :param user_control_mode: The user control mode for agent sessions. This setting determines how users can interact with agent sessions. Valid values are VIEW_ONLY, VIEW_STOP, and DISABLED.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-imagebuilder-agentaccessconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_appstream as appstream
+                
+                agent_access_config_property = appstream.CfnImageBuilder.AgentAccessConfigProperty(
+                    screen_image_format="screenImageFormat",
+                    screen_resolution="screenResolution",
+                    settings=[appstream.CfnImageBuilder.AgentAccessSettingProperty(
+                        agent_action="agentAction",
+                        permission="permission"
+                    )],
+                
+                    # the properties below are optional
+                    s3_bucket_arn="s3BucketArn",
+                    screenshots_upload_enabled=False,
+                    user_control_mode="userControlMode"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__3626ee5d10242800aa05849877cbea4a73f735e78076fe921b1d3a2806dfddd2)
+                check_type(argname="argument screen_image_format", value=screen_image_format, expected_type=type_hints["screen_image_format"])
+                check_type(argname="argument screen_resolution", value=screen_resolution, expected_type=type_hints["screen_resolution"])
+                check_type(argname="argument settings", value=settings, expected_type=type_hints["settings"])
+                check_type(argname="argument s3_bucket_arn", value=s3_bucket_arn, expected_type=type_hints["s3_bucket_arn"])
+                check_type(argname="argument screenshots_upload_enabled", value=screenshots_upload_enabled, expected_type=type_hints["screenshots_upload_enabled"])
+                check_type(argname="argument user_control_mode", value=user_control_mode, expected_type=type_hints["user_control_mode"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "screen_image_format": screen_image_format,
+                "screen_resolution": screen_resolution,
+                "settings": settings,
+            }
+            if s3_bucket_arn is not None:
+                self._values["s3_bucket_arn"] = s3_bucket_arn
+            if screenshots_upload_enabled is not None:
+                self._values["screenshots_upload_enabled"] = screenshots_upload_enabled
+            if user_control_mode is not None:
+                self._values["user_control_mode"] = user_control_mode
+
+        @builtins.property
+        def screen_image_format(self) -> builtins.str:
+            '''The image format for agent screen captures.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-imagebuilder-agentaccessconfig.html#cfn-appstream-imagebuilder-agentaccessconfig-screenimageformat
+            '''
+            result = self._values.get("screen_image_format")
+            assert result is not None, "Required property 'screen_image_format' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def screen_resolution(self) -> builtins.str:
+            '''The screen resolution for the agent streaming environment.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-imagebuilder-agentaccessconfig.html#cfn-appstream-imagebuilder-agentaccessconfig-screenresolution
+            '''
+            result = self._values.get("screen_resolution")
+            assert result is not None, "Required property 'screen_resolution' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def settings(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnImageBuilder.AgentAccessSettingProperty"]]]:
+            '''The list of agent access settings that define permissions for each agent action.
+
+            You must specify at least one setting. Agent actions that aren't listed are disabled, so list only the actions that you enable.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-imagebuilder-agentaccessconfig.html#cfn-appstream-imagebuilder-agentaccessconfig-settings
+            '''
+            result = self._values.get("settings")
+            assert result is not None, "Required property 'settings' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnImageBuilder.AgentAccessSettingProperty"]]], result)
+
+        @builtins.property
+        def s3_bucket_arn(self) -> typing.Optional[builtins.str]:
+            '''The Amazon Resource Name (ARN) of the Amazon S3 bucket where agent screenshots are stored.
+
+            Required when ScreenshotsUploadEnabled is true.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-imagebuilder-agentaccessconfig.html#cfn-appstream-imagebuilder-agentaccessconfig-s3bucketarn
+            '''
+            result = self._values.get("s3_bucket_arn")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def screenshots_upload_enabled(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Indicates whether screenshot uploads to Amazon S3 are enabled for agent sessions.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-imagebuilder-agentaccessconfig.html#cfn-appstream-imagebuilder-agentaccessconfig-screenshotsuploadenabled
+            '''
+            result = self._values.get("screenshots_upload_enabled")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        @builtins.property
+        def user_control_mode(self) -> typing.Optional[builtins.str]:
+            '''The user control mode for agent sessions.
+
+            This setting determines how users can interact with agent sessions. Valid values are VIEW_ONLY, VIEW_STOP, and DISABLED.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-imagebuilder-agentaccessconfig.html#cfn-appstream-imagebuilder-agentaccessconfig-usercontrolmode
+            '''
+            result = self._values.get("user_control_mode")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AgentAccessConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_appstream.CfnImageBuilder.AgentAccessSettingProperty",
+        jsii_struct_bases=[],
+        name_mapping={"agent_action": "agentAction", "permission": "permission"},
+    )
+    class AgentAccessSettingProperty:
+        def __init__(
+            self,
+            *,
+            agent_action: builtins.str,
+            permission: builtins.str,
+        ) -> None:
+            '''A permission setting for an agent action.
+
+            Each setting specifies an agent action and whether it is enabled or disabled.
+
+            :param agent_action: The agent action to configure. Valid values are COMPUTER_VISION, COMPUTER_INPUT, and FORWARD_MCP_TOOLS. COMPUTER_VISION allows agents to take screenshots of the desktop. COMPUTER_INPUT allows agents to click, type, and scroll on the desktop and requires COMPUTER_VISION to also be enabled. FORWARD_MCP_TOOLS allows agents to interact with applications and the desktop operating system through direct MCP calls rather than using computer use tools.
+            :param permission: Whether the agent action is enabled or disabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-imagebuilder-agentaccesssetting.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_appstream as appstream
+                
+                agent_access_setting_property = appstream.CfnImageBuilder.AgentAccessSettingProperty(
+                    agent_action="agentAction",
+                    permission="permission"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__3f292c3a7f4ac518a379f38e2c2467279086bda35cb9455a155116199a9568c5)
+                check_type(argname="argument agent_action", value=agent_action, expected_type=type_hints["agent_action"])
+                check_type(argname="argument permission", value=permission, expected_type=type_hints["permission"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "agent_action": agent_action,
+                "permission": permission,
+            }
+
+        @builtins.property
+        def agent_action(self) -> builtins.str:
+            '''The agent action to configure.
+
+            Valid values are COMPUTER_VISION, COMPUTER_INPUT, and FORWARD_MCP_TOOLS. COMPUTER_VISION allows agents to take screenshots of the desktop. COMPUTER_INPUT allows agents to click, type, and scroll on the desktop and requires COMPUTER_VISION to also be enabled. FORWARD_MCP_TOOLS allows agents to interact with applications and the desktop operating system through direct MCP calls rather than using computer use tools.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-imagebuilder-agentaccesssetting.html#cfn-appstream-imagebuilder-agentaccesssetting-agentaction
+            '''
+            result = self._values.get("agent_action")
+            assert result is not None, "Required property 'agent_action' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def permission(self) -> builtins.str:
+            '''Whether the agent action is enabled or disabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-imagebuilder-agentaccesssetting.html#cfn-appstream-imagebuilder-agentaccesssetting-permission
+            '''
+            result = self._values.get("permission")
+            assert result is not None, "Required property 'permission' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AgentAccessSettingProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_appstream.CfnImageBuilder.DomainJoinInfoProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -5953,6 +6217,7 @@ class CfnImageBuilder(
         "instance_type": "instanceType",
         "name": "name",
         "access_endpoints": "accessEndpoints",
+        "agent_access_config": "agentAccessConfig",
         "appstream_agent_version": "appstreamAgentVersion",
         "description": "description",
         "disable_imdsv1": "disableImdsv1",
@@ -5976,6 +6241,7 @@ class CfnImageBuilderProps:
         instance_type: builtins.str,
         name: builtins.str,
         access_endpoints: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnImageBuilder.AccessEndpointProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        agent_access_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnImageBuilder.AgentAccessConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         appstream_agent_version: typing.Optional[builtins.str] = None,
         description: typing.Optional[builtins.str] = None,
         disable_imdsv1: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
@@ -5996,6 +6262,7 @@ class CfnImageBuilderProps:
         :param instance_type: The instance type to use when launching the image builder. The following instance types are available:. - stream.standard.small - stream.standard.medium - stream.standard.large - stream.compute.large - stream.compute.xlarge - stream.compute.2xlarge - stream.compute.4xlarge - stream.compute.8xlarge - stream.memory.large - stream.memory.xlarge - stream.memory.2xlarge - stream.memory.4xlarge - stream.memory.8xlarge - stream.memory.z1d.large - stream.memory.z1d.xlarge - stream.memory.z1d.2xlarge - stream.memory.z1d.3xlarge - stream.memory.z1d.6xlarge - stream.memory.z1d.12xlarge - stream.graphics-design.large - stream.graphics-design.xlarge - stream.graphics-design.2xlarge - stream.graphics-design.4xlarge - stream.graphics.g4dn.xlarge - stream.graphics.g4dn.2xlarge - stream.graphics.g4dn.4xlarge - stream.graphics.g4dn.8xlarge - stream.graphics.g4dn.12xlarge - stream.graphics.g4dn.16xlarge - stream.graphics.g5.xlarge - stream.graphics.g5.2xlarge - stream.graphics.g5.4xlarge - stream.graphics.g5.8xlarge - stream.graphics.g5.16xlarge - stream.graphics.g5.12xlarge - stream.graphics.g5.24xlarge - stream.graphics.g6.xlarge - stream.graphics.g6.2xlarge - stream.graphics.g6.4xlarge - stream.graphics.g6.8xlarge - stream.graphics.g6.16xlarge - stream.graphics.g6.12xlarge - stream.graphics.g6.24xlarge - stream.graphics.gr6.4xlarge - stream.graphics.gr6.8xlarge - stream.graphics.g6f.large - stream.graphics.g6f.xlarge - stream.graphics.g6f.2xlarge - stream.graphics.g6f.4xlarge - stream.graphics.gr6f.4xlarge
         :param name: A unique name for the image builder.
         :param access_endpoints: The list of virtual private cloud (VPC) interface endpoint objects. Administrators can connect to the image builder only through the specified endpoints.
+        :param agent_access_config: The configuration for agent access on an image builder. Agent access enables AI agents to interact with the image builder desktop.
         :param appstream_agent_version: The version of the WorkSpaces Applications agent to use for this image builder. To use the latest version of the WorkSpaces Applications agent, specify [LATEST].
         :param description: The description to display.
         :param disable_imdsv1: 
@@ -6030,6 +6297,19 @@ class CfnImageBuilderProps:
                     endpoint_type="endpointType",
                     vpce_id="vpceId"
                 )],
+                agent_access_config=appstream.CfnImageBuilder.AgentAccessConfigProperty(
+                    screen_image_format="screenImageFormat",
+                    screen_resolution="screenResolution",
+                    settings=[appstream.CfnImageBuilder.AgentAccessSettingProperty(
+                        agent_action="agentAction",
+                        permission="permission"
+                    )],
+            
+                    # the properties below are optional
+                    s3_bucket_arn="s3BucketArn",
+                    screenshots_upload_enabled=False,
+                    user_control_mode="userControlMode"
+                ),
                 appstream_agent_version="appstreamAgentVersion",
                 description="description",
                 disable_imdsv1=False,
@@ -6062,6 +6342,7 @@ class CfnImageBuilderProps:
             check_type(argname="argument instance_type", value=instance_type, expected_type=type_hints["instance_type"])
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
             check_type(argname="argument access_endpoints", value=access_endpoints, expected_type=type_hints["access_endpoints"])
+            check_type(argname="argument agent_access_config", value=agent_access_config, expected_type=type_hints["agent_access_config"])
             check_type(argname="argument appstream_agent_version", value=appstream_agent_version, expected_type=type_hints["appstream_agent_version"])
             check_type(argname="argument description", value=description, expected_type=type_hints["description"])
             check_type(argname="argument disable_imdsv1", value=disable_imdsv1, expected_type=type_hints["disable_imdsv1"])
@@ -6082,6 +6363,8 @@ class CfnImageBuilderProps:
         }
         if access_endpoints is not None:
             self._values["access_endpoints"] = access_endpoints
+        if agent_access_config is not None:
+            self._values["agent_access_config"] = agent_access_config
         if appstream_agent_version is not None:
             self._values["appstream_agent_version"] = appstream_agent_version
         if description is not None:
@@ -6194,6 +6477,19 @@ class CfnImageBuilderProps:
         '''
         result = self._values.get("access_endpoints")
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnImageBuilder.AccessEndpointProperty"]]]], result)
+
+    @builtins.property
+    def agent_access_config(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnImageBuilder.AgentAccessConfigProperty"]]:
+        '''The configuration for agent access on an image builder.
+
+        Agent access enables AI agents to interact with the image builder desktop.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-appstream-imagebuilder.html#cfn-appstream-imagebuilder-agentaccessconfig
+        '''
+        result = self._values.get("agent_access_config")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnImageBuilder.AgentAccessConfigProperty"]], result)
 
     @builtins.property
     def appstream_agent_version(self) -> typing.Optional[builtins.str]:
@@ -6380,6 +6676,8 @@ class CfnStack(
                 )],
         
                 # the properties below are optional
+                kms_key_arn="kmsKeyArn",
+                replay_session_enabled=False,
                 s3_bucket_arn="s3BucketArn",
                 screenshots_upload_enabled=False,
                 user_control_mode="userControlMode"
@@ -6956,6 +7254,8 @@ class CfnStack(
             "screen_image_format": "screenImageFormat",
             "screen_resolution": "screenResolution",
             "settings": "settings",
+            "kms_key_arn": "kmsKeyArn",
+            "replay_session_enabled": "replaySessionEnabled",
             "s3_bucket_arn": "s3BucketArn",
             "screenshots_upload_enabled": "screenshotsUploadEnabled",
             "user_control_mode": "userControlMode",
@@ -6968,6 +7268,8 @@ class CfnStack(
             screen_image_format: builtins.str,
             screen_resolution: builtins.str,
             settings: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnStack.AgentAccessSettingProperty", typing.Dict[builtins.str, typing.Any]]]]],
+            kms_key_arn: typing.Optional[builtins.str] = None,
+            replay_session_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
             s3_bucket_arn: typing.Optional[builtins.str] = None,
             screenshots_upload_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
             user_control_mode: typing.Optional[builtins.str] = None,
@@ -6979,7 +7281,9 @@ class CfnStack(
             :param screen_image_format: The image format for agent screen captures.
             :param screen_resolution: The screen resolution for the agent streaming environment.
             :param settings: The list of agent access settings that define permissions for each agent action. You must specify at least one setting.
-            :param s3_bucket_arn: The Amazon Resource Name (ARN) of the Amazon S3 bucket where agent screenshots are stored. Required when ScreenshotsUploadEnabled is true.
+            :param kms_key_arn: The Amazon Resource Name (ARN) of the customer managed symmetric encryption KMS key that encrypts Replay Session artifacts while WorkSpaces Applications processes them. The key must be in the same Region as the stack, and ReplaySessionEnabled must be true. To remove the key, use AttributesToDelete with the AGENT_ACCESS_CONFIG_KMS_KEY_ARN value.
+            :param replay_session_enabled: Indicates whether Replay Session is enabled for agent sessions. WorkSpaces Applications delivers a video combining session screenshots, a transcript, and a report for each session. Requires the COMPUTER_VISION agent action. Setting this attribute to false also removes the KmsKeyArn value from the stack.
+            :param s3_bucket_arn: The Amazon Resource Name (ARN) of the Amazon S3 bucket where agent screenshots and Replay Session artifacts are stored. Required when ScreenshotsUploadEnabled or ReplaySessionEnabled is true.
             :param screenshots_upload_enabled: Indicates whether screenshot uploads to Amazon S3 are enabled for agent sessions.
             :param user_control_mode: The user control mode for agent sessions. This setting determines how users can interact with agent sessions. Valid values are VIEW_ONLY, VIEW_STOP, and DISABLED.
 
@@ -7001,6 +7305,8 @@ class CfnStack(
                     )],
                 
                     # the properties below are optional
+                    kms_key_arn="kmsKeyArn",
+                    replay_session_enabled=False,
                     s3_bucket_arn="s3BucketArn",
                     screenshots_upload_enabled=False,
                     user_control_mode="userControlMode"
@@ -7011,6 +7317,8 @@ class CfnStack(
                 check_type(argname="argument screen_image_format", value=screen_image_format, expected_type=type_hints["screen_image_format"])
                 check_type(argname="argument screen_resolution", value=screen_resolution, expected_type=type_hints["screen_resolution"])
                 check_type(argname="argument settings", value=settings, expected_type=type_hints["settings"])
+                check_type(argname="argument kms_key_arn", value=kms_key_arn, expected_type=type_hints["kms_key_arn"])
+                check_type(argname="argument replay_session_enabled", value=replay_session_enabled, expected_type=type_hints["replay_session_enabled"])
                 check_type(argname="argument s3_bucket_arn", value=s3_bucket_arn, expected_type=type_hints["s3_bucket_arn"])
                 check_type(argname="argument screenshots_upload_enabled", value=screenshots_upload_enabled, expected_type=type_hints["screenshots_upload_enabled"])
                 check_type(argname="argument user_control_mode", value=user_control_mode, expected_type=type_hints["user_control_mode"])
@@ -7019,6 +7327,10 @@ class CfnStack(
                 "screen_resolution": screen_resolution,
                 "settings": settings,
             }
+            if kms_key_arn is not None:
+                self._values["kms_key_arn"] = kms_key_arn
+            if replay_session_enabled is not None:
+                self._values["replay_session_enabled"] = replay_session_enabled
             if s3_bucket_arn is not None:
                 self._values["s3_bucket_arn"] = s3_bucket_arn
             if screenshots_upload_enabled is not None:
@@ -7061,10 +7373,34 @@ class CfnStack(
             return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnStack.AgentAccessSettingProperty"]]], result)
 
         @builtins.property
-        def s3_bucket_arn(self) -> typing.Optional[builtins.str]:
-            '''The Amazon Resource Name (ARN) of the Amazon S3 bucket where agent screenshots are stored.
+        def kms_key_arn(self) -> typing.Optional[builtins.str]:
+            '''The Amazon Resource Name (ARN) of the customer managed symmetric encryption KMS key that encrypts Replay Session artifacts while WorkSpaces Applications processes them.
 
-            Required when ScreenshotsUploadEnabled is true.
+            The key must be in the same Region as the stack, and ReplaySessionEnabled must be true. To remove the key, use AttributesToDelete with the AGENT_ACCESS_CONFIG_KMS_KEY_ARN value.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-stack-agentaccessconfig.html#cfn-appstream-stack-agentaccessconfig-kmskeyarn
+            '''
+            result = self._values.get("kms_key_arn")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def replay_session_enabled(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Indicates whether Replay Session is enabled for agent sessions.
+
+            WorkSpaces Applications delivers a video combining session screenshots, a transcript, and a report for each session. Requires the COMPUTER_VISION agent action. Setting this attribute to false also removes the KmsKeyArn value from the stack.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-stack-agentaccessconfig.html#cfn-appstream-stack-agentaccessconfig-replaysessionenabled
+            '''
+            result = self._values.get("replay_session_enabled")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        @builtins.property
+        def s3_bucket_arn(self) -> typing.Optional[builtins.str]:
+            '''The Amazon Resource Name (ARN) of the Amazon S3 bucket where agent screenshots and Replay Session artifacts are stored.
+
+            Required when ScreenshotsUploadEnabled or ReplaySessionEnabled is true.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appstream-stack-agentaccessconfig.html#cfn-appstream-stack-agentaccessconfig-s3bucketarn
             '''
@@ -7958,6 +8294,8 @@ class CfnStackProps:
                     )],
             
                     # the properties below are optional
+                    kms_key_arn="kmsKeyArn",
+                    replay_session_enabled=False,
                     s3_bucket_arn="s3BucketArn",
                     screenshots_upload_enabled=False,
                     user_control_mode="userControlMode"
@@ -9925,6 +10263,7 @@ def _typecheckingstub__25dccb4354e677f39c5c97fd983d6a76f7631b1133ab64219d2975708
     instance_type: builtins.str,
     name: builtins.str,
     access_endpoints: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnImageBuilder.AccessEndpointProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    agent_access_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnImageBuilder.AgentAccessConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     appstream_agent_version: typing.Optional[builtins.str] = None,
     description: typing.Optional[builtins.str] = None,
     disable_imdsv1: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
@@ -9989,6 +10328,12 @@ def _typecheckingstub__6c195974bec3d3620852bd27476c403eaa4214fa33dc9f1b6cd276397
 
 def _typecheckingstub__746e4a9e3f48985b9bf8079b3d895e3a8b0a7748caeb868365ff2a47e2ed9d36(
     value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnImageBuilder.AccessEndpointProperty]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ef6766f119f735e44c2c7266504f956c8bb5697c895135685e48ed651f3c1f7c(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnImageBuilder.AgentAccessConfigProperty]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -10085,6 +10430,26 @@ def _typecheckingstub__1311b50cfabf41e75ebeb9e0609a5fda76aa93594d88a9d8d05011073
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__3626ee5d10242800aa05849877cbea4a73f735e78076fe921b1d3a2806dfddd2(
+    *,
+    screen_image_format: builtins.str,
+    screen_resolution: builtins.str,
+    settings: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnImageBuilder.AgentAccessSettingProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    s3_bucket_arn: typing.Optional[builtins.str] = None,
+    screenshots_upload_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    user_control_mode: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3f292c3a7f4ac518a379f38e2c2467279086bda35cb9455a155116199a9568c5(
+    *,
+    agent_action: builtins.str,
+    permission: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__4e8369c89d03719c64d2c83e51b7e08b1b75d665769bd928f11984729ab04d24(
     *,
     directory_name: typing.Optional[builtins.str] = None,
@@ -10113,6 +10478,7 @@ def _typecheckingstub__f00d771423a1edbc076328e18ee5a37fbf5bb31404bdb6b4224eba3f8
     instance_type: builtins.str,
     name: builtins.str,
     access_endpoints: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnImageBuilder.AccessEndpointProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    agent_access_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnImageBuilder.AgentAccessConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     appstream_agent_version: typing.Optional[builtins.str] = None,
     description: typing.Optional[builtins.str] = None,
     disable_imdsv1: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
@@ -10303,6 +10669,8 @@ def _typecheckingstub__67cc51f1db1c6e5fda3a5198266e28d6e773243f3b5c2f7422b3a2252
     screen_image_format: builtins.str,
     screen_resolution: builtins.str,
     settings: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnStack.AgentAccessSettingProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    kms_key_arn: typing.Optional[builtins.str] = None,
+    replay_session_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     s3_bucket_arn: typing.Optional[builtins.str] = None,
     screenshots_upload_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     user_control_mode: typing.Optional[builtins.str] = None,

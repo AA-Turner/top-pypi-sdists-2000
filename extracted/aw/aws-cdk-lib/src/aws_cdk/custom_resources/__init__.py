@@ -129,7 +129,9 @@ def is_complete(event, context):
 
 The user-defined `onEvent` AWS Lambda function is invoked whenever a resource
 lifecycle event occurs. The function is expected to handle the event and return
-a response to the framework that, at least, includes the physical resource ID.
+a response to the framework. Every field of that response is optional: the
+framework substitutes a default when the physical resource ID is omitted,
+although returning it explicitly is still recommended.
 
 If `onEvent` returns successfully, the framework will submit a "SUCCESS" response
 to AWS CloudFormation for this resource operation.  If the provider is
@@ -158,7 +160,7 @@ The return value from `onEvent` must be a JSON object with the following fields:
 
 | Field                | Type    | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------------------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PhysicalResourceId` | String  | No       | The allocated/assigned physical ID of the resource. If omitted for `Create` events, the event's `RequestId` will be used. For `Update`, the current physical ID will be used. If a different value is returned, CloudFormation will follow with a subsequent `Delete` for the previous ID (resource replacement). For `Delete`, it will always return the current physical resource ID, and if the user returns a different one, an error will occur. |
+| `PhysicalResourceId` | String  | No       | The allocated/assigned physical ID of the resource. When omitted, the framework substitutes the event's `RequestId` for `Create`, and the current physical ID for `Update` and `Delete`. Returning a *different* ID from an `Update` means the resource was replaced, so CloudFormation follows with a `Delete` for the previous ID. Returning a different ID from a `Delete` is not allowed: the framework fails the operation with an error. |
 | `Data`               | JSON    | No       | Resource attributes, which can later be retrieved through `Fn::GetAtt` on the custom resource object.                                                                                                                                                                                                                                                                                                                                                 |
 | `NoEcho`             | Boolean | No       | Whether to mask the output of the custom resource when retrieved by using the `Fn::GetAtt` function and to mask the `Data` values.                                                                                                                                                                                                                                                                                                                                                 |
 | *any*                | *any*   | No       | Any other field included in the response will be passed through to `isComplete`. This can sometimes be useful to pass state between the handlers.                                                                                                                                                                                                                                                                                                     |
@@ -2600,7 +2602,7 @@ class Provider(
         '''
         :param scope: -
         :param id: -
-        :param on_event_handler: The AWS Lambda function to invoke for all resource lifecycle operations (CREATE/UPDATE/DELETE). This function is responsible to begin the requested resource operation (CREATE/UPDATE/DELETE) and return any additional properties to add to the event, which will later be passed to ``isComplete``. The ``PhysicalResourceId`` property must be included in the response.
+        :param on_event_handler: The AWS Lambda function to invoke for all resource lifecycle operations (CREATE/UPDATE/DELETE). This function is responsible to begin the requested resource operation (CREATE/UPDATE/DELETE) and return any additional properties to add to the event, which will later be passed to ``isComplete``. The ``PhysicalResourceId`` property is optional: when it is omitted, the framework uses the event's ``RequestId`` for CREATE and the current physical ID for UPDATE and DELETE. Returning it explicitly is still recommended.
         :param disable_waiter_state_machine_logging: Whether logging for the waiter state machine is disabled. Default: - true
         :param framework_complete_and_timeout_role: Lambda execution role for provider framework's isComplete/onTimeout Lambda function. Note that this role must be assumed by the 'lambda.amazonaws.com' service principal. To prevent circular dependency problem in the provider framework, please ensure you specify a different IAM Role for 'frameworkCompleteAndTimeoutRole' from 'frameworkOnEventRole'. This property cannot be used with 'role' property Default: - A default role will be created.
         :param framework_lambda_logging_level: Log level of the provider framework lambda. Default: true - Logging is disabled by default
@@ -2717,7 +2719,7 @@ class ProviderProps:
     ) -> None:
         '''Initialization properties for the ``Provider`` construct.
 
-        :param on_event_handler: The AWS Lambda function to invoke for all resource lifecycle operations (CREATE/UPDATE/DELETE). This function is responsible to begin the requested resource operation (CREATE/UPDATE/DELETE) and return any additional properties to add to the event, which will later be passed to ``isComplete``. The ``PhysicalResourceId`` property must be included in the response.
+        :param on_event_handler: The AWS Lambda function to invoke for all resource lifecycle operations (CREATE/UPDATE/DELETE). This function is responsible to begin the requested resource operation (CREATE/UPDATE/DELETE) and return any additional properties to add to the event, which will later be passed to ``isComplete``. The ``PhysicalResourceId`` property is optional: when it is omitted, the framework uses the event's ``RequestId`` for CREATE and the current physical ID for UPDATE and DELETE. Returning it explicitly is still recommended.
         :param disable_waiter_state_machine_logging: Whether logging for the waiter state machine is disabled. Default: - true
         :param framework_complete_and_timeout_role: Lambda execution role for provider framework's isComplete/onTimeout Lambda function. Note that this role must be assumed by the 'lambda.amazonaws.com' service principal. To prevent circular dependency problem in the provider framework, please ensure you specify a different IAM Role for 'frameworkCompleteAndTimeoutRole' from 'frameworkOnEventRole'. This property cannot be used with 'role' property Default: - A default role will be created.
         :param framework_lambda_logging_level: Log level of the provider framework lambda. Default: true - Logging is disabled by default
@@ -2832,7 +2834,9 @@ class ProviderProps:
         This function is responsible to begin the requested resource operation
         (CREATE/UPDATE/DELETE) and return any additional properties to add to the
         event, which will later be passed to ``isComplete``. The ``PhysicalResourceId``
-        property must be included in the response.
+        property is optional: when it is omitted, the framework uses the event's
+        ``RequestId`` for CREATE and the current physical ID for UPDATE and DELETE.
+        Returning it explicitly is still recommended.
         '''
         result = self._values.get("on_event_handler")
         assert result is not None, "Required property 'on_event_handler' is missing"

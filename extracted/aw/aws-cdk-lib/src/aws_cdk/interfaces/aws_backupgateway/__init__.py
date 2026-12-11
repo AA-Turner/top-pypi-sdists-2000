@@ -93,18 +93,12 @@ class IHypervisorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Hypervisor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Hypervisor.'''
 
     @builtins.property
     @jsii.member(jsii_name="hypervisorRef")
     def hypervisor_ref(self) -> "HypervisorReference":
-        '''(experimental) A reference to a Hypervisor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Hypervisor resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IHypervisorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Hypervisor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Hypervisor.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_backupgateway.IHypervisorRef"
 
     @builtins.property
     @jsii.member(jsii_name="hypervisorRef")
     def hypervisor_ref(self) -> "HypervisorReference":
-        '''(experimental) A reference to a Hypervisor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Hypervisor resource.'''
         return typing.cast("HypervisorReference", jsii.get(self, "hypervisorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

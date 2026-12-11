@@ -61,15 +61,15 @@ class BucketAutoDeleteObjects(
     Example::
 
         # Apply mixins fluently with .with()
-        s3.CfnBucket(scope, "MyL1Bucket").with(BucketBlockPublicAccess()).with(BucketAutoDeleteObjects())
+        s3.CfnBucket(scope, "MyL1Bucket").with_(BucketBlockPublicAccess()).with_(BucketAutoDeleteObjects())
         
         # Apply multiple mixins to the same construct
-        s3.CfnBucket(scope, "MyL1Bucket").with(BucketBlockPublicAccess(), BucketAutoDeleteObjects())
+        s3.CfnBucket(scope, "MyL1Bucket").with_(BucketBlockPublicAccess(), BucketAutoDeleteObjects())
         
         # Mixins work with all types of constructs:
         # L1, L2 and even custom constructs
-        s3.Bucket(stack, "MyL2Bucket").with(BucketBlockPublicAccess())
-        CustomBucket(stack, "MyCustomBucket").with(BucketBlockPublicAccess())
+        s3.Bucket(stack, "MyL2Bucket").with_(BucketBlockPublicAccess())
+        CustomBucket(stack, "MyCustomBucket").with_(BucketBlockPublicAccess())
     '''
 
     def __init__(self) -> None:
@@ -167,7 +167,7 @@ class BucketPolicyStatements(
         s3.CfnBucketPolicy(self, "Policy",
             bucket=s3.CfnBucket(self, "Bucket").ref,
             policy_document=iam.PolicyDocument()
-        ).with(s3.mixins.BucketPolicyStatements([
+        ).with_(s3.mixins.BucketPolicyStatements([
             iam.PolicyStatement(
                 actions=["s3:GetObject"],
                 resources=["*"],
@@ -222,7 +222,7 @@ class BucketVersioning(
 
     Example::
 
-        s3.CfnBucket(self, "Bucket").with(s3.mixins.BucketVersioning())
+        s3.CfnBucket(self, "Bucket").with_(s3.mixins.BucketVersioning())
     '''
 
     def __init__(self, enabled: typing.Optional[builtins.bool] = None) -> None:

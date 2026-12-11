@@ -250,20 +250,14 @@ class IApplicationCloudWatchLoggingOptionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationCloudWatchLoggingOption.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationCloudWatchLoggingOption.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationCloudWatchLoggingOptionRef")
     def application_cloud_watch_logging_option_ref(
         self,
     ) -> "ApplicationCloudWatchLoggingOptionReference":
-        '''(experimental) A reference to a ApplicationCloudWatchLoggingOption resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationCloudWatchLoggingOption resource.'''
         ...
 
 
@@ -271,10 +265,7 @@ class _IApplicationCloudWatchLoggingOptionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationCloudWatchLoggingOption.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationCloudWatchLoggingOption.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kinesisanalyticsv2.IApplicationCloudWatchLoggingOptionRef"
 
@@ -283,10 +274,7 @@ class _IApplicationCloudWatchLoggingOptionRefProxy(
     def application_cloud_watch_logging_option_ref(
         self,
     ) -> "ApplicationCloudWatchLoggingOptionReference":
-        '''(experimental) A reference to a ApplicationCloudWatchLoggingOption resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationCloudWatchLoggingOption resource.'''
         return typing.cast("ApplicationCloudWatchLoggingOptionReference", jsii.get(self, "applicationCloudWatchLoggingOptionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -301,18 +289,12 @@ class IApplicationOutputRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationOutput.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationOutput.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationOutputRef")
     def application_output_ref(self) -> "ApplicationOutputReference":
-        '''(experimental) A reference to a ApplicationOutput resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationOutput resource.'''
         ...
 
 
@@ -320,20 +302,14 @@ class _IApplicationOutputRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationOutput.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationOutput.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kinesisanalyticsv2.IApplicationOutputRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationOutputRef")
     def application_output_ref(self) -> "ApplicationOutputReference":
-        '''(experimental) A reference to a ApplicationOutput resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationOutput resource.'''
         return typing.cast("ApplicationOutputReference", jsii.get(self, "applicationOutputRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -348,18 +324,12 @@ class IApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         ...
 
 
@@ -367,20 +337,14 @@ class _IApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kinesisanalyticsv2.IApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         return typing.cast("ApplicationReference", jsii.get(self, "applicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -395,20 +359,14 @@ class IApplicationReferenceDataSourceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationReferenceDataSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationReferenceDataSource.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationReferenceDataSourceRef")
     def application_reference_data_source_ref(
         self,
     ) -> "ApplicationReferenceDataSourceReference":
-        '''(experimental) A reference to a ApplicationReferenceDataSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationReferenceDataSource resource.'''
         ...
 
 
@@ -416,10 +374,7 @@ class _IApplicationReferenceDataSourceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationReferenceDataSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationReferenceDataSource.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kinesisanalyticsv2.IApplicationReferenceDataSourceRef"
 
@@ -428,10 +383,7 @@ class _IApplicationReferenceDataSourceRefProxy(
     def application_reference_data_source_ref(
         self,
     ) -> "ApplicationReferenceDataSourceReference":
-        '''(experimental) A reference to a ApplicationReferenceDataSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationReferenceDataSource resource.'''
         return typing.cast("ApplicationReferenceDataSourceReference", jsii.get(self, "applicationReferenceDataSourceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -444,18 +396,12 @@ class ISnapshotRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Snapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Snapshot.'''
 
     @builtins.property
     @jsii.member(jsii_name="snapshotRef")
     def snapshot_ref(self) -> "SnapshotReference":
-        '''(experimental) A reference to a Snapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Snapshot resource.'''
         ...
 
 
@@ -463,20 +409,14 @@ class _ISnapshotRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Snapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Snapshot.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kinesisanalyticsv2.ISnapshotRef"
 
     @builtins.property
     @jsii.member(jsii_name="snapshotRef")
     def snapshot_ref(self) -> "SnapshotReference":
-        '''(experimental) A reference to a Snapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Snapshot resource.'''
         return typing.cast("SnapshotReference", jsii.get(self, "snapshotRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

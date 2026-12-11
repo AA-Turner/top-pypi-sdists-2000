@@ -191,18 +191,12 @@ class IConnectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connection.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectionRef")
     def connection_ref(self) -> "ConnectionReference":
-        '''(experimental) A reference to a Connection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connection resource.'''
         ...
 
 
@@ -210,20 +204,14 @@ class _IConnectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_directconnect.IConnectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectionRef")
     def connection_ref(self) -> "ConnectionReference":
-        '''(experimental) A reference to a Connection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connection resource.'''
         return typing.cast("ConnectionReference", jsii.get(self, "connectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -238,20 +226,14 @@ class IDirectConnectGatewayAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DirectConnectGatewayAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DirectConnectGatewayAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="directConnectGatewayAssociationRef")
     def direct_connect_gateway_association_ref(
         self,
     ) -> "DirectConnectGatewayAssociationReference":
-        '''(experimental) A reference to a DirectConnectGatewayAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DirectConnectGatewayAssociation resource.'''
         ...
 
 
@@ -259,10 +241,7 @@ class _IDirectConnectGatewayAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DirectConnectGatewayAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DirectConnectGatewayAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_directconnect.IDirectConnectGatewayAssociationRef"
 
@@ -271,10 +250,7 @@ class _IDirectConnectGatewayAssociationRefProxy(
     def direct_connect_gateway_association_ref(
         self,
     ) -> "DirectConnectGatewayAssociationReference":
-        '''(experimental) A reference to a DirectConnectGatewayAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DirectConnectGatewayAssociation resource.'''
         return typing.cast("DirectConnectGatewayAssociationReference", jsii.get(self, "directConnectGatewayAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -289,18 +265,12 @@ class IDirectConnectGatewayRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DirectConnectGateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DirectConnectGateway.'''
 
     @builtins.property
     @jsii.member(jsii_name="directConnectGatewayRef")
     def direct_connect_gateway_ref(self) -> "DirectConnectGatewayReference":
-        '''(experimental) A reference to a DirectConnectGateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DirectConnectGateway resource.'''
         ...
 
 
@@ -308,20 +278,14 @@ class _IDirectConnectGatewayRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DirectConnectGateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DirectConnectGateway.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_directconnect.IDirectConnectGatewayRef"
 
     @builtins.property
     @jsii.member(jsii_name="directConnectGatewayRef")
     def direct_connect_gateway_ref(self) -> "DirectConnectGatewayReference":
-        '''(experimental) A reference to a DirectConnectGateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DirectConnectGateway resource.'''
         return typing.cast("DirectConnectGatewayReference", jsii.get(self, "directConnectGatewayRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -334,18 +298,12 @@ class ILagRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Lag.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Lag.'''
 
     @builtins.property
     @jsii.member(jsii_name="lagRef")
     def lag_ref(self) -> "LagReference":
-        '''(experimental) A reference to a Lag resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Lag resource.'''
         ...
 
 
@@ -353,20 +311,14 @@ class _ILagRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Lag.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Lag.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_directconnect.ILagRef"
 
     @builtins.property
     @jsii.member(jsii_name="lagRef")
     def lag_ref(self) -> "LagReference":
-        '''(experimental) A reference to a Lag resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Lag resource.'''
         return typing.cast("LagReference", jsii.get(self, "lagRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -381,18 +333,12 @@ class IPrivateVirtualInterfaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrivateVirtualInterface.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrivateVirtualInterface.'''
 
     @builtins.property
     @jsii.member(jsii_name="privateVirtualInterfaceRef")
     def private_virtual_interface_ref(self) -> "PrivateVirtualInterfaceReference":
-        '''(experimental) A reference to a PrivateVirtualInterface resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrivateVirtualInterface resource.'''
         ...
 
 
@@ -400,20 +346,14 @@ class _IPrivateVirtualInterfaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrivateVirtualInterface.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrivateVirtualInterface.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_directconnect.IPrivateVirtualInterfaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="privateVirtualInterfaceRef")
     def private_virtual_interface_ref(self) -> "PrivateVirtualInterfaceReference":
-        '''(experimental) A reference to a PrivateVirtualInterface resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrivateVirtualInterface resource.'''
         return typing.cast("PrivateVirtualInterfaceReference", jsii.get(self, "privateVirtualInterfaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -428,18 +368,12 @@ class IPublicVirtualInterfaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PublicVirtualInterface.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PublicVirtualInterface.'''
 
     @builtins.property
     @jsii.member(jsii_name="publicVirtualInterfaceRef")
     def public_virtual_interface_ref(self) -> "PublicVirtualInterfaceReference":
-        '''(experimental) A reference to a PublicVirtualInterface resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PublicVirtualInterface resource.'''
         ...
 
 
@@ -447,20 +381,14 @@ class _IPublicVirtualInterfaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PublicVirtualInterface.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PublicVirtualInterface.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_directconnect.IPublicVirtualInterfaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="publicVirtualInterfaceRef")
     def public_virtual_interface_ref(self) -> "PublicVirtualInterfaceReference":
-        '''(experimental) A reference to a PublicVirtualInterface resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PublicVirtualInterface resource.'''
         return typing.cast("PublicVirtualInterfaceReference", jsii.get(self, "publicVirtualInterfaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -475,18 +403,12 @@ class IResiliencyGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResiliencyGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResiliencyGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="resiliencyGroupRef")
     def resiliency_group_ref(self) -> "ResiliencyGroupReference":
-        '''(experimental) A reference to a ResiliencyGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResiliencyGroup resource.'''
         ...
 
 
@@ -494,20 +416,14 @@ class _IResiliencyGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResiliencyGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResiliencyGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_directconnect.IResiliencyGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="resiliencyGroupRef")
     def resiliency_group_ref(self) -> "ResiliencyGroupReference":
-        '''(experimental) A reference to a ResiliencyGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResiliencyGroup resource.'''
         return typing.cast("ResiliencyGroupReference", jsii.get(self, "resiliencyGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -522,18 +438,12 @@ class ITransitVirtualInterfaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TransitVirtualInterface.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TransitVirtualInterface.'''
 
     @builtins.property
     @jsii.member(jsii_name="transitVirtualInterfaceRef")
     def transit_virtual_interface_ref(self) -> "TransitVirtualInterfaceReference":
-        '''(experimental) A reference to a TransitVirtualInterface resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TransitVirtualInterface resource.'''
         ...
 
 
@@ -541,20 +451,14 @@ class _ITransitVirtualInterfaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TransitVirtualInterface.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TransitVirtualInterface.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_directconnect.ITransitVirtualInterfaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="transitVirtualInterfaceRef")
     def transit_virtual_interface_ref(self) -> "TransitVirtualInterfaceReference":
-        '''(experimental) A reference to a TransitVirtualInterface resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TransitVirtualInterface resource.'''
         return typing.cast("TransitVirtualInterfaceReference", jsii.get(self, "transitVirtualInterfaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

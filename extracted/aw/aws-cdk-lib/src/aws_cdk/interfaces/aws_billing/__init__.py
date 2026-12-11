@@ -93,18 +93,12 @@ class IBillingViewRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BillingView.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BillingView.'''
 
     @builtins.property
     @jsii.member(jsii_name="billingViewRef")
     def billing_view_ref(self) -> "BillingViewReference":
-        '''(experimental) A reference to a BillingView resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BillingView resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IBillingViewRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BillingView.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BillingView.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_billing.IBillingViewRef"
 
     @builtins.property
     @jsii.member(jsii_name="billingViewRef")
     def billing_view_ref(self) -> "BillingViewReference":
-        '''(experimental) A reference to a BillingView resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BillingView resource.'''
         return typing.cast("BillingViewReference", jsii.get(self, "billingViewRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

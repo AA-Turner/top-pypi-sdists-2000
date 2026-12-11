@@ -44,18 +44,12 @@ class IMonitorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Monitor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Monitor.'''
 
     @builtins.property
     @jsii.member(jsii_name="monitorRef")
     def monitor_ref(self) -> "MonitorReference":
-        '''(experimental) A reference to a Monitor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Monitor resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IMonitorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Monitor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Monitor.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmonitor.IMonitorRef"
 
     @builtins.property
     @jsii.member(jsii_name="monitorRef")
     def monitor_ref(self) -> "MonitorReference":
-        '''(experimental) A reference to a Monitor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Monitor resource.'''
         return typing.cast("MonitorReference", jsii.get(self, "monitorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class IProbeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Probe.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Probe.'''
 
     @builtins.property
     @jsii.member(jsii_name="probeRef")
     def probe_ref(self) -> "ProbeReference":
-        '''(experimental) A reference to a Probe resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Probe resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _IProbeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Probe.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Probe.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmonitor.IProbeRef"
 
     @builtins.property
     @jsii.member(jsii_name="probeRef")
     def probe_ref(self) -> "ProbeReference":
-        '''(experimental) A reference to a Probe resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Probe resource.'''
         return typing.cast("ProbeReference", jsii.get(self, "probeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

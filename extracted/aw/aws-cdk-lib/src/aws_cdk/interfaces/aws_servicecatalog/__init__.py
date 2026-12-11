@@ -193,18 +193,12 @@ class IAcceptedPortfolioShareRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AcceptedPortfolioShare.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AcceptedPortfolioShare.'''
 
     @builtins.property
     @jsii.member(jsii_name="acceptedPortfolioShareRef")
     def accepted_portfolio_share_ref(self) -> "AcceptedPortfolioShareReference":
-        '''(experimental) A reference to a AcceptedPortfolioShare resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AcceptedPortfolioShare resource.'''
         ...
 
 
@@ -212,20 +206,14 @@ class _IAcceptedPortfolioShareRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AcceptedPortfolioShare.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AcceptedPortfolioShare.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.IAcceptedPortfolioShareRef"
 
     @builtins.property
     @jsii.member(jsii_name="acceptedPortfolioShareRef")
     def accepted_portfolio_share_ref(self) -> "AcceptedPortfolioShareReference":
-        '''(experimental) A reference to a AcceptedPortfolioShare resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AcceptedPortfolioShare resource.'''
         return typing.cast("AcceptedPortfolioShareReference", jsii.get(self, "acceptedPortfolioShareRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -240,18 +228,12 @@ class ICloudFormationProductRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudFormationProduct.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudFormationProduct.'''
 
     @builtins.property
     @jsii.member(jsii_name="cloudFormationProductRef")
     def cloud_formation_product_ref(self) -> "CloudFormationProductReference":
-        '''(experimental) A reference to a CloudFormationProduct resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudFormationProduct resource.'''
         ...
 
 
@@ -259,20 +241,14 @@ class _ICloudFormationProductRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudFormationProduct.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudFormationProduct.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.ICloudFormationProductRef"
 
     @builtins.property
     @jsii.member(jsii_name="cloudFormationProductRef")
     def cloud_formation_product_ref(self) -> "CloudFormationProductReference":
-        '''(experimental) A reference to a CloudFormationProduct resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudFormationProduct resource.'''
         return typing.cast("CloudFormationProductReference", jsii.get(self, "cloudFormationProductRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -287,20 +263,14 @@ class ICloudFormationProvisionedProductRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudFormationProvisionedProduct.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudFormationProvisionedProduct.'''
 
     @builtins.property
     @jsii.member(jsii_name="cloudFormationProvisionedProductRef")
     def cloud_formation_provisioned_product_ref(
         self,
     ) -> "CloudFormationProvisionedProductReference":
-        '''(experimental) A reference to a CloudFormationProvisionedProduct resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudFormationProvisionedProduct resource.'''
         ...
 
 
@@ -308,10 +278,7 @@ class _ICloudFormationProvisionedProductRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudFormationProvisionedProduct.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudFormationProvisionedProduct.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.ICloudFormationProvisionedProductRef"
 
@@ -320,10 +287,7 @@ class _ICloudFormationProvisionedProductRefProxy(
     def cloud_formation_provisioned_product_ref(
         self,
     ) -> "CloudFormationProvisionedProductReference":
-        '''(experimental) A reference to a CloudFormationProvisionedProduct resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudFormationProvisionedProduct resource.'''
         return typing.cast("CloudFormationProvisionedProductReference", jsii.get(self, "cloudFormationProvisionedProductRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -338,20 +302,14 @@ class ILaunchNotificationConstraintRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchNotificationConstraint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchNotificationConstraint.'''
 
     @builtins.property
     @jsii.member(jsii_name="launchNotificationConstraintRef")
     def launch_notification_constraint_ref(
         self,
     ) -> "LaunchNotificationConstraintReference":
-        '''(experimental) A reference to a LaunchNotificationConstraint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchNotificationConstraint resource.'''
         ...
 
 
@@ -359,10 +317,7 @@ class _ILaunchNotificationConstraintRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchNotificationConstraint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchNotificationConstraint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.ILaunchNotificationConstraintRef"
 
@@ -371,10 +326,7 @@ class _ILaunchNotificationConstraintRefProxy(
     def launch_notification_constraint_ref(
         self,
     ) -> "LaunchNotificationConstraintReference":
-        '''(experimental) A reference to a LaunchNotificationConstraint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchNotificationConstraint resource.'''
         return typing.cast("LaunchNotificationConstraintReference", jsii.get(self, "launchNotificationConstraintRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -389,18 +341,12 @@ class ILaunchRoleConstraintRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchRoleConstraint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchRoleConstraint.'''
 
     @builtins.property
     @jsii.member(jsii_name="launchRoleConstraintRef")
     def launch_role_constraint_ref(self) -> "LaunchRoleConstraintReference":
-        '''(experimental) A reference to a LaunchRoleConstraint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchRoleConstraint resource.'''
         ...
 
 
@@ -408,20 +354,14 @@ class _ILaunchRoleConstraintRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchRoleConstraint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchRoleConstraint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.ILaunchRoleConstraintRef"
 
     @builtins.property
     @jsii.member(jsii_name="launchRoleConstraintRef")
     def launch_role_constraint_ref(self) -> "LaunchRoleConstraintReference":
-        '''(experimental) A reference to a LaunchRoleConstraint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchRoleConstraint resource.'''
         return typing.cast("LaunchRoleConstraintReference", jsii.get(self, "launchRoleConstraintRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -436,18 +376,12 @@ class ILaunchTemplateConstraintRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchTemplateConstraint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchTemplateConstraint.'''
 
     @builtins.property
     @jsii.member(jsii_name="launchTemplateConstraintRef")
     def launch_template_constraint_ref(self) -> "LaunchTemplateConstraintReference":
-        '''(experimental) A reference to a LaunchTemplateConstraint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchTemplateConstraint resource.'''
         ...
 
 
@@ -455,20 +389,14 @@ class _ILaunchTemplateConstraintRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchTemplateConstraint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchTemplateConstraint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.ILaunchTemplateConstraintRef"
 
     @builtins.property
     @jsii.member(jsii_name="launchTemplateConstraintRef")
     def launch_template_constraint_ref(self) -> "LaunchTemplateConstraintReference":
-        '''(experimental) A reference to a LaunchTemplateConstraint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchTemplateConstraint resource.'''
         return typing.cast("LaunchTemplateConstraintReference", jsii.get(self, "launchTemplateConstraintRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -483,20 +411,14 @@ class IPortfolioPrincipalAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PortfolioPrincipalAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PortfolioPrincipalAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="portfolioPrincipalAssociationRef")
     def portfolio_principal_association_ref(
         self,
     ) -> "PortfolioPrincipalAssociationReference":
-        '''(experimental) A reference to a PortfolioPrincipalAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PortfolioPrincipalAssociation resource.'''
         ...
 
 
@@ -504,10 +426,7 @@ class _IPortfolioPrincipalAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PortfolioPrincipalAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PortfolioPrincipalAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.IPortfolioPrincipalAssociationRef"
 
@@ -516,10 +435,7 @@ class _IPortfolioPrincipalAssociationRefProxy(
     def portfolio_principal_association_ref(
         self,
     ) -> "PortfolioPrincipalAssociationReference":
-        '''(experimental) A reference to a PortfolioPrincipalAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PortfolioPrincipalAssociation resource.'''
         return typing.cast("PortfolioPrincipalAssociationReference", jsii.get(self, "portfolioPrincipalAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -534,20 +450,14 @@ class IPortfolioProductAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PortfolioProductAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PortfolioProductAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="portfolioProductAssociationRef")
     def portfolio_product_association_ref(
         self,
     ) -> "PortfolioProductAssociationReference":
-        '''(experimental) A reference to a PortfolioProductAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PortfolioProductAssociation resource.'''
         ...
 
 
@@ -555,10 +465,7 @@ class _IPortfolioProductAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PortfolioProductAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PortfolioProductAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.IPortfolioProductAssociationRef"
 
@@ -567,10 +474,7 @@ class _IPortfolioProductAssociationRefProxy(
     def portfolio_product_association_ref(
         self,
     ) -> "PortfolioProductAssociationReference":
-        '''(experimental) A reference to a PortfolioProductAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PortfolioProductAssociation resource.'''
         return typing.cast("PortfolioProductAssociationReference", jsii.get(self, "portfolioProductAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -583,18 +487,12 @@ class IPortfolioRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Portfolio.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Portfolio.'''
 
     @builtins.property
     @jsii.member(jsii_name="portfolioRef")
     def portfolio_ref(self) -> "PortfolioReference":
-        '''(experimental) A reference to a Portfolio resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Portfolio resource.'''
         ...
 
 
@@ -602,20 +500,14 @@ class _IPortfolioRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Portfolio.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Portfolio.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.IPortfolioRef"
 
     @builtins.property
     @jsii.member(jsii_name="portfolioRef")
     def portfolio_ref(self) -> "PortfolioReference":
-        '''(experimental) A reference to a Portfolio resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Portfolio resource.'''
         return typing.cast("PortfolioReference", jsii.get(self, "portfolioRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -630,18 +522,12 @@ class IPortfolioShareRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PortfolioShare.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PortfolioShare.'''
 
     @builtins.property
     @jsii.member(jsii_name="portfolioShareRef")
     def portfolio_share_ref(self) -> "PortfolioShareReference":
-        '''(experimental) A reference to a PortfolioShare resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PortfolioShare resource.'''
         ...
 
 
@@ -649,20 +535,14 @@ class _IPortfolioShareRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PortfolioShare.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PortfolioShare.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.IPortfolioShareRef"
 
     @builtins.property
     @jsii.member(jsii_name="portfolioShareRef")
     def portfolio_share_ref(self) -> "PortfolioShareReference":
-        '''(experimental) A reference to a PortfolioShare resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PortfolioShare resource.'''
         return typing.cast("PortfolioShareReference", jsii.get(self, "portfolioShareRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -677,18 +557,12 @@ class IResourceUpdateConstraintRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceUpdateConstraint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceUpdateConstraint.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourceUpdateConstraintRef")
     def resource_update_constraint_ref(self) -> "ResourceUpdateConstraintReference":
-        '''(experimental) A reference to a ResourceUpdateConstraint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceUpdateConstraint resource.'''
         ...
 
 
@@ -696,20 +570,14 @@ class _IResourceUpdateConstraintRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceUpdateConstraint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceUpdateConstraint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.IResourceUpdateConstraintRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourceUpdateConstraintRef")
     def resource_update_constraint_ref(self) -> "ResourceUpdateConstraintReference":
-        '''(experimental) A reference to a ResourceUpdateConstraint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceUpdateConstraint resource.'''
         return typing.cast("ResourceUpdateConstraintReference", jsii.get(self, "resourceUpdateConstraintRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -724,18 +592,12 @@ class IServiceActionAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceActionAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceActionAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="serviceActionAssociationRef")
     def service_action_association_ref(self) -> "ServiceActionAssociationReference":
-        '''(experimental) A reference to a ServiceActionAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceActionAssociation resource.'''
         ...
 
 
@@ -743,20 +605,14 @@ class _IServiceActionAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceActionAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceActionAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.IServiceActionAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="serviceActionAssociationRef")
     def service_action_association_ref(self) -> "ServiceActionAssociationReference":
-        '''(experimental) A reference to a ServiceActionAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceActionAssociation resource.'''
         return typing.cast("ServiceActionAssociationReference", jsii.get(self, "serviceActionAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -771,18 +627,12 @@ class IServiceActionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceAction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceAction.'''
 
     @builtins.property
     @jsii.member(jsii_name="serviceActionRef")
     def service_action_ref(self) -> "ServiceActionReference":
-        '''(experimental) A reference to a ServiceAction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceAction resource.'''
         ...
 
 
@@ -790,20 +640,14 @@ class _IServiceActionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceAction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceAction.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.IServiceActionRef"
 
     @builtins.property
     @jsii.member(jsii_name="serviceActionRef")
     def service_action_ref(self) -> "ServiceActionReference":
-        '''(experimental) A reference to a ServiceAction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceAction resource.'''
         return typing.cast("ServiceActionReference", jsii.get(self, "serviceActionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -818,18 +662,12 @@ class IStackSetConstraintRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StackSetConstraint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StackSetConstraint.'''
 
     @builtins.property
     @jsii.member(jsii_name="stackSetConstraintRef")
     def stack_set_constraint_ref(self) -> "StackSetConstraintReference":
-        '''(experimental) A reference to a StackSetConstraint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StackSetConstraint resource.'''
         ...
 
 
@@ -837,20 +675,14 @@ class _IStackSetConstraintRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StackSetConstraint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StackSetConstraint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.IStackSetConstraintRef"
 
     @builtins.property
     @jsii.member(jsii_name="stackSetConstraintRef")
     def stack_set_constraint_ref(self) -> "StackSetConstraintReference":
-        '''(experimental) A reference to a StackSetConstraint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StackSetConstraint resource.'''
         return typing.cast("StackSetConstraintReference", jsii.get(self, "stackSetConstraintRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -865,18 +697,12 @@ class ITagOptionAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TagOptionAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TagOptionAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="tagOptionAssociationRef")
     def tag_option_association_ref(self) -> "TagOptionAssociationReference":
-        '''(experimental) A reference to a TagOptionAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TagOptionAssociation resource.'''
         ...
 
 
@@ -884,20 +710,14 @@ class _ITagOptionAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TagOptionAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TagOptionAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.ITagOptionAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="tagOptionAssociationRef")
     def tag_option_association_ref(self) -> "TagOptionAssociationReference":
-        '''(experimental) A reference to a TagOptionAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TagOptionAssociation resource.'''
         return typing.cast("TagOptionAssociationReference", jsii.get(self, "tagOptionAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -910,18 +730,12 @@ class ITagOptionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TagOption.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TagOption.'''
 
     @builtins.property
     @jsii.member(jsii_name="tagOptionRef")
     def tag_option_ref(self) -> "TagOptionReference":
-        '''(experimental) A reference to a TagOption resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TagOption resource.'''
         ...
 
 
@@ -929,20 +743,14 @@ class _ITagOptionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TagOption.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TagOption.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalog.ITagOptionRef"
 
     @builtins.property
     @jsii.member(jsii_name="tagOptionRef")
     def tag_option_ref(self) -> "TagOptionReference":
-        '''(experimental) A reference to a TagOption resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TagOption resource.'''
         return typing.cast("TagOptionReference", jsii.get(self, "tagOptionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

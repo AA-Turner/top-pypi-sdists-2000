@@ -403,18 +403,12 @@ class IAliasRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Alias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Alias.'''
 
     @builtins.property
     @jsii.member(jsii_name="aliasRef")
     def alias_ref(self) -> "AliasReference":
-        '''(experimental) A reference to a Alias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Alias resource.'''
         ...
 
 
@@ -422,20 +416,14 @@ class _IAliasRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Alias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Alias.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IAliasRef"
 
     @builtins.property
     @jsii.member(jsii_name="aliasRef")
     def alias_ref(self) -> "AliasReference":
-        '''(experimental) A reference to a Alias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Alias resource.'''
         return typing.cast("AliasReference", jsii.get(self, "aliasRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -448,18 +436,12 @@ class ICapacityProviderRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CapacityProvider.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CapacityProvider.'''
 
     @builtins.property
     @jsii.member(jsii_name="capacityProviderRef")
     def capacity_provider_ref(self) -> "CapacityProviderReference":
-        '''(experimental) A reference to a CapacityProvider resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CapacityProvider resource.'''
         ...
 
 
@@ -467,20 +449,14 @@ class _ICapacityProviderRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CapacityProvider.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CapacityProvider.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.ICapacityProviderRef"
 
     @builtins.property
     @jsii.member(jsii_name="capacityProviderRef")
     def capacity_provider_ref(self) -> "CapacityProviderReference":
-        '''(experimental) A reference to a CapacityProvider resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CapacityProvider resource.'''
         return typing.cast("CapacityProviderReference", jsii.get(self, "capacityProviderRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -493,18 +469,12 @@ class ICodeSigningConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CodeSigningConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CodeSigningConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="codeSigningConfigRef")
     def code_signing_config_ref(self) -> "CodeSigningConfigReference":
-        '''(experimental) A reference to a CodeSigningConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CodeSigningConfig resource.'''
         ...
 
 
@@ -512,20 +482,14 @@ class _ICodeSigningConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CodeSigningConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CodeSigningConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.ICodeSigningConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="codeSigningConfigRef")
     def code_signing_config_ref(self) -> "CodeSigningConfigReference":
-        '''(experimental) A reference to a CodeSigningConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CodeSigningConfig resource.'''
         return typing.cast("CodeSigningConfigReference", jsii.get(self, "codeSigningConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -538,18 +502,12 @@ class IEventInvokeConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventInvokeConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventInvokeConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventInvokeConfigRef")
     def event_invoke_config_ref(self) -> "EventInvokeConfigReference":
-        '''(experimental) A reference to a EventInvokeConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventInvokeConfig resource.'''
         ...
 
 
@@ -557,20 +515,14 @@ class _IEventInvokeConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventInvokeConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventInvokeConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IEventInvokeConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventInvokeConfigRef")
     def event_invoke_config_ref(self) -> "EventInvokeConfigReference":
-        '''(experimental) A reference to a EventInvokeConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventInvokeConfig resource.'''
         return typing.cast("EventInvokeConfigReference", jsii.get(self, "eventInvokeConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -583,18 +535,12 @@ class IEventSourceMappingRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventSourceMapping.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventSourceMapping.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventSourceMappingRef")
     def event_source_mapping_ref(self) -> "EventSourceMappingReference":
-        '''(experimental) A reference to a EventSourceMapping resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventSourceMapping resource.'''
         ...
 
 
@@ -602,20 +548,14 @@ class _IEventSourceMappingRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventSourceMapping.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventSourceMapping.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IEventSourceMappingRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventSourceMappingRef")
     def event_source_mapping_ref(self) -> "EventSourceMappingReference":
-        '''(experimental) A reference to a EventSourceMapping resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventSourceMapping resource.'''
         return typing.cast("EventSourceMappingReference", jsii.get(self, "eventSourceMappingRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -628,18 +568,12 @@ class IFunctionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Function.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Function.'''
 
     @builtins.property
     @jsii.member(jsii_name="functionRef")
     def function_ref(self) -> "FunctionReference":
-        '''(experimental) A reference to a Function resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Function resource.'''
         ...
 
 
@@ -647,20 +581,14 @@ class _IFunctionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Function.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Function.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IFunctionRef"
 
     @builtins.property
     @jsii.member(jsii_name="functionRef")
     def function_ref(self) -> "FunctionReference":
-        '''(experimental) A reference to a Function resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Function resource.'''
         return typing.cast("FunctionReference", jsii.get(self, "functionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -675,18 +603,12 @@ class ILayerVersionPermissionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LayerVersionPermission.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LayerVersionPermission.'''
 
     @builtins.property
     @jsii.member(jsii_name="layerVersionPermissionRef")
     def layer_version_permission_ref(self) -> "LayerVersionPermissionReference":
-        '''(experimental) A reference to a LayerVersionPermission resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LayerVersionPermission resource.'''
         ...
 
 
@@ -694,20 +616,14 @@ class _ILayerVersionPermissionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LayerVersionPermission.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LayerVersionPermission.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.ILayerVersionPermissionRef"
 
     @builtins.property
     @jsii.member(jsii_name="layerVersionPermissionRef")
     def layer_version_permission_ref(self) -> "LayerVersionPermissionReference":
-        '''(experimental) A reference to a LayerVersionPermission resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LayerVersionPermission resource.'''
         return typing.cast("LayerVersionPermissionReference", jsii.get(self, "layerVersionPermissionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -720,18 +636,12 @@ class ILayerVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LayerVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LayerVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="layerVersionRef")
     def layer_version_ref(self) -> "LayerVersionReference":
-        '''(experimental) A reference to a LayerVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LayerVersion resource.'''
         ...
 
 
@@ -739,20 +649,14 @@ class _ILayerVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LayerVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LayerVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.ILayerVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="layerVersionRef")
     def layer_version_ref(self) -> "LayerVersionReference":
-        '''(experimental) A reference to a LayerVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LayerVersion resource.'''
         return typing.cast("LayerVersionReference", jsii.get(self, "layerVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -765,18 +669,12 @@ class IMicrovmImageRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MicrovmImage.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MicrovmImage.'''
 
     @builtins.property
     @jsii.member(jsii_name="microvmImageRef")
     def microvm_image_ref(self) -> "MicrovmImageReference":
-        '''(experimental) A reference to a MicrovmImage resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MicrovmImage resource.'''
         ...
 
 
@@ -784,20 +682,14 @@ class _IMicrovmImageRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MicrovmImage.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MicrovmImage.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IMicrovmImageRef"
 
     @builtins.property
     @jsii.member(jsii_name="microvmImageRef")
     def microvm_image_ref(self) -> "MicrovmImageReference":
-        '''(experimental) A reference to a MicrovmImage resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MicrovmImage resource.'''
         return typing.cast("MicrovmImageReference", jsii.get(self, "microvmImageRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -810,18 +702,12 @@ class INetworkConnectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NetworkConnector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NetworkConnector.'''
 
     @builtins.property
     @jsii.member(jsii_name="networkConnectorRef")
     def network_connector_ref(self) -> "NetworkConnectorReference":
-        '''(experimental) A reference to a NetworkConnector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NetworkConnector resource.'''
         ...
 
 
@@ -829,20 +715,14 @@ class _INetworkConnectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NetworkConnector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NetworkConnector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.INetworkConnectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="networkConnectorRef")
     def network_connector_ref(self) -> "NetworkConnectorReference":
-        '''(experimental) A reference to a NetworkConnector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NetworkConnector resource.'''
         return typing.cast("NetworkConnectorReference", jsii.get(self, "networkConnectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -855,18 +735,12 @@ class IPermissionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Permission.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Permission.'''
 
     @builtins.property
     @jsii.member(jsii_name="permissionRef")
     def permission_ref(self) -> "PermissionReference":
-        '''(experimental) A reference to a Permission resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Permission resource.'''
         ...
 
 
@@ -874,20 +748,14 @@ class _IPermissionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Permission.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Permission.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IPermissionRef"
 
     @builtins.property
     @jsii.member(jsii_name="permissionRef")
     def permission_ref(self) -> "PermissionReference":
-        '''(experimental) A reference to a Permission resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Permission resource.'''
         return typing.cast("PermissionReference", jsii.get(self, "permissionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -900,18 +768,12 @@ class IResourcePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         ...
 
 
@@ -919,20 +781,14 @@ class _IResourcePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IResourcePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         return typing.cast("ResourcePolicyReference", jsii.get(self, "resourcePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -945,18 +801,12 @@ class IRuntimeAliasRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RuntimeAlias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RuntimeAlias.'''
 
     @builtins.property
     @jsii.member(jsii_name="runtimeAliasRef")
     def runtime_alias_ref(self) -> "RuntimeAliasReference":
-        '''(experimental) A reference to a RuntimeAlias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RuntimeAlias resource.'''
         ...
 
 
@@ -964,20 +814,14 @@ class _IRuntimeAliasRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RuntimeAlias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RuntimeAlias.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IRuntimeAliasRef"
 
     @builtins.property
     @jsii.member(jsii_name="runtimeAliasRef")
     def runtime_alias_ref(self) -> "RuntimeAliasReference":
-        '''(experimental) A reference to a RuntimeAlias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RuntimeAlias resource.'''
         return typing.cast("RuntimeAliasReference", jsii.get(self, "runtimeAliasRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -990,18 +834,12 @@ class IRuntimeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Runtime.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Runtime.'''
 
     @builtins.property
     @jsii.member(jsii_name="runtimeRef")
     def runtime_ref(self) -> "RuntimeReference":
-        '''(experimental) A reference to a Runtime resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Runtime resource.'''
         ...
 
 
@@ -1009,20 +847,14 @@ class _IRuntimeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Runtime.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Runtime.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IRuntimeRef"
 
     @builtins.property
     @jsii.member(jsii_name="runtimeRef")
     def runtime_ref(self) -> "RuntimeReference":
-        '''(experimental) A reference to a Runtime resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Runtime resource.'''
         return typing.cast("RuntimeReference", jsii.get(self, "runtimeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1035,18 +867,12 @@ class IRuntimeVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RuntimeVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RuntimeVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="runtimeVersionRef")
     def runtime_version_ref(self) -> "RuntimeVersionReference":
-        '''(experimental) A reference to a RuntimeVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RuntimeVersion resource.'''
         ...
 
 
@@ -1054,20 +880,14 @@ class _IRuntimeVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RuntimeVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RuntimeVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IRuntimeVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="runtimeVersionRef")
     def runtime_version_ref(self) -> "RuntimeVersionReference":
-        '''(experimental) A reference to a RuntimeVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RuntimeVersion resource.'''
         return typing.cast("RuntimeVersionReference", jsii.get(self, "runtimeVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1080,18 +900,12 @@ class IUrlRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Url.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Url.'''
 
     @builtins.property
     @jsii.member(jsii_name="urlRef")
     def url_ref(self) -> "UrlReference":
-        '''(experimental) A reference to a Url resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Url resource.'''
         ...
 
 
@@ -1099,20 +913,14 @@ class _IUrlRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Url.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Url.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IUrlRef"
 
     @builtins.property
     @jsii.member(jsii_name="urlRef")
     def url_ref(self) -> "UrlReference":
-        '''(experimental) A reference to a Url resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Url resource.'''
         return typing.cast("UrlReference", jsii.get(self, "urlRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1125,18 +933,12 @@ class IVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Version.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Version.'''
 
     @builtins.property
     @jsii.member(jsii_name="versionRef")
     def version_ref(self) -> "VersionReference":
-        '''(experimental) A reference to a Version resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Version resource.'''
         ...
 
 
@@ -1144,20 +946,14 @@ class _IVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Version.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Version.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="versionRef")
     def version_ref(self) -> "VersionReference":
-        '''(experimental) A reference to a Version resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Version resource.'''
         return typing.cast("VersionReference", jsii.get(self, "versionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1170,18 +966,12 @@ class IWebFunctionEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebFunctionEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebFunctionEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="webFunctionEndpointRef")
     def web_function_endpoint_ref(self) -> "WebFunctionEndpointReference":
-        '''(experimental) A reference to a WebFunctionEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebFunctionEndpoint resource.'''
         ...
 
 
@@ -1189,20 +979,14 @@ class _IWebFunctionEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebFunctionEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebFunctionEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IWebFunctionEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="webFunctionEndpointRef")
     def web_function_endpoint_ref(self) -> "WebFunctionEndpointReference":
-        '''(experimental) A reference to a WebFunctionEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebFunctionEndpoint resource.'''
         return typing.cast("WebFunctionEndpointReference", jsii.get(self, "webFunctionEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1215,18 +999,12 @@ class IWebFunctionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebFunction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebFunction.'''
 
     @builtins.property
     @jsii.member(jsii_name="webFunctionRef")
     def web_function_ref(self) -> "WebFunctionReference":
-        '''(experimental) A reference to a WebFunction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebFunction resource.'''
         ...
 
 
@@ -1234,20 +1012,14 @@ class _IWebFunctionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebFunction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebFunction.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IWebFunctionRef"
 
     @builtins.property
     @jsii.member(jsii_name="webFunctionRef")
     def web_function_ref(self) -> "WebFunctionReference":
-        '''(experimental) A reference to a WebFunction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebFunction resource.'''
         return typing.cast("WebFunctionReference", jsii.get(self, "webFunctionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1260,18 +1032,12 @@ class IWebFunctionRevisionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebFunctionRevision.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebFunctionRevision.'''
 
     @builtins.property
     @jsii.member(jsii_name="webFunctionRevisionRef")
     def web_function_revision_ref(self) -> "WebFunctionRevisionReference":
-        '''(experimental) A reference to a WebFunctionRevision resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebFunctionRevision resource.'''
         ...
 
 
@@ -1279,20 +1045,14 @@ class _IWebFunctionRevisionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebFunctionRevision.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebFunctionRevision.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.IWebFunctionRevisionRef"
 
     @builtins.property
     @jsii.member(jsii_name="webFunctionRevisionRef")
     def web_function_revision_ref(self) -> "WebFunctionRevisionReference":
-        '''(experimental) A reference to a WebFunctionRevision resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebFunctionRevision resource.'''
         return typing.cast("WebFunctionRevisionReference", jsii.get(self, "webFunctionRevisionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

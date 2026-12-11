@@ -109,18 +109,12 @@ class ICapabilityRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Capability.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Capability.'''
 
     @builtins.property
     @jsii.member(jsii_name="capabilityRef")
     def capability_ref(self) -> "CapabilityReference":
-        '''(experimental) A reference to a Capability resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Capability resource.'''
         ...
 
 
@@ -128,20 +122,14 @@ class _ICapabilityRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Capability.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Capability.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_b2bi.ICapabilityRef"
 
     @builtins.property
     @jsii.member(jsii_name="capabilityRef")
     def capability_ref(self) -> "CapabilityReference":
-        '''(experimental) A reference to a Capability resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Capability resource.'''
         return typing.cast("CapabilityReference", jsii.get(self, "capabilityRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -154,18 +142,12 @@ class IPartnershipRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Partnership.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Partnership.'''
 
     @builtins.property
     @jsii.member(jsii_name="partnershipRef")
     def partnership_ref(self) -> "PartnershipReference":
-        '''(experimental) A reference to a Partnership resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Partnership resource.'''
         ...
 
 
@@ -173,20 +155,14 @@ class _IPartnershipRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Partnership.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Partnership.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_b2bi.IPartnershipRef"
 
     @builtins.property
     @jsii.member(jsii_name="partnershipRef")
     def partnership_ref(self) -> "PartnershipReference":
-        '''(experimental) A reference to a Partnership resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Partnership resource.'''
         return typing.cast("PartnershipReference", jsii.get(self, "partnershipRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -199,18 +175,12 @@ class IProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Profile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Profile.'''
 
     @builtins.property
     @jsii.member(jsii_name="profileRef")
     def profile_ref(self) -> "ProfileReference":
-        '''(experimental) A reference to a Profile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Profile resource.'''
         ...
 
 
@@ -218,20 +188,14 @@ class _IProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Profile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Profile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_b2bi.IProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="profileRef")
     def profile_ref(self) -> "ProfileReference":
-        '''(experimental) A reference to a Profile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Profile resource.'''
         return typing.cast("ProfileReference", jsii.get(self, "profileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -244,18 +208,12 @@ class ITransformerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Transformer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Transformer.'''
 
     @builtins.property
     @jsii.member(jsii_name="transformerRef")
     def transformer_ref(self) -> "TransformerReference":
-        '''(experimental) A reference to a Transformer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Transformer resource.'''
         ...
 
 
@@ -263,20 +221,14 @@ class _ITransformerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Transformer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Transformer.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_b2bi.ITransformerRef"
 
     @builtins.property
     @jsii.member(jsii_name="transformerRef")
     def transformer_ref(self) -> "TransformerReference":
-        '''(experimental) A reference to a Transformer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Transformer resource.'''
         return typing.cast("TransformerReference", jsii.get(self, "transformerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

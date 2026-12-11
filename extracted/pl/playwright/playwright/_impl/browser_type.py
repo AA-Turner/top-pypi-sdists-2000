@@ -28,6 +28,7 @@ Python differences:
   with an options object or a ConnectOverCDPTransport, with isConnectionTransport().
 """
 
+import json
 import os
 from pathlib import Path
 from typing import (
@@ -43,6 +44,7 @@ from typing import (
 
 from playwright._impl._api_structures import (
     ClientCertificate,
+    ConnectLaunchOptions,
     Geolocation,
     HttpCredentials,
     ProxySettings,
@@ -61,8 +63,8 @@ from playwright._impl.client_helper import env_object_to_array
 from playwright._impl.connect import connect_to_browser
 from playwright._impl.errors import Error
 from playwright._impl.isomorphic.headers import headers_object_to_array
+from playwright._impl.isomorphic.string_utils import to_snake_case
 from playwright._impl.timeout_settings import TimeoutSettings
-from playwright._impl.worker import Worker
 
 if TYPE_CHECKING:  # pragma: no cover
     from playwright._impl import protocol_types as channels
@@ -156,21 +158,9 @@ class BrowserType(ChannelOwner):
 
         # Not ported: the logger option (JavaScript only).
         options = {**(self._playwright._default_launch_options or {}), **options}
-        launch_options = {
-            **_launch_params(options),
-            "ignoreDefaultArgs": (
-                options["ignore_default_args"]
-                if _is_array(options.get("ignore_default_args"))
-                else None
-            ),
-            "ignoreAllDefaultArgs": bool(options.get("ignore_default_args"))
-            and not _is_array(options.get("ignore_default_args")),
-            "env": (
-                env_object_to_array(options["env"])
-                if options.get("env") is not None
-                else None
-            ),
-        }
+        if options.get("traces_dir"):
+            options["traces_dir"] = os.path.abspath(options["traces_dir"])
+        launch_options = to_launch_params(options)
         browser = Browser.from_(
             (
                 await self._channel.launch(
@@ -201,7 +191,7 @@ class BrowserType(ChannelOwner):
         proxy: Optional[ProxySettings],
         downloads_path: Optional[Union[str, Path]],
         slow_mo: Optional[float],
-        viewport: Optional[ViewportSize],
+        viewport: Optional[Union[ViewportSize, Literal["maximized"]]],
         screen: Optional[ScreenSize],
         no_viewport: Optional[bool],
         ignore_https_errors: Optional[bool],
@@ -304,6 +294,8 @@ class BrowserType(ChannelOwner):
                 **options,
             }
         )
+        if options.get("traces_dir"):
+            options["traces_dir"] = os.path.abspath(options["traces_dir"])
         await self._instrumentation.run_before_create_browser_context(options)
 
         # Not ported: the logger option (JavaScript only).
@@ -362,6 +354,7 @@ class BrowserType(ChannelOwner):
         slow_mo: Optional[float],
         headers: Optional[Dict[str, str]],
         expose_network: Optional[str],
+        launch_options: Optional[ConnectLaunchOptions],
     ) -> Browser:
         # Not ported: connect(options) with options.wsEndpoint (JavaScript only).
         # Python: the options object, with the Python names of the options.
@@ -370,12 +363,42 @@ class BrowserType(ChannelOwner):
             slow_mo=slow_mo,
             headers=headers,
             expose_network=expose_network,
+            launch_options=launch_options,
         )
         return await self._connect({**options, "endpoint": endpoint})
 
     async def _connect(self, params: Dict[str, Any]) -> Browser:
+        launch_options = params.get("launch_options")
+        connect_params = {
+            key: value for key, value in params.items() if key != "launch_options"
+        }
+        # Python: an empty options object is truthy in JavaScript.
+        if launch_options is not None:
+            # Python: the TypedDict has protocol names; reuse the launch parameter
+            # conversion with Python names and convert pathlib.Path values.
+            options = {
+                to_snake_case(key): str(value) if isinstance(value, Path) else value
+                for key, value in launch_options.items()
+            }
+            launch_params = {
+                **to_launch_params(options),
+                "timeout": options.get("timeout"),
+            }
+            connect_params["headers"] = {
+                # Python: omit undefined fields; ensure_ascii keeps the HTTP header ASCII.
+                "x-playwright-launch-options": json.dumps(
+                    {
+                        key: value
+                        for key, value in launch_params.items()
+                        if value is not None
+                    },
+                    ensure_ascii=True,
+                    separators=(",", ":"),
+                ),
+                **(connect_params.get("headers") or {}),
+            }
         browser = await connect_to_browser(
-            self._playwright, {"browser_name": self.name, **params}
+            self._playwright, {"browser_name": self.name, **connect_params}
         )
         browser._connect_to_browser_type(self, {}, None)
         return browser
@@ -389,6 +412,8 @@ class BrowserType(ChannelOwner):
         is_local: Optional[bool],
         no_defaults: Optional[bool],
         artifacts_dir: Optional[Union[str, Path]],
+        # Python: an undocumented option, available only to implementation callers.
+        max_page_attach_time: Optional[float] = None,
     ) -> Browser:
         # Not ported: connectOverCDP() with an options object or with a
         # ConnectOverCDPTransport (JavaScript only), so there is no transport.
@@ -400,11 +425,13 @@ class BrowserType(ChannelOwner):
             headers=headers,
             is_local=is_local,
             no_defaults=no_defaults,
+            max_page_attach_time=max_page_attach_time,
             artifacts_dir=_to_path_string(artifacts_dir),
         )
         if endpoint_url and self.name != "chromium" and self.name != "webkit":
             raise Error("Connecting over CDP is only supported in Chromium and WebKit.")
 
+        selector_options = self._playwright.selectors._with_selector_options({})
         result = await self._channel.connectOverCDP(
             endpointURL=endpoint_url,
             transport=None,
@@ -418,7 +445,10 @@ class BrowserType(ChannelOwner):
             noDefaults=params.get("no_defaults"),
             # Python: the Python API has no isWebView option.
             isWebView=None,
+            maxPageAttachTime=params.get("max_page_attach_time"),
             artifactsDir=params.get("artifacts_dir"),
+            selectorEngines=selector_options["selectorEngines"],
+            testIdAttributeName=selector_options["testIdAttributeName"],
             timeout=TimeoutSettings().timeout(params.get("timeout")),
         )
         return await self._browser_from_connect_result(result)
@@ -434,21 +464,28 @@ class BrowserType(ChannelOwner):
             )
         return browser
 
-    async def _connect_to_worker(
-        self, endpoint: str, timeout: Optional[float]
-    ) -> Worker:
-        if self.name != "chromium":
-            raise Error("Connecting to workers is only supported in Chromium.")
-        result = await self._channel.connectToWorker(
-            endpoint=endpoint,
-            timeout=TimeoutSettings().timeout(timeout),
-        )
-        return Worker.from_(result["worker"])
-
     # Python only: the members of the Python API that upstream does not have.
 
     def __repr__(self) -> str:
         return f"<BrowserType name={self.name} executable_path={self.executable_path}>"
+
+
+def to_launch_params(options: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        **_launch_params(options),
+        "ignoreDefaultArgs": (
+            options["ignore_default_args"]
+            if _is_array(options.get("ignore_default_args"))
+            else None
+        ),
+        "ignoreAllDefaultArgs": bool(options.get("ignore_default_args"))
+        and not _is_array(options.get("ignore_default_args")),
+        "env": (
+            env_object_to_array(options["env"])
+            if options.get("env") is not None
+            else None
+        ),
+    }
 
 
 # Not ported: isConnectionTransport(), for connectOverCDP() with a

@@ -142,18 +142,12 @@ class IConnectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connector.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectorRef")
     def connector_ref(self) -> "ConnectorReference":
-        '''(experimental) A reference to a Connector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connector resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IConnectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kafkaconnect.IConnectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectorRef")
     def connector_ref(self) -> "ConnectorReference":
-        '''(experimental) A reference to a Connector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connector resource.'''
         return typing.cast("ConnectorReference", jsii.get(self, "connectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class ICustomPluginRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomPlugin.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomPlugin.'''
 
     @builtins.property
     @jsii.member(jsii_name="customPluginRef")
     def custom_plugin_ref(self) -> "CustomPluginReference":
-        '''(experimental) A reference to a CustomPlugin resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomPlugin resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _ICustomPluginRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomPlugin.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomPlugin.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kafkaconnect.ICustomPluginRef"
 
     @builtins.property
     @jsii.member(jsii_name="customPluginRef")
     def custom_plugin_ref(self) -> "CustomPluginReference":
-        '''(experimental) A reference to a CustomPlugin resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomPlugin resource.'''
         return typing.cast("CustomPluginReference", jsii.get(self, "customPluginRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -234,18 +210,12 @@ class IWorkerConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WorkerConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WorkerConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="workerConfigurationRef")
     def worker_configuration_ref(self) -> "WorkerConfigurationReference":
-        '''(experimental) A reference to a WorkerConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WorkerConfiguration resource.'''
         ...
 
 
@@ -253,20 +223,14 @@ class _IWorkerConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WorkerConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WorkerConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kafkaconnect.IWorkerConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="workerConfigurationRef")
     def worker_configuration_ref(self) -> "WorkerConfigurationReference":
-        '''(experimental) A reference to a WorkerConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WorkerConfiguration resource.'''
         return typing.cast("WorkerConfigurationReference", jsii.get(self, "workerConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

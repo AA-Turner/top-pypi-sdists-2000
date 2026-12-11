@@ -46,18 +46,12 @@ class ISignalingChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SignalingChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SignalingChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="signalingChannelRef")
     def signaling_channel_ref(self) -> "SignalingChannelReference":
-        '''(experimental) A reference to a SignalingChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SignalingChannel resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _ISignalingChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SignalingChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SignalingChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kinesisvideo.ISignalingChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="signalingChannelRef")
     def signaling_channel_ref(self) -> "SignalingChannelReference":
-        '''(experimental) A reference to a SignalingChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SignalingChannel resource.'''
         return typing.cast("SignalingChannelReference", jsii.get(self, "signalingChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -91,18 +79,12 @@ class IStreamRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Stream.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Stream.'''
 
     @builtins.property
     @jsii.member(jsii_name="streamRef")
     def stream_ref(self) -> "StreamReference":
-        '''(experimental) A reference to a Stream resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Stream resource.'''
         ...
 
 
@@ -110,20 +92,14 @@ class _IStreamRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Stream.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Stream.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kinesisvideo.IStreamRef"
 
     @builtins.property
     @jsii.member(jsii_name="streamRef")
     def stream_ref(self) -> "StreamReference":
-        '''(experimental) A reference to a Stream resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Stream resource.'''
         return typing.cast("StreamReference", jsii.get(self, "streamRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -933,6 +933,29 @@ scheduled_fargate_task = ecs_patterns.ScheduledFargateTask(self, "ScheduledFarga
 )
 ```
 
+### Set a custom IAM role for ScheduledFargateTask
+
+The role is the IAM role that EventBridge assumes to run the task. It is not the task role or the task execution role. The construct adds the `ecs:RunTask`, `ecs:TagResource` and `iam:PassRole` permissions it needs to this role. If the role is imported as immutable (for example with `Role.fromRoleArn(..., { mutable: false })`), these permissions are not added and the role must already grant them.
+
+```python
+# cluster: ecs.Cluster
+
+role = iam.Role(self, "EventsRole",
+    assumed_by=iam.ServicePrincipal("events.amazonaws.com")
+)
+scheduled_fargate_task = ecs_patterns.ScheduledFargateTask(self, "ScheduledFargateTask",
+    cluster=cluster,
+    scheduled_fargate_task_image_options=ecsPatterns.ScheduledFargateTaskImageOptions(
+        image=ecs.ContainerImage.from_registry("amazon/amazon-ecs-sample"),
+        memory_limit_mi_b=512
+    ),
+    schedule=appscaling.Schedule.expression("rate(1 minute)"),
+    role=role
+)
+```
+
+The same `role` property is also available on `ScheduledEc2Task`.
+
 ### Customize Container Name for ScheduledEc2Task
 
 ```python
@@ -7078,6 +7101,7 @@ class ScheduledTaskBase(
         desired_task_count: typing.Optional[jsii.Number] = None,
         enabled: typing.Optional[builtins.bool] = None,
         propagate_tags: typing.Optional["_aws_ecs_19c7ccd1.PropagatedTagSource"] = None,
+        role: typing.Optional["_aws_iam_1f54b5e8.IRole"] = None,
         rule_name: typing.Optional[builtins.str] = None,
         security_groups: typing.Optional[typing.Sequence["_aws_ec2_09840e12.ISecurityGroup"]] = None,
         subnet_selection: typing.Optional[typing.Union["_aws_ec2_09840e12.SubnetSelection", typing.Dict[builtins.str, typing.Any]]] = None,
@@ -7093,6 +7117,7 @@ class ScheduledTaskBase(
         :param desired_task_count: The desired number of instantiations of the task definition to keep running on the service. Default: 1
         :param enabled: Indicates whether the rule is enabled. Default: true
         :param propagate_tags: Specifies whether to propagate the tags from the task definition to the task. If no value is specified, the tags are not propagated. Default: - Tags will not be propagated
+        :param role: The IAM role that EventBridge assumes to run the ECS task. This is not the task role or the task execution role. The construct adds the ``ecs:RunTask``, ``ecs:TagResource`` and ``iam:PassRole`` permissions it needs to this role. If the role is imported as immutable (for example with ``Role.fromRoleArn(..., { mutable: false })``), these permissions are not added and the role must already grant them. [disable-awslint:prefer-ref-interface] EcsTask in aws-events-targets accepts IRole, so this prop uses the same type. Default: - A new IAM role is created
         :param rule_name: A name for the rule. Default: - AWS CloudFormation generates a unique physical ID and uses that ID for the rule name. For more information, see `Name Type <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-name.html>`_.
         :param security_groups: Existing security groups to use for your service. Default: - a new security group will be created.
         :param subnet_selection: In what subnets to place the task's ENIs. (Only applicable in case the TaskDefinition is configured for AwsVpc networking) Default: Private subnets
@@ -7109,6 +7134,7 @@ class ScheduledTaskBase(
             desired_task_count=desired_task_count,
             enabled=enabled,
             propagate_tags=propagate_tags,
+            role=role,
             rule_name=rule_name,
             security_groups=security_groups,
             subnet_selection=subnet_selection,
@@ -7250,6 +7276,7 @@ typing.cast(typing.Any, ScheduledTaskBase).__jsii_proxy_class__ = lambda : _Sche
         "desired_task_count": "desiredTaskCount",
         "enabled": "enabled",
         "propagate_tags": "propagateTags",
+        "role": "role",
         "rule_name": "ruleName",
         "security_groups": "securityGroups",
         "subnet_selection": "subnetSelection",
@@ -7266,6 +7293,7 @@ class ScheduledTaskBaseProps:
         desired_task_count: typing.Optional[jsii.Number] = None,
         enabled: typing.Optional[builtins.bool] = None,
         propagate_tags: typing.Optional["_aws_ecs_19c7ccd1.PropagatedTagSource"] = None,
+        role: typing.Optional["_aws_iam_1f54b5e8.IRole"] = None,
         rule_name: typing.Optional[builtins.str] = None,
         security_groups: typing.Optional[typing.Sequence["_aws_ec2_09840e12.ISecurityGroup"]] = None,
         subnet_selection: typing.Optional[typing.Union["_aws_ec2_09840e12.SubnetSelection", typing.Dict[builtins.str, typing.Any]]] = None,
@@ -7279,6 +7307,7 @@ class ScheduledTaskBaseProps:
         :param desired_task_count: The desired number of instantiations of the task definition to keep running on the service. Default: 1
         :param enabled: Indicates whether the rule is enabled. Default: true
         :param propagate_tags: Specifies whether to propagate the tags from the task definition to the task. If no value is specified, the tags are not propagated. Default: - Tags will not be propagated
+        :param role: The IAM role that EventBridge assumes to run the ECS task. This is not the task role or the task execution role. The construct adds the ``ecs:RunTask``, ``ecs:TagResource`` and ``iam:PassRole`` permissions it needs to this role. If the role is imported as immutable (for example with ``Role.fromRoleArn(..., { mutable: false })``), these permissions are not added and the role must already grant them. [disable-awslint:prefer-ref-interface] EcsTask in aws-events-targets accepts IRole, so this prop uses the same type. Default: - A new IAM role is created
         :param rule_name: A name for the rule. Default: - AWS CloudFormation generates a unique physical ID and uses that ID for the rule name. For more information, see `Name Type <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-name.html>`_.
         :param security_groups: Existing security groups to use for your service. Default: - a new security group will be created.
         :param subnet_selection: In what subnets to place the task's ENIs. (Only applicable in case the TaskDefinition is configured for AwsVpc networking) Default: Private subnets
@@ -7296,8 +7325,10 @@ class ScheduledTaskBaseProps:
             from aws_cdk import aws_ec2 as ec2
             from aws_cdk import aws_ecs as ecs
             from aws_cdk import aws_ecs_patterns as ecs_patterns
+            from aws_cdk import aws_iam as iam
             
             # cluster: ecs.Cluster
+            # role: iam.Role
             # schedule: appscaling.Schedule
             # security_group: ec2.SecurityGroup
             # subnet: ec2.Subnet
@@ -7312,6 +7343,7 @@ class ScheduledTaskBaseProps:
                 desired_task_count=123,
                 enabled=False,
                 propagate_tags=ecs.PropagatedTagSource.SERVICE,
+                role=role,
                 rule_name="ruleName",
                 security_groups=[security_group],
                 subnet_selection=ec2.SubnetSelection(
@@ -7338,6 +7370,7 @@ class ScheduledTaskBaseProps:
             check_type(argname="argument desired_task_count", value=desired_task_count, expected_type=type_hints["desired_task_count"])
             check_type(argname="argument enabled", value=enabled, expected_type=type_hints["enabled"])
             check_type(argname="argument propagate_tags", value=propagate_tags, expected_type=type_hints["propagate_tags"])
+            check_type(argname="argument role", value=role, expected_type=type_hints["role"])
             check_type(argname="argument rule_name", value=rule_name, expected_type=type_hints["rule_name"])
             check_type(argname="argument security_groups", value=security_groups, expected_type=type_hints["security_groups"])
             check_type(argname="argument subnet_selection", value=subnet_selection, expected_type=type_hints["subnet_selection"])
@@ -7354,6 +7387,8 @@ class ScheduledTaskBaseProps:
             self._values["enabled"] = enabled
         if propagate_tags is not None:
             self._values["propagate_tags"] = propagate_tags
+        if role is not None:
+            self._values["role"] = role
         if rule_name is not None:
             self._values["rule_name"] = rule_name
         if security_groups is not None:
@@ -7418,6 +7453,23 @@ class ScheduledTaskBaseProps:
         '''
         result = self._values.get("propagate_tags")
         return typing.cast(typing.Optional["_aws_ecs_19c7ccd1.PropagatedTagSource"], result)
+
+    @builtins.property
+    def role(self) -> typing.Optional["_aws_iam_1f54b5e8.IRole"]:
+        '''The IAM role that EventBridge assumes to run the ECS task.
+
+        This is not the task role or the task execution role. The construct adds the
+        ``ecs:RunTask``, ``ecs:TagResource`` and ``iam:PassRole`` permissions it needs to this role.
+        If the role is imported as immutable (for example with ``Role.fromRoleArn(..., { mutable: false })``), these permissions are not added and the role must already grant them.
+
+        [disable-awslint:prefer-ref-interface] EcsTask in aws-events-targets accepts IRole, so this prop uses the same type.
+
+        :default: - A new IAM role is created
+
+        :see: https://docs.aws.amazon.com/AmazonECS/latest/developerguide/CWE_IAM_role.html
+        '''
+        result = self._values.get("role")
+        return typing.cast(typing.Optional["_aws_iam_1f54b5e8.IRole"], result)
 
     @builtins.property
     def rule_name(self) -> typing.Optional[builtins.str]:
@@ -15448,6 +15500,7 @@ class ScheduledEc2Task(
         desired_task_count: typing.Optional[jsii.Number] = None,
         enabled: typing.Optional[builtins.bool] = None,
         propagate_tags: typing.Optional["_aws_ecs_19c7ccd1.PropagatedTagSource"] = None,
+        role: typing.Optional["_aws_iam_1f54b5e8.IRole"] = None,
         rule_name: typing.Optional[builtins.str] = None,
         security_groups: typing.Optional[typing.Sequence["_aws_ec2_09840e12.ISecurityGroup"]] = None,
         subnet_selection: typing.Optional[typing.Union["_aws_ec2_09840e12.SubnetSelection", typing.Dict[builtins.str, typing.Any]]] = None,
@@ -15465,6 +15518,7 @@ class ScheduledEc2Task(
         :param desired_task_count: The desired number of instantiations of the task definition to keep running on the service. Default: 1
         :param enabled: Indicates whether the rule is enabled. Default: true
         :param propagate_tags: Specifies whether to propagate the tags from the task definition to the task. If no value is specified, the tags are not propagated. Default: - Tags will not be propagated
+        :param role: The IAM role that EventBridge assumes to run the ECS task. This is not the task role or the task execution role. The construct adds the ``ecs:RunTask``, ``ecs:TagResource`` and ``iam:PassRole`` permissions it needs to this role. If the role is imported as immutable (for example with ``Role.fromRoleArn(..., { mutable: false })``), these permissions are not added and the role must already grant them. [disable-awslint:prefer-ref-interface] EcsTask in aws-events-targets accepts IRole, so this prop uses the same type. Default: - A new IAM role is created
         :param rule_name: A name for the rule. Default: - AWS CloudFormation generates a unique physical ID and uses that ID for the rule name. For more information, see `Name Type <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-name.html>`_.
         :param security_groups: Existing security groups to use for your service. Default: - a new security group will be created.
         :param subnet_selection: In what subnets to place the task's ENIs. (Only applicable in case the TaskDefinition is configured for AwsVpc networking) Default: Private subnets
@@ -15483,6 +15537,7 @@ class ScheduledEc2Task(
             desired_task_count=desired_task_count,
             enabled=enabled,
             propagate_tags=propagate_tags,
+            role=role,
             rule_name=rule_name,
             security_groups=security_groups,
             subnet_selection=subnet_selection,
@@ -15719,6 +15774,7 @@ class ScheduledEc2TaskImageOptions(ScheduledTaskImageProps):
         "desired_task_count": "desiredTaskCount",
         "enabled": "enabled",
         "propagate_tags": "propagateTags",
+        "role": "role",
         "rule_name": "ruleName",
         "security_groups": "securityGroups",
         "subnet_selection": "subnetSelection",
@@ -15737,6 +15793,7 @@ class ScheduledEc2TaskProps(ScheduledTaskBaseProps):
         desired_task_count: typing.Optional[jsii.Number] = None,
         enabled: typing.Optional[builtins.bool] = None,
         propagate_tags: typing.Optional["_aws_ecs_19c7ccd1.PropagatedTagSource"] = None,
+        role: typing.Optional["_aws_iam_1f54b5e8.IRole"] = None,
         rule_name: typing.Optional[builtins.str] = None,
         security_groups: typing.Optional[typing.Sequence["_aws_ec2_09840e12.ISecurityGroup"]] = None,
         subnet_selection: typing.Optional[typing.Union["_aws_ec2_09840e12.SubnetSelection", typing.Dict[builtins.str, typing.Any]]] = None,
@@ -15752,6 +15809,7 @@ class ScheduledEc2TaskProps(ScheduledTaskBaseProps):
         :param desired_task_count: The desired number of instantiations of the task definition to keep running on the service. Default: 1
         :param enabled: Indicates whether the rule is enabled. Default: true
         :param propagate_tags: Specifies whether to propagate the tags from the task definition to the task. If no value is specified, the tags are not propagated. Default: - Tags will not be propagated
+        :param role: The IAM role that EventBridge assumes to run the ECS task. This is not the task role or the task execution role. The construct adds the ``ecs:RunTask``, ``ecs:TagResource`` and ``iam:PassRole`` permissions it needs to this role. If the role is imported as immutable (for example with ``Role.fromRoleArn(..., { mutable: false })``), these permissions are not added and the role must already grant them. [disable-awslint:prefer-ref-interface] EcsTask in aws-events-targets accepts IRole, so this prop uses the same type. Default: - A new IAM role is created
         :param rule_name: A name for the rule. Default: - AWS CloudFormation generates a unique physical ID and uses that ID for the rule name. For more information, see `Name Type <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-name.html>`_.
         :param security_groups: Existing security groups to use for your service. Default: - a new security group will be created.
         :param subnet_selection: In what subnets to place the task's ENIs. (Only applicable in case the TaskDefinition is configured for AwsVpc networking) Default: Private subnets
@@ -15792,6 +15850,7 @@ class ScheduledEc2TaskProps(ScheduledTaskBaseProps):
             check_type(argname="argument desired_task_count", value=desired_task_count, expected_type=type_hints["desired_task_count"])
             check_type(argname="argument enabled", value=enabled, expected_type=type_hints["enabled"])
             check_type(argname="argument propagate_tags", value=propagate_tags, expected_type=type_hints["propagate_tags"])
+            check_type(argname="argument role", value=role, expected_type=type_hints["role"])
             check_type(argname="argument rule_name", value=rule_name, expected_type=type_hints["rule_name"])
             check_type(argname="argument security_groups", value=security_groups, expected_type=type_hints["security_groups"])
             check_type(argname="argument subnet_selection", value=subnet_selection, expected_type=type_hints["subnet_selection"])
@@ -15810,6 +15869,8 @@ class ScheduledEc2TaskProps(ScheduledTaskBaseProps):
             self._values["enabled"] = enabled
         if propagate_tags is not None:
             self._values["propagate_tags"] = propagate_tags
+        if role is not None:
+            self._values["role"] = role
         if rule_name is not None:
             self._values["rule_name"] = rule_name
         if security_groups is not None:
@@ -15878,6 +15939,23 @@ class ScheduledEc2TaskProps(ScheduledTaskBaseProps):
         '''
         result = self._values.get("propagate_tags")
         return typing.cast(typing.Optional["_aws_ecs_19c7ccd1.PropagatedTagSource"], result)
+
+    @builtins.property
+    def role(self) -> typing.Optional["_aws_iam_1f54b5e8.IRole"]:
+        '''The IAM role that EventBridge assumes to run the ECS task.
+
+        This is not the task role or the task execution role. The construct adds the
+        ``ecs:RunTask``, ``ecs:TagResource`` and ``iam:PassRole`` permissions it needs to this role.
+        If the role is imported as immutable (for example with ``Role.fromRoleArn(..., { mutable: false })``), these permissions are not added and the role must already grant them.
+
+        [disable-awslint:prefer-ref-interface] EcsTask in aws-events-targets accepts IRole, so this prop uses the same type.
+
+        :default: - A new IAM role is created
+
+        :see: https://docs.aws.amazon.com/AmazonECS/latest/developerguide/CWE_IAM_role.html
+        '''
+        result = self._values.get("role")
+        return typing.cast(typing.Optional["_aws_iam_1f54b5e8.IRole"], result)
 
     @builtins.property
     def rule_name(self) -> typing.Optional[builtins.str]:
@@ -15984,9 +16062,11 @@ class ScheduledFargateTask(
 
     Example::
 
-        from aws_cdk.aws_events_targets import Tag
-        vpc = ec2.Vpc(self, "Vpc", max_azs=1)
-        cluster = ecs.Cluster(self, "EcsCluster", vpc=vpc)
+        # cluster: ecs.Cluster
+        
+        role = iam.Role(self, "EventsRole",
+            assumed_by=iam.ServicePrincipal("events.amazonaws.com")
+        )
         scheduled_fargate_task = ecs_patterns.ScheduledFargateTask(self, "ScheduledFargateTask",
             cluster=cluster,
             scheduled_fargate_task_image_options=ecsPatterns.ScheduledFargateTaskImageOptions(
@@ -15994,11 +16074,7 @@ class ScheduledFargateTask(
                 memory_limit_mi_b=512
             ),
             schedule=appscaling.Schedule.expression("rate(1 minute)"),
-            tags=[Tag(
-                key="my-tag",
-                value="my-tag-value"
-            )
-            ]
+            role=role
         )
     '''
 
@@ -16014,6 +16090,7 @@ class ScheduledFargateTask(
         desired_task_count: typing.Optional[jsii.Number] = None,
         enabled: typing.Optional[builtins.bool] = None,
         propagate_tags: typing.Optional["_aws_ecs_19c7ccd1.PropagatedTagSource"] = None,
+        role: typing.Optional["_aws_iam_1f54b5e8.IRole"] = None,
         rule_name: typing.Optional[builtins.str] = None,
         security_groups: typing.Optional[typing.Sequence["_aws_ec2_09840e12.ISecurityGroup"]] = None,
         subnet_selection: typing.Optional[typing.Union["_aws_ec2_09840e12.SubnetSelection", typing.Dict[builtins.str, typing.Any]]] = None,
@@ -16038,6 +16115,7 @@ class ScheduledFargateTask(
         :param desired_task_count: The desired number of instantiations of the task definition to keep running on the service. Default: 1
         :param enabled: Indicates whether the rule is enabled. Default: true
         :param propagate_tags: Specifies whether to propagate the tags from the task definition to the task. If no value is specified, the tags are not propagated. Default: - Tags will not be propagated
+        :param role: The IAM role that EventBridge assumes to run the ECS task. This is not the task role or the task execution role. The construct adds the ``ecs:RunTask``, ``ecs:TagResource`` and ``iam:PassRole`` permissions it needs to this role. If the role is imported as immutable (for example with ``Role.fromRoleArn(..., { mutable: false })``), these permissions are not added and the role must already grant them. [disable-awslint:prefer-ref-interface] EcsTask in aws-events-targets accepts IRole, so this prop uses the same type. Default: - A new IAM role is created
         :param rule_name: A name for the rule. Default: - AWS CloudFormation generates a unique physical ID and uses that ID for the rule name. For more information, see `Name Type <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-name.html>`_.
         :param security_groups: Existing security groups to use for your service. Default: - a new security group will be created.
         :param subnet_selection: In what subnets to place the task's ENIs. (Only applicable in case the TaskDefinition is configured for AwsVpc networking) Default: Private subnets
@@ -16063,6 +16141,7 @@ class ScheduledFargateTask(
             desired_task_count=desired_task_count,
             enabled=enabled,
             propagate_tags=propagate_tags,
+            role=role,
             rule_name=rule_name,
             security_groups=security_groups,
             subnet_selection=subnet_selection,
@@ -16154,15 +16233,17 @@ class ScheduledFargateTaskImageOptions(
 
             # cluster: ecs.Cluster
             
+            role = iam.Role(self, "EventsRole",
+                assumed_by=iam.ServicePrincipal("events.amazonaws.com")
+            )
             scheduled_fargate_task = ecs_patterns.ScheduledFargateTask(self, "ScheduledFargateTask",
                 cluster=cluster,
                 scheduled_fargate_task_image_options=ecsPatterns.ScheduledFargateTaskImageOptions(
                     image=ecs.ContainerImage.from_registry("amazon/amazon-ecs-sample"),
-                    container_name="customContainerName",
                     memory_limit_mi_b=512
                 ),
                 schedule=appscaling.Schedule.expression("rate(1 minute)"),
-                platform_version=ecs.FargatePlatformVersion.LATEST
+                role=role
             )
         '''
         if isinstance(circuit_breaker, dict):
@@ -16415,6 +16496,7 @@ class ScheduledFargateTaskImageOptions(
         "desired_task_count": "desiredTaskCount",
         "enabled": "enabled",
         "propagate_tags": "propagateTags",
+        "role": "role",
         "rule_name": "ruleName",
         "security_groups": "securityGroups",
         "subnet_selection": "subnetSelection",
@@ -16440,6 +16522,7 @@ class ScheduledFargateTaskProps(ScheduledTaskBaseProps, FargateServiceBaseProps)
         desired_task_count: typing.Optional[jsii.Number] = None,
         enabled: typing.Optional[builtins.bool] = None,
         propagate_tags: typing.Optional["_aws_ecs_19c7ccd1.PropagatedTagSource"] = None,
+        role: typing.Optional["_aws_iam_1f54b5e8.IRole"] = None,
         rule_name: typing.Optional[builtins.str] = None,
         security_groups: typing.Optional[typing.Sequence["_aws_ec2_09840e12.ISecurityGroup"]] = None,
         subnet_selection: typing.Optional[typing.Union["_aws_ec2_09840e12.SubnetSelection", typing.Dict[builtins.str, typing.Any]]] = None,
@@ -16462,6 +16545,7 @@ class ScheduledFargateTaskProps(ScheduledTaskBaseProps, FargateServiceBaseProps)
         :param desired_task_count: The desired number of instantiations of the task definition to keep running on the service. Default: 1
         :param enabled: Indicates whether the rule is enabled. Default: true
         :param propagate_tags: Specifies whether to propagate the tags from the task definition to the task. If no value is specified, the tags are not propagated. Default: - Tags will not be propagated
+        :param role: The IAM role that EventBridge assumes to run the ECS task. This is not the task role or the task execution role. The construct adds the ``ecs:RunTask``, ``ecs:TagResource`` and ``iam:PassRole`` permissions it needs to this role. If the role is imported as immutable (for example with ``Role.fromRoleArn(..., { mutable: false })``), these permissions are not added and the role must already grant them. [disable-awslint:prefer-ref-interface] EcsTask in aws-events-targets accepts IRole, so this prop uses the same type. Default: - A new IAM role is created
         :param rule_name: A name for the rule. Default: - AWS CloudFormation generates a unique physical ID and uses that ID for the rule name. For more information, see `Name Type <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-name.html>`_.
         :param security_groups: Existing security groups to use for your service. Default: - a new security group will be created.
         :param subnet_selection: In what subnets to place the task's ENIs. (Only applicable in case the TaskDefinition is configured for AwsVpc networking) Default: Private subnets
@@ -16481,9 +16565,11 @@ class ScheduledFargateTaskProps(ScheduledTaskBaseProps, FargateServiceBaseProps)
 
         Example::
 
-            from aws_cdk.aws_events_targets import Tag
-            vpc = ec2.Vpc(self, "Vpc", max_azs=1)
-            cluster = ecs.Cluster(self, "EcsCluster", vpc=vpc)
+            # cluster: ecs.Cluster
+            
+            role = iam.Role(self, "EventsRole",
+                assumed_by=iam.ServicePrincipal("events.amazonaws.com")
+            )
             scheduled_fargate_task = ecs_patterns.ScheduledFargateTask(self, "ScheduledFargateTask",
                 cluster=cluster,
                 scheduled_fargate_task_image_options=ecsPatterns.ScheduledFargateTaskImageOptions(
@@ -16491,11 +16577,7 @@ class ScheduledFargateTaskProps(ScheduledTaskBaseProps, FargateServiceBaseProps)
                     memory_limit_mi_b=512
                 ),
                 schedule=appscaling.Schedule.expression("rate(1 minute)"),
-                tags=[Tag(
-                    key="my-tag",
-                    value="my-tag-value"
-                )
-                ]
+                role=role
             )
         '''
         if isinstance(subnet_selection, dict):
@@ -16515,6 +16597,7 @@ class ScheduledFargateTaskProps(ScheduledTaskBaseProps, FargateServiceBaseProps)
             check_type(argname="argument desired_task_count", value=desired_task_count, expected_type=type_hints["desired_task_count"])
             check_type(argname="argument enabled", value=enabled, expected_type=type_hints["enabled"])
             check_type(argname="argument propagate_tags", value=propagate_tags, expected_type=type_hints["propagate_tags"])
+            check_type(argname="argument role", value=role, expected_type=type_hints["role"])
             check_type(argname="argument rule_name", value=rule_name, expected_type=type_hints["rule_name"])
             check_type(argname="argument security_groups", value=security_groups, expected_type=type_hints["security_groups"])
             check_type(argname="argument subnet_selection", value=subnet_selection, expected_type=type_hints["subnet_selection"])
@@ -16540,6 +16623,8 @@ class ScheduledFargateTaskProps(ScheduledTaskBaseProps, FargateServiceBaseProps)
             self._values["enabled"] = enabled
         if propagate_tags is not None:
             self._values["propagate_tags"] = propagate_tags
+        if role is not None:
+            self._values["role"] = role
         if rule_name is not None:
             self._values["rule_name"] = rule_name
         if security_groups is not None:
@@ -16622,6 +16707,23 @@ class ScheduledFargateTaskProps(ScheduledTaskBaseProps, FargateServiceBaseProps)
         '''
         result = self._values.get("propagate_tags")
         return typing.cast(typing.Optional["_aws_ecs_19c7ccd1.PropagatedTagSource"], result)
+
+    @builtins.property
+    def role(self) -> typing.Optional["_aws_iam_1f54b5e8.IRole"]:
+        '''The IAM role that EventBridge assumes to run the ECS task.
+
+        This is not the task role or the task execution role. The construct adds the
+        ``ecs:RunTask``, ``ecs:TagResource`` and ``iam:PassRole`` permissions it needs to this role.
+        If the role is imported as immutable (for example with ``Role.fromRoleArn(..., { mutable: false })``), these permissions are not added and the role must already grant them.
+
+        [disable-awslint:prefer-ref-interface] EcsTask in aws-events-targets accepts IRole, so this prop uses the same type.
+
+        :default: - A new IAM role is created
+
+        :see: https://docs.aws.amazon.com/AmazonECS/latest/developerguide/CWE_IAM_role.html
+        '''
+        result = self._values.get("role")
+        return typing.cast(typing.Optional["_aws_iam_1f54b5e8.IRole"], result)
 
     @builtins.property
     def rule_name(self) -> typing.Optional[builtins.str]:
@@ -17482,6 +17584,7 @@ def _typecheckingstub__c684610d334b5c0d396a61b01a9c32d65a5b3385610b503c553e8e403
     desired_task_count: typing.Optional[jsii.Number] = None,
     enabled: typing.Optional[builtins.bool] = None,
     propagate_tags: typing.Optional[_aws_ecs_19c7ccd1.PropagatedTagSource] = None,
+    role: typing.Optional[_aws_iam_1f54b5e8.IRole] = None,
     rule_name: typing.Optional[builtins.str] = None,
     security_groups: typing.Optional[typing.Sequence[_aws_ec2_09840e12.ISecurityGroup]] = None,
     subnet_selection: typing.Optional[typing.Union[_aws_ec2_09840e12.SubnetSelection, typing.Dict[builtins.str, typing.Any]]] = None,
@@ -17523,6 +17626,7 @@ def _typecheckingstub__16091b162cf6ab50efc372f5c3c73ed34874522bcaf7b65f6052fd966
     desired_task_count: typing.Optional[jsii.Number] = None,
     enabled: typing.Optional[builtins.bool] = None,
     propagate_tags: typing.Optional[_aws_ecs_19c7ccd1.PropagatedTagSource] = None,
+    role: typing.Optional[_aws_iam_1f54b5e8.IRole] = None,
     rule_name: typing.Optional[builtins.str] = None,
     security_groups: typing.Optional[typing.Sequence[_aws_ec2_09840e12.ISecurityGroup]] = None,
     subnet_selection: typing.Optional[typing.Union[_aws_ec2_09840e12.SubnetSelection, typing.Dict[builtins.str, typing.Any]]] = None,
@@ -18283,6 +18387,7 @@ def _typecheckingstub__350ae15706cb0099128976e9351a10da375f99e6c2d7fcc54d6a9071c
     desired_task_count: typing.Optional[jsii.Number] = None,
     enabled: typing.Optional[builtins.bool] = None,
     propagate_tags: typing.Optional[_aws_ecs_19c7ccd1.PropagatedTagSource] = None,
+    role: typing.Optional[_aws_iam_1f54b5e8.IRole] = None,
     rule_name: typing.Optional[builtins.str] = None,
     security_groups: typing.Optional[typing.Sequence[_aws_ec2_09840e12.ISecurityGroup]] = None,
     subnet_selection: typing.Optional[typing.Union[_aws_ec2_09840e12.SubnetSelection, typing.Dict[builtins.str, typing.Any]]] = None,
@@ -18314,6 +18419,7 @@ def _typecheckingstub__22ecc85bd65d64c7736c4a8928851864e084f6e5d571d6833c2284384
     desired_task_count: typing.Optional[jsii.Number] = None,
     enabled: typing.Optional[builtins.bool] = None,
     propagate_tags: typing.Optional[_aws_ecs_19c7ccd1.PropagatedTagSource] = None,
+    role: typing.Optional[_aws_iam_1f54b5e8.IRole] = None,
     rule_name: typing.Optional[builtins.str] = None,
     security_groups: typing.Optional[typing.Sequence[_aws_ec2_09840e12.ISecurityGroup]] = None,
     subnet_selection: typing.Optional[typing.Union[_aws_ec2_09840e12.SubnetSelection, typing.Dict[builtins.str, typing.Any]]] = None,
@@ -18336,6 +18442,7 @@ def _typecheckingstub__15eedf0b4c0341f211d295e779c0f7ee21fa9c4c54661f567547054da
     desired_task_count: typing.Optional[jsii.Number] = None,
     enabled: typing.Optional[builtins.bool] = None,
     propagate_tags: typing.Optional[_aws_ecs_19c7ccd1.PropagatedTagSource] = None,
+    role: typing.Optional[_aws_iam_1f54b5e8.IRole] = None,
     rule_name: typing.Optional[builtins.str] = None,
     security_groups: typing.Optional[typing.Sequence[_aws_ec2_09840e12.ISecurityGroup]] = None,
     subnet_selection: typing.Optional[typing.Union[_aws_ec2_09840e12.SubnetSelection, typing.Dict[builtins.str, typing.Any]]] = None,
@@ -18378,6 +18485,7 @@ def _typecheckingstub__f90096eb899a3c06d73ca9750fbecb38041c3e8d6b078cc4e3353aafd
     desired_task_count: typing.Optional[jsii.Number] = None,
     enabled: typing.Optional[builtins.bool] = None,
     propagate_tags: typing.Optional[_aws_ecs_19c7ccd1.PropagatedTagSource] = None,
+    role: typing.Optional[_aws_iam_1f54b5e8.IRole] = None,
     rule_name: typing.Optional[builtins.str] = None,
     security_groups: typing.Optional[typing.Sequence[_aws_ec2_09840e12.ISecurityGroup]] = None,
     subnet_selection: typing.Optional[typing.Union[_aws_ec2_09840e12.SubnetSelection, typing.Dict[builtins.str, typing.Any]]] = None,

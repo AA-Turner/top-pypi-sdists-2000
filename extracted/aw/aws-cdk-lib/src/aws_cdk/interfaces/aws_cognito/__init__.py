@@ -38,6 +38,104 @@ else:
     _interfaces_8ca7e747 = _LazyImport("aws_cdk.interfaces")
 
 
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_cognito.CIMDPolicyReference",
+    jsii_struct_bases=[],
+    name_mapping={"cimd_policy_id": "cimdPolicyId", "user_pool_id": "userPoolId"},
+)
+class CIMDPolicyReference:
+    def __init__(
+        self,
+        *,
+        cimd_policy_id: builtins.str,
+        user_pool_id: builtins.str,
+    ) -> None:
+        '''A reference to a CIMDPolicy resource.
+
+        :param cimd_policy_id: The CIMDPolicyId of the CIMDPolicy resource.
+        :param user_pool_id: The UserPoolId of the CIMDPolicy resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_cognito as interfaces_cognito
+            
+            c_imd_policy_reference = interfaces_cognito.CIMDPolicyReference(
+                cimd_policy_id="cimdPolicyId",
+                user_pool_id="userPoolId"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e48c600868843210ca589ba1e0e0c86b2d18ad7a62556efe7643ad3d38e17e87)
+            check_type(argname="argument cimd_policy_id", value=cimd_policy_id, expected_type=type_hints["cimd_policy_id"])
+            check_type(argname="argument user_pool_id", value=user_pool_id, expected_type=type_hints["user_pool_id"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "cimd_policy_id": cimd_policy_id,
+            "user_pool_id": user_pool_id,
+        }
+
+    @builtins.property
+    def cimd_policy_id(self) -> builtins.str:
+        '''The CIMDPolicyId of the CIMDPolicy resource.'''
+        result = self._values.get("cimd_policy_id")
+        assert result is not None, "Required property 'cimd_policy_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def user_pool_id(self) -> builtins.str:
+        '''The UserPoolId of the CIMDPolicy resource.'''
+        result = self._values.get("user_pool_id")
+        assert result is not None, "Required property 'user_pool_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CIMDPolicyReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_cognito.ICIMDPolicyRef")
+class ICIMDPolicyRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a CIMDPolicy.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="cimdPolicyRef")
+    def cimd_policy_ref(self) -> "CIMDPolicyReference":
+        '''A reference to a CIMDPolicy resource.'''
+        ...
+
+
+class _ICIMDPolicyRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a CIMDPolicy.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.ICIMDPolicyRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="cimdPolicyRef")
+    def cimd_policy_ref(self) -> "CIMDPolicyReference":
+        '''A reference to a CIMDPolicy resource.'''
+        return typing.cast("CIMDPolicyReference", jsii.get(self, "cimdPolicyRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, ICIMDPolicyRef).__jsii_proxy_class__ = lambda : _ICIMDPolicyRefProxy
+
+
 @jsii.interface(
     jsii_type="aws-cdk-lib.interfaces.aws_cognito.IIdentityPoolPrincipalTagRef"
 )
@@ -46,18 +144,12 @@ class IIdentityPoolPrincipalTagRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdentityPoolPrincipalTag.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdentityPoolPrincipalTag.'''
 
     @builtins.property
     @jsii.member(jsii_name="identityPoolPrincipalTagRef")
     def identity_pool_principal_tag_ref(self) -> "IdentityPoolPrincipalTagReference":
-        '''(experimental) A reference to a IdentityPoolPrincipalTag resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdentityPoolPrincipalTag resource.'''
         ...
 
 
@@ -65,20 +157,14 @@ class _IIdentityPoolPrincipalTagRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdentityPoolPrincipalTag.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdentityPoolPrincipalTag.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IIdentityPoolPrincipalTagRef"
 
     @builtins.property
     @jsii.member(jsii_name="identityPoolPrincipalTagRef")
     def identity_pool_principal_tag_ref(self) -> "IdentityPoolPrincipalTagReference":
-        '''(experimental) A reference to a IdentityPoolPrincipalTag resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdentityPoolPrincipalTag resource.'''
         return typing.cast("IdentityPoolPrincipalTagReference", jsii.get(self, "identityPoolPrincipalTagRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -91,18 +177,12 @@ class IIdentityPoolRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdentityPool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdentityPool.'''
 
     @builtins.property
     @jsii.member(jsii_name="identityPoolRef")
     def identity_pool_ref(self) -> "IdentityPoolReference":
-        '''(experimental) A reference to a IdentityPool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdentityPool resource.'''
         ...
 
 
@@ -110,20 +190,14 @@ class _IIdentityPoolRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdentityPool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdentityPool.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IIdentityPoolRef"
 
     @builtins.property
     @jsii.member(jsii_name="identityPoolRef")
     def identity_pool_ref(self) -> "IdentityPoolReference":
-        '''(experimental) A reference to a IdentityPool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdentityPool resource.'''
         return typing.cast("IdentityPoolReference", jsii.get(self, "identityPoolRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,20 +212,14 @@ class IIdentityPoolRoleAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdentityPoolRoleAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdentityPoolRoleAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="identityPoolRoleAttachmentRef")
     def identity_pool_role_attachment_ref(
         self,
     ) -> "IdentityPoolRoleAttachmentReference":
-        '''(experimental) A reference to a IdentityPoolRoleAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdentityPoolRoleAttachment resource.'''
         ...
 
 
@@ -159,10 +227,7 @@ class _IIdentityPoolRoleAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdentityPoolRoleAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdentityPoolRoleAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IIdentityPoolRoleAttachmentRef"
 
@@ -171,10 +236,7 @@ class _IIdentityPoolRoleAttachmentRefProxy(
     def identity_pool_role_attachment_ref(
         self,
     ) -> "IdentityPoolRoleAttachmentReference":
-        '''(experimental) A reference to a IdentityPoolRoleAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdentityPoolRoleAttachment resource.'''
         return typing.cast("IdentityPoolRoleAttachmentReference", jsii.get(self, "identityPoolRoleAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -189,18 +251,12 @@ class ILogDeliveryConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LogDeliveryConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LogDeliveryConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="logDeliveryConfigurationRef")
     def log_delivery_configuration_ref(self) -> "LogDeliveryConfigurationReference":
-        '''(experimental) A reference to a LogDeliveryConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LogDeliveryConfiguration resource.'''
         ...
 
 
@@ -208,20 +264,14 @@ class _ILogDeliveryConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LogDeliveryConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LogDeliveryConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.ILogDeliveryConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="logDeliveryConfigurationRef")
     def log_delivery_configuration_ref(self) -> "LogDeliveryConfigurationReference":
-        '''(experimental) A reference to a LogDeliveryConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LogDeliveryConfiguration resource.'''
         return typing.cast("LogDeliveryConfigurationReference", jsii.get(self, "logDeliveryConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -236,18 +286,12 @@ class IManagedLoginBrandingRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ManagedLoginBranding.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ManagedLoginBranding.'''
 
     @builtins.property
     @jsii.member(jsii_name="managedLoginBrandingRef")
     def managed_login_branding_ref(self) -> "ManagedLoginBrandingReference":
-        '''(experimental) A reference to a ManagedLoginBranding resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ManagedLoginBranding resource.'''
         ...
 
 
@@ -255,20 +299,14 @@ class _IManagedLoginBrandingRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ManagedLoginBranding.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ManagedLoginBranding.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IManagedLoginBrandingRef"
 
     @builtins.property
     @jsii.member(jsii_name="managedLoginBrandingRef")
     def managed_login_branding_ref(self) -> "ManagedLoginBrandingReference":
-        '''(experimental) A reference to a ManagedLoginBranding resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ManagedLoginBranding resource.'''
         return typing.cast("ManagedLoginBrandingReference", jsii.get(self, "managedLoginBrandingRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -281,18 +319,12 @@ class ITermsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Terms.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Terms.'''
 
     @builtins.property
     @jsii.member(jsii_name="termsRef")
     def terms_ref(self) -> "TermsReference":
-        '''(experimental) A reference to a Terms resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Terms resource.'''
         ...
 
 
@@ -300,20 +332,14 @@ class _ITermsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Terms.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Terms.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.ITermsRef"
 
     @builtins.property
     @jsii.member(jsii_name="termsRef")
     def terms_ref(self) -> "TermsReference":
-        '''(experimental) A reference to a Terms resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Terms resource.'''
         return typing.cast("TermsReference", jsii.get(self, "termsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -326,18 +352,12 @@ class IUserPoolClientRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolClient.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolClient.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolClientRef")
     def user_pool_client_ref(self) -> "UserPoolClientReference":
-        '''(experimental) A reference to a UserPoolClient resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolClient resource.'''
         ...
 
 
@@ -345,20 +365,14 @@ class _IUserPoolClientRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolClient.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolClient.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolClientRef"
 
     @builtins.property
     @jsii.member(jsii_name="userPoolClientRef")
     def user_pool_client_ref(self) -> "UserPoolClientReference":
-        '''(experimental) A reference to a UserPoolClient resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolClient resource.'''
         return typing.cast("UserPoolClientReference", jsii.get(self, "userPoolClientRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -373,20 +387,14 @@ class IUserPoolClientSessionConfigurationAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolClientSessionConfigurationAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolClientSessionConfigurationAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolClientSessionConfigurationAttachmentRef")
     def user_pool_client_session_configuration_attachment_ref(
         self,
     ) -> "UserPoolClientSessionConfigurationAttachmentReference":
-        '''(experimental) A reference to a UserPoolClientSessionConfigurationAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolClientSessionConfigurationAttachment resource.'''
         ...
 
 
@@ -394,10 +402,7 @@ class _IUserPoolClientSessionConfigurationAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolClientSessionConfigurationAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolClientSessionConfigurationAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolClientSessionConfigurationAttachmentRef"
 
@@ -406,10 +411,7 @@ class _IUserPoolClientSessionConfigurationAttachmentRefProxy(
     def user_pool_client_session_configuration_attachment_ref(
         self,
     ) -> "UserPoolClientSessionConfigurationAttachmentReference":
-        '''(experimental) A reference to a UserPoolClientSessionConfigurationAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolClientSessionConfigurationAttachment resource.'''
         return typing.cast("UserPoolClientSessionConfigurationAttachmentReference", jsii.get(self, "userPoolClientSessionConfigurationAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -422,18 +424,12 @@ class IUserPoolDomainRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolDomain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolDomain.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolDomainRef")
     def user_pool_domain_ref(self) -> "UserPoolDomainReference":
-        '''(experimental) A reference to a UserPoolDomain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolDomain resource.'''
         ...
 
 
@@ -441,20 +437,14 @@ class _IUserPoolDomainRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolDomain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolDomain.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolDomainRef"
 
     @builtins.property
     @jsii.member(jsii_name="userPoolDomainRef")
     def user_pool_domain_ref(self) -> "UserPoolDomainReference":
-        '''(experimental) A reference to a UserPoolDomain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolDomain resource.'''
         return typing.cast("UserPoolDomainReference", jsii.get(self, "userPoolDomainRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -467,18 +457,12 @@ class IUserPoolGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolGroupRef")
     def user_pool_group_ref(self) -> "UserPoolGroupReference":
-        '''(experimental) A reference to a UserPoolGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolGroup resource.'''
         ...
 
 
@@ -486,20 +470,14 @@ class _IUserPoolGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="userPoolGroupRef")
     def user_pool_group_ref(self) -> "UserPoolGroupReference":
-        '''(experimental) A reference to a UserPoolGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolGroup resource.'''
         return typing.cast("UserPoolGroupReference", jsii.get(self, "userPoolGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -514,18 +492,12 @@ class IUserPoolIdentityProviderRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolIdentityProvider.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolIdentityProvider.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolIdentityProviderRef")
     def user_pool_identity_provider_ref(self) -> "UserPoolIdentityProviderReference":
-        '''(experimental) A reference to a UserPoolIdentityProvider resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolIdentityProvider resource.'''
         ...
 
 
@@ -533,20 +505,14 @@ class _IUserPoolIdentityProviderRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolIdentityProvider.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolIdentityProvider.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolIdentityProviderRef"
 
     @builtins.property
     @jsii.member(jsii_name="userPoolIdentityProviderRef")
     def user_pool_identity_provider_ref(self) -> "UserPoolIdentityProviderReference":
-        '''(experimental) A reference to a UserPoolIdentityProvider resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolIdentityProvider resource.'''
         return typing.cast("UserPoolIdentityProviderReference", jsii.get(self, "userPoolIdentityProviderRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -559,18 +525,12 @@ class IUserPoolRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPool.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolRef")
     def user_pool_ref(self) -> "UserPoolReference":
-        '''(experimental) A reference to a UserPool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPool resource.'''
         ...
 
 
@@ -578,20 +538,14 @@ class _IUserPoolRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPool.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolRef"
 
     @builtins.property
     @jsii.member(jsii_name="userPoolRef")
     def user_pool_ref(self) -> "UserPoolReference":
-        '''(experimental) A reference to a UserPool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPool resource.'''
         return typing.cast("UserPoolReference", jsii.get(self, "userPoolRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -606,20 +560,14 @@ class IUserPoolRegionalConfigurationAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolRegionalConfigurationAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolRegionalConfigurationAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolRegionalConfigurationAttachmentRef")
     def user_pool_regional_configuration_attachment_ref(
         self,
     ) -> "UserPoolRegionalConfigurationAttachmentReference":
-        '''(experimental) A reference to a UserPoolRegionalConfigurationAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolRegionalConfigurationAttachment resource.'''
         ...
 
 
@@ -627,10 +575,7 @@ class _IUserPoolRegionalConfigurationAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolRegionalConfigurationAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolRegionalConfigurationAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolRegionalConfigurationAttachmentRef"
 
@@ -639,10 +584,7 @@ class _IUserPoolRegionalConfigurationAttachmentRefProxy(
     def user_pool_regional_configuration_attachment_ref(
         self,
     ) -> "UserPoolRegionalConfigurationAttachmentReference":
-        '''(experimental) A reference to a UserPoolRegionalConfigurationAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolRegionalConfigurationAttachment resource.'''
         return typing.cast("UserPoolRegionalConfigurationAttachmentReference", jsii.get(self, "userPoolRegionalConfigurationAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -655,18 +597,12 @@ class IUserPoolReplicaRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolReplica.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolReplica.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolReplicaRef")
     def user_pool_replica_ref(self) -> "UserPoolReplicaReference":
-        '''(experimental) A reference to a UserPoolReplica resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolReplica resource.'''
         ...
 
 
@@ -674,20 +610,14 @@ class _IUserPoolReplicaRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolReplica.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolReplica.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolReplicaRef"
 
     @builtins.property
     @jsii.member(jsii_name="userPoolReplicaRef")
     def user_pool_replica_ref(self) -> "UserPoolReplicaReference":
-        '''(experimental) A reference to a UserPoolReplica resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolReplica resource.'''
         return typing.cast("UserPoolReplicaReference", jsii.get(self, "userPoolReplicaRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -702,18 +632,12 @@ class IUserPoolResourceServerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolResourceServer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolResourceServer.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolResourceServerRef")
     def user_pool_resource_server_ref(self) -> "UserPoolResourceServerReference":
-        '''(experimental) A reference to a UserPoolResourceServer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolResourceServer resource.'''
         ...
 
 
@@ -721,20 +645,14 @@ class _IUserPoolResourceServerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolResourceServer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolResourceServer.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolResourceServerRef"
 
     @builtins.property
     @jsii.member(jsii_name="userPoolResourceServerRef")
     def user_pool_resource_server_ref(self) -> "UserPoolResourceServerReference":
-        '''(experimental) A reference to a UserPoolResourceServer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolResourceServer resource.'''
         return typing.cast("UserPoolResourceServerReference", jsii.get(self, "userPoolResourceServerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -749,20 +667,14 @@ class IUserPoolRiskConfigurationAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolRiskConfigurationAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolRiskConfigurationAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolRiskConfigurationAttachmentRef")
     def user_pool_risk_configuration_attachment_ref(
         self,
     ) -> "UserPoolRiskConfigurationAttachmentReference":
-        '''(experimental) A reference to a UserPoolRiskConfigurationAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolRiskConfigurationAttachment resource.'''
         ...
 
 
@@ -770,10 +682,7 @@ class _IUserPoolRiskConfigurationAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolRiskConfigurationAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolRiskConfigurationAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolRiskConfigurationAttachmentRef"
 
@@ -782,10 +691,7 @@ class _IUserPoolRiskConfigurationAttachmentRefProxy(
     def user_pool_risk_configuration_attachment_ref(
         self,
     ) -> "UserPoolRiskConfigurationAttachmentReference":
-        '''(experimental) A reference to a UserPoolRiskConfigurationAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolRiskConfigurationAttachment resource.'''
         return typing.cast("UserPoolRiskConfigurationAttachmentReference", jsii.get(self, "userPoolRiskConfigurationAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -800,20 +706,14 @@ class IUserPoolSessionConfigurationAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolSessionConfigurationAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolSessionConfigurationAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolSessionConfigurationAttachmentRef")
     def user_pool_session_configuration_attachment_ref(
         self,
     ) -> "UserPoolSessionConfigurationAttachmentReference":
-        '''(experimental) A reference to a UserPoolSessionConfigurationAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolSessionConfigurationAttachment resource.'''
         ...
 
 
@@ -821,10 +721,7 @@ class _IUserPoolSessionConfigurationAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolSessionConfigurationAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolSessionConfigurationAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolSessionConfigurationAttachmentRef"
 
@@ -833,10 +730,7 @@ class _IUserPoolSessionConfigurationAttachmentRefProxy(
     def user_pool_session_configuration_attachment_ref(
         self,
     ) -> "UserPoolSessionConfigurationAttachmentReference":
-        '''(experimental) A reference to a UserPoolSessionConfigurationAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolSessionConfigurationAttachment resource.'''
         return typing.cast("UserPoolSessionConfigurationAttachmentReference", jsii.get(self, "userPoolSessionConfigurationAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -851,20 +745,14 @@ class IUserPoolUICustomizationAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolUICustomizationAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolUICustomizationAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolUiCustomizationAttachmentRef")
     def user_pool_ui_customization_attachment_ref(
         self,
     ) -> "UserPoolUICustomizationAttachmentReference":
-        '''(experimental) A reference to a UserPoolUICustomizationAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolUICustomizationAttachment resource.'''
         ...
 
 
@@ -872,10 +760,7 @@ class _IUserPoolUICustomizationAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolUICustomizationAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolUICustomizationAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolUICustomizationAttachmentRef"
 
@@ -884,10 +769,7 @@ class _IUserPoolUICustomizationAttachmentRefProxy(
     def user_pool_ui_customization_attachment_ref(
         self,
     ) -> "UserPoolUICustomizationAttachmentReference":
-        '''(experimental) A reference to a UserPoolUICustomizationAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolUICustomizationAttachment resource.'''
         return typing.cast("UserPoolUICustomizationAttachmentReference", jsii.get(self, "userPoolUiCustomizationAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -900,18 +782,12 @@ class IUserPoolUserRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolUser.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolUser.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolUserRef")
     def user_pool_user_ref(self) -> "UserPoolUserReference":
-        '''(experimental) A reference to a UserPoolUser resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolUser resource.'''
         ...
 
 
@@ -919,20 +795,14 @@ class _IUserPoolUserRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolUser.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolUser.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolUserRef"
 
     @builtins.property
     @jsii.member(jsii_name="userPoolUserRef")
     def user_pool_user_ref(self) -> "UserPoolUserReference":
-        '''(experimental) A reference to a UserPoolUser resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolUser resource.'''
         return typing.cast("UserPoolUserReference", jsii.get(self, "userPoolUserRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -947,20 +817,14 @@ class IUserPoolUserToGroupAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolUserToGroupAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolUserToGroupAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="userPoolUserToGroupAttachmentRef")
     def user_pool_user_to_group_attachment_ref(
         self,
     ) -> "UserPoolUserToGroupAttachmentReference":
-        '''(experimental) A reference to a UserPoolUserToGroupAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolUserToGroupAttachment resource.'''
         ...
 
 
@@ -968,10 +832,7 @@ class _IUserPoolUserToGroupAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserPoolUserToGroupAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserPoolUserToGroupAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cognito.IUserPoolUserToGroupAttachmentRef"
 
@@ -980,10 +841,7 @@ class _IUserPoolUserToGroupAttachmentRefProxy(
     def user_pool_user_to_group_attachment_ref(
         self,
     ) -> "UserPoolUserToGroupAttachmentReference":
-        '''(experimental) A reference to a UserPoolUserToGroupAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserPoolUserToGroupAttachment resource.'''
         return typing.cast("UserPoolUserToGroupAttachmentReference", jsii.get(self, "userPoolUserToGroupAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2188,6 +2046,8 @@ class UserPoolUserToGroupAttachmentReference:
 
 
 __all__ = [
+    "CIMDPolicyReference",
+    "ICIMDPolicyRef",
     "IIdentityPoolPrincipalTagRef",
     "IIdentityPoolRef",
     "IIdentityPoolRoleAttachmentRef",
@@ -2231,6 +2091,14 @@ __all__ = [
 ]
 
 publication.publish()
+
+def _typecheckingstub__e48c600868843210ca589ba1e0e0c86b2d18ad7a62556efe7643ad3d38e17e87(
+    *,
+    cimd_policy_id: builtins.str,
+    user_pool_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
 
 def _typecheckingstub__6cc5a043298fe466acf5a276ca3b197ad62c5bcb18683941cbbaa8c09e911e32(
     *,
@@ -2388,5 +2256,5 @@ def _typecheckingstub__de98a26267d52b4593101085779f879caf7df79b9360db02490d48363
     """Type checking stubs"""
     pass
 
-for cls in [IIdentityPoolPrincipalTagRef, IIdentityPoolRef, IIdentityPoolRoleAttachmentRef, ILogDeliveryConfigurationRef, IManagedLoginBrandingRef, ITermsRef, IUserPoolClientRef, IUserPoolClientSessionConfigurationAttachmentRef, IUserPoolDomainRef, IUserPoolGroupRef, IUserPoolIdentityProviderRef, IUserPoolRef, IUserPoolRegionalConfigurationAttachmentRef, IUserPoolReplicaRef, IUserPoolResourceServerRef, IUserPoolRiskConfigurationAttachmentRef, IUserPoolSessionConfigurationAttachmentRef, IUserPoolUICustomizationAttachmentRef, IUserPoolUserRef, IUserPoolUserToGroupAttachmentRef]:
+for cls in [ICIMDPolicyRef, IIdentityPoolPrincipalTagRef, IIdentityPoolRef, IIdentityPoolRoleAttachmentRef, ILogDeliveryConfigurationRef, IManagedLoginBrandingRef, ITermsRef, IUserPoolClientRef, IUserPoolClientSessionConfigurationAttachmentRef, IUserPoolDomainRef, IUserPoolGroupRef, IUserPoolIdentityProviderRef, IUserPoolRef, IUserPoolRegionalConfigurationAttachmentRef, IUserPoolReplicaRef, IUserPoolResourceServerRef, IUserPoolRiskConfigurationAttachmentRef, IUserPoolSessionConfigurationAttachmentRef, IUserPoolUICustomizationAttachmentRef, IUserPoolUserRef, IUserPoolUserToGroupAttachmentRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

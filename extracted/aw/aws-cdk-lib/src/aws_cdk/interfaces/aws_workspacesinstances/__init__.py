@@ -46,18 +46,12 @@ class IVolumeAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VolumeAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VolumeAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="volumeAssociationRef")
     def volume_association_ref(self) -> "VolumeAssociationReference":
-        '''(experimental) A reference to a VolumeAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VolumeAssociation resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _IVolumeAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VolumeAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VolumeAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesinstances.IVolumeAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="volumeAssociationRef")
     def volume_association_ref(self) -> "VolumeAssociationReference":
-        '''(experimental) A reference to a VolumeAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VolumeAssociation resource.'''
         return typing.cast("VolumeAssociationReference", jsii.get(self, "volumeAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -91,18 +79,12 @@ class IVolumeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Volume.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Volume.'''
 
     @builtins.property
     @jsii.member(jsii_name="volumeRef")
     def volume_ref(self) -> "VolumeReference":
-        '''(experimental) A reference to a Volume resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Volume resource.'''
         ...
 
 
@@ -110,20 +92,14 @@ class _IVolumeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Volume.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Volume.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesinstances.IVolumeRef"
 
     @builtins.property
     @jsii.member(jsii_name="volumeRef")
     def volume_ref(self) -> "VolumeReference":
-        '''(experimental) A reference to a Volume resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Volume resource.'''
         return typing.cast("VolumeReference", jsii.get(self, "volumeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +114,12 @@ class IWorkspaceInstanceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WorkspaceInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WorkspaceInstance.'''
 
     @builtins.property
     @jsii.member(jsii_name="workspaceInstanceRef")
     def workspace_instance_ref(self) -> "WorkspaceInstanceReference":
-        '''(experimental) A reference to a WorkspaceInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WorkspaceInstance resource.'''
         ...
 
 
@@ -157,20 +127,14 @@ class _IWorkspaceInstanceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WorkspaceInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WorkspaceInstance.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_workspacesinstances.IWorkspaceInstanceRef"
 
     @builtins.property
     @jsii.member(jsii_name="workspaceInstanceRef")
     def workspace_instance_ref(self) -> "WorkspaceInstanceReference":
-        '''(experimental) A reference to a WorkspaceInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WorkspaceInstance resource.'''
         return typing.cast("WorkspaceInstanceReference", jsii.get(self, "workspaceInstanceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

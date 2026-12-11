@@ -44,18 +44,12 @@ class ILedgerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Ledger.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Ledger.'''
 
     @builtins.property
     @jsii.member(jsii_name="ledgerRef")
     def ledger_ref(self) -> "LedgerReference":
-        '''(experimental) A reference to a Ledger resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Ledger resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _ILedgerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Ledger.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Ledger.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_qldb.ILedgerRef"
 
     @builtins.property
     @jsii.member(jsii_name="ledgerRef")
     def ledger_ref(self) -> "LedgerReference":
-        '''(experimental) A reference to a Ledger resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Ledger resource.'''
         return typing.cast("LedgerReference", jsii.get(self, "ledgerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class IStreamRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Stream.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Stream.'''
 
     @builtins.property
     @jsii.member(jsii_name="streamRef")
     def stream_ref(self) -> "StreamReference":
-        '''(experimental) A reference to a Stream resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Stream resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _IStreamRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Stream.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Stream.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_qldb.IStreamRef"
 
     @builtins.property
     @jsii.member(jsii_name="streamRef")
     def stream_ref(self) -> "StreamReference":
-        '''(experimental) A reference to a Stream resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Stream resource.'''
         return typing.cast("StreamReference", jsii.get(self, "streamRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

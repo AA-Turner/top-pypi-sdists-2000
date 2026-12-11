@@ -21,12 +21,13 @@ import datetime
 import math
 import uuid
 from collections import OrderedDict
+from collections.abc import Callable
 from decimal import Decimal
 from itertools import islice
 from threading import Lock
+from time import localtime
 from time import time
 from typing import Any
-from typing import Callable
 from typing import Dict
 from typing import List
 from typing import NamedTuple
@@ -763,9 +764,6 @@ class Cursor:
 
         return list(map(lambda x: DescribeOutput.from_row(x), result))
 
-    def genall(self):
-        return self._query.result
-
     def fetchall(self) -> List[List[Any]]:
         return list(iter(self.fetchone, None))
 
@@ -813,7 +811,7 @@ TimestampFromTicks = datetime.datetime.fromtimestamp
 
 
 def TimeFromTicks(ticks):
-    return datetime.time(*datetime.localtime(ticks)[3:6])
+    return Time(*localtime(ticks)[3:6])
 
 
 def Binary(value):

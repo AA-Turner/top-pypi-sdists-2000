@@ -93,18 +93,12 @@ class IDeploymentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Deployment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Deployment.'''
 
     @builtins.property
     @jsii.member(jsii_name="deploymentRef")
     def deployment_ref(self) -> "DeploymentReference":
-        '''(experimental) A reference to a Deployment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Deployment resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IDeploymentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Deployment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Deployment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_launchwizard.IDeploymentRef"
 
     @builtins.property
     @jsii.member(jsii_name="deploymentRef")
     def deployment_ref(self) -> "DeploymentReference":
-        '''(experimental) A reference to a Deployment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Deployment resource.'''
         return typing.cast("DeploymentReference", jsii.get(self, "deploymentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

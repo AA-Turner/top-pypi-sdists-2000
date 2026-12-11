@@ -93,18 +93,12 @@ class IDatasetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dataset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dataset.'''
 
     @builtins.property
     @jsii.member(jsii_name="datasetRef")
     def dataset_ref(self) -> "DatasetReference":
-        '''(experimental) A reference to a Dataset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dataset resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IDatasetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dataset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dataset.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_databrew.IDatasetRef"
 
     @builtins.property
     @jsii.member(jsii_name="datasetRef")
     def dataset_ref(self) -> "DatasetReference":
-        '''(experimental) A reference to a Dataset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dataset resource.'''
         return typing.cast("DatasetReference", jsii.get(self, "datasetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IJobRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Job.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Job.'''
 
     @builtins.property
     @jsii.member(jsii_name="jobRef")
     def job_ref(self) -> "JobReference":
-        '''(experimental) A reference to a Job resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Job resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IJobRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Job.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Job.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_databrew.IJobRef"
 
     @builtins.property
     @jsii.member(jsii_name="jobRef")
     def job_ref(self) -> "JobReference":
-        '''(experimental) A reference to a Job resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Job resource.'''
         return typing.cast("JobReference", jsii.get(self, "jobRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class IProjectRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Project.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Project.'''
 
     @builtins.property
     @jsii.member(jsii_name="projectRef")
     def project_ref(self) -> "ProjectReference":
-        '''(experimental) A reference to a Project resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Project resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _IProjectRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Project.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Project.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_databrew.IProjectRef"
 
     @builtins.property
     @jsii.member(jsii_name="projectRef")
     def project_ref(self) -> "ProjectReference":
-        '''(experimental) A reference to a Project resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Project resource.'''
         return typing.cast("ProjectReference", jsii.get(self, "projectRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -228,18 +192,12 @@ class IRecipeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Recipe.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Recipe.'''
 
     @builtins.property
     @jsii.member(jsii_name="recipeRef")
     def recipe_ref(self) -> "RecipeReference":
-        '''(experimental) A reference to a Recipe resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Recipe resource.'''
         ...
 
 
@@ -247,20 +205,14 @@ class _IRecipeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Recipe.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Recipe.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_databrew.IRecipeRef"
 
     @builtins.property
     @jsii.member(jsii_name="recipeRef")
     def recipe_ref(self) -> "RecipeReference":
-        '''(experimental) A reference to a Recipe resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Recipe resource.'''
         return typing.cast("RecipeReference", jsii.get(self, "recipeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -273,18 +225,12 @@ class IRulesetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Ruleset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Ruleset.'''
 
     @builtins.property
     @jsii.member(jsii_name="rulesetRef")
     def ruleset_ref(self) -> "RulesetReference":
-        '''(experimental) A reference to a Ruleset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Ruleset resource.'''
         ...
 
 
@@ -292,20 +238,14 @@ class _IRulesetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Ruleset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Ruleset.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_databrew.IRulesetRef"
 
     @builtins.property
     @jsii.member(jsii_name="rulesetRef")
     def ruleset_ref(self) -> "RulesetReference":
-        '''(experimental) A reference to a Ruleset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Ruleset resource.'''
         return typing.cast("RulesetReference", jsii.get(self, "rulesetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -318,18 +258,12 @@ class IScheduleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Schedule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Schedule.'''
 
     @builtins.property
     @jsii.member(jsii_name="scheduleRef")
     def schedule_ref(self) -> "ScheduleReference":
-        '''(experimental) A reference to a Schedule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Schedule resource.'''
         ...
 
 
@@ -337,20 +271,14 @@ class _IScheduleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Schedule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Schedule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_databrew.IScheduleRef"
 
     @builtins.property
     @jsii.member(jsii_name="scheduleRef")
     def schedule_ref(self) -> "ScheduleReference":
-        '''(experimental) A reference to a Schedule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Schedule resource.'''
         return typing.cast("ScheduleReference", jsii.get(self, "scheduleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

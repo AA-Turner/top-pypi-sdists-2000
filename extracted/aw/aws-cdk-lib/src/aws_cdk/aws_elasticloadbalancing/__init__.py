@@ -1390,7 +1390,7 @@ class CfnLoadBalancer(
         def __init__(
             self,
             *,
-            attributes: typing.Union[typing.Sequence[typing.Any], "_aws_cdk_0cae9daa.IResolvable"],
+            attributes: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Any]],
             policy_name: builtins.str,
             policy_type: builtins.str,
             instance_ports: typing.Optional[typing.Sequence[builtins.str]] = None,
@@ -1447,14 +1447,14 @@ class CfnLoadBalancer(
         @builtins.property
         def attributes(
             self,
-        ) -> typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]:
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]:
             '''The policy attributes.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-elasticloadbalancing-loadbalancer-policies.html#cfn-elasticloadbalancing-loadbalancer-policies-attributes
             '''
             result = self._values.get("attributes")
             assert result is not None, "Required property 'attributes' is missing"
-            return typing.cast(typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"], result)
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]], result)
 
         @builtins.property
         def policy_name(self) -> builtins.str:
@@ -3099,7 +3099,7 @@ def _typecheckingstub__329dcc7872c3c234a04dab4ddfe96c30001127cb845544578392e1058
 
 def _typecheckingstub__59a10349817ed5e601360f9aae1ffe6f0222e05d576372a8f753e036242c5d32(
     *,
-    attributes: typing.Union[typing.Sequence[typing.Any], _aws_cdk_0cae9daa.IResolvable],
+    attributes: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Any]],
     policy_name: builtins.str,
     policy_type: builtins.str,
     instance_ports: typing.Optional[typing.Sequence[builtins.str]] = None,

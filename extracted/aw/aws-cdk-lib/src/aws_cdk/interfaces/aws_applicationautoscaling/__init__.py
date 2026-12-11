@@ -46,18 +46,12 @@ class IScalableTargetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScalableTarget.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScalableTarget.'''
 
     @builtins.property
     @jsii.member(jsii_name="scalableTargetRef")
     def scalable_target_ref(self) -> "ScalableTargetReference":
-        '''(experimental) A reference to a ScalableTarget resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScalableTarget resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _IScalableTargetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScalableTarget.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScalableTarget.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_applicationautoscaling.IScalableTargetRef"
 
     @builtins.property
     @jsii.member(jsii_name="scalableTargetRef")
     def scalable_target_ref(self) -> "ScalableTargetReference":
-        '''(experimental) A reference to a ScalableTarget resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScalableTarget resource.'''
         return typing.cast("ScalableTargetReference", jsii.get(self, "scalableTargetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -93,18 +81,12 @@ class IScalingPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScalingPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScalingPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="scalingPolicyRef")
     def scaling_policy_ref(self) -> "ScalingPolicyReference":
-        '''(experimental) A reference to a ScalingPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScalingPolicy resource.'''
         ...
 
 
@@ -112,20 +94,14 @@ class _IScalingPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScalingPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScalingPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_applicationautoscaling.IScalingPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="scalingPolicyRef")
     def scaling_policy_ref(self) -> "ScalingPolicyReference":
-        '''(experimental) A reference to a ScalingPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScalingPolicy resource.'''
         return typing.cast("ScalingPolicyReference", jsii.get(self, "scalingPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

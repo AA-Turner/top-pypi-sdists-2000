@@ -44,18 +44,12 @@ class ISpendingLimitRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SpendingLimit.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SpendingLimit.'''
 
     @builtins.property
     @jsii.member(jsii_name="spendingLimitRef")
     def spending_limit_ref(self) -> "SpendingLimitReference":
-        '''(experimental) A reference to a SpendingLimit resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SpendingLimit resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _ISpendingLimitRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SpendingLimit.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SpendingLimit.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_braket.ISpendingLimitRef"
 
     @builtins.property
     @jsii.member(jsii_name="spendingLimitRef")
     def spending_limit_ref(self) -> "SpendingLimitReference":
-        '''(experimental) A reference to a SpendingLimit resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SpendingLimit resource.'''
         return typing.cast("SpendingLimitReference", jsii.get(self, "spendingLimitRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

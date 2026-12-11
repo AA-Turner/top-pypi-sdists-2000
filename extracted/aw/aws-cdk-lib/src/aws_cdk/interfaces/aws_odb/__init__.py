@@ -39,6 +39,104 @@ else:
 
 
 @jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_odb.AutonomousDatabaseBackupReference",
+    jsii_struct_bases=[],
+    name_mapping={"autonomous_database_backup_arn": "autonomousDatabaseBackupArn"},
+)
+class AutonomousDatabaseBackupReference:
+    def __init__(self, *, autonomous_database_backup_arn: builtins.str) -> None:
+        '''A reference to a AutonomousDatabaseBackup resource.
+
+        :param autonomous_database_backup_arn: The AutonomousDatabaseBackupArn of the AutonomousDatabaseBackup resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_odb as interfaces_odb
+            
+            autonomous_database_backup_reference = interfaces_odb.AutonomousDatabaseBackupReference(
+                autonomous_database_backup_arn="autonomousDatabaseBackupArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__92c3db92520d2151d46c02432d5ca89f9048695ab57743b311f904acddec20b7)
+            check_type(argname="argument autonomous_database_backup_arn", value=autonomous_database_backup_arn, expected_type=type_hints["autonomous_database_backup_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "autonomous_database_backup_arn": autonomous_database_backup_arn,
+        }
+
+    @builtins.property
+    def autonomous_database_backup_arn(self) -> builtins.str:
+        '''The AutonomousDatabaseBackupArn of the AutonomousDatabaseBackup resource.'''
+        result = self._values.get("autonomous_database_backup_arn")
+        assert result is not None, "Required property 'autonomous_database_backup_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "AutonomousDatabaseBackupReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_odb.AutonomousDatabaseReference",
+    jsii_struct_bases=[],
+    name_mapping={"autonomous_database_arn": "autonomousDatabaseArn"},
+)
+class AutonomousDatabaseReference:
+    def __init__(self, *, autonomous_database_arn: builtins.str) -> None:
+        '''A reference to a AutonomousDatabase resource.
+
+        :param autonomous_database_arn: The AutonomousDatabaseArn of the AutonomousDatabase resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_odb as interfaces_odb
+            
+            autonomous_database_reference = interfaces_odb.AutonomousDatabaseReference(
+                autonomous_database_arn="autonomousDatabaseArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__bd162922eb928c2f59567326ab2dff185b69f2a2b153dee53bbc8000372e047a)
+            check_type(argname="argument autonomous_database_arn", value=autonomous_database_arn, expected_type=type_hints["autonomous_database_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "autonomous_database_arn": autonomous_database_arn,
+        }
+
+    @builtins.property
+    def autonomous_database_arn(self) -> builtins.str:
+        '''The AutonomousDatabaseArn of the AutonomousDatabase resource.'''
+        result = self._values.get("autonomous_database_arn")
+        assert result is not None, "Required property 'autonomous_database_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "AutonomousDatabaseReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
     jsii_type="aws-cdk-lib.interfaces.aws_odb.CloudAutonomousVmClusterReference",
     jsii_struct_bases=[],
     name_mapping={"cloud_autonomous_vm_cluster_arn": "cloudAutonomousVmClusterArn"},
@@ -186,6 +284,74 @@ class CloudVmClusterReference:
 
 
 @jsii.interface(
+    jsii_type="aws-cdk-lib.interfaces.aws_odb.IAutonomousDatabaseBackupRef"
+)
+class IAutonomousDatabaseBackupRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a AutonomousDatabaseBackup.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="autonomousDatabaseBackupRef")
+    def autonomous_database_backup_ref(self) -> "AutonomousDatabaseBackupReference":
+        '''A reference to a AutonomousDatabaseBackup resource.'''
+        ...
+
+
+class _IAutonomousDatabaseBackupRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a AutonomousDatabaseBackup.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_odb.IAutonomousDatabaseBackupRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="autonomousDatabaseBackupRef")
+    def autonomous_database_backup_ref(self) -> "AutonomousDatabaseBackupReference":
+        '''A reference to a AutonomousDatabaseBackup resource.'''
+        return typing.cast("AutonomousDatabaseBackupReference", jsii.get(self, "autonomousDatabaseBackupRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IAutonomousDatabaseBackupRef).__jsii_proxy_class__ = lambda : _IAutonomousDatabaseBackupRefProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_odb.IAutonomousDatabaseRef")
+class IAutonomousDatabaseRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a AutonomousDatabase.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="autonomousDatabaseRef")
+    def autonomous_database_ref(self) -> "AutonomousDatabaseReference":
+        '''A reference to a AutonomousDatabase resource.'''
+        ...
+
+
+class _IAutonomousDatabaseRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a AutonomousDatabase.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_odb.IAutonomousDatabaseRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="autonomousDatabaseRef")
+    def autonomous_database_ref(self) -> "AutonomousDatabaseReference":
+        '''A reference to a AutonomousDatabase resource.'''
+        return typing.cast("AutonomousDatabaseReference", jsii.get(self, "autonomousDatabaseRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IAutonomousDatabaseRef).__jsii_proxy_class__ = lambda : _IAutonomousDatabaseRefProxy
+
+
+@jsii.interface(
     jsii_type="aws-cdk-lib.interfaces.aws_odb.ICloudAutonomousVmClusterRef"
 )
 class ICloudAutonomousVmClusterRef(
@@ -193,18 +359,12 @@ class ICloudAutonomousVmClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudAutonomousVmCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudAutonomousVmCluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="cloudAutonomousVmClusterRef")
     def cloud_autonomous_vm_cluster_ref(self) -> "CloudAutonomousVmClusterReference":
-        '''(experimental) A reference to a CloudAutonomousVmCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudAutonomousVmCluster resource.'''
         ...
 
 
@@ -212,20 +372,14 @@ class _ICloudAutonomousVmClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudAutonomousVmCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudAutonomousVmCluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_odb.ICloudAutonomousVmClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="cloudAutonomousVmClusterRef")
     def cloud_autonomous_vm_cluster_ref(self) -> "CloudAutonomousVmClusterReference":
-        '''(experimental) A reference to a CloudAutonomousVmCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudAutonomousVmCluster resource.'''
         return typing.cast("CloudAutonomousVmClusterReference", jsii.get(self, "cloudAutonomousVmClusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -240,18 +394,12 @@ class ICloudExadataInfrastructureRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudExadataInfrastructure.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudExadataInfrastructure.'''
 
     @builtins.property
     @jsii.member(jsii_name="cloudExadataInfrastructureRef")
     def cloud_exadata_infrastructure_ref(self) -> "CloudExadataInfrastructureReference":
-        '''(experimental) A reference to a CloudExadataInfrastructure resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudExadataInfrastructure resource.'''
         ...
 
 
@@ -259,20 +407,14 @@ class _ICloudExadataInfrastructureRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudExadataInfrastructure.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudExadataInfrastructure.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_odb.ICloudExadataInfrastructureRef"
 
     @builtins.property
     @jsii.member(jsii_name="cloudExadataInfrastructureRef")
     def cloud_exadata_infrastructure_ref(self) -> "CloudExadataInfrastructureReference":
-        '''(experimental) A reference to a CloudExadataInfrastructure resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudExadataInfrastructure resource.'''
         return typing.cast("CloudExadataInfrastructureReference", jsii.get(self, "cloudExadataInfrastructureRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -285,18 +427,12 @@ class ICloudVmClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudVmCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudVmCluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="cloudVmClusterRef")
     def cloud_vm_cluster_ref(self) -> "CloudVmClusterReference":
-        '''(experimental) A reference to a CloudVmCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudVmCluster resource.'''
         ...
 
 
@@ -304,20 +440,14 @@ class _ICloudVmClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CloudVmCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CloudVmCluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_odb.ICloudVmClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="cloudVmClusterRef")
     def cloud_vm_cluster_ref(self) -> "CloudVmClusterReference":
-        '''(experimental) A reference to a CloudVmCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CloudVmCluster resource.'''
         return typing.cast("CloudVmClusterReference", jsii.get(self, "cloudVmClusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -330,18 +460,12 @@ class IOdbNetworkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OdbNetwork.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OdbNetwork.'''
 
     @builtins.property
     @jsii.member(jsii_name="odbNetworkRef")
     def odb_network_ref(self) -> "OdbNetworkReference":
-        '''(experimental) A reference to a OdbNetwork resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OdbNetwork resource.'''
         ...
 
 
@@ -349,20 +473,14 @@ class _IOdbNetworkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OdbNetwork.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OdbNetwork.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_odb.IOdbNetworkRef"
 
     @builtins.property
     @jsii.member(jsii_name="odbNetworkRef")
     def odb_network_ref(self) -> "OdbNetworkReference":
-        '''(experimental) A reference to a OdbNetwork resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OdbNetwork resource.'''
         return typing.cast("OdbNetworkReference", jsii.get(self, "odbNetworkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -375,18 +493,12 @@ class IOdbPeeringConnectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OdbPeeringConnection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OdbPeeringConnection.'''
 
     @builtins.property
     @jsii.member(jsii_name="odbPeeringConnectionRef")
     def odb_peering_connection_ref(self) -> "OdbPeeringConnectionReference":
-        '''(experimental) A reference to a OdbPeeringConnection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OdbPeeringConnection resource.'''
         ...
 
 
@@ -394,20 +506,14 @@ class _IOdbPeeringConnectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OdbPeeringConnection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OdbPeeringConnection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_odb.IOdbPeeringConnectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="odbPeeringConnectionRef")
     def odb_peering_connection_ref(self) -> "OdbPeeringConnectionReference":
-        '''(experimental) A reference to a OdbPeeringConnection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OdbPeeringConnection resource.'''
         return typing.cast("OdbPeeringConnectionReference", jsii.get(self, "odbPeeringConnectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -513,9 +619,13 @@ class OdbPeeringConnectionReference:
 
 
 __all__ = [
+    "AutonomousDatabaseBackupReference",
+    "AutonomousDatabaseReference",
     "CloudAutonomousVmClusterReference",
     "CloudExadataInfrastructureReference",
     "CloudVmClusterReference",
+    "IAutonomousDatabaseBackupRef",
+    "IAutonomousDatabaseRef",
     "ICloudAutonomousVmClusterRef",
     "ICloudExadataInfrastructureRef",
     "ICloudVmClusterRef",
@@ -526,6 +636,20 @@ __all__ = [
 ]
 
 publication.publish()
+
+def _typecheckingstub__92c3db92520d2151d46c02432d5ca89f9048695ab57743b311f904acddec20b7(
+    *,
+    autonomous_database_backup_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__bd162922eb928c2f59567326ab2dff185b69f2a2b153dee53bbc8000372e047a(
+    *,
+    autonomous_database_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
 
 def _typecheckingstub__24f47f559e097d1f99e8b694a5a38dbdc87eddb68da4937ccedaf72af612ea50(
     *,
@@ -562,5 +686,5 @@ def _typecheckingstub__618c5752938ece684b449b51809742fa009be29d013b2b4dee097d8cb
     """Type checking stubs"""
     pass
 
-for cls in [ICloudAutonomousVmClusterRef, ICloudExadataInfrastructureRef, ICloudVmClusterRef, IOdbNetworkRef, IOdbPeeringConnectionRef]:
+for cls in [IAutonomousDatabaseBackupRef, IAutonomousDatabaseRef, ICloudAutonomousVmClusterRef, ICloudExadataInfrastructureRef, ICloudVmClusterRef, IOdbNetworkRef, IOdbPeeringConnectionRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

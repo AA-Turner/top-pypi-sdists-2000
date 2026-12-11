@@ -44,18 +44,12 @@ class IReplicationSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReplicationSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReplicationSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="replicationSetRef")
     def replication_set_ref(self) -> "ReplicationSetReference":
-        '''(experimental) A reference to a ReplicationSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReplicationSet resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IReplicationSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReplicationSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReplicationSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ssmincidents.IReplicationSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="replicationSetRef")
     def replication_set_ref(self) -> "ReplicationSetReference":
-        '''(experimental) A reference to a ReplicationSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReplicationSet resource.'''
         return typing.cast("ReplicationSetReference", jsii.get(self, "replicationSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class IResponsePlanRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResponsePlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResponsePlan.'''
 
     @builtins.property
     @jsii.member(jsii_name="responsePlanRef")
     def response_plan_ref(self) -> "ResponsePlanReference":
-        '''(experimental) A reference to a ResponsePlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResponsePlan resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _IResponsePlanRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResponsePlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResponsePlan.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ssmincidents.IResponsePlanRef"
 
     @builtins.property
     @jsii.member(jsii_name="responsePlanRef")
     def response_plan_ref(self) -> "ResponsePlanReference":
-        '''(experimental) A reference to a ResponsePlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResponsePlan resource.'''
         return typing.cast("ResponsePlanReference", jsii.get(self, "responsePlanRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

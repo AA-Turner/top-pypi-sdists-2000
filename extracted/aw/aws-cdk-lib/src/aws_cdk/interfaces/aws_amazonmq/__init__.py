@@ -221,18 +221,12 @@ class IBrokerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Broker.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Broker.'''
 
     @builtins.property
     @jsii.member(jsii_name="brokerRef")
     def broker_ref(self) -> "BrokerReference":
-        '''(experimental) A reference to a Broker resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Broker resource.'''
         ...
 
 
@@ -240,20 +234,14 @@ class _IBrokerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Broker.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Broker.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_amazonmq.IBrokerRef"
 
     @builtins.property
     @jsii.member(jsii_name="brokerRef")
     def broker_ref(self) -> "BrokerReference":
-        '''(experimental) A reference to a Broker resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Broker resource.'''
         return typing.cast("BrokerReference", jsii.get(self, "brokerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -268,18 +256,12 @@ class IConfigurationAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfigurationAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfigurationAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="configurationAssociationRef")
     def configuration_association_ref(self) -> "ConfigurationAssociationReference":
-        '''(experimental) A reference to a ConfigurationAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfigurationAssociation resource.'''
         ...
 
 
@@ -287,20 +269,14 @@ class _IConfigurationAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfigurationAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfigurationAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_amazonmq.IConfigurationAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="configurationAssociationRef")
     def configuration_association_ref(self) -> "ConfigurationAssociationReference":
-        '''(experimental) A reference to a ConfigurationAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfigurationAssociation resource.'''
         return typing.cast("ConfigurationAssociationReference", jsii.get(self, "configurationAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -313,18 +289,12 @@ class IConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Configuration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Configuration.'''
 
     @builtins.property
     @jsii.member(jsii_name="configurationRef")
     def configuration_ref(self) -> "ConfigurationReference":
-        '''(experimental) A reference to a Configuration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Configuration resource.'''
         ...
 
 
@@ -332,20 +302,14 @@ class _IConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Configuration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Configuration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_amazonmq.IConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="configurationRef")
     def configuration_ref(self) -> "ConfigurationReference":
-        '''(experimental) A reference to a Configuration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Configuration resource.'''
         return typing.cast("ConfigurationReference", jsii.get(self, "configurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

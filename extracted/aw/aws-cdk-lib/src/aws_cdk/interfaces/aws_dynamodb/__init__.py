@@ -109,18 +109,12 @@ class IGlobalTableRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GlobalTable.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GlobalTable.'''
 
     @builtins.property
     @jsii.member(jsii_name="globalTableRef")
     def global_table_ref(self) -> "GlobalTableReference":
-        '''(experimental) A reference to a GlobalTable resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GlobalTable resource.'''
         ...
 
 
@@ -128,20 +122,14 @@ class _IGlobalTableRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GlobalTable.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GlobalTable.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_dynamodb.IGlobalTableRef"
 
     @builtins.property
     @jsii.member(jsii_name="globalTableRef")
     def global_table_ref(self) -> "GlobalTableReference":
-        '''(experimental) A reference to a GlobalTable resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GlobalTable resource.'''
         return typing.cast("GlobalTableReference", jsii.get(self, "globalTableRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -154,18 +142,12 @@ class ITableRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Table.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Table.'''
 
     @builtins.property
     @jsii.member(jsii_name="tableRef")
     def table_ref(self) -> "TableReference":
-        '''(experimental) A reference to a Table resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Table resource.'''
         ...
 
 
@@ -173,20 +155,14 @@ class _ITableRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Table.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Table.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_dynamodb.ITableRef"
 
     @builtins.property
     @jsii.member(jsii_name="tableRef")
     def table_ref(self) -> "TableReference":
-        '''(experimental) A reference to a Table resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Table resource.'''
         return typing.cast("TableReference", jsii.get(self, "tableRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

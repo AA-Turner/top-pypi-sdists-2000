@@ -142,18 +142,12 @@ class ICapacityReservationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CapacityReservation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CapacityReservation.'''
 
     @builtins.property
     @jsii.member(jsii_name="capacityReservationRef")
     def capacity_reservation_ref(self) -> "CapacityReservationReference":
-        '''(experimental) A reference to a CapacityReservation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CapacityReservation resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _ICapacityReservationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CapacityReservation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CapacityReservation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_athena.ICapacityReservationRef"
 
     @builtins.property
     @jsii.member(jsii_name="capacityReservationRef")
     def capacity_reservation_ref(self) -> "CapacityReservationReference":
-        '''(experimental) A reference to a CapacityReservation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CapacityReservation resource.'''
         return typing.cast("CapacityReservationReference", jsii.get(self, "capacityReservationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IDataCatalogRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataCatalog.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataCatalog.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataCatalogRef")
     def data_catalog_ref(self) -> "DataCatalogReference":
-        '''(experimental) A reference to a DataCatalog resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataCatalog resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IDataCatalogRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataCatalog.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataCatalog.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_athena.IDataCatalogRef"
 
     @builtins.property
     @jsii.member(jsii_name="dataCatalogRef")
     def data_catalog_ref(self) -> "DataCatalogReference":
-        '''(experimental) A reference to a DataCatalog resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataCatalog resource.'''
         return typing.cast("DataCatalogReference", jsii.get(self, "dataCatalogRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -232,18 +208,12 @@ class INamedQueryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NamedQuery.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NamedQuery.'''
 
     @builtins.property
     @jsii.member(jsii_name="namedQueryRef")
     def named_query_ref(self) -> "NamedQueryReference":
-        '''(experimental) A reference to a NamedQuery resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NamedQuery resource.'''
         ...
 
 
@@ -251,20 +221,14 @@ class _INamedQueryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NamedQuery.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NamedQuery.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_athena.INamedQueryRef"
 
     @builtins.property
     @jsii.member(jsii_name="namedQueryRef")
     def named_query_ref(self) -> "NamedQueryReference":
-        '''(experimental) A reference to a NamedQuery resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NamedQuery resource.'''
         return typing.cast("NamedQueryReference", jsii.get(self, "namedQueryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -277,18 +241,12 @@ class IPreparedStatementRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PreparedStatement.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PreparedStatement.'''
 
     @builtins.property
     @jsii.member(jsii_name="preparedStatementRef")
     def prepared_statement_ref(self) -> "PreparedStatementReference":
-        '''(experimental) A reference to a PreparedStatement resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PreparedStatement resource.'''
         ...
 
 
@@ -296,20 +254,14 @@ class _IPreparedStatementRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PreparedStatement.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PreparedStatement.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_athena.IPreparedStatementRef"
 
     @builtins.property
     @jsii.member(jsii_name="preparedStatementRef")
     def prepared_statement_ref(self) -> "PreparedStatementReference":
-        '''(experimental) A reference to a PreparedStatement resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PreparedStatement resource.'''
         return typing.cast("PreparedStatementReference", jsii.get(self, "preparedStatementRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -322,18 +274,12 @@ class ISystemTablesRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SystemTables.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SystemTables.'''
 
     @builtins.property
     @jsii.member(jsii_name="systemTablesRef")
     def system_tables_ref(self) -> "SystemTablesReference":
-        '''(experimental) A reference to a SystemTables resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SystemTables resource.'''
         ...
 
 
@@ -341,20 +287,14 @@ class _ISystemTablesRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SystemTables.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SystemTables.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_athena.ISystemTablesRef"
 
     @builtins.property
     @jsii.member(jsii_name="systemTablesRef")
     def system_tables_ref(self) -> "SystemTablesReference":
-        '''(experimental) A reference to a SystemTables resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SystemTables resource.'''
         return typing.cast("SystemTablesReference", jsii.get(self, "systemTablesRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -367,18 +307,12 @@ class IWorkGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WorkGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WorkGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="workGroupRef")
     def work_group_ref(self) -> "WorkGroupReference":
-        '''(experimental) A reference to a WorkGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WorkGroup resource.'''
         ...
 
 
@@ -386,20 +320,14 @@ class _IWorkGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WorkGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WorkGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_athena.IWorkGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="workGroupRef")
     def work_group_ref(self) -> "WorkGroupReference":
-        '''(experimental) A reference to a WorkGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WorkGroup resource.'''
         return typing.cast("WorkGroupReference", jsii.get(self, "workGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

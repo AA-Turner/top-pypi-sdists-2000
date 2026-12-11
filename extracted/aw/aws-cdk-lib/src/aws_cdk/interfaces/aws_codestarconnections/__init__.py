@@ -95,18 +95,12 @@ class IConnectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connection.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectionRef")
     def connection_ref(self) -> "ConnectionReference":
-        '''(experimental) A reference to a Connection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connection resource.'''
         ...
 
 
@@ -114,20 +108,14 @@ class _IConnectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codestarconnections.IConnectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectionRef")
     def connection_ref(self) -> "ConnectionReference":
-        '''(experimental) A reference to a Connection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connection resource.'''
         return typing.cast("ConnectionReference", jsii.get(self, "connectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -142,18 +130,12 @@ class IRepositoryLinkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RepositoryLink.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RepositoryLink.'''
 
     @builtins.property
     @jsii.member(jsii_name="repositoryLinkRef")
     def repository_link_ref(self) -> "RepositoryLinkReference":
-        '''(experimental) A reference to a RepositoryLink resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RepositoryLink resource.'''
         ...
 
 
@@ -161,20 +143,14 @@ class _IRepositoryLinkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RepositoryLink.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RepositoryLink.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codestarconnections.IRepositoryLinkRef"
 
     @builtins.property
     @jsii.member(jsii_name="repositoryLinkRef")
     def repository_link_ref(self) -> "RepositoryLinkReference":
-        '''(experimental) A reference to a RepositoryLink resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RepositoryLink resource.'''
         return typing.cast("RepositoryLinkReference", jsii.get(self, "repositoryLinkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -189,18 +165,12 @@ class ISyncConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SyncConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SyncConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="syncConfigurationRef")
     def sync_configuration_ref(self) -> "SyncConfigurationReference":
-        '''(experimental) A reference to a SyncConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SyncConfiguration resource.'''
         ...
 
 
@@ -208,20 +178,14 @@ class _ISyncConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SyncConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SyncConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codestarconnections.ISyncConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="syncConfigurationRef")
     def sync_configuration_ref(self) -> "SyncConfigurationReference":
-        '''(experimental) A reference to a SyncConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SyncConfiguration resource.'''
         return typing.cast("SyncConfigurationReference", jsii.get(self, "syncConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

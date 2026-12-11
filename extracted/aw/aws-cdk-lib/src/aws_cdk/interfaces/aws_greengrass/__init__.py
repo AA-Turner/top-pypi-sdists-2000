@@ -623,18 +623,12 @@ class IConnectorDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConnectorDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConnectorDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectorDefinitionRef")
     def connector_definition_ref(self) -> "ConnectorDefinitionReference":
-        '''(experimental) A reference to a ConnectorDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConnectorDefinition resource.'''
         ...
 
 
@@ -642,20 +636,14 @@ class _IConnectorDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConnectorDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConnectorDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.IConnectorDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectorDefinitionRef")
     def connector_definition_ref(self) -> "ConnectorDefinitionReference":
-        '''(experimental) A reference to a ConnectorDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConnectorDefinition resource.'''
         return typing.cast("ConnectorDefinitionReference", jsii.get(self, "connectorDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -670,18 +658,12 @@ class IConnectorDefinitionVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConnectorDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConnectorDefinitionVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectorDefinitionVersionRef")
     def connector_definition_version_ref(self) -> "ConnectorDefinitionVersionReference":
-        '''(experimental) A reference to a ConnectorDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConnectorDefinitionVersion resource.'''
         ...
 
 
@@ -689,20 +671,14 @@ class _IConnectorDefinitionVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConnectorDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConnectorDefinitionVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.IConnectorDefinitionVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectorDefinitionVersionRef")
     def connector_definition_version_ref(self) -> "ConnectorDefinitionVersionReference":
-        '''(experimental) A reference to a ConnectorDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConnectorDefinitionVersion resource.'''
         return typing.cast("ConnectorDefinitionVersionReference", jsii.get(self, "connectorDefinitionVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -715,18 +691,12 @@ class ICoreDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CoreDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CoreDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="coreDefinitionRef")
     def core_definition_ref(self) -> "CoreDefinitionReference":
-        '''(experimental) A reference to a CoreDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CoreDefinition resource.'''
         ...
 
 
@@ -734,20 +704,14 @@ class _ICoreDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CoreDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CoreDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.ICoreDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="coreDefinitionRef")
     def core_definition_ref(self) -> "CoreDefinitionReference":
-        '''(experimental) A reference to a CoreDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CoreDefinition resource.'''
         return typing.cast("CoreDefinitionReference", jsii.get(self, "coreDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -762,18 +726,12 @@ class ICoreDefinitionVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CoreDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CoreDefinitionVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="coreDefinitionVersionRef")
     def core_definition_version_ref(self) -> "CoreDefinitionVersionReference":
-        '''(experimental) A reference to a CoreDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CoreDefinitionVersion resource.'''
         ...
 
 
@@ -781,20 +739,14 @@ class _ICoreDefinitionVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CoreDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CoreDefinitionVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.ICoreDefinitionVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="coreDefinitionVersionRef")
     def core_definition_version_ref(self) -> "CoreDefinitionVersionReference":
-        '''(experimental) A reference to a CoreDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CoreDefinitionVersion resource.'''
         return typing.cast("CoreDefinitionVersionReference", jsii.get(self, "coreDefinitionVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -807,18 +759,12 @@ class IDeviceDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DeviceDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DeviceDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="deviceDefinitionRef")
     def device_definition_ref(self) -> "DeviceDefinitionReference":
-        '''(experimental) A reference to a DeviceDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DeviceDefinition resource.'''
         ...
 
 
@@ -826,20 +772,14 @@ class _IDeviceDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DeviceDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DeviceDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.IDeviceDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="deviceDefinitionRef")
     def device_definition_ref(self) -> "DeviceDefinitionReference":
-        '''(experimental) A reference to a DeviceDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DeviceDefinition resource.'''
         return typing.cast("DeviceDefinitionReference", jsii.get(self, "deviceDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -854,18 +794,12 @@ class IDeviceDefinitionVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DeviceDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DeviceDefinitionVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="deviceDefinitionVersionRef")
     def device_definition_version_ref(self) -> "DeviceDefinitionVersionReference":
-        '''(experimental) A reference to a DeviceDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DeviceDefinitionVersion resource.'''
         ...
 
 
@@ -873,20 +807,14 @@ class _IDeviceDefinitionVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DeviceDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DeviceDefinitionVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.IDeviceDefinitionVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="deviceDefinitionVersionRef")
     def device_definition_version_ref(self) -> "DeviceDefinitionVersionReference":
-        '''(experimental) A reference to a DeviceDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DeviceDefinitionVersion resource.'''
         return typing.cast("DeviceDefinitionVersionReference", jsii.get(self, "deviceDefinitionVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -901,18 +829,12 @@ class IFunctionDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FunctionDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FunctionDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="functionDefinitionRef")
     def function_definition_ref(self) -> "FunctionDefinitionReference":
-        '''(experimental) A reference to a FunctionDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FunctionDefinition resource.'''
         ...
 
 
@@ -920,20 +842,14 @@ class _IFunctionDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FunctionDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FunctionDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.IFunctionDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="functionDefinitionRef")
     def function_definition_ref(self) -> "FunctionDefinitionReference":
-        '''(experimental) A reference to a FunctionDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FunctionDefinition resource.'''
         return typing.cast("FunctionDefinitionReference", jsii.get(self, "functionDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -948,18 +864,12 @@ class IFunctionDefinitionVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FunctionDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FunctionDefinitionVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="functionDefinitionVersionRef")
     def function_definition_version_ref(self) -> "FunctionDefinitionVersionReference":
-        '''(experimental) A reference to a FunctionDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FunctionDefinitionVersion resource.'''
         ...
 
 
@@ -967,20 +877,14 @@ class _IFunctionDefinitionVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FunctionDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FunctionDefinitionVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.IFunctionDefinitionVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="functionDefinitionVersionRef")
     def function_definition_version_ref(self) -> "FunctionDefinitionVersionReference":
-        '''(experimental) A reference to a FunctionDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FunctionDefinitionVersion resource.'''
         return typing.cast("FunctionDefinitionVersionReference", jsii.get(self, "functionDefinitionVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -993,18 +897,12 @@ class IGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Group.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Group.'''
 
     @builtins.property
     @jsii.member(jsii_name="groupRef")
     def group_ref(self) -> "GroupReference":
-        '''(experimental) A reference to a Group resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Group resource.'''
         ...
 
 
@@ -1012,20 +910,14 @@ class _IGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Group.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Group.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.IGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="groupRef")
     def group_ref(self) -> "GroupReference":
-        '''(experimental) A reference to a Group resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Group resource.'''
         return typing.cast("GroupReference", jsii.get(self, "groupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1038,18 +930,12 @@ class IGroupVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GroupVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GroupVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="groupVersionRef")
     def group_version_ref(self) -> "GroupVersionReference":
-        '''(experimental) A reference to a GroupVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GroupVersion resource.'''
         ...
 
 
@@ -1057,20 +943,14 @@ class _IGroupVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GroupVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GroupVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.IGroupVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="groupVersionRef")
     def group_version_ref(self) -> "GroupVersionReference":
-        '''(experimental) A reference to a GroupVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GroupVersion resource.'''
         return typing.cast("GroupVersionReference", jsii.get(self, "groupVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1083,18 +963,12 @@ class ILoggerDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LoggerDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LoggerDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="loggerDefinitionRef")
     def logger_definition_ref(self) -> "LoggerDefinitionReference":
-        '''(experimental) A reference to a LoggerDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LoggerDefinition resource.'''
         ...
 
 
@@ -1102,20 +976,14 @@ class _ILoggerDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LoggerDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LoggerDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.ILoggerDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="loggerDefinitionRef")
     def logger_definition_ref(self) -> "LoggerDefinitionReference":
-        '''(experimental) A reference to a LoggerDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LoggerDefinition resource.'''
         return typing.cast("LoggerDefinitionReference", jsii.get(self, "loggerDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1130,18 +998,12 @@ class ILoggerDefinitionVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LoggerDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LoggerDefinitionVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="loggerDefinitionVersionRef")
     def logger_definition_version_ref(self) -> "LoggerDefinitionVersionReference":
-        '''(experimental) A reference to a LoggerDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LoggerDefinitionVersion resource.'''
         ...
 
 
@@ -1149,20 +1011,14 @@ class _ILoggerDefinitionVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LoggerDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LoggerDefinitionVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.ILoggerDefinitionVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="loggerDefinitionVersionRef")
     def logger_definition_version_ref(self) -> "LoggerDefinitionVersionReference":
-        '''(experimental) A reference to a LoggerDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LoggerDefinitionVersion resource.'''
         return typing.cast("LoggerDefinitionVersionReference", jsii.get(self, "loggerDefinitionVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1177,18 +1033,12 @@ class IResourceDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourceDefinitionRef")
     def resource_definition_ref(self) -> "ResourceDefinitionReference":
-        '''(experimental) A reference to a ResourceDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceDefinition resource.'''
         ...
 
 
@@ -1196,20 +1046,14 @@ class _IResourceDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.IResourceDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourceDefinitionRef")
     def resource_definition_ref(self) -> "ResourceDefinitionReference":
-        '''(experimental) A reference to a ResourceDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceDefinition resource.'''
         return typing.cast("ResourceDefinitionReference", jsii.get(self, "resourceDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1224,18 +1068,12 @@ class IResourceDefinitionVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceDefinitionVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourceDefinitionVersionRef")
     def resource_definition_version_ref(self) -> "ResourceDefinitionVersionReference":
-        '''(experimental) A reference to a ResourceDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceDefinitionVersion resource.'''
         ...
 
 
@@ -1243,20 +1081,14 @@ class _IResourceDefinitionVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceDefinitionVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.IResourceDefinitionVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourceDefinitionVersionRef")
     def resource_definition_version_ref(self) -> "ResourceDefinitionVersionReference":
-        '''(experimental) A reference to a ResourceDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceDefinitionVersion resource.'''
         return typing.cast("ResourceDefinitionVersionReference", jsii.get(self, "resourceDefinitionVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1271,18 +1103,12 @@ class ISubscriptionDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SubscriptionDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SubscriptionDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="subscriptionDefinitionRef")
     def subscription_definition_ref(self) -> "SubscriptionDefinitionReference":
-        '''(experimental) A reference to a SubscriptionDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SubscriptionDefinition resource.'''
         ...
 
 
@@ -1290,20 +1116,14 @@ class _ISubscriptionDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SubscriptionDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SubscriptionDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.ISubscriptionDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="subscriptionDefinitionRef")
     def subscription_definition_ref(self) -> "SubscriptionDefinitionReference":
-        '''(experimental) A reference to a SubscriptionDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SubscriptionDefinition resource.'''
         return typing.cast("SubscriptionDefinitionReference", jsii.get(self, "subscriptionDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1318,20 +1138,14 @@ class ISubscriptionDefinitionVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SubscriptionDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SubscriptionDefinitionVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="subscriptionDefinitionVersionRef")
     def subscription_definition_version_ref(
         self,
     ) -> "SubscriptionDefinitionVersionReference":
-        '''(experimental) A reference to a SubscriptionDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SubscriptionDefinitionVersion resource.'''
         ...
 
 
@@ -1339,10 +1153,7 @@ class _ISubscriptionDefinitionVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SubscriptionDefinitionVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SubscriptionDefinitionVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_greengrass.ISubscriptionDefinitionVersionRef"
 
@@ -1351,10 +1162,7 @@ class _ISubscriptionDefinitionVersionRefProxy(
     def subscription_definition_version_ref(
         self,
     ) -> "SubscriptionDefinitionVersionReference":
-        '''(experimental) A reference to a SubscriptionDefinitionVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SubscriptionDefinitionVersion resource.'''
         return typing.cast("SubscriptionDefinitionVersionReference", jsii.get(self, "subscriptionDefinitionVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

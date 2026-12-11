@@ -44,18 +44,12 @@ class IPerfReportsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PerfReports.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PerfReports.'''
 
     @builtins.property
     @jsii.member(jsii_name="perfReportsRef")
     def perf_reports_ref(self) -> "PerfReportsReference":
-        '''(experimental) A reference to a PerfReports resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PerfReports resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IPerfReportsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PerfReports.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PerfReports.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pi.IPerfReportsRef"
 
     @builtins.property
     @jsii.member(jsii_name="perfReportsRef")
     def perf_reports_ref(self) -> "PerfReportsReference":
-        '''(experimental) A reference to a PerfReports resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PerfReports resource.'''
         return typing.cast("PerfReportsReference", jsii.get(self, "perfReportsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

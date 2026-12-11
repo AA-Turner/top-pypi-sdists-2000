@@ -44,18 +44,12 @@ class ILaunchProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchProfile.'''
 
     @builtins.property
     @jsii.member(jsii_name="launchProfileRef")
     def launch_profile_ref(self) -> "LaunchProfileReference":
-        '''(experimental) A reference to a LaunchProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchProfile resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _ILaunchProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchProfile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_nimblestudio.ILaunchProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="launchProfileRef")
     def launch_profile_ref(self) -> "LaunchProfileReference":
-        '''(experimental) A reference to a LaunchProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchProfile resource.'''
         return typing.cast("LaunchProfileReference", jsii.get(self, "launchProfileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class IStreamingImageRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StreamingImage.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StreamingImage.'''
 
     @builtins.property
     @jsii.member(jsii_name="streamingImageRef")
     def streaming_image_ref(self) -> "StreamingImageReference":
-        '''(experimental) A reference to a StreamingImage resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StreamingImage resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _IStreamingImageRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StreamingImage.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StreamingImage.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_nimblestudio.IStreamingImageRef"
 
     @builtins.property
     @jsii.member(jsii_name="streamingImageRef")
     def streaming_image_ref(self) -> "StreamingImageReference":
-        '''(experimental) A reference to a StreamingImage resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StreamingImage resource.'''
         return typing.cast("StreamingImageReference", jsii.get(self, "streamingImageRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -136,18 +112,12 @@ class IStudioComponentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StudioComponent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StudioComponent.'''
 
     @builtins.property
     @jsii.member(jsii_name="studioComponentRef")
     def studio_component_ref(self) -> "StudioComponentReference":
-        '''(experimental) A reference to a StudioComponent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StudioComponent resource.'''
         ...
 
 
@@ -155,20 +125,14 @@ class _IStudioComponentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StudioComponent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StudioComponent.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_nimblestudio.IStudioComponentRef"
 
     @builtins.property
     @jsii.member(jsii_name="studioComponentRef")
     def studio_component_ref(self) -> "StudioComponentReference":
-        '''(experimental) A reference to a StudioComponent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StudioComponent resource.'''
         return typing.cast("StudioComponentReference", jsii.get(self, "studioComponentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -181,18 +145,12 @@ class IStudioRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Studio.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Studio.'''
 
     @builtins.property
     @jsii.member(jsii_name="studioRef")
     def studio_ref(self) -> "StudioReference":
-        '''(experimental) A reference to a Studio resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Studio resource.'''
         ...
 
 
@@ -200,20 +158,14 @@ class _IStudioRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Studio.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Studio.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_nimblestudio.IStudioRef"
 
     @builtins.property
     @jsii.member(jsii_name="studioRef")
     def studio_ref(self) -> "StudioReference":
-        '''(experimental) A reference to a Studio resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Studio resource.'''
         return typing.cast("StudioReference", jsii.get(self, "studioRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

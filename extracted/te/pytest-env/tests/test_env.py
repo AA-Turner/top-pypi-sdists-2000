@@ -803,6 +803,16 @@ def test_skipped_dotenv_line_warns(pytester: pytest.Pytester) -> None:
     result.stdout.fnmatch_lines([f"*PytestConfigWarning: {env_file}:4: skipped malformed dotenv statement"])
 
 
+def test_invalid_utf8_envfile_is_usage_error(pytester: pytest.Pytester) -> None:
+    env_file = pytester.path / ".env"
+    env_file.write_bytes(b"KEY=\xff\n")
+
+    result = pytester.runpytest("--envfile=.env")
+
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    result.stderr.fnmatch_lines([f"ERROR: {env_file}: could not decode as UTF-8: *"])
+
+
 def test_envfile_cli_skip_if_set(pytester: pytest.Pytester, env_test_template: str, mocker: MockerFixture) -> None:
     (pytester.path / "test_cli_skip.py").write_text(env_test_template, encoding="utf-8")
     (pytester.path / "cli.env").write_text("MAGIC=from_cli", encoding="utf-8")
@@ -824,6 +834,75 @@ def test_envfile_cli_skip_if_set(pytester: pytest.Pytester, env_test_template: s
 
     mocker.patch.dict(os.environ, new_env, clear=True)
     pytester.runpytest("--envfile", "cli.env").assert_outcomes(passed=1)
+
+
+@pytest.mark.parametrize(
+    ("override", "expected_env"),
+    [
+        pytest.param(
+            "env_files_skip_if_set=true",
+            {"MAGIC": "original", "SORCERY": "from_toml"},
+            id="env_files_skip_if_set",
+        ),
+        pytest.param(
+            "env_files=other.env",
+            {"MAGIC": "from_other", "SORCERY": "from_toml"},
+            id="env_files",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    ("args", "pytest_table", "pytest_addopts"),
+    [
+        pytest.param(("-o", "{override}"), "", "", id="cli"),
+        pytest.param(("--override-ini={override}",), "", "", id="cli-long"),
+        pytest.param((), '[{prefix}pytest]\naddopts = ["-o", "{override}"]\n', "", id="addopts"),
+        pytest.param((), "", "-o {override}", id="PYTEST_ADDOPTS"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("config_file", "prefix"),
+    [pytest.param("pyproject.toml", "tool.", id="pyproject"), pytest.param("pytest.toml", "", id="pytest-toml")],
+)
+def test_override_ini_beats_native_table(
+    pytester: pytest.Pytester,
+    env_test_template: str,
+    mocker: MockerFixture,
+    override: str,
+    expected_env: dict[str, str],
+    args: tuple[str, ...],
+    pytest_table: str,
+    pytest_addopts: str,
+    config_file: str,
+    prefix: str,
+) -> None:
+    (pytester.path / "test_override.py").write_text(env_test_template, encoding="utf-8")
+    (pytester.path / ".env").write_text("MAGIC=from_env", encoding="utf-8")
+    (pytester.path / "other.env").write_text("MAGIC=from_other", encoding="utf-8")
+    (pytester.path / config_file).write_text(
+        dedent(f"""\
+            [{prefix}pytest_env]
+            env_files = [".env"]
+            env_files_skip_if_set = false
+            SORCERY = "from_toml"
+
+        """)
+        + pytest_table.format(prefix=prefix, override=override),
+        encoding="utf-8",
+    )
+    mocker.patch.dict(
+        os.environ,
+        {
+            "MAGIC": "original",
+            "_TEST_ENV": repr(expected_env),
+            "PYTEST_ADDOPTS": pytest_addopts.format(override=override),
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+            "PYTEST_PLUGINS": "pytest_env.plugin",
+        },
+        clear=True,
+    )
+
+    pytester.runpytest(*(arg.format(override=override) for arg in args)).assert_outcomes(passed=1)
 
 
 @pytest.mark.parametrize(
@@ -946,6 +1025,66 @@ def test_pyproject_env_with_native_pytest_config(
     result: Final[pytest.RunResult] = pytester.runpytest(str(child))
     result.assert_outcomes(passed=1)
     assert result.ret == pytest.ExitCode.OK
+
+
+@pytest.mark.parametrize(
+    ("setting", "args", "expected"),
+    [
+        pytest.param("", (), "parent", id="default"),
+        pytest.param("pytest_env_limit_to_rootdir = false\n", (), "parent", id="disabled"),
+        pytest.param("pytest_env_limit_to_rootdir = true\n", (), "ini", id="enabled"),
+        pytest.param("pytest_env_limit_to_rootdir = true\n", ("--rootdir=.",), "parent", id="walk-to-root"),
+        pytest.param("", ("-o", "pytest_env_limit_to_rootdir=true"), "ini", id="override"),
+    ],
+)
+def test_rootdir_limit_controls_parent_lookup(
+    pytester: pytest.Pytester,
+    child: Path,
+    env_test_template: str,
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    args: tuple[str, ...],
+    expected: str,
+) -> None:
+    (pytester.path / "pyproject.toml").write_text('[tool.pytest_env]\nDISCOVERY_SOURCE = "parent"\n', encoding="utf-8")
+    (child / "pytest.ini").write_text(f"[pytest]\n{setting}env = DISCOVERY_SOURCE=ini\n", encoding="utf-8")
+    (child / "test_configured_env.py").write_text(env_test_template, encoding="utf-8")
+    monkeypatch.setenv("_TEST_ENV", repr({"DISCOVERY_SOURCE": expected}))
+
+    pytester.runpytest(*args, "-c", "child/pytest.ini", "child").assert_outcomes(passed=1)
+
+
+@pytest.mark.parametrize(
+    ("config_file", "root_toml", "expected"),
+    [
+        pytest.param(
+            "child/ci/settings.toml", '[tool.pytest_env]\nDISCOVERY_SOURCE = "root"\n', "selected", id="selected-inside"
+        ),
+        pytest.param("settings.toml", '[tool.pytest_env]\nDISCOVERY_SOURCE = "root"\n', "root", id="selected-outside"),
+        pytest.param("settings.toml", "", "ini", id="selected-outside-ini-fallback"),
+    ],
+)
+def test_rootdir_limit_with_selected_toml(
+    pytester: pytest.Pytester,
+    child: Path,
+    env_test_template: str,
+    monkeypatch: pytest.MonkeyPatch,
+    config_file: str,
+    root_toml: str,
+    expected: str,
+) -> None:
+    config_path = pytester.path / config_file
+    config_path.parent.mkdir(exist_ok=True)
+    config_path.write_text(
+        '[pytest]\npytest_env_limit_to_rootdir = true\nenv = ["DISCOVERY_SOURCE=ini"]\n'
+        '[pytest_env]\nDISCOVERY_SOURCE = "selected"\n',
+        encoding="utf-8",
+    )
+    (child / "pyproject.toml").write_text(root_toml, encoding="utf-8")
+    (child / "test_configured_env.py").write_text(env_test_template, encoding="utf-8")
+    monkeypatch.setenv("_TEST_ENV", repr({"DISCOVERY_SOURCE": expected}))
+
+    pytester.runpytest("--rootdir=child", "-c", config_file, "child").assert_outcomes(passed=1)
 
 
 @pytest.mark.parametrize(
@@ -1380,6 +1519,7 @@ def test_verbose_envfile_without_config(pytester: pytest.Pytester, mocker: Mocke
         pytest.param("env", "[42]", "a list of strings", id="entry-type"),
         pytest.param("env_files", "[42]", "a list of strings", id="files"),
         pytest.param("env_files_skip_if_set", "42", "true or false", id="skip"),
+        pytest.param("pytest_env_limit_to_rootdir", "42", "true or false", id="rootdir-limit"),
     ],
 )
 def test_invalid_option_type(pytester: pytest.Pytester, name: str, value: str, expected: str) -> None:

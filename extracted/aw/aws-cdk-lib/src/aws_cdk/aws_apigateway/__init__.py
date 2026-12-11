@@ -211,7 +211,10 @@ class DeployStack(NestedStack):
                 deployment.node.add_dependency(method)
         Stage(self, "Stage", deployment=deployment)
 
-RootStack(App())
+app = App()
+RootStack(app)
+
+app.synth()
 ```
 
 > **Warning:** In the code above, an API Gateway deployment is created during the initial CDK deployment.
@@ -284,7 +287,7 @@ The construct sets up an API endpoint and maps the `ANY` HTTP method and any cal
 
 Invoking the endpoint with any HTTP method (`GET`, `POST`, `PUT`, `DELETE`, ...) in the example below will send the request to the state machine as a new execution. On success, an HTTP code `200` is returned with the execution output as the Response Body.
 
-If the execution fails, an HTTP `500` response is returned with the `error` and `cause` from the execution output as the Response Body. If the request is invalid (ex. bad execution input) HTTP code `400` is returned.
+If the execution fails, an HTTP `500` response is returned with the `error` and `cause` from the execution output as the Response Body. If `StartSyncExecution` returns a 4xx response, for example when the execution input is over the size limit, the integration returns HTTP code `400`.
 
 To disable default response models generation use the `useDefaultMethodResponses` property:
 
@@ -401,6 +404,12 @@ AWS Step Functions will receive the following execution input:
   "body": {}
 }
 ```
+
+> The request body, headers, query string, path, authorizer, and request context values
+> are escaped before they are placed into the execution input, so values that contain
+> quotes, backslashes, or newlines stay valid JSON strings. The body is forwarded as a parsed JSON value, so `$.body`
+> keeps its object shape.
+> For an `application/json` request, an empty body arrives as `{}`, and a body that is not valid JSON arrives as a JSON string.
 
 ## Integration Targets
 
@@ -1164,6 +1173,8 @@ restapi.root.resource_for_path("auth").add_method("ANY", MockIntegration(
     ],
     authorizer=second_authorizer
 )
+
+app.synth()
 ```
 
 By default, the `RequestAuthorizer` does not pass any kind of information from the request. This can,
@@ -4936,6 +4947,23 @@ class CfnAuthorizer(
             auth_type="authType",
             identity_source="identitySource",
             identity_validation_expression="identityValidationExpression",
+            jwt_configuration=apigateway.CfnAuthorizer.JwtConfigurationProperty(
+                default_algorithms=["defaultAlgorithms"],
+                issuers=[apigateway.CfnAuthorizer.JwtIssuerProperty(
+                    audiences=["audiences"],
+                    issuer="issuer",
+        
+                    # the properties below are optional
+                    additional_claims=[apigateway.CfnAuthorizer.JwtAdditionalClaimProperty(
+                        claim_name="claimName",
+                        format="format",
+        
+                        # the properties below are optional
+                        expected_values=["expectedValues"],
+                        required=False
+                    )]
+                )]
+            ),
             provider_arns=["providerArns"]
         )
     '''
@@ -4954,6 +4982,7 @@ class CfnAuthorizer(
         auth_type: typing.Optional[builtins.str] = None,
         identity_source: typing.Optional[builtins.str] = None,
         identity_validation_expression: typing.Optional[builtins.str] = None,
+        jwt_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAuthorizer.JwtConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         provider_arns: typing.Optional[typing.Sequence[typing.Union[builtins.str, "_aws_cognito_aa210b15.IUserPoolRef"]]] = None,
     ) -> None:
         '''Create a new ``AWS::ApiGateway::Authorizer``.
@@ -4969,6 +4998,7 @@ class CfnAuthorizer(
         :param auth_type: Optional customer-defined field, used in OpenAPI imports and exports without functional impact.
         :param identity_source: The identity source for which authorization is requested. For a ``TOKEN`` or ``COGNITO_USER_POOLS`` authorizer, this is required and specifies the request header mapping expression for the custom header holding the authorization token submitted by the client. For example, if the token header name is ``Auth`` , the header mapping expression is ``method.request.header.Auth`` . For the ``REQUEST`` authorizer, this is required when authorization caching is enabled. The value is a comma-separated string of one or more mapping expressions of the specified request parameters. For example, if an ``Auth`` header, a ``Name`` query string parameter are defined as identity sources, this value is ``method.request.header.Auth, method.request.querystring.Name`` . These parameters will be used to derive the authorization caching key and to perform runtime validation of the ``REQUEST`` authorizer by verifying all of the identity-related request parameters are present, not null and non-empty. Only when this is true does the authorizer invoke the authorizer Lambda function, otherwise, it returns a 401 Unauthorized response without calling the Lambda function. The valid value is a string of comma-separated mapping expressions of the specified request parameters. When the authorization caching is not enabled, this property is optional.
         :param identity_validation_expression: A validation expression for the incoming identity token. For ``TOKEN`` authorizers, this value is a regular expression. For ``COGNITO_USER_POOLS`` authorizers, API Gateway will match the ``aud`` field of the incoming token from the client against the specified regular expression. It will invoke the authorizer's Lambda function when there is a match. Otherwise, it will return a 401 Unauthorized response without calling the Lambda function. The validation expression does not apply to the ``REQUEST`` authorizer.
+        :param jwt_configuration: 
         :param provider_arns: A list of the Amazon Cognito user pool ARNs for the ``COGNITO_USER_POOLS`` authorizer. Each element is of this format: ``arn:aws:cognito-idp:{region}:{account_id}:userpool/{user_pool_id}`` . For a ``TOKEN`` or ``REQUEST`` authorizer, this is not defined.
         '''
         if __debug__:
@@ -4985,6 +5015,7 @@ class CfnAuthorizer(
             auth_type=auth_type,
             identity_source=identity_source,
             identity_validation_expression=identity_validation_expression,
+            jwt_configuration=jwt_configuration,
             provider_arns=provider_arns,
         )
 
@@ -5184,6 +5215,23 @@ class CfnAuthorizer(
         jsii.set(self, "identityValidationExpression", value)
 
     @builtins.property
+    @jsii.member(jsii_name="jwtConfiguration")
+    def jwt_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAuthorizer.JwtConfigurationProperty"]]:
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAuthorizer.JwtConfigurationProperty"]], jsii.get(self, "jwtConfiguration"))
+
+    @jwt_configuration.setter
+    def jwt_configuration(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAuthorizer.JwtConfigurationProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__bcb323b88be543e13e2e72b22741a4246825826f2d3af2179900eb051e84d0d9)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "jwtConfiguration", value)
+
+    @builtins.property
     @jsii.member(jsii_name="providerArns")
     def provider_arns(self) -> typing.Optional[typing.List[builtins.str]]:
         '''A list of the Amazon Cognito user pool ARNs for the ``COGNITO_USER_POOLS`` authorizer.'''
@@ -5195,6 +5243,308 @@ class CfnAuthorizer(
             type_hints = cached_type_hints(_typecheckingstub__6f4d0fe625a57ee895a4018dba27e510cacbfc59d989a0fa3bd0732eb5fc688e)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "providerArns", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_apigateway.CfnAuthorizer.JwtAdditionalClaimProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "claim_name": "claimName",
+            "format": "format",
+            "expected_values": "expectedValues",
+            "required": "required",
+        },
+    )
+    class JwtAdditionalClaimProperty:
+        def __init__(
+            self,
+            *,
+            claim_name: builtins.str,
+            format: builtins.str,
+            expected_values: typing.Optional[typing.Sequence[builtins.str]] = None,
+            required: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        ) -> None:
+            '''
+            :param claim_name: The claim name. Can't be iss, aud, exp, nbf, iat, scope or scp.
+            :param format: The claim's format. SINGLE_STRING is the only format.
+            :param expected_values: The value the claim must have. Leave it out to check only that the claim is present.
+            :param required: Whether the token must carry the claim. Defaults to false.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigateway-authorizer-jwtadditionalclaim.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_apigateway as apigateway
+                
+                jwt_additional_claim_property = apigateway.CfnAuthorizer.JwtAdditionalClaimProperty(
+                    claim_name="claimName",
+                    format="format",
+                
+                    # the properties below are optional
+                    expected_values=["expectedValues"],
+                    required=False
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__dcf31c5054410231b4f63d5fdc36b60ff47d54542bddabcf469dc8d530a69aa2)
+                check_type(argname="argument claim_name", value=claim_name, expected_type=type_hints["claim_name"])
+                check_type(argname="argument format", value=format, expected_type=type_hints["format"])
+                check_type(argname="argument expected_values", value=expected_values, expected_type=type_hints["expected_values"])
+                check_type(argname="argument required", value=required, expected_type=type_hints["required"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "claim_name": claim_name,
+                "format": format,
+            }
+            if expected_values is not None:
+                self._values["expected_values"] = expected_values
+            if required is not None:
+                self._values["required"] = required
+
+        @builtins.property
+        def claim_name(self) -> builtins.str:
+            '''The claim name.
+
+            Can't be iss, aud, exp, nbf, iat, scope or scp.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigateway-authorizer-jwtadditionalclaim.html#cfn-apigateway-authorizer-jwtadditionalclaim-claimname
+            '''
+            result = self._values.get("claim_name")
+            assert result is not None, "Required property 'claim_name' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def format(self) -> builtins.str:
+            '''The claim's format.
+
+            SINGLE_STRING is the only format.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigateway-authorizer-jwtadditionalclaim.html#cfn-apigateway-authorizer-jwtadditionalclaim-format
+            '''
+            result = self._values.get("format")
+            assert result is not None, "Required property 'format' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def expected_values(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The value the claim must have.
+
+            Leave it out to check only that the claim is present.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigateway-authorizer-jwtadditionalclaim.html#cfn-apigateway-authorizer-jwtadditionalclaim-expectedvalues
+            '''
+            result = self._values.get("expected_values")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def required(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Whether the token must carry the claim.
+
+            Defaults to false.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigateway-authorizer-jwtadditionalclaim.html#cfn-apigateway-authorizer-jwtadditionalclaim-required
+            '''
+            result = self._values.get("required")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "JwtAdditionalClaimProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_apigateway.CfnAuthorizer.JwtConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"default_algorithms": "defaultAlgorithms", "issuers": "issuers"},
+    )
+    class JwtConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            default_algorithms: typing.Sequence[builtins.str],
+            issuers: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAuthorizer.JwtIssuerProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        ) -> None:
+            '''
+            :param default_algorithms: The signing algorithms the authorizer accepts: RS256, RS384, RS512, ES256, ES384 or ES512.
+            :param issuers: The token issuers the authorizer accepts.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigateway-authorizer-jwtconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_apigateway as apigateway
+                
+                jwt_configuration_property = apigateway.CfnAuthorizer.JwtConfigurationProperty(
+                    default_algorithms=["defaultAlgorithms"],
+                    issuers=[apigateway.CfnAuthorizer.JwtIssuerProperty(
+                        audiences=["audiences"],
+                        issuer="issuer",
+                
+                        # the properties below are optional
+                        additional_claims=[apigateway.CfnAuthorizer.JwtAdditionalClaimProperty(
+                            claim_name="claimName",
+                            format="format",
+                
+                            # the properties below are optional
+                            expected_values=["expectedValues"],
+                            required=False
+                        )]
+                    )]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__3a06c2518885a1693e27da3e214ee5d9d4ecaaf6ba8940c553675c9b6945e4ba)
+                check_type(argname="argument default_algorithms", value=default_algorithms, expected_type=type_hints["default_algorithms"])
+                check_type(argname="argument issuers", value=issuers, expected_type=type_hints["issuers"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "default_algorithms": default_algorithms,
+                "issuers": issuers,
+            }
+
+        @builtins.property
+        def default_algorithms(self) -> typing.List[builtins.str]:
+            '''The signing algorithms the authorizer accepts: RS256, RS384, RS512, ES256, ES384 or ES512.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigateway-authorizer-jwtconfiguration.html#cfn-apigateway-authorizer-jwtconfiguration-defaultalgorithms
+            '''
+            result = self._values.get("default_algorithms")
+            assert result is not None, "Required property 'default_algorithms' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        @builtins.property
+        def issuers(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAuthorizer.JwtIssuerProperty"]]]:
+            '''The token issuers the authorizer accepts.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigateway-authorizer-jwtconfiguration.html#cfn-apigateway-authorizer-jwtconfiguration-issuers
+            '''
+            result = self._values.get("issuers")
+            assert result is not None, "Required property 'issuers' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAuthorizer.JwtIssuerProperty"]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "JwtConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_apigateway.CfnAuthorizer.JwtIssuerProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "audiences": "audiences",
+            "issuer": "issuer",
+            "additional_claims": "additionalClaims",
+        },
+    )
+    class JwtIssuerProperty:
+        def __init__(
+            self,
+            *,
+            audiences: typing.Sequence[builtins.str],
+            issuer: builtins.str,
+            additional_claims: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAuthorizer.JwtAdditionalClaimProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        ) -> None:
+            '''
+            :param audiences: The values that the token's aud claim must contain at least one of.
+            :param issuer: The HTTPS URL that the token's iss claim must match.
+            :param additional_claims: Other claims the token must carry.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigateway-authorizer-jwtissuer.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_apigateway as apigateway
+                
+                jwt_issuer_property = apigateway.CfnAuthorizer.JwtIssuerProperty(
+                    audiences=["audiences"],
+                    issuer="issuer",
+                
+                    # the properties below are optional
+                    additional_claims=[apigateway.CfnAuthorizer.JwtAdditionalClaimProperty(
+                        claim_name="claimName",
+                        format="format",
+                
+                        # the properties below are optional
+                        expected_values=["expectedValues"],
+                        required=False
+                    )]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__5d65210d27581604e6113c78edff77af6496701fe05b0ab5e1155be254a13e03)
+                check_type(argname="argument audiences", value=audiences, expected_type=type_hints["audiences"])
+                check_type(argname="argument issuer", value=issuer, expected_type=type_hints["issuer"])
+                check_type(argname="argument additional_claims", value=additional_claims, expected_type=type_hints["additional_claims"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "audiences": audiences,
+                "issuer": issuer,
+            }
+            if additional_claims is not None:
+                self._values["additional_claims"] = additional_claims
+
+        @builtins.property
+        def audiences(self) -> typing.List[builtins.str]:
+            '''The values that the token's aud claim must contain at least one of.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigateway-authorizer-jwtissuer.html#cfn-apigateway-authorizer-jwtissuer-audiences
+            '''
+            result = self._values.get("audiences")
+            assert result is not None, "Required property 'audiences' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        @builtins.property
+        def issuer(self) -> builtins.str:
+            '''The HTTPS URL that the token's iss claim must match.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigateway-authorizer-jwtissuer.html#cfn-apigateway-authorizer-jwtissuer-issuer
+            '''
+            result = self._values.get("issuer")
+            assert result is not None, "Required property 'issuer' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def additional_claims(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAuthorizer.JwtAdditionalClaimProperty"]]]]:
+            '''Other claims the token must carry.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigateway-authorizer-jwtissuer.html#cfn-apigateway-authorizer-jwtissuer-additionalclaims
+            '''
+            result = self._values.get("additional_claims")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAuthorizer.JwtAdditionalClaimProperty"]]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "JwtIssuerProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
 
 
 @jsii.data_type(
@@ -5210,6 +5560,7 @@ class CfnAuthorizer(
         "auth_type": "authType",
         "identity_source": "identitySource",
         "identity_validation_expression": "identityValidationExpression",
+        "jwt_configuration": "jwtConfiguration",
         "provider_arns": "providerArns",
     },
 )
@@ -5226,6 +5577,7 @@ class CfnAuthorizerProps:
         auth_type: typing.Optional[builtins.str] = None,
         identity_source: typing.Optional[builtins.str] = None,
         identity_validation_expression: typing.Optional[builtins.str] = None,
+        jwt_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAuthorizer.JwtConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         provider_arns: typing.Optional[typing.Sequence[typing.Union[builtins.str, "_aws_cognito_aa210b15.IUserPoolRef"]]] = None,
     ) -> None:
         '''Properties for defining a ``CfnAuthorizer``.
@@ -5239,6 +5591,7 @@ class CfnAuthorizerProps:
         :param auth_type: Optional customer-defined field, used in OpenAPI imports and exports without functional impact.
         :param identity_source: The identity source for which authorization is requested. For a ``TOKEN`` or ``COGNITO_USER_POOLS`` authorizer, this is required and specifies the request header mapping expression for the custom header holding the authorization token submitted by the client. For example, if the token header name is ``Auth`` , the header mapping expression is ``method.request.header.Auth`` . For the ``REQUEST`` authorizer, this is required when authorization caching is enabled. The value is a comma-separated string of one or more mapping expressions of the specified request parameters. For example, if an ``Auth`` header, a ``Name`` query string parameter are defined as identity sources, this value is ``method.request.header.Auth, method.request.querystring.Name`` . These parameters will be used to derive the authorization caching key and to perform runtime validation of the ``REQUEST`` authorizer by verifying all of the identity-related request parameters are present, not null and non-empty. Only when this is true does the authorizer invoke the authorizer Lambda function, otherwise, it returns a 401 Unauthorized response without calling the Lambda function. The valid value is a string of comma-separated mapping expressions of the specified request parameters. When the authorization caching is not enabled, this property is optional.
         :param identity_validation_expression: A validation expression for the incoming identity token. For ``TOKEN`` authorizers, this value is a regular expression. For ``COGNITO_USER_POOLS`` authorizers, API Gateway will match the ``aud`` field of the incoming token from the client against the specified regular expression. It will invoke the authorizer's Lambda function when there is a match. Otherwise, it will return a 401 Unauthorized response without calling the Lambda function. The validation expression does not apply to the ``REQUEST`` authorizer.
+        :param jwt_configuration: 
         :param provider_arns: A list of the Amazon Cognito user pool ARNs for the ``COGNITO_USER_POOLS`` authorizer. Each element is of this format: ``arn:aws:cognito-idp:{region}:{account_id}:userpool/{user_pool_id}`` . For a ``TOKEN`` or ``REQUEST`` authorizer, this is not defined.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-authorizer.html
@@ -5262,6 +5615,23 @@ class CfnAuthorizerProps:
                 auth_type="authType",
                 identity_source="identitySource",
                 identity_validation_expression="identityValidationExpression",
+                jwt_configuration=apigateway.CfnAuthorizer.JwtConfigurationProperty(
+                    default_algorithms=["defaultAlgorithms"],
+                    issuers=[apigateway.CfnAuthorizer.JwtIssuerProperty(
+                        audiences=["audiences"],
+                        issuer="issuer",
+            
+                        # the properties below are optional
+                        additional_claims=[apigateway.CfnAuthorizer.JwtAdditionalClaimProperty(
+                            claim_name="claimName",
+                            format="format",
+            
+                            # the properties below are optional
+                            expected_values=["expectedValues"],
+                            required=False
+                        )]
+                    )]
+                ),
                 provider_arns=["providerArns"]
             )
         '''
@@ -5276,6 +5646,7 @@ class CfnAuthorizerProps:
             check_type(argname="argument auth_type", value=auth_type, expected_type=type_hints["auth_type"])
             check_type(argname="argument identity_source", value=identity_source, expected_type=type_hints["identity_source"])
             check_type(argname="argument identity_validation_expression", value=identity_validation_expression, expected_type=type_hints["identity_validation_expression"])
+            check_type(argname="argument jwt_configuration", value=jwt_configuration, expected_type=type_hints["jwt_configuration"])
             check_type(argname="argument provider_arns", value=provider_arns, expected_type=type_hints["provider_arns"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "name": name,
@@ -5294,6 +5665,8 @@ class CfnAuthorizerProps:
             self._values["identity_source"] = identity_source
         if identity_validation_expression is not None:
             self._values["identity_validation_expression"] = identity_validation_expression
+        if jwt_configuration is not None:
+            self._values["jwt_configuration"] = jwt_configuration
         if provider_arns is not None:
             self._values["provider_arns"] = provider_arns
 
@@ -5396,6 +5769,16 @@ class CfnAuthorizerProps:
         '''
         result = self._values.get("identity_validation_expression")
         return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def jwt_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAuthorizer.JwtConfigurationProperty"]]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-authorizer.html#cfn-apigateway-authorizer-jwtconfiguration
+        '''
+        result = self._values.get("jwt_configuration")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAuthorizer.JwtConfigurationProperty"]], result)
 
     @builtins.property
     def provider_arns(
@@ -19347,7 +19730,7 @@ class IntegrationOptions:
         :param request_parameters: The request parameters that API Gateway sends with the backend request. Specify request parameters as key-value pairs (string-to-string mappings), with a destination as the key and a source as the value. Specify the destination by using the following pattern integration.request.location.name, where location is querystring, path, or header, and name is a valid, unique parameter name. The source must be an existing method request parameter or a static value. You must enclose static values in single quotation marks and pre-encode these values based on their destination in the request.
         :param request_templates: A map of Apache Velocity templates that are applied on the request payload. The template that API Gateway uses is based on the value of the Content-Type header that's sent by the client. The content type value is the key, and the template is the value (specified as a string), such as the following snippet:: { "application/json": "{ \\"statusCode\\": 200 }" }
         :param response_transfer_mode: The response transfer mode for the integration. To enable response streaming, set this value to ``ResponseTransferMode.STREAM``. Default: ResponseTransferMode.BUFFERED
-        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
+        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
         :param vpc_link: The VpcLink used for the integration. Required if connectionType is VPC_LINK
 
         :exampleMetadata: nofixture infused
@@ -19575,7 +19958,7 @@ class IntegrationOptions:
         via a quota increase request for your account.
         This increase might require a reduction in your account-level throttle quota limit.
 
-        See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html Amazon API Gateway quotas} for more details.
+        See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details.
 
         :default: Duration.seconds(29)
         '''
@@ -20001,7 +20384,7 @@ class JsonSchema:
         contains: typing.Optional[typing.Union[typing.Union["JsonSchema", typing.Dict[builtins.str, typing.Any]], typing.Sequence[typing.Union["JsonSchema", typing.Dict[builtins.str, typing.Any]]]]] = None,
         default: typing.Any = None,
         definitions: typing.Optional[typing.Mapping[builtins.str, typing.Union["JsonSchema", typing.Dict[builtins.str, typing.Any]]]] = None,
-        dependencies: typing.Optional[typing.Mapping[builtins.str, typing.Union[typing.Sequence[builtins.str], typing.Union["JsonSchema", typing.Dict[builtins.str, typing.Any]]]]] = None,
+        dependencies: typing.Optional[typing.Mapping[builtins.str, typing.Union[typing.Union["JsonSchema", typing.Dict[builtins.str, typing.Any]], typing.Sequence[builtins.str]]]] = None,
         description: typing.Optional[builtins.str] = None,
         enum: typing.Optional[typing.Sequence[typing.Any]] = None,
         exclusive_maximum: typing.Optional[builtins.bool] = None,
@@ -20276,9 +20659,9 @@ class JsonSchema:
     @builtins.property
     def dependencies(
         self,
-    ) -> typing.Optional[typing.Mapping[builtins.str, typing.Union[typing.List[builtins.str], "JsonSchema"]]]:
+    ) -> typing.Optional[typing.Mapping[builtins.str, typing.Union["JsonSchema", typing.List[builtins.str]]]]:
         result = self._values.get("dependencies")
-        return typing.cast(typing.Optional[typing.Mapping[builtins.str, typing.Union[typing.List[builtins.str], "JsonSchema"]]], result)
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, typing.Union["JsonSchema", typing.List[builtins.str]]]], result)
 
     @builtins.property
     def description(self) -> typing.Optional[builtins.str]:
@@ -20888,7 +21271,7 @@ class LambdaIntegrationOptions(IntegrationOptions):
         :param request_parameters: The request parameters that API Gateway sends with the backend request. Specify request parameters as key-value pairs (string-to-string mappings), with a destination as the key and a source as the value. Specify the destination by using the following pattern integration.request.location.name, where location is querystring, path, or header, and name is a valid, unique parameter name. The source must be an existing method request parameter or a static value. You must enclose static values in single quotation marks and pre-encode these values based on their destination in the request.
         :param request_templates: A map of Apache Velocity templates that are applied on the request payload. The template that API Gateway uses is based on the value of the Content-Type header that's sent by the client. The content type value is the key, and the template is the value (specified as a string), such as the following snippet:: { "application/json": "{ \\"statusCode\\": 200 }" }
         :param response_transfer_mode: The response transfer mode for the integration. To enable response streaming, set this value to ``ResponseTransferMode.STREAM``. Default: ResponseTransferMode.BUFFERED
-        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
+        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
         :param vpc_link: The VpcLink used for the integration. Required if connectionType is VPC_LINK
         :param allow_test_invoke: Allow invoking method from AWS Console UI (for testing purposes). This will add another permission to the AWS Lambda resource policy which will allow the ``test-invoke-stage`` stage to invoke this handler. If this is set to ``false``, the function will only be usable from the deployment endpoint. Note that this property is ignored when ``scopePermissionToMethod`` is ``false``. Default: true
         :param proxy: Use proxy integration or normal (request/response mapping) integration. Default: true
@@ -21102,7 +21485,7 @@ class LambdaIntegrationOptions(IntegrationOptions):
         via a quota increase request for your account.
         This increase might require a reduction in your account-level throttle quota limit.
 
-        See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html Amazon API Gateway quotas} for more details.
+        See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details.
 
         :default: Duration.seconds(29)
         '''
@@ -22725,6 +23108,8 @@ class MockIntegration(
             ],
             authorizer=second_authorizer
         )
+        
+        app.synth()
     '''
 
     def __init__(
@@ -22756,7 +23141,7 @@ class MockIntegration(
         :param request_parameters: The request parameters that API Gateway sends with the backend request. Specify request parameters as key-value pairs (string-to-string mappings), with a destination as the key and a source as the value. Specify the destination by using the following pattern integration.request.location.name, where location is querystring, path, or header, and name is a valid, unique parameter name. The source must be an existing method request parameter or a static value. You must enclose static values in single quotation marks and pre-encode these values based on their destination in the request.
         :param request_templates: A map of Apache Velocity templates that are applied on the request payload. The template that API Gateway uses is based on the value of the Content-Type header that's sent by the client. The content type value is the key, and the template is the value (specified as a string), such as the following snippet:: { "application/json": "{ \\"statusCode\\": 200 }" }
         :param response_transfer_mode: The response transfer mode for the integration. To enable response streaming, set this value to ``ResponseTransferMode.STREAM``. Default: ResponseTransferMode.BUFFERED
-        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
+        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
         :param vpc_link: The VpcLink used for the integration. Required if connectionType is VPC_LINK
         '''
         options = IntegrationOptions(
@@ -23136,7 +23521,7 @@ class ModelProps(ModelOptions):
                         "definitions_key": json_schema_
                     },
                     dependencies={
-                        "dependencies_key": ["dependencies"]
+                        "dependencies_key": json_schema_
                     },
                     description="description",
                     enum=[enum_],
@@ -23154,7 +23539,7 @@ class ModelProps(ModelOptions):
                     min_length=123,
                     min_properties=123,
                     multiple_of=123,
-                    not=json_schema_,
+                    not_=json_schema_,
                     one_of=[json_schema_],
                     pattern="pattern",
                     pattern_properties={
@@ -23338,6 +23723,8 @@ class PassthroughBehavior(enum.Enum):
             ],
             authorizer=second_authorizer
         )
+        
+        app.synth()
     '''
 
     WHEN_NO_MATCH = "WHEN_NO_MATCH"
@@ -25495,7 +25882,10 @@ class RestApiAttributes:
                             deployment.node.add_dependency(method)
                     Stage(self, "Stage", deployment=deployment)
             
-            RootStack(App())
+            app = App()
+            RootStack(app)
+            
+            app.synth()
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__1ececa2beb79a54011d33a753765436a5ca832d30ca7791309e8836d81bf51f0)
@@ -27375,7 +27765,7 @@ class SagemakerIntegrationOptions(IntegrationOptions):
         :param request_parameters: The request parameters that API Gateway sends with the backend request. Specify request parameters as key-value pairs (string-to-string mappings), with a destination as the key and a source as the value. Specify the destination by using the following pattern integration.request.location.name, where location is querystring, path, or header, and name is a valid, unique parameter name. The source must be an existing method request parameter or a static value. You must enclose static values in single quotation marks and pre-encode these values based on their destination in the request.
         :param request_templates: A map of Apache Velocity templates that are applied on the request payload. The template that API Gateway uses is based on the value of the Content-Type header that's sent by the client. The content type value is the key, and the template is the value (specified as a string), such as the following snippet:: { "application/json": "{ \\"statusCode\\": 200 }" }
         :param response_transfer_mode: The response transfer mode for the integration. To enable response streaming, set this value to ``ResponseTransferMode.STREAM``. Default: ResponseTransferMode.BUFFERED
-        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
+        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
         :param vpc_link: The VpcLink used for the integration. Required if connectionType is VPC_LINK
 
         :exampleMetadata: fixture=_generated
@@ -27607,7 +27997,7 @@ class SagemakerIntegrationOptions(IntegrationOptions):
         via a quota increase request for your account.
         This increase might require a reduction in your account-level throttle quota limit.
 
-        See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html Amazon API Gateway quotas} for more details.
+        See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details.
 
         :default: Duration.seconds(29)
         '''
@@ -29667,7 +30057,7 @@ class StepFunctionsExecutionIntegrationOptions(IntegrationOptions):
         :param request_parameters: The request parameters that API Gateway sends with the backend request. Specify request parameters as key-value pairs (string-to-string mappings), with a destination as the key and a source as the value. Specify the destination by using the following pattern integration.request.location.name, where location is querystring, path, or header, and name is a valid, unique parameter name. The source must be an existing method request parameter or a static value. You must enclose static values in single quotation marks and pre-encode these values based on their destination in the request.
         :param request_templates: A map of Apache Velocity templates that are applied on the request payload. The template that API Gateway uses is based on the value of the Content-Type header that's sent by the client. The content type value is the key, and the template is the value (specified as a string), such as the following snippet:: { "application/json": "{ \\"statusCode\\": 200 }" }
         :param response_transfer_mode: The response transfer mode for the integration. To enable response streaming, set this value to ``ResponseTransferMode.STREAM``. Default: ResponseTransferMode.BUFFERED
-        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
+        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
         :param vpc_link: The VpcLink used for the integration. Required if connectionType is VPC_LINK
         :param authorizer: If the whole authorizer object, including custom context values should be in the execution input. The execution input will include a new key ``authorizer``: { "body": {}, "authorizer": { "key": "value" } } Default: false
         :param headers: Check if header is to be included inside the execution input. The execution input will include a new key ``headers``: { "body": {}, "headers": { "header1": "value", "header2": "value" } } Default: false
@@ -29950,7 +30340,7 @@ class StepFunctionsExecutionIntegrationOptions(IntegrationOptions):
         via a quota increase request for your account.
         This increase might require a reduction in your account-level throttle quota limit.
 
-        See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html Amazon API Gateway quotas} for more details.
+        See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details.
 
         :default: Duration.seconds(29)
         '''
@@ -30148,7 +30538,7 @@ class StepFunctionsIntegration(
         :param request_parameters: The request parameters that API Gateway sends with the backend request. Specify request parameters as key-value pairs (string-to-string mappings), with a destination as the key and a source as the value. Specify the destination by using the following pattern integration.request.location.name, where location is querystring, path, or header, and name is a valid, unique parameter name. The source must be an existing method request parameter or a static value. You must enclose static values in single quotation marks and pre-encode these values based on their destination in the request.
         :param request_templates: A map of Apache Velocity templates that are applied on the request payload. The template that API Gateway uses is based on the value of the Content-Type header that's sent by the client. The content type value is the key, and the template is the value (specified as a string), such as the following snippet:: { "application/json": "{ \\"statusCode\\": 200 }" }
         :param response_transfer_mode: The response transfer mode for the integration. To enable response streaming, set this value to ``ResponseTransferMode.STREAM``. Default: ResponseTransferMode.BUFFERED
-        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
+        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
         :param vpc_link: The VpcLink used for the integration. Required if connectionType is VPC_LINK
 
         Example::
@@ -32976,7 +33366,7 @@ class LambdaIntegration(
         :param request_parameters: The request parameters that API Gateway sends with the backend request. Specify request parameters as key-value pairs (string-to-string mappings), with a destination as the key and a source as the value. Specify the destination by using the following pattern integration.request.location.name, where location is querystring, path, or header, and name is a valid, unique parameter name. The source must be an existing method request parameter or a static value. You must enclose static values in single quotation marks and pre-encode these values based on their destination in the request.
         :param request_templates: A map of Apache Velocity templates that are applied on the request payload. The template that API Gateway uses is based on the value of the Content-Type header that's sent by the client. The content type value is the key, and the template is the value (specified as a string), such as the following snippet:: { "application/json": "{ \\"statusCode\\": 200 }" }
         :param response_transfer_mode: The response transfer mode for the integration. To enable response streaming, set this value to ``ResponseTransferMode.STREAM``. Default: ResponseTransferMode.BUFFERED
-        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
+        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
         :param vpc_link: The VpcLink used for the integration. Required if connectionType is VPC_LINK
         '''
         if __debug__:
@@ -34788,7 +35178,7 @@ class SagemakerIntegration(
         :param request_parameters: The request parameters that API Gateway sends with the backend request. Specify request parameters as key-value pairs (string-to-string mappings), with a destination as the key and a source as the value. Specify the destination by using the following pattern integration.request.location.name, where location is querystring, path, or header, and name is a valid, unique parameter name. The source must be an existing method request parameter or a static value. You must enclose static values in single quotation marks and pre-encode these values based on their destination in the request.
         :param request_templates: A map of Apache Velocity templates that are applied on the request payload. The template that API Gateway uses is based on the value of the Content-Type header that's sent by the client. The content type value is the key, and the template is the value (specified as a string), such as the following snippet:: { "application/json": "{ \\"statusCode\\": 200 }" }
         :param response_transfer_mode: The response transfer mode for the integration. To enable response streaming, set this value to ``ResponseTransferMode.STREAM``. Default: ResponseTransferMode.BUFFERED
-        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
+        :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
         :param vpc_link: The VpcLink used for the integration. Required if connectionType is VPC_LINK
         '''
         if __debug__:
@@ -36113,6 +36503,7 @@ def _typecheckingstub__5b2a6427d61aed56b5bd8abeaeb6e64934982800222c2d3f84ac52502
     auth_type: typing.Optional[builtins.str] = None,
     identity_source: typing.Optional[builtins.str] = None,
     identity_validation_expression: typing.Optional[builtins.str] = None,
+    jwt_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAuthorizer.JwtConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     provider_arns: typing.Optional[typing.Sequence[typing.Union[builtins.str, _aws_cognito_aa210b15.IUserPoolRef]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -36190,8 +36581,41 @@ def _typecheckingstub__9d23a7350b66d64a3a315669820f075d6bbb29c7e65b23d4005f0fdcd
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__bcb323b88be543e13e2e72b22741a4246825826f2d3af2179900eb051e84d0d9(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnAuthorizer.JwtConfigurationProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__6f4d0fe625a57ee895a4018dba27e510cacbfc59d989a0fa3bd0732eb5fc688e(
     value: typing.Optional[typing.List[builtins.str]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__dcf31c5054410231b4f63d5fdc36b60ff47d54542bddabcf469dc8d530a69aa2(
+    *,
+    claim_name: builtins.str,
+    format: builtins.str,
+    expected_values: typing.Optional[typing.Sequence[builtins.str]] = None,
+    required: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3a06c2518885a1693e27da3e214ee5d9d4ecaaf6ba8940c553675c9b6945e4ba(
+    *,
+    default_algorithms: typing.Sequence[builtins.str],
+    issuers: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAuthorizer.JwtIssuerProperty, typing.Dict[builtins.str, typing.Any]]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5d65210d27581604e6113c78edff77af6496701fe05b0ab5e1155be254a13e03(
+    *,
+    audiences: typing.Sequence[builtins.str],
+    issuer: builtins.str,
+    additional_claims: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAuthorizer.JwtAdditionalClaimProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -36207,6 +36631,7 @@ def _typecheckingstub__2555e8dbc176397cb55533139d53495b8083ff110393d71c6183eeaaa
     auth_type: typing.Optional[builtins.str] = None,
     identity_source: typing.Optional[builtins.str] = None,
     identity_validation_expression: typing.Optional[builtins.str] = None,
+    jwt_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAuthorizer.JwtConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     provider_arns: typing.Optional[typing.Sequence[typing.Union[builtins.str, _aws_cognito_aa210b15.IUserPoolRef]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -38389,7 +38814,7 @@ def _typecheckingstub__689c3507e908daefb625f42f5bfc2c215e135591704691d515c49669d
     contains: typing.Optional[typing.Union[typing.Union[JsonSchema, typing.Dict[builtins.str, typing.Any]], typing.Sequence[typing.Union[JsonSchema, typing.Dict[builtins.str, typing.Any]]]]] = None,
     default: typing.Any = None,
     definitions: typing.Optional[typing.Mapping[builtins.str, typing.Union[JsonSchema, typing.Dict[builtins.str, typing.Any]]]] = None,
-    dependencies: typing.Optional[typing.Mapping[builtins.str, typing.Union[typing.Sequence[builtins.str], typing.Union[JsonSchema, typing.Dict[builtins.str, typing.Any]]]]] = None,
+    dependencies: typing.Optional[typing.Mapping[builtins.str, typing.Union[typing.Union[JsonSchema, typing.Dict[builtins.str, typing.Any]], typing.Sequence[builtins.str]]]] = None,
     description: typing.Optional[builtins.str] = None,
     enum: typing.Optional[typing.Sequence[typing.Any]] = None,
     exclusive_maximum: typing.Optional[builtins.bool] = None,

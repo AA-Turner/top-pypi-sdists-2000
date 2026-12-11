@@ -861,8 +861,7 @@ class MyLambdaStep(pipelines.Step):
 
     def __init__(self, fn, stack_output):
         super().__init__("MyLambdaStep")
-        self.stack_output_reference =
-        pipelines.StackOutputReference.from_cfn_output(stack_output)
+        self.stack_output_reference = pipelines.StackOutputReference.from_cfn_output(stack_output)
 
     def produce_action(self, stage, *, scope, actionName, runOrder, variablesNamespace=None, artifacts, fallbackArtifact=None, pipeline, codeBuildDefaults=None, beforeSelfMutation=None, stackOutputsMap):
         stage.add_action(
@@ -5378,8 +5377,7 @@ class StackOutputReference(
         
             def __init__(self, fn, stack_output):
                 super().__init__("MyLambdaStep")
-                self.stack_output_reference =
-                pipelines.StackOutputReference.from_cfn_output(stack_output)
+                self.stack_output_reference = pipelines.StackOutputReference.from_cfn_output(stack_output)
         
             def produce_action(self, stage, *, scope, actionName, runOrder, variablesNamespace=None, artifacts, fallbackArtifact=None, pipeline, codeBuildDefaults=None, beforeSelfMutation=None, stackOutputsMap):
                 stage.add_action(

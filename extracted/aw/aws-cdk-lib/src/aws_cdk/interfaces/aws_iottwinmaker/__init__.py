@@ -206,18 +206,12 @@ class IComponentTypeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ComponentType.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ComponentType.'''
 
     @builtins.property
     @jsii.member(jsii_name="componentTypeRef")
     def component_type_ref(self) -> "ComponentTypeReference":
-        '''(experimental) A reference to a ComponentType resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ComponentType resource.'''
         ...
 
 
@@ -225,20 +219,14 @@ class _IComponentTypeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ComponentType.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ComponentType.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iottwinmaker.IComponentTypeRef"
 
     @builtins.property
     @jsii.member(jsii_name="componentTypeRef")
     def component_type_ref(self) -> "ComponentTypeReference":
-        '''(experimental) A reference to a ComponentType resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ComponentType resource.'''
         return typing.cast("ComponentTypeReference", jsii.get(self, "componentTypeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -251,18 +239,12 @@ class IEntityRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Entity.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Entity.'''
 
     @builtins.property
     @jsii.member(jsii_name="entityRef")
     def entity_ref(self) -> "EntityReference":
-        '''(experimental) A reference to a Entity resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Entity resource.'''
         ...
 
 
@@ -270,20 +252,14 @@ class _IEntityRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Entity.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Entity.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iottwinmaker.IEntityRef"
 
     @builtins.property
     @jsii.member(jsii_name="entityRef")
     def entity_ref(self) -> "EntityReference":
-        '''(experimental) A reference to a Entity resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Entity resource.'''
         return typing.cast("EntityReference", jsii.get(self, "entityRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -296,18 +272,12 @@ class ISceneRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Scene.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Scene.'''
 
     @builtins.property
     @jsii.member(jsii_name="sceneRef")
     def scene_ref(self) -> "SceneReference":
-        '''(experimental) A reference to a Scene resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Scene resource.'''
         ...
 
 
@@ -315,20 +285,14 @@ class _ISceneRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Scene.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Scene.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iottwinmaker.ISceneRef"
 
     @builtins.property
     @jsii.member(jsii_name="sceneRef")
     def scene_ref(self) -> "SceneReference":
-        '''(experimental) A reference to a Scene resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Scene resource.'''
         return typing.cast("SceneReference", jsii.get(self, "sceneRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -341,18 +305,12 @@ class ISyncJobRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SyncJob.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SyncJob.'''
 
     @builtins.property
     @jsii.member(jsii_name="syncJobRef")
     def sync_job_ref(self) -> "SyncJobReference":
-        '''(experimental) A reference to a SyncJob resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SyncJob resource.'''
         ...
 
 
@@ -360,20 +318,14 @@ class _ISyncJobRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SyncJob.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SyncJob.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iottwinmaker.ISyncJobRef"
 
     @builtins.property
     @jsii.member(jsii_name="syncJobRef")
     def sync_job_ref(self) -> "SyncJobReference":
-        '''(experimental) A reference to a SyncJob resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SyncJob resource.'''
         return typing.cast("SyncJobReference", jsii.get(self, "syncJobRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -386,18 +338,12 @@ class IWorkspaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workspace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workspace.'''
 
     @builtins.property
     @jsii.member(jsii_name="workspaceRef")
     def workspace_ref(self) -> "WorkspaceReference":
-        '''(experimental) A reference to a Workspace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workspace resource.'''
         ...
 
 
@@ -405,20 +351,14 @@ class _IWorkspaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workspace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workspace.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iottwinmaker.IWorkspaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="workspaceRef")
     def workspace_ref(self) -> "WorkspaceReference":
-        '''(experimental) A reference to a Workspace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workspace resource.'''
         return typing.cast("WorkspaceReference", jsii.get(self, "workspaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

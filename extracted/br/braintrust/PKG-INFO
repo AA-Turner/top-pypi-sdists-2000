@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: braintrust
-Version: 0.56.0
+Version: 0.57.0
 Summary: SDK for integrating Braintrust
 Author-email: Braintrust <sdk@braintrustdata.com>
 License-Expression: MIT
@@ -44,17 +44,17 @@ Requires-Dist: opentelemetry-api; extra == "otel"
 Requires-Dist: opentelemetry-sdk; extra == "otel"
 Requires-Dist: opentelemetry-exporter-otlp-proto-http; extra == "otel"
 Provides-Extra: performance
-Requires-Dist: orjson; platform_python_implementation != "PyPy" and extra == "performance"
+Requires-Dist: jiter; platform_python_implementation != "PyPy" and extra == "performance"
 Provides-Extra: temporal
 Requires-Dist: temporalio>=1.19.0; python_version >= "3.10" and extra == "temporal"
 Provides-Extra: all
 Requires-Dist: aiohttp<4,>=3.10; extra == "all"
 Requires-Dist: av==19.0.2; python_version >= "3.12" and extra == "all"
+Requires-Dist: jiter; platform_python_implementation != "PyPy" and extra == "all"
 Requires-Dist: openai-agents; extra == "all"
 Requires-Dist: opentelemetry-api; extra == "all"
 Requires-Dist: opentelemetry-exporter-otlp-proto-http; extra == "all"
 Requires-Dist: opentelemetry-sdk; extra == "all"
-Requires-Dist: orjson; platform_python_implementation != "PyPy" and extra == "all"
 Requires-Dist: python-dotenv; extra == "all"
 Requires-Dist: starlette; extra == "all"
 Requires-Dist: temporalio>=1.19.0; python_version >= "3.10" and extra == "all"
@@ -121,7 +121,7 @@ pip install "braintrust[all]"
 Available extras:
 
 - `audio`: installs PyAV for Opus/Ogg session recording on Python 3.12+
-- `performance`: installs `orjson` for faster JSON serialization
+- `performance`: installs `jiter` for faster JSON deserialization
 - `cli`: installs optional dependencies used by the Braintrust CLI
 - `openai-agents`: installs OpenAI Agents integration support
 - `otel`: installs OpenTelemetry integration dependencies

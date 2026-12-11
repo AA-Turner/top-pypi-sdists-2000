@@ -95,18 +95,12 @@ class IAutomationRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AutomationRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AutomationRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="automationRuleRef")
     def automation_rule_ref(self) -> "AutomationRuleReference":
-        '''(experimental) A reference to a AutomationRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AutomationRule resource.'''
         ...
 
 
@@ -114,20 +108,14 @@ class _IAutomationRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AutomationRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AutomationRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_computeoptimizer.IAutomationRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="automationRuleRef")
     def automation_rule_ref(self) -> "AutomationRuleReference":
-        '''(experimental) A reference to a AutomationRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AutomationRule resource.'''
         return typing.cast("AutomationRuleReference", jsii.get(self, "automationRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

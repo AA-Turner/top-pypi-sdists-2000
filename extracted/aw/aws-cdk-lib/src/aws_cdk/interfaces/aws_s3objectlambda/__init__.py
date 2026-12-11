@@ -163,18 +163,12 @@ class IAccessPointPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessPointPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessPointPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessPointPolicyRef")
     def access_point_policy_ref(self) -> "AccessPointPolicyReference":
-        '''(experimental) A reference to a AccessPointPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessPointPolicy resource.'''
         ...
 
 
@@ -182,20 +176,14 @@ class _IAccessPointPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessPointPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessPointPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3objectlambda.IAccessPointPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessPointPolicyRef")
     def access_point_policy_ref(self) -> "AccessPointPolicyReference":
-        '''(experimental) A reference to a AccessPointPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessPointPolicy resource.'''
         return typing.cast("AccessPointPolicyReference", jsii.get(self, "accessPointPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -208,18 +196,12 @@ class IAccessPointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessPoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessPointRef")
     def access_point_ref(self) -> "AccessPointReference":
-        '''(experimental) A reference to a AccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessPoint resource.'''
         ...
 
 
@@ -227,20 +209,14 @@ class _IAccessPointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessPoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3objectlambda.IAccessPointRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessPointRef")
     def access_point_ref(self) -> "AccessPointReference":
-        '''(experimental) A reference to a AccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessPoint resource.'''
         return typing.cast("AccessPointReference", jsii.get(self, "accessPointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

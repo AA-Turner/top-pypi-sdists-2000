@@ -25857,7 +25857,7 @@ class CfnTable(
             self,
             *,
             fields: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTable.IcebergStructFieldProperty", typing.Dict[builtins.str, typing.Any]]]]],
-            identifier_field_ids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            identifier_field_ids: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             schema_id: typing.Optional[jsii.Number] = None,
             type: typing.Optional[builtins.str] = None,
         ) -> None:
@@ -25925,13 +25925,13 @@ class CfnTable(
         @builtins.property
         def identifier_field_ids(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''The identifier field IDs.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-glue-table-icebergschema.html#cfn-glue-table-icebergschema-identifierfieldids
             '''
             result = self._values.get("identifier_field_ids")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def schema_id(self) -> typing.Optional[jsii.Number]:
@@ -30919,11 +30919,14 @@ class CfnUserDefinedFunction(
             function_name="functionName",
         
             # the properties below are optional
+            artifact_location="artifactLocation",
             class_name="className",
             function_type="functionType",
+            governance_mode="governanceMode",
             owner_name="ownerName",
             owner_type="ownerType",
             resource_uris=[glue.CfnUserDefinedFunction.ResourceUriProperty(
+                last_modified="lastModified",
                 resource_type="resourceType",
                 uri="uri"
             )]
@@ -30937,8 +30940,10 @@ class CfnUserDefinedFunction(
         *,
         database_name: builtins.str,
         function_name: builtins.str,
+        artifact_location: typing.Optional[builtins.str] = None,
         class_name: typing.Optional[builtins.str] = None,
         function_type: typing.Optional[builtins.str] = None,
+        governance_mode: typing.Optional[builtins.str] = None,
         owner_name: typing.Optional[builtins.str] = None,
         owner_type: typing.Optional[builtins.str] = None,
         resource_uris: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserDefinedFunction.ResourceUriProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -30949,8 +30954,10 @@ class CfnUserDefinedFunction(
         :param id: Construct identifier for this resource (unique in its scope).
         :param database_name: The name of the catalog database in which the function is located.
         :param function_name: The name of the function.
+        :param artifact_location: The registered Amazon S3 location that contains the function artifacts. Required when GovernanceMode is LAKE_FORMATION.
         :param class_name: The Java class that contains the function code.
         :param function_type: The type of the function.
+        :param governance_mode: How access to the function is governed. The mode cannot be changed after creation.
         :param owner_name: The owner of the function.
         :param owner_type: The owner type.
         :param resource_uris: The resource URIs for the function.
@@ -30962,8 +30969,10 @@ class CfnUserDefinedFunction(
         props = CfnUserDefinedFunctionProps(
             database_name=database_name,
             function_name=function_name,
+            artifact_location=artifact_location,
             class_name=class_name,
             function_type=function_type,
+            governance_mode=governance_mode,
             owner_name=owner_name,
             owner_type=owner_type,
             resource_uris=resource_uris,
@@ -31082,6 +31091,19 @@ class CfnUserDefinedFunction(
         jsii.set(self, "functionName", value)
 
     @builtins.property
+    @jsii.member(jsii_name="artifactLocation")
+    def artifact_location(self) -> typing.Optional[builtins.str]:
+        '''The registered Amazon S3 location that contains the function artifacts.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "artifactLocation"))
+
+    @artifact_location.setter
+    def artifact_location(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e8855326b7dd4b052b926f5f9f9fca6c99fbcc57cfdd62e2b5c9623913a5dc12)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "artifactLocation", value)
+
+    @builtins.property
     @jsii.member(jsii_name="className")
     def class_name(self) -> typing.Optional[builtins.str]:
         '''The Java class that contains the function code.'''
@@ -31106,6 +31128,19 @@ class CfnUserDefinedFunction(
             type_hints = cached_type_hints(_typecheckingstub__c2f94d57cb09d1eb4815fe8bc789d69376d9f31fe997aa0679175448cc97cc51)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "functionType", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="governanceMode")
+    def governance_mode(self) -> typing.Optional[builtins.str]:
+        '''How access to the function is governed.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "governanceMode"))
+
+    @governance_mode.setter
+    def governance_mode(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__66f05c2df017764acf73707c8dcddb8d24a0e3a5972dccbda032d6255f819b6b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "governanceMode", value)
 
     @builtins.property
     @jsii.member(jsii_name="ownerName")
@@ -31154,17 +31189,23 @@ class CfnUserDefinedFunction(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_glue.CfnUserDefinedFunction.ResourceUriProperty",
         jsii_struct_bases=[],
-        name_mapping={"resource_type": "resourceType", "uri": "uri"},
+        name_mapping={
+            "last_modified": "lastModified",
+            "resource_type": "resourceType",
+            "uri": "uri",
+        },
     )
     class ResourceUriProperty:
         def __init__(
             self,
             *,
+            last_modified: typing.Optional[builtins.str] = None,
             resource_type: typing.Optional[builtins.str] = None,
             uri: typing.Optional[builtins.str] = None,
         ) -> None:
             '''The URIs for function resources.
 
+            :param last_modified: The time at which Glue recorded the resource as last modified in Amazon S3 for a Lake Formation governed function.
             :param resource_type: The type of the resource.
             :param uri: The URI for accessing the resource.
 
@@ -31178,19 +31219,32 @@ class CfnUserDefinedFunction(
                 from aws_cdk import aws_glue as glue
                 
                 resource_uri_property = glue.CfnUserDefinedFunction.ResourceUriProperty(
+                    last_modified="lastModified",
                     resource_type="resourceType",
                     uri="uri"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__5f472feae7ced5243178a3c59a99e0b63b4c509b6e9723dee5bbd91ea44d860b)
+                check_type(argname="argument last_modified", value=last_modified, expected_type=type_hints["last_modified"])
                 check_type(argname="argument resource_type", value=resource_type, expected_type=type_hints["resource_type"])
                 check_type(argname="argument uri", value=uri, expected_type=type_hints["uri"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if last_modified is not None:
+                self._values["last_modified"] = last_modified
             if resource_type is not None:
                 self._values["resource_type"] = resource_type
             if uri is not None:
                 self._values["uri"] = uri
+
+        @builtins.property
+        def last_modified(self) -> typing.Optional[builtins.str]:
+            '''The time at which Glue recorded the resource as last modified in Amazon S3 for a Lake Formation governed function.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-glue-userdefinedfunction-resourceuri.html#cfn-glue-userdefinedfunction-resourceuri-lastmodified
+            '''
+            result = self._values.get("last_modified")
+            return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
         def resource_type(self) -> typing.Optional[builtins.str]:
@@ -31228,8 +31282,10 @@ class CfnUserDefinedFunction(
     name_mapping={
         "database_name": "databaseName",
         "function_name": "functionName",
+        "artifact_location": "artifactLocation",
         "class_name": "className",
         "function_type": "functionType",
+        "governance_mode": "governanceMode",
         "owner_name": "ownerName",
         "owner_type": "ownerType",
         "resource_uris": "resourceUris",
@@ -31241,8 +31297,10 @@ class CfnUserDefinedFunctionProps:
         *,
         database_name: builtins.str,
         function_name: builtins.str,
+        artifact_location: typing.Optional[builtins.str] = None,
         class_name: typing.Optional[builtins.str] = None,
         function_type: typing.Optional[builtins.str] = None,
+        governance_mode: typing.Optional[builtins.str] = None,
         owner_name: typing.Optional[builtins.str] = None,
         owner_type: typing.Optional[builtins.str] = None,
         resource_uris: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserDefinedFunction.ResourceUriProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -31251,8 +31309,10 @@ class CfnUserDefinedFunctionProps:
 
         :param database_name: The name of the catalog database in which the function is located.
         :param function_name: The name of the function.
+        :param artifact_location: The registered Amazon S3 location that contains the function artifacts. Required when GovernanceMode is LAKE_FORMATION.
         :param class_name: The Java class that contains the function code.
         :param function_type: The type of the function.
+        :param governance_mode: How access to the function is governed. The mode cannot be changed after creation.
         :param owner_name: The owner of the function.
         :param owner_type: The owner type.
         :param resource_uris: The resource URIs for the function.
@@ -31271,11 +31331,14 @@ class CfnUserDefinedFunctionProps:
                 function_name="functionName",
             
                 # the properties below are optional
+                artifact_location="artifactLocation",
                 class_name="className",
                 function_type="functionType",
+                governance_mode="governanceMode",
                 owner_name="ownerName",
                 owner_type="ownerType",
                 resource_uris=[glue.CfnUserDefinedFunction.ResourceUriProperty(
+                    last_modified="lastModified",
                     resource_type="resourceType",
                     uri="uri"
                 )]
@@ -31285,8 +31348,10 @@ class CfnUserDefinedFunctionProps:
             type_hints = cached_type_hints(_typecheckingstub__5eb0d302ba4f0db2c208b32144558285549261a4c2339ed0dbea8bf1b8b3a40c)
             check_type(argname="argument database_name", value=database_name, expected_type=type_hints["database_name"])
             check_type(argname="argument function_name", value=function_name, expected_type=type_hints["function_name"])
+            check_type(argname="argument artifact_location", value=artifact_location, expected_type=type_hints["artifact_location"])
             check_type(argname="argument class_name", value=class_name, expected_type=type_hints["class_name"])
             check_type(argname="argument function_type", value=function_type, expected_type=type_hints["function_type"])
+            check_type(argname="argument governance_mode", value=governance_mode, expected_type=type_hints["governance_mode"])
             check_type(argname="argument owner_name", value=owner_name, expected_type=type_hints["owner_name"])
             check_type(argname="argument owner_type", value=owner_type, expected_type=type_hints["owner_type"])
             check_type(argname="argument resource_uris", value=resource_uris, expected_type=type_hints["resource_uris"])
@@ -31294,10 +31359,14 @@ class CfnUserDefinedFunctionProps:
             "database_name": database_name,
             "function_name": function_name,
         }
+        if artifact_location is not None:
+            self._values["artifact_location"] = artifact_location
         if class_name is not None:
             self._values["class_name"] = class_name
         if function_type is not None:
             self._values["function_type"] = function_type
+        if governance_mode is not None:
+            self._values["governance_mode"] = governance_mode
         if owner_name is not None:
             self._values["owner_name"] = owner_name
         if owner_type is not None:
@@ -31326,6 +31395,17 @@ class CfnUserDefinedFunctionProps:
         return typing.cast(builtins.str, result)
 
     @builtins.property
+    def artifact_location(self) -> typing.Optional[builtins.str]:
+        '''The registered Amazon S3 location that contains the function artifacts.
+
+        Required when GovernanceMode is LAKE_FORMATION.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-glue-userdefinedfunction.html#cfn-glue-userdefinedfunction-artifactlocation
+        '''
+        result = self._values.get("artifact_location")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
     def class_name(self) -> typing.Optional[builtins.str]:
         '''The Java class that contains the function code.
 
@@ -31341,6 +31421,17 @@ class CfnUserDefinedFunctionProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-glue-userdefinedfunction.html#cfn-glue-userdefinedfunction-functiontype
         '''
         result = self._values.get("function_type")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def governance_mode(self) -> typing.Optional[builtins.str]:
+        '''How access to the function is governed.
+
+        The mode cannot be changed after creation.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-glue-userdefinedfunction.html#cfn-glue-userdefinedfunction-governancemode
+        '''
+        result = self._values.get("governance_mode")
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
@@ -51934,7 +52025,7 @@ def _typecheckingstub__dcc35d30290862fcf9bbf9101ec74c4db7de496f0dbe8fc12ebe49af2
 def _typecheckingstub__881361108a2739e2aeb5ac99ba8f5a3a3c75b402888c6817bdf3a105f573e278(
     *,
     fields: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnTable.IcebergStructFieldProperty, typing.Dict[builtins.str, typing.Any]]]]],
-    identifier_field_ids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    identifier_field_ids: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     schema_id: typing.Optional[jsii.Number] = None,
     type: typing.Optional[builtins.str] = None,
 ) -> None:
@@ -52509,8 +52600,10 @@ def _typecheckingstub__e8e8c0196d1d94e274ce69424ecb5792ba9737d7a805131e7c40b1a43
     *,
     database_name: builtins.str,
     function_name: builtins.str,
+    artifact_location: typing.Optional[builtins.str] = None,
     class_name: typing.Optional[builtins.str] = None,
     function_type: typing.Optional[builtins.str] = None,
+    governance_mode: typing.Optional[builtins.str] = None,
     owner_name: typing.Optional[builtins.str] = None,
     owner_type: typing.Optional[builtins.str] = None,
     resource_uris: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserDefinedFunction.ResourceUriProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -52554,6 +52647,12 @@ def _typecheckingstub__65bb5fb1a5db053c96401f96a01dfcf39cc09f4431a82def5d9b994c9
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__e8855326b7dd4b052b926f5f9f9fca6c99fbcc57cfdd62e2b5c9623913a5dc12(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__aa24bf51d2fb3c691ec744a13f6c1b12831f243fb50ea20d47f4bbf1d91cc410(
     value: typing.Optional[builtins.str],
 ) -> None:
@@ -52561,6 +52660,12 @@ def _typecheckingstub__aa24bf51d2fb3c691ec744a13f6c1b12831f243fb50ea20d47f4bbf1d
     pass
 
 def _typecheckingstub__c2f94d57cb09d1eb4815fe8bc789d69376d9f31fe997aa0679175448cc97cc51(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__66f05c2df017764acf73707c8dcddb8d24a0e3a5972dccbda032d6255f819b6b(
     value: typing.Optional[builtins.str],
 ) -> None:
     """Type checking stubs"""
@@ -52586,6 +52691,7 @@ def _typecheckingstub__cdd433596d19e343b7610c045c8bee59d35450e2e6ead0ce12cc26080
 
 def _typecheckingstub__5f472feae7ced5243178a3c59a99e0b63b4c509b6e9723dee5bbd91ea44d860b(
     *,
+    last_modified: typing.Optional[builtins.str] = None,
     resource_type: typing.Optional[builtins.str] = None,
     uri: typing.Optional[builtins.str] = None,
 ) -> None:
@@ -52596,8 +52702,10 @@ def _typecheckingstub__5eb0d302ba4f0db2c208b32144558285549261a4c2339ed0dbea8bf1b
     *,
     database_name: builtins.str,
     function_name: builtins.str,
+    artifact_location: typing.Optional[builtins.str] = None,
     class_name: typing.Optional[builtins.str] = None,
     function_type: typing.Optional[builtins.str] = None,
+    governance_mode: typing.Optional[builtins.str] = None,
     owner_name: typing.Optional[builtins.str] = None,
     owner_type: typing.Optional[builtins.str] = None,
     resource_uris: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserDefinedFunction.ResourceUriProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,

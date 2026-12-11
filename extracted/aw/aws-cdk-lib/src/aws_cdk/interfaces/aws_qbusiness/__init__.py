@@ -287,18 +287,12 @@ class IApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         ...
 
 
@@ -306,20 +300,14 @@ class _IApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_qbusiness.IApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         return typing.cast("ApplicationReference", jsii.get(self, "applicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -332,18 +320,12 @@ class IDataAccessorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataAccessor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataAccessor.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataAccessorRef")
     def data_accessor_ref(self) -> "DataAccessorReference":
-        '''(experimental) A reference to a DataAccessor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataAccessor resource.'''
         ...
 
 
@@ -351,20 +333,14 @@ class _IDataAccessorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataAccessor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataAccessor.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_qbusiness.IDataAccessorRef"
 
     @builtins.property
     @jsii.member(jsii_name="dataAccessorRef")
     def data_accessor_ref(self) -> "DataAccessorReference":
-        '''(experimental) A reference to a DataAccessor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataAccessor resource.'''
         return typing.cast("DataAccessorReference", jsii.get(self, "dataAccessorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -377,18 +353,12 @@ class IDataSourceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataSource.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataSourceRef")
     def data_source_ref(self) -> "DataSourceReference":
-        '''(experimental) A reference to a DataSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataSource resource.'''
         ...
 
 
@@ -396,20 +366,14 @@ class _IDataSourceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataSource.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_qbusiness.IDataSourceRef"
 
     @builtins.property
     @jsii.member(jsii_name="dataSourceRef")
     def data_source_ref(self) -> "DataSourceReference":
-        '''(experimental) A reference to a DataSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataSource resource.'''
         return typing.cast("DataSourceReference", jsii.get(self, "dataSourceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -422,18 +386,12 @@ class IIndexRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Index.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Index.'''
 
     @builtins.property
     @jsii.member(jsii_name="indexRef")
     def index_ref(self) -> "IndexReference":
-        '''(experimental) A reference to a Index resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Index resource.'''
         ...
 
 
@@ -441,20 +399,14 @@ class _IIndexRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Index.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Index.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_qbusiness.IIndexRef"
 
     @builtins.property
     @jsii.member(jsii_name="indexRef")
     def index_ref(self) -> "IndexReference":
-        '''(experimental) A reference to a Index resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Index resource.'''
         return typing.cast("IndexReference", jsii.get(self, "indexRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -467,18 +419,12 @@ class IPermissionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Permission.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Permission.'''
 
     @builtins.property
     @jsii.member(jsii_name="permissionRef")
     def permission_ref(self) -> "PermissionReference":
-        '''(experimental) A reference to a Permission resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Permission resource.'''
         ...
 
 
@@ -486,20 +432,14 @@ class _IPermissionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Permission.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Permission.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_qbusiness.IPermissionRef"
 
     @builtins.property
     @jsii.member(jsii_name="permissionRef")
     def permission_ref(self) -> "PermissionReference":
-        '''(experimental) A reference to a Permission resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Permission resource.'''
         return typing.cast("PermissionReference", jsii.get(self, "permissionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -512,18 +452,12 @@ class IPluginRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Plugin.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Plugin.'''
 
     @builtins.property
     @jsii.member(jsii_name="pluginRef")
     def plugin_ref(self) -> "PluginReference":
-        '''(experimental) A reference to a Plugin resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Plugin resource.'''
         ...
 
 
@@ -531,20 +465,14 @@ class _IPluginRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Plugin.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Plugin.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_qbusiness.IPluginRef"
 
     @builtins.property
     @jsii.member(jsii_name="pluginRef")
     def plugin_ref(self) -> "PluginReference":
-        '''(experimental) A reference to a Plugin resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Plugin resource.'''
         return typing.cast("PluginReference", jsii.get(self, "pluginRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -557,18 +485,12 @@ class IRetrieverRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Retriever.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Retriever.'''
 
     @builtins.property
     @jsii.member(jsii_name="retrieverRef")
     def retriever_ref(self) -> "RetrieverReference":
-        '''(experimental) A reference to a Retriever resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Retriever resource.'''
         ...
 
 
@@ -576,20 +498,14 @@ class _IRetrieverRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Retriever.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Retriever.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_qbusiness.IRetrieverRef"
 
     @builtins.property
     @jsii.member(jsii_name="retrieverRef")
     def retriever_ref(self) -> "RetrieverReference":
-        '''(experimental) A reference to a Retriever resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Retriever resource.'''
         return typing.cast("RetrieverReference", jsii.get(self, "retrieverRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -602,18 +518,12 @@ class IWebExperienceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebExperience.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebExperience.'''
 
     @builtins.property
     @jsii.member(jsii_name="webExperienceRef")
     def web_experience_ref(self) -> "WebExperienceReference":
-        '''(experimental) A reference to a WebExperience resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebExperience resource.'''
         ...
 
 
@@ -621,20 +531,14 @@ class _IWebExperienceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebExperience.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebExperience.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_qbusiness.IWebExperienceRef"
 
     @builtins.property
     @jsii.member(jsii_name="webExperienceRef")
     def web_experience_ref(self) -> "WebExperienceReference":
-        '''(experimental) A reference to a WebExperience resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebExperience resource.'''
         return typing.cast("WebExperienceReference", jsii.get(self, "webExperienceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

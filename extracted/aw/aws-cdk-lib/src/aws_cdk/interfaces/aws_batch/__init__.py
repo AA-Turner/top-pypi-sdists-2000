@@ -142,18 +142,12 @@ class IComputeEnvironmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ComputeEnvironment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ComputeEnvironment.'''
 
     @builtins.property
     @jsii.member(jsii_name="computeEnvironmentRef")
     def compute_environment_ref(self) -> "ComputeEnvironmentReference":
-        '''(experimental) A reference to a ComputeEnvironment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ComputeEnvironment resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IComputeEnvironmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ComputeEnvironment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ComputeEnvironment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_batch.IComputeEnvironmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="computeEnvironmentRef")
     def compute_environment_ref(self) -> "ComputeEnvironmentReference":
-        '''(experimental) A reference to a ComputeEnvironment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ComputeEnvironment resource.'''
         return typing.cast("ComputeEnvironmentReference", jsii.get(self, "computeEnvironmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IConsumableResourceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConsumableResource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConsumableResource.'''
 
     @builtins.property
     @jsii.member(jsii_name="consumableResourceRef")
     def consumable_resource_ref(self) -> "ConsumableResourceReference":
-        '''(experimental) A reference to a ConsumableResource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConsumableResource resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IConsumableResourceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConsumableResource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConsumableResource.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_batch.IConsumableResourceRef"
 
     @builtins.property
     @jsii.member(jsii_name="consumableResourceRef")
     def consumable_resource_ref(self) -> "ConsumableResourceReference":
-        '''(experimental) A reference to a ConsumableResource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConsumableResource resource.'''
         return typing.cast("ConsumableResourceReference", jsii.get(self, "consumableResourceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -232,18 +208,12 @@ class IJobDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a JobDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a JobDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="jobDefinitionRef")
     def job_definition_ref(self) -> "JobDefinitionReference":
-        '''(experimental) A reference to a JobDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a JobDefinition resource.'''
         ...
 
 
@@ -251,20 +221,14 @@ class _IJobDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a JobDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a JobDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_batch.IJobDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="jobDefinitionRef")
     def job_definition_ref(self) -> "JobDefinitionReference":
-        '''(experimental) A reference to a JobDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a JobDefinition resource.'''
         return typing.cast("JobDefinitionReference", jsii.get(self, "jobDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -277,18 +241,12 @@ class IJobQueueRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a JobQueue.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a JobQueue.'''
 
     @builtins.property
     @jsii.member(jsii_name="jobQueueRef")
     def job_queue_ref(self) -> "JobQueueReference":
-        '''(experimental) A reference to a JobQueue resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a JobQueue resource.'''
         ...
 
 
@@ -296,20 +254,14 @@ class _IJobQueueRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a JobQueue.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a JobQueue.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_batch.IJobQueueRef"
 
     @builtins.property
     @jsii.member(jsii_name="jobQueueRef")
     def job_queue_ref(self) -> "JobQueueReference":
-        '''(experimental) A reference to a JobQueue resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a JobQueue resource.'''
         return typing.cast("JobQueueReference", jsii.get(self, "jobQueueRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -322,18 +274,12 @@ class IQuotaShareRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QuotaShare.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QuotaShare.'''
 
     @builtins.property
     @jsii.member(jsii_name="quotaShareRef")
     def quota_share_ref(self) -> "QuotaShareReference":
-        '''(experimental) A reference to a QuotaShare resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QuotaShare resource.'''
         ...
 
 
@@ -341,20 +287,14 @@ class _IQuotaShareRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QuotaShare.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QuotaShare.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_batch.IQuotaShareRef"
 
     @builtins.property
     @jsii.member(jsii_name="quotaShareRef")
     def quota_share_ref(self) -> "QuotaShareReference":
-        '''(experimental) A reference to a QuotaShare resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QuotaShare resource.'''
         return typing.cast("QuotaShareReference", jsii.get(self, "quotaShareRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -367,18 +307,12 @@ class ISchedulingPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SchedulingPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SchedulingPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="schedulingPolicyRef")
     def scheduling_policy_ref(self) -> "SchedulingPolicyReference":
-        '''(experimental) A reference to a SchedulingPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SchedulingPolicy resource.'''
         ...
 
 
@@ -386,20 +320,14 @@ class _ISchedulingPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SchedulingPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SchedulingPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_batch.ISchedulingPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="schedulingPolicyRef")
     def scheduling_policy_ref(self) -> "SchedulingPolicyReference":
-        '''(experimental) A reference to a SchedulingPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SchedulingPolicy resource.'''
         return typing.cast("SchedulingPolicyReference", jsii.get(self, "schedulingPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -412,18 +340,12 @@ class IServiceEnvironmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceEnvironment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceEnvironment.'''
 
     @builtins.property
     @jsii.member(jsii_name="serviceEnvironmentRef")
     def service_environment_ref(self) -> "ServiceEnvironmentReference":
-        '''(experimental) A reference to a ServiceEnvironment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceEnvironment resource.'''
         ...
 
 
@@ -431,20 +353,14 @@ class _IServiceEnvironmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceEnvironment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceEnvironment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_batch.IServiceEnvironmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="serviceEnvironmentRef")
     def service_environment_ref(self) -> "ServiceEnvironmentReference":
-        '''(experimental) A reference to a ServiceEnvironment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceEnvironment resource.'''
         return typing.cast("ServiceEnvironmentReference", jsii.get(self, "serviceEnvironmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

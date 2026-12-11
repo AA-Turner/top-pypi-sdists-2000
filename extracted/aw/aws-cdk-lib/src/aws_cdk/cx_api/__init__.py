@@ -995,13 +995,12 @@ class CloudArtifact(
 
     Example::
 
-        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties, BootstrapRole
+        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties
         # The code below shows an example of how to instantiate this type.
         # The values are placeholders you should change.
         from aws_cdk import cloud_assembly_schema
         from aws_cdk import cx_api
         
-        # assume_role_additional_options: Any
         # cloud_assembly: cx_api.CloudAssembly
         
         cloud_artifact = cx_api.CloudArtifact.from_manifest(cloud_assembly, "MyCloudArtifact",
@@ -1017,44 +1016,16 @@ class CloudArtifact(
                     type="type",
         
                     # the properties below are optional
-                    data="data",
+                    data=False,
                     trace=["trace"]
                 )]
             },
             properties=AwsCloudFormationStackProperties(
-                template_file="templateFile",
+                file="file",
         
                 # the properties below are optional
-                assume_role_additional_options={
-                    "assume_role_additional_options_key": assume_role_additional_options
-                },
-                assume_role_arn="assumeRoleArn",
-                assume_role_external_id="assumeRoleExternalId",
                 bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                cloud_formation_execution_role_arn="cloudFormationExecutionRoleArn",
-                lookup_role=BootstrapRole(
-                    arn="arn",
-        
-                    # the properties below are optional
-                    assume_role_additional_options={
-                        "assume_role_additional_options_key": assume_role_additional_options
-                    },
-                    assume_role_external_id="assumeRoleExternalId",
-                    bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                    requires_bootstrap_stack_version=123
-                ),
-                notification_arns=["notificationArns"],
-                parameters={
-                    "parameters_key": "parameters"
-                },
-                requires_bootstrap_stack_version=123,
-                stack_name="stackName",
-                stack_template_asset_object_url="stackTemplateAssetObjectUrl",
-                tags={
-                    "tags_key": "tags"
-                },
-                termination_protection=False,
-                validate_on_synth=False
+                requires_bootstrap_stack_version=123
             )
         )
     '''
@@ -1070,7 +1041,7 @@ class CloudArtifact(
         display_name: typing.Optional[builtins.str] = None,
         environment: typing.Optional[builtins.str] = None,
         metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union["_cloud_assembly_schema_6576227e.MetadataEntry", typing.Dict[builtins.str, typing.Any]]]]] = None,
-        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
+        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''
         :param assembly: -
@@ -1112,7 +1083,7 @@ class CloudArtifact(
         display_name: typing.Optional[builtins.str] = None,
         environment: typing.Optional[builtins.str] = None,
         metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union["_cloud_assembly_schema_6576227e.MetadataEntry", typing.Dict[builtins.str, typing.Any]]]]] = None,
-        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
+        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> typing.Optional["CloudArtifact"]:
         '''Returns a subclass of ``CloudArtifact`` based on the artifact type defined in the artifact manifest.
 
@@ -1506,7 +1477,7 @@ class CloudAssemblyBuilder(
         display_name: typing.Optional[builtins.str] = None,
         environment: typing.Optional[builtins.str] = None,
         metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union["_cloud_assembly_schema_6576227e.MetadataEntry", typing.Dict[builtins.str, typing.Any]]]]] = None,
-        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
+        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Adds an artifact into the cloud assembly.
 
@@ -1539,7 +1510,7 @@ class CloudAssemblyBuilder(
         self,
         *,
         key: builtins.str,
-        props: typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AmiContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AvailabilityZonesContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.HostedZoneContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.SSMParameterContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.VpcContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.EndpointServiceAvailabilityZonesContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.LoadBalancerContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.LoadBalancerListenerContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.SecurityGroupContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.KeyContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.CcApiContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.PluginContextQuery", typing.Dict[builtins.str, typing.Any]]],
+        props: typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AmiContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AvailabilityZonesContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.CcApiContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.EndpointServiceAvailabilityZonesContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.HostedZoneContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.KeyContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.LoadBalancerContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.LoadBalancerListenerContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.PluginContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.SSMParameterContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.SecurityGroupContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.VpcContextQuery", typing.Dict[builtins.str, typing.Any]]],
         provider: "_cloud_assembly_schema_6576227e.ContextProvider",
     ) -> None:
         '''Reports that some context is missing in order for this cloud assembly to be fully synthesized.
@@ -1678,13 +1649,12 @@ class CloudFormationStackArtifact(
 
     Example::
 
-        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties, BootstrapRole
+        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties
         # The code below shows an example of how to instantiate this type.
         # The values are placeholders you should change.
         from aws_cdk import cloud_assembly_schema
         from aws_cdk import cx_api
         
-        # assume_role_additional_options: Any
         # cloud_assembly: cx_api.CloudAssembly
         
         cloud_formation_stack_artifact = cx_api.CloudFormationStackArtifact(cloud_assembly, "artifactId",
@@ -1700,44 +1670,16 @@ class CloudFormationStackArtifact(
                     type="type",
         
                     # the properties below are optional
-                    data="data",
+                    data=False,
                     trace=["trace"]
                 )]
             },
             properties=AwsCloudFormationStackProperties(
-                template_file="templateFile",
+                file="file",
         
                 # the properties below are optional
-                assume_role_additional_options={
-                    "assume_role_additional_options_key": assume_role_additional_options
-                },
-                assume_role_arn="assumeRoleArn",
-                assume_role_external_id="assumeRoleExternalId",
                 bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                cloud_formation_execution_role_arn="cloudFormationExecutionRoleArn",
-                lookup_role=BootstrapRole(
-                    arn="arn",
-        
-                    # the properties below are optional
-                    assume_role_additional_options={
-                        "assume_role_additional_options_key": assume_role_additional_options
-                    },
-                    assume_role_external_id="assumeRoleExternalId",
-                    bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                    requires_bootstrap_stack_version=123
-                ),
-                notification_arns=["notificationArns"],
-                parameters={
-                    "parameters_key": "parameters"
-                },
-                requires_bootstrap_stack_version=123,
-                stack_name="stackName",
-                stack_template_asset_object_url="stackTemplateAssetObjectUrl",
-                tags={
-                    "tags_key": "tags"
-                },
-                termination_protection=False,
-                validate_on_synth=False
+                requires_bootstrap_stack_version=123
             )
         )
     '''
@@ -1753,7 +1695,7 @@ class CloudFormationStackArtifact(
         display_name: typing.Optional[builtins.str] = None,
         environment: typing.Optional[builtins.str] = None,
         metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union["_cloud_assembly_schema_6576227e.MetadataEntry", typing.Dict[builtins.str, typing.Any]]]]] = None,
-        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
+        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''
         :param assembly: -
@@ -1812,9 +1754,9 @@ class CloudFormationStackArtifact(
     @jsii.member(jsii_name="assets")
     def assets(
         self,
-    ) -> typing.List[typing.Union["_cloud_assembly_schema_6576227e.FileAssetMetadataEntry", "_cloud_assembly_schema_6576227e.ContainerImageAssetMetadataEntry"]]:
+    ) -> typing.List[typing.Union["_cloud_assembly_schema_6576227e.ContainerImageAssetMetadataEntry", "_cloud_assembly_schema_6576227e.FileAssetMetadataEntry"]]:
         '''Any assets associated with this stack.'''
-        return typing.cast(typing.List[typing.Union["_cloud_assembly_schema_6576227e.FileAssetMetadataEntry", "_cloud_assembly_schema_6576227e.ContainerImageAssetMetadataEntry"]], jsii.get(self, "assets"))
+        return typing.cast(typing.List[typing.Union["_cloud_assembly_schema_6576227e.ContainerImageAssetMetadataEntry", "_cloud_assembly_schema_6576227e.FileAssetMetadataEntry"]], jsii.get(self, "assets"))
 
     @builtins.property
     @jsii.member(jsii_name="displayName")
@@ -2827,7 +2769,7 @@ class MetadataEntryResult(_cloud_assembly_schema_6576227e.MetadataEntry):
         self,
         *,
         type: builtins.str,
-        data: typing.Optional[typing.Union[builtins.str, jsii.Number, builtins.bool, typing.Union["_cloud_assembly_schema_6576227e.FileAssetMetadataEntry", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.ContainerImageAssetMetadataEntry", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.PropertyMutationMetadataEntry", typing.Dict[builtins.str, typing.Any]], typing.Sequence[typing.Union[builtins.str, typing.Union["_cloud_assembly_schema_6576227e.Tag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        data: typing.Optional[typing.Union[builtins.bool, jsii.Number, builtins.str, typing.Union["_cloud_assembly_schema_6576227e.ContainerImageAssetMetadataEntry", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FileAssetMetadataEntry", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.PropertyMutationMetadataEntry", typing.Dict[builtins.str, typing.Any]], typing.Sequence[typing.Union[builtins.str, typing.Union["_cloud_assembly_schema_6576227e.Tag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         trace: typing.Optional[typing.Sequence[builtins.str]] = None,
         path: builtins.str,
     ) -> None:
@@ -2853,7 +2795,7 @@ class MetadataEntryResult(_cloud_assembly_schema_6576227e.MetadataEntry):
                 type="type",
             
                 # the properties below are optional
-                data="data",
+                data=False,
                 trace=["trace"]
             )
         '''
@@ -2882,13 +2824,13 @@ class MetadataEntryResult(_cloud_assembly_schema_6576227e.MetadataEntry):
     @builtins.property
     def data(
         self,
-    ) -> typing.Optional[typing.Union[builtins.str, jsii.Number, builtins.bool, "_cloud_assembly_schema_6576227e.FileAssetMetadataEntry", "_cloud_assembly_schema_6576227e.ContainerImageAssetMetadataEntry", "_cloud_assembly_schema_6576227e.PropertyMutationMetadataEntry", typing.List[typing.Union[builtins.str, "_cloud_assembly_schema_6576227e.Tag"]]]]:
+    ) -> typing.Optional[typing.Union[builtins.bool, jsii.Number, builtins.str, "_cloud_assembly_schema_6576227e.ContainerImageAssetMetadataEntry", "_cloud_assembly_schema_6576227e.FileAssetMetadataEntry", "_cloud_assembly_schema_6576227e.PropertyMutationMetadataEntry", typing.List[typing.Union[builtins.str, "_cloud_assembly_schema_6576227e.Tag"]]]]:
         '''The data.
 
         :default: - no data.
         '''
         result = self._values.get("data")
-        return typing.cast(typing.Optional[typing.Union[builtins.str, jsii.Number, builtins.bool, "_cloud_assembly_schema_6576227e.FileAssetMetadataEntry", "_cloud_assembly_schema_6576227e.ContainerImageAssetMetadataEntry", "_cloud_assembly_schema_6576227e.PropertyMutationMetadataEntry", typing.List[typing.Union[builtins.str, "_cloud_assembly_schema_6576227e.Tag"]]]], result)
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, jsii.Number, builtins.str, "_cloud_assembly_schema_6576227e.ContainerImageAssetMetadataEntry", "_cloud_assembly_schema_6576227e.FileAssetMetadataEntry", "_cloud_assembly_schema_6576227e.PropertyMutationMetadataEntry", typing.List[typing.Union[builtins.str, "_cloud_assembly_schema_6576227e.Tag"]]]], result)
 
     @builtins.property
     def trace(self) -> typing.Optional[typing.List[builtins.str]]:
@@ -2932,13 +2874,12 @@ class NestedCloudAssemblyArtifact(
 
     Example::
 
-        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties, BootstrapRole
+        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties
         # The code below shows an example of how to instantiate this type.
         # The values are placeholders you should change.
         from aws_cdk import cloud_assembly_schema
         from aws_cdk import cx_api
         
-        # assume_role_additional_options: Any
         # cloud_assembly: cx_api.CloudAssembly
         
         nested_cloud_assembly_artifact = cx_api.NestedCloudAssemblyArtifact(cloud_assembly, "name",
@@ -2954,44 +2895,16 @@ class NestedCloudAssemblyArtifact(
                     type="type",
         
                     # the properties below are optional
-                    data="data",
+                    data=False,
                     trace=["trace"]
                 )]
             },
             properties=AwsCloudFormationStackProperties(
-                template_file="templateFile",
+                file="file",
         
                 # the properties below are optional
-                assume_role_additional_options={
-                    "assume_role_additional_options_key": assume_role_additional_options
-                },
-                assume_role_arn="assumeRoleArn",
-                assume_role_external_id="assumeRoleExternalId",
                 bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                cloud_formation_execution_role_arn="cloudFormationExecutionRoleArn",
-                lookup_role=BootstrapRole(
-                    arn="arn",
-        
-                    # the properties below are optional
-                    assume_role_additional_options={
-                        "assume_role_additional_options_key": assume_role_additional_options
-                    },
-                    assume_role_external_id="assumeRoleExternalId",
-                    bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                    requires_bootstrap_stack_version=123
-                ),
-                notification_arns=["notificationArns"],
-                parameters={
-                    "parameters_key": "parameters"
-                },
-                requires_bootstrap_stack_version=123,
-                stack_name="stackName",
-                stack_template_asset_object_url="stackTemplateAssetObjectUrl",
-                tags={
-                    "tags_key": "tags"
-                },
-                termination_protection=False,
-                validate_on_synth=False
+                requires_bootstrap_stack_version=123
             )
         )
     '''
@@ -3007,7 +2920,7 @@ class NestedCloudAssemblyArtifact(
         display_name: typing.Optional[builtins.str] = None,
         environment: typing.Optional[builtins.str] = None,
         metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union["_cloud_assembly_schema_6576227e.MetadataEntry", typing.Dict[builtins.str, typing.Any]]]]] = None,
-        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
+        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''
         :param assembly: -
@@ -3203,7 +3116,7 @@ class SynthesisMessage:
                     type="type",
             
                     # the properties below are optional
-                    data="data",
+                    data=False,
                     trace=["trace"]
                 ),
                 id="id",
@@ -3294,13 +3207,12 @@ class TreeCloudArtifact(
 
     Example::
 
-        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties, BootstrapRole
+        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties
         # The code below shows an example of how to instantiate this type.
         # The values are placeholders you should change.
         from aws_cdk import cloud_assembly_schema
         from aws_cdk import cx_api
         
-        # assume_role_additional_options: Any
         # cloud_assembly: cx_api.CloudAssembly
         
         tree_cloud_artifact = cx_api.TreeCloudArtifact(cloud_assembly, "name",
@@ -3316,44 +3228,16 @@ class TreeCloudArtifact(
                     type="type",
         
                     # the properties below are optional
-                    data="data",
+                    data=False,
                     trace=["trace"]
                 )]
             },
             properties=AwsCloudFormationStackProperties(
-                template_file="templateFile",
+                file="file",
         
                 # the properties below are optional
-                assume_role_additional_options={
-                    "assume_role_additional_options_key": assume_role_additional_options
-                },
-                assume_role_arn="assumeRoleArn",
-                assume_role_external_id="assumeRoleExternalId",
                 bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                cloud_formation_execution_role_arn="cloudFormationExecutionRoleArn",
-                lookup_role=BootstrapRole(
-                    arn="arn",
-        
-                    # the properties below are optional
-                    assume_role_additional_options={
-                        "assume_role_additional_options_key": assume_role_additional_options
-                    },
-                    assume_role_external_id="assumeRoleExternalId",
-                    bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                    requires_bootstrap_stack_version=123
-                ),
-                notification_arns=["notificationArns"],
-                parameters={
-                    "parameters_key": "parameters"
-                },
-                requires_bootstrap_stack_version=123,
-                stack_name="stackName",
-                stack_template_asset_object_url="stackTemplateAssetObjectUrl",
-                tags={
-                    "tags_key": "tags"
-                },
-                termination_protection=False,
-                validate_on_synth=False
+                requires_bootstrap_stack_version=123
             )
         )
     '''
@@ -3369,7 +3253,7 @@ class TreeCloudArtifact(
         display_name: typing.Optional[builtins.str] = None,
         environment: typing.Optional[builtins.str] = None,
         metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union["_cloud_assembly_schema_6576227e.MetadataEntry", typing.Dict[builtins.str, typing.Any]]]]] = None,
-        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
+        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''
         :param assembly: -
@@ -4035,13 +3919,12 @@ class AssetManifestArtifact(
 
     Example::
 
-        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties, BootstrapRole
+        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties
         # The code below shows an example of how to instantiate this type.
         # The values are placeholders you should change.
         from aws_cdk import cloud_assembly_schema
         from aws_cdk import cx_api
         
-        # assume_role_additional_options: Any
         # cloud_assembly: cx_api.CloudAssembly
         
         asset_manifest_artifact = cx_api.AssetManifestArtifact(cloud_assembly, "name",
@@ -4057,44 +3940,16 @@ class AssetManifestArtifact(
                     type="type",
         
                     # the properties below are optional
-                    data="data",
+                    data=False,
                     trace=["trace"]
                 )]
             },
             properties=AwsCloudFormationStackProperties(
-                template_file="templateFile",
+                file="file",
         
                 # the properties below are optional
-                assume_role_additional_options={
-                    "assume_role_additional_options_key": assume_role_additional_options
-                },
-                assume_role_arn="assumeRoleArn",
-                assume_role_external_id="assumeRoleExternalId",
                 bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                cloud_formation_execution_role_arn="cloudFormationExecutionRoleArn",
-                lookup_role=BootstrapRole(
-                    arn="arn",
-        
-                    # the properties below are optional
-                    assume_role_additional_options={
-                        "assume_role_additional_options_key": assume_role_additional_options
-                    },
-                    assume_role_external_id="assumeRoleExternalId",
-                    bootstrap_stack_version_ssm_parameter="bootstrapStackVersionSsmParameter",
-                    requires_bootstrap_stack_version=123
-                ),
-                notification_arns=["notificationArns"],
-                parameters={
-                    "parameters_key": "parameters"
-                },
-                requires_bootstrap_stack_version=123,
-                stack_name="stackName",
-                stack_template_asset_object_url="stackTemplateAssetObjectUrl",
-                tags={
-                    "tags_key": "tags"
-                },
-                termination_protection=False,
-                validate_on_synth=False
+                requires_bootstrap_stack_version=123
             )
         )
     '''
@@ -4110,7 +3965,7 @@ class AssetManifestArtifact(
         display_name: typing.Optional[builtins.str] = None,
         environment: typing.Optional[builtins.str] = None,
         metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union["_cloud_assembly_schema_6576227e.MetadataEntry", typing.Dict[builtins.str, typing.Any]]]]] = None,
-        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
+        properties: typing.Optional[typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AssetManifestProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.FeatureFlagReportProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.TreeArtifactProperties", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''
         :param assembly: -
@@ -4246,7 +4101,7 @@ def _typecheckingstub__25d9df0767e898e3c7d2743835aa9ce65467ceb2a717a448ad988e9d7
     display_name: typing.Optional[builtins.str] = None,
     environment: typing.Optional[builtins.str] = None,
     metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union[_cloud_assembly_schema_6576227e.MetadataEntry, typing.Dict[builtins.str, typing.Any]]]]] = None,
-    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
+    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4261,7 +4116,7 @@ def _typecheckingstub__a43b33c096c23def76559e7ae04cbbfebe9400c25a9d7ec0ac79410d9
     display_name: typing.Optional[builtins.str] = None,
     environment: typing.Optional[builtins.str] = None,
     metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union[_cloud_assembly_schema_6576227e.MetadataEntry, typing.Dict[builtins.str, typing.Any]]]]] = None,
-    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
+    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4337,7 +4192,7 @@ def _typecheckingstub__261d018bdb1dc9a71bf2eedbb2cef096556840e4a312cda97d5254271
     display_name: typing.Optional[builtins.str] = None,
     environment: typing.Optional[builtins.str] = None,
     metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union[_cloud_assembly_schema_6576227e.MetadataEntry, typing.Dict[builtins.str, typing.Any]]]]] = None,
-    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
+    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4367,7 +4222,7 @@ def _typecheckingstub__efbcfecbcc773b1f90d568df2c82e4e67168ad418a9cd97880b975d21
     display_name: typing.Optional[builtins.str] = None,
     environment: typing.Optional[builtins.str] = None,
     metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union[_cloud_assembly_schema_6576227e.MetadataEntry, typing.Dict[builtins.str, typing.Any]]]]] = None,
-    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
+    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4473,7 +4328,7 @@ def _typecheckingstub__8a91c0cb0c6c1935935039ee08853827eb62ce0b9747a7e1792fe0e44
 def _typecheckingstub__acb7cda500898c592440fb240140921316008dc94a4ac6385c5fe171bac93252(
     *,
     type: builtins.str,
-    data: typing.Optional[typing.Union[builtins.str, jsii.Number, builtins.bool, typing.Union[_cloud_assembly_schema_6576227e.FileAssetMetadataEntry, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.ContainerImageAssetMetadataEntry, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.PropertyMutationMetadataEntry, typing.Dict[builtins.str, typing.Any]], typing.Sequence[typing.Union[builtins.str, typing.Union[_cloud_assembly_schema_6576227e.Tag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    data: typing.Optional[typing.Union[builtins.bool, jsii.Number, builtins.str, typing.Union[_cloud_assembly_schema_6576227e.ContainerImageAssetMetadataEntry, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FileAssetMetadataEntry, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.PropertyMutationMetadataEntry, typing.Dict[builtins.str, typing.Any]], typing.Sequence[typing.Union[builtins.str, typing.Union[_cloud_assembly_schema_6576227e.Tag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     trace: typing.Optional[typing.Sequence[builtins.str]] = None,
     path: builtins.str,
 ) -> None:
@@ -4490,7 +4345,7 @@ def _typecheckingstub__58cd751fc0676bdece56072cebc370619182e12e08433ef6415db29d4
     display_name: typing.Optional[builtins.str] = None,
     environment: typing.Optional[builtins.str] = None,
     metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union[_cloud_assembly_schema_6576227e.MetadataEntry, typing.Dict[builtins.str, typing.Any]]]]] = None,
-    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
+    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4528,7 +4383,7 @@ def _typecheckingstub__3ac926e1ee09e8dfca43023911e9514e33e19b8a91828eab4d450a48d
     display_name: typing.Optional[builtins.str] = None,
     environment: typing.Optional[builtins.str] = None,
     metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union[_cloud_assembly_schema_6576227e.MetadataEntry, typing.Dict[builtins.str, typing.Any]]]]] = None,
-    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
+    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4590,7 +4445,7 @@ def _typecheckingstub__4d3ca09f65f0b6d82995f24fb98a9330c17865775e1a04d254348d053
     display_name: typing.Optional[builtins.str] = None,
     environment: typing.Optional[builtins.str] = None,
     metadata: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[typing.Union[_cloud_assembly_schema_6576227e.MetadataEntry, typing.Dict[builtins.str, typing.Any]]]]] = None,
-    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
+    properties: typing.Optional[typing.Union[typing.Union[_cloud_assembly_schema_6576227e.AssetManifestProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.AwsCloudFormationStackProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.FeatureFlagReportProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.NestedCloudAssemblyProperties, typing.Dict[builtins.str, typing.Any]], typing.Union[_cloud_assembly_schema_6576227e.TreeArtifactProperties, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

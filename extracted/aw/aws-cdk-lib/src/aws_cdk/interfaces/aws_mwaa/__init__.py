@@ -112,18 +112,12 @@ class IEnvironmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Environment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Environment.'''
 
     @builtins.property
     @jsii.member(jsii_name="environmentRef")
     def environment_ref(self) -> "EnvironmentReference":
-        '''(experimental) A reference to a Environment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Environment resource.'''
         ...
 
 
@@ -131,20 +125,14 @@ class _IEnvironmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Environment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Environment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mwaa.IEnvironmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="environmentRef")
     def environment_ref(self) -> "EnvironmentReference":
-        '''(experimental) A reference to a Environment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Environment resource.'''
         return typing.cast("EnvironmentReference", jsii.get(self, "environmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

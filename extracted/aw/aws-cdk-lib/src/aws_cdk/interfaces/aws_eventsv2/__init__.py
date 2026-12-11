@@ -142,18 +142,12 @@ class IEventBusRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventBus.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventBus.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventBusRef")
     def event_bus_ref(self) -> "EventBusReference":
-        '''(experimental) A reference to a EventBus resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventBus resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IEventBusRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventBus.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventBus.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_eventsv2.IEventBusRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventBusRef")
     def event_bus_ref(self) -> "EventBusReference":
-        '''(experimental) A reference to a EventBus resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventBus resource.'''
         return typing.cast("EventBusReference", jsii.get(self, "eventBusRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IEventSourceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventSource.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventSourceRef")
     def event_source_ref(self) -> "EventSourceReference":
-        '''(experimental) A reference to a EventSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventSource resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IEventSourceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventSource.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_eventsv2.IEventSourceRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventSourceRef")
     def event_source_ref(self) -> "EventSourceReference":
-        '''(experimental) A reference to a EventSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventSource resource.'''
         return typing.cast("EventSourceReference", jsii.get(self, "eventSourceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -232,18 +208,12 @@ class IResourcePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         ...
 
 
@@ -251,20 +221,14 @@ class _IResourcePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_eventsv2.IResourcePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         return typing.cast("ResourcePolicyReference", jsii.get(self, "resourcePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -277,18 +241,12 @@ class ISubscriberRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Subscriber.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Subscriber.'''
 
     @builtins.property
     @jsii.member(jsii_name="subscriberRef")
     def subscriber_ref(self) -> "SubscriberReference":
-        '''(experimental) A reference to a Subscriber resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Subscriber resource.'''
         ...
 
 
@@ -296,20 +254,14 @@ class _ISubscriberRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Subscriber.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Subscriber.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_eventsv2.ISubscriberRef"
 
     @builtins.property
     @jsii.member(jsii_name="subscriberRef")
     def subscriber_ref(self) -> "SubscriberReference":
-        '''(experimental) A reference to a Subscriber resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Subscriber resource.'''
         return typing.cast("SubscriberReference", jsii.get(self, "subscriberRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

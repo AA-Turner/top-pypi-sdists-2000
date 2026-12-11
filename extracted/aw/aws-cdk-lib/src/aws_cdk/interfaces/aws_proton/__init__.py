@@ -146,20 +146,14 @@ class IEnvironmentAccountConnectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EnvironmentAccountConnection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EnvironmentAccountConnection.'''
 
     @builtins.property
     @jsii.member(jsii_name="environmentAccountConnectionRef")
     def environment_account_connection_ref(
         self,
     ) -> "EnvironmentAccountConnectionReference":
-        '''(experimental) A reference to a EnvironmentAccountConnection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EnvironmentAccountConnection resource.'''
         ...
 
 
@@ -167,10 +161,7 @@ class _IEnvironmentAccountConnectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EnvironmentAccountConnection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EnvironmentAccountConnection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_proton.IEnvironmentAccountConnectionRef"
 
@@ -179,10 +170,7 @@ class _IEnvironmentAccountConnectionRefProxy(
     def environment_account_connection_ref(
         self,
     ) -> "EnvironmentAccountConnectionReference":
-        '''(experimental) A reference to a EnvironmentAccountConnection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EnvironmentAccountConnection resource.'''
         return typing.cast("EnvironmentAccountConnectionReference", jsii.get(self, "environmentAccountConnectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -195,18 +183,12 @@ class IEnvironmentTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EnvironmentTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EnvironmentTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="environmentTemplateRef")
     def environment_template_ref(self) -> "EnvironmentTemplateReference":
-        '''(experimental) A reference to a EnvironmentTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EnvironmentTemplate resource.'''
         ...
 
 
@@ -214,20 +196,14 @@ class _IEnvironmentTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EnvironmentTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EnvironmentTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_proton.IEnvironmentTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="environmentTemplateRef")
     def environment_template_ref(self) -> "EnvironmentTemplateReference":
-        '''(experimental) A reference to a EnvironmentTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EnvironmentTemplate resource.'''
         return typing.cast("EnvironmentTemplateReference", jsii.get(self, "environmentTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -240,18 +216,12 @@ class IServiceTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="serviceTemplateRef")
     def service_template_ref(self) -> "ServiceTemplateReference":
-        '''(experimental) A reference to a ServiceTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceTemplate resource.'''
         ...
 
 
@@ -259,20 +229,14 @@ class _IServiceTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_proton.IServiceTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="serviceTemplateRef")
     def service_template_ref(self) -> "ServiceTemplateReference":
-        '''(experimental) A reference to a ServiceTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceTemplate resource.'''
         return typing.cast("ServiceTemplateReference", jsii.get(self, "serviceTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -46,18 +46,12 @@ class ILicenseServerEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LicenseServerEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LicenseServerEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="licenseServerEndpointRef")
     def license_server_endpoint_ref(self) -> "LicenseServerEndpointReference":
-        '''(experimental) A reference to a LicenseServerEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LicenseServerEndpoint resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _ILicenseServerEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LicenseServerEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LicenseServerEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_licensemanagerusersubscriptions.ILicenseServerEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="licenseServerEndpointRef")
     def license_server_endpoint_ref(self) -> "LicenseServerEndpointReference":
-        '''(experimental) A reference to a LicenseServerEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LicenseServerEndpoint resource.'''
         return typing.cast("LicenseServerEndpointReference", jsii.get(self, "licenseServerEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -109,18 +109,12 @@ class IAccessorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Accessor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Accessor.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessorRef")
     def accessor_ref(self) -> "AccessorReference":
-        '''(experimental) A reference to a Accessor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Accessor resource.'''
         ...
 
 
@@ -128,20 +122,14 @@ class _IAccessorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Accessor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Accessor.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_managedblockchain.IAccessorRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessorRef")
     def accessor_ref(self) -> "AccessorReference":
-        '''(experimental) A reference to a Accessor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Accessor resource.'''
         return typing.cast("AccessorReference", jsii.get(self, "accessorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -154,18 +142,12 @@ class IMemberRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Member.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Member.'''
 
     @builtins.property
     @jsii.member(jsii_name="memberRef")
     def member_ref(self) -> "MemberReference":
-        '''(experimental) A reference to a Member resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Member resource.'''
         ...
 
 
@@ -173,20 +155,14 @@ class _IMemberRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Member.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Member.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_managedblockchain.IMemberRef"
 
     @builtins.property
     @jsii.member(jsii_name="memberRef")
     def member_ref(self) -> "MemberReference":
-        '''(experimental) A reference to a Member resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Member resource.'''
         return typing.cast("MemberReference", jsii.get(self, "memberRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -199,18 +175,12 @@ class INodeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Node.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Node.'''
 
     @builtins.property
     @jsii.member(jsii_name="nodeRef")
     def node_ref(self) -> "NodeReference":
-        '''(experimental) A reference to a Node resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Node resource.'''
         ...
 
 
@@ -218,20 +188,14 @@ class _INodeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Node.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Node.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_managedblockchain.INodeRef"
 
     @builtins.property
     @jsii.member(jsii_name="nodeRef")
     def node_ref(self) -> "NodeReference":
-        '''(experimental) A reference to a Node resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Node resource.'''
         return typing.cast("NodeReference", jsii.get(self, "nodeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

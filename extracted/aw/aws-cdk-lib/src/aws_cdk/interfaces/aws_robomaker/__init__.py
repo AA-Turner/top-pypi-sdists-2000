@@ -93,18 +93,12 @@ class IFleetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Fleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Fleet.'''
 
     @builtins.property
     @jsii.member(jsii_name="fleetRef")
     def fleet_ref(self) -> "FleetReference":
-        '''(experimental) A reference to a Fleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Fleet resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IFleetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Fleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Fleet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_robomaker.IFleetRef"
 
     @builtins.property
     @jsii.member(jsii_name="fleetRef")
     def fleet_ref(self) -> "FleetReference":
-        '''(experimental) A reference to a Fleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Fleet resource.'''
         return typing.cast("FleetReference", jsii.get(self, "fleetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IRobotApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RobotApplication.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RobotApplication.'''
 
     @builtins.property
     @jsii.member(jsii_name="robotApplicationRef")
     def robot_application_ref(self) -> "RobotApplicationReference":
-        '''(experimental) A reference to a RobotApplication resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RobotApplication resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IRobotApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RobotApplication.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RobotApplication.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_robomaker.IRobotApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="robotApplicationRef")
     def robot_application_ref(self) -> "RobotApplicationReference":
-        '''(experimental) A reference to a RobotApplication resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RobotApplication resource.'''
         return typing.cast("RobotApplicationReference", jsii.get(self, "robotApplicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -185,18 +161,12 @@ class IRobotApplicationVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RobotApplicationVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RobotApplicationVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="robotApplicationVersionRef")
     def robot_application_version_ref(self) -> "RobotApplicationVersionReference":
-        '''(experimental) A reference to a RobotApplicationVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RobotApplicationVersion resource.'''
         ...
 
 
@@ -204,20 +174,14 @@ class _IRobotApplicationVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RobotApplicationVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RobotApplicationVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_robomaker.IRobotApplicationVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="robotApplicationVersionRef")
     def robot_application_version_ref(self) -> "RobotApplicationVersionReference":
-        '''(experimental) A reference to a RobotApplicationVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RobotApplicationVersion resource.'''
         return typing.cast("RobotApplicationVersionReference", jsii.get(self, "robotApplicationVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -230,18 +194,12 @@ class IRobotRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Robot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Robot.'''
 
     @builtins.property
     @jsii.member(jsii_name="robotRef")
     def robot_ref(self) -> "RobotReference":
-        '''(experimental) A reference to a Robot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Robot resource.'''
         ...
 
 
@@ -249,20 +207,14 @@ class _IRobotRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Robot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Robot.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_robomaker.IRobotRef"
 
     @builtins.property
     @jsii.member(jsii_name="robotRef")
     def robot_ref(self) -> "RobotReference":
-        '''(experimental) A reference to a Robot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Robot resource.'''
         return typing.cast("RobotReference", jsii.get(self, "robotRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -277,18 +229,12 @@ class ISimulationApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SimulationApplication.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SimulationApplication.'''
 
     @builtins.property
     @jsii.member(jsii_name="simulationApplicationRef")
     def simulation_application_ref(self) -> "SimulationApplicationReference":
-        '''(experimental) A reference to a SimulationApplication resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SimulationApplication resource.'''
         ...
 
 
@@ -296,20 +242,14 @@ class _ISimulationApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SimulationApplication.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SimulationApplication.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_robomaker.ISimulationApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="simulationApplicationRef")
     def simulation_application_ref(self) -> "SimulationApplicationReference":
-        '''(experimental) A reference to a SimulationApplication resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SimulationApplication resource.'''
         return typing.cast("SimulationApplicationReference", jsii.get(self, "simulationApplicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -324,20 +264,14 @@ class ISimulationApplicationVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SimulationApplicationVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SimulationApplicationVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="simulationApplicationVersionRef")
     def simulation_application_version_ref(
         self,
     ) -> "SimulationApplicationVersionReference":
-        '''(experimental) A reference to a SimulationApplicationVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SimulationApplicationVersion resource.'''
         ...
 
 
@@ -345,10 +279,7 @@ class _ISimulationApplicationVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SimulationApplicationVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SimulationApplicationVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_robomaker.ISimulationApplicationVersionRef"
 
@@ -357,10 +288,7 @@ class _ISimulationApplicationVersionRefProxy(
     def simulation_application_version_ref(
         self,
     ) -> "SimulationApplicationVersionReference":
-        '''(experimental) A reference to a SimulationApplicationVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SimulationApplicationVersion resource.'''
         return typing.cast("SimulationApplicationVersionReference", jsii.get(self, "simulationApplicationVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

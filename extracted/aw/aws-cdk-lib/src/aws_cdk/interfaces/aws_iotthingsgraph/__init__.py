@@ -93,18 +93,12 @@ class IFlowTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FlowTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FlowTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="flowTemplateRef")
     def flow_template_ref(self) -> "FlowTemplateReference":
-        '''(experimental) A reference to a FlowTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FlowTemplate resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IFlowTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FlowTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FlowTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotthingsgraph.IFlowTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="flowTemplateRef")
     def flow_template_ref(self) -> "FlowTemplateReference":
-        '''(experimental) A reference to a FlowTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FlowTemplate resource.'''
         return typing.cast("FlowTemplateReference", jsii.get(self, "flowTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

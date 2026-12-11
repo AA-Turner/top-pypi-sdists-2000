@@ -332,6 +332,7 @@ class AndroidDeviceChannel(Channel):
         baseURL: Optional[str],
         recordVideo: Optional[channels.AndroidDeviceLaunchBrowserParamsRecordVideo],
         strictSelectors: Optional[bool],
+        locateOnlyVisible: Optional[bool],
         serviceWorkers: Optional[Literal["allow", "block"]],
         selectorEngines: Optional[Sequence[channels.SelectorEngine]],
         testIdAttributeName: Optional[str],
@@ -369,6 +370,7 @@ class AndroidDeviceChannel(Channel):
                 "baseURL": baseURL,
                 "recordVideo": recordVideo,
                 "strictSelectors": strictSelectors,
+                "locateOnlyVisible": locateOnlyVisible,
                 "serviceWorkers": serviceWorkers,
                 "selectorEngines": selectorEngines,
                 "testIdAttributeName": testIdAttributeName,
@@ -816,6 +818,7 @@ class BrowserChannel(Channel):
         baseURL: Optional[str],
         recordVideo: Optional[channels.BrowserNewContextParamsRecordVideo],
         strictSelectors: Optional[bool],
+        locateOnlyVisible: Optional[bool],
         serviceWorkers: Optional[Literal["allow", "block"]],
         selectorEngines: Optional[Sequence[channels.SelectorEngine]],
         testIdAttributeName: Optional[str],
@@ -852,6 +855,7 @@ class BrowserChannel(Channel):
                 "baseURL": baseURL,
                 "recordVideo": recordVideo,
                 "strictSelectors": strictSelectors,
+                "locateOnlyVisible": locateOnlyVisible,
                 "serviceWorkers": serviceWorkers,
                 "selectorEngines": selectorEngines,
                 "testIdAttributeName": testIdAttributeName,
@@ -894,6 +898,7 @@ class BrowserChannel(Channel):
         baseURL: Optional[str],
         recordVideo: Optional[channels.BrowserNewContextForReuseParamsRecordVideo],
         strictSelectors: Optional[bool],
+        locateOnlyVisible: Optional[bool],
         serviceWorkers: Optional[Literal["allow", "block"]],
         selectorEngines: Optional[Sequence[channels.SelectorEngine]],
         testIdAttributeName: Optional[str],
@@ -930,6 +935,7 @@ class BrowserChannel(Channel):
                 "baseURL": baseURL,
                 "recordVideo": recordVideo,
                 "strictSelectors": strictSelectors,
+                "locateOnlyVisible": locateOnlyVisible,
                 "serviceWorkers": serviceWorkers,
                 "selectorEngines": selectorEngines,
                 "testIdAttributeName": testIdAttributeName,
@@ -1107,10 +1113,14 @@ class BrowserContextChannel(Channel):
 
     def newPage(
         self,
+        background: Optional[bool],
         timeout: float = 0,
     ) -> Awaitable[channels.BrowserContextNewPageResult]:
         return self._call(
-            "newPage", {}, timeout, lambda result: {"page": result["page"]}
+            "newPage",
+            {"background": background},
+            timeout,
+            lambda result: {"page": result["page"]},
         )
 
     def registerSelectorEngine(
@@ -1804,6 +1814,7 @@ class BrowserTypeChannel(Channel):
             channels.BrowserTypeLaunchPersistentContextParamsRecordVideo
         ],
         strictSelectors: Optional[bool],
+        locateOnlyVisible: Optional[bool],
         serviceWorkers: Optional[Literal["allow", "block"]],
         selectorEngines: Optional[Sequence[channels.SelectorEngine]],
         testIdAttributeName: Optional[str],
@@ -1857,6 +1868,7 @@ class BrowserTypeChannel(Channel):
                 "baseURL": baseURL,
                 "recordVideo": recordVideo,
                 "strictSelectors": strictSelectors,
+                "locateOnlyVisible": locateOnlyVisible,
                 "serviceWorkers": serviceWorkers,
                 "selectorEngines": selectorEngines,
                 "testIdAttributeName": testIdAttributeName,
@@ -1875,8 +1887,11 @@ class BrowserTypeChannel(Channel):
         isLocal: Optional[bool],
         noDefaults: Optional[bool],
         isWebView: Optional[bool],
+        maxPageAttachTime: Optional[float],
         artifactsDir: Optional[str],
         transport: Optional[str],
+        selectorEngines: Optional[Sequence[channels.SelectorEngine]],
+        testIdAttributeName: Optional[str],
         timeout: float = 0,
     ) -> Awaitable[channels.BrowserTypeConnectOverCDPResult]:
         return self._call(
@@ -1888,26 +1903,17 @@ class BrowserTypeChannel(Channel):
                 "isLocal": isLocal,
                 "noDefaults": noDefaults,
                 "isWebView": isWebView,
+                "maxPageAttachTime": maxPageAttachTime,
                 "artifactsDir": artifactsDir,
                 "transport": transport,
+                "selectorEngines": selectorEngines,
+                "testIdAttributeName": testIdAttributeName,
             },
             timeout,
             lambda result: {
                 "browser": result["browser"],
                 "defaultContext": result.get("defaultContext"),
             },
-        )
-
-    def connectToWorker(
-        self,
-        endpoint: str,
-        timeout: float = 0,
-    ) -> Awaitable[channels.BrowserTypeConnectToWorkerResult]:
-        return self._call(
-            "connectToWorker",
-            {"endpoint": endpoint},
-            timeout,
-            lambda result: {"worker": result["worker"]},
         )
 
 
@@ -1940,6 +1946,7 @@ class ElectronChannel(Channel):
         offline: Optional[bool],
         recordVideo: Optional[channels.ElectronLaunchParamsRecordVideo],
         strictSelectors: Optional[bool],
+        locateOnlyVisible: Optional[bool],
         timezoneId: Optional[str],
         tracesDir: Optional[str],
         artifactsDir: Optional[str],
@@ -1966,6 +1973,7 @@ class ElectronChannel(Channel):
                 "offline": offline,
                 "recordVideo": recordVideo,
                 "strictSelectors": strictSelectors,
+                "locateOnlyVisible": locateOnlyVisible,
                 "timezoneId": timezoneId,
                 "tracesDir": tracesDir,
                 "artifactsDir": artifactsDir,
@@ -4655,6 +4663,7 @@ class PageChannel(Channel):
         fps: Optional[int],
         sendFrames: Optional[bool],
         record: Optional[bool],
+        format: Optional[Literal["webm", "mp4"]],
         timeout: float = 0,
     ) -> Awaitable[channels.PageScreencastStartResult]:
         return self._call(
@@ -4665,6 +4674,7 @@ class PageChannel(Channel):
                 "fps": fps,
                 "sendFrames": sendFrames,
                 "record": record,
+                "format": format,
             },
             timeout,
             lambda result: {"artifact": result.get("artifact")},
@@ -5542,13 +5552,6 @@ class TracingChannel(Channel):
 
 
 class WorkerChannel(Channel):
-    def disconnect(
-        self,
-        reason: Optional[str],
-        timeout: float = 0,
-    ) -> Awaitable[None]:
-        return self._call("disconnect", {"reason": reason}, timeout, None)
-
     def evaluateExpression(
         self,
         expression: str,

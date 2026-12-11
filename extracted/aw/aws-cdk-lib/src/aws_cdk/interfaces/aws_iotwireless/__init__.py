@@ -245,18 +245,12 @@ class IDestinationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Destination.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Destination.'''
 
     @builtins.property
     @jsii.member(jsii_name="destinationRef")
     def destination_ref(self) -> "DestinationReference":
-        '''(experimental) A reference to a Destination resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Destination resource.'''
         ...
 
 
@@ -264,20 +258,14 @@ class _IDestinationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Destination.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Destination.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotwireless.IDestinationRef"
 
     @builtins.property
     @jsii.member(jsii_name="destinationRef")
     def destination_ref(self) -> "DestinationReference":
-        '''(experimental) A reference to a Destination resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Destination resource.'''
         return typing.cast("DestinationReference", jsii.get(self, "destinationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -290,18 +278,12 @@ class IDeviceProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DeviceProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DeviceProfile.'''
 
     @builtins.property
     @jsii.member(jsii_name="deviceProfileRef")
     def device_profile_ref(self) -> "DeviceProfileReference":
-        '''(experimental) A reference to a DeviceProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DeviceProfile resource.'''
         ...
 
 
@@ -309,20 +291,14 @@ class _IDeviceProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DeviceProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DeviceProfile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotwireless.IDeviceProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="deviceProfileRef")
     def device_profile_ref(self) -> "DeviceProfileReference":
-        '''(experimental) A reference to a DeviceProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DeviceProfile resource.'''
         return typing.cast("DeviceProfileReference", jsii.get(self, "deviceProfileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -335,18 +311,12 @@ class IFuotaTaskRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FuotaTask.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FuotaTask.'''
 
     @builtins.property
     @jsii.member(jsii_name="fuotaTaskRef")
     def fuota_task_ref(self) -> "FuotaTaskReference":
-        '''(experimental) A reference to a FuotaTask resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FuotaTask resource.'''
         ...
 
 
@@ -354,20 +324,14 @@ class _IFuotaTaskRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FuotaTask.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FuotaTask.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotwireless.IFuotaTaskRef"
 
     @builtins.property
     @jsii.member(jsii_name="fuotaTaskRef")
     def fuota_task_ref(self) -> "FuotaTaskReference":
-        '''(experimental) A reference to a FuotaTask resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FuotaTask resource.'''
         return typing.cast("FuotaTaskReference", jsii.get(self, "fuotaTaskRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -380,18 +344,12 @@ class IMulticastGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MulticastGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MulticastGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="multicastGroupRef")
     def multicast_group_ref(self) -> "MulticastGroupReference":
-        '''(experimental) A reference to a MulticastGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MulticastGroup resource.'''
         ...
 
 
@@ -399,20 +357,14 @@ class _IMulticastGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MulticastGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MulticastGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotwireless.IMulticastGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="multicastGroupRef")
     def multicast_group_ref(self) -> "MulticastGroupReference":
-        '''(experimental) A reference to a MulticastGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MulticastGroup resource.'''
         return typing.cast("MulticastGroupReference", jsii.get(self, "multicastGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -427,20 +379,14 @@ class INetworkAnalyzerConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NetworkAnalyzerConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NetworkAnalyzerConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="networkAnalyzerConfigurationRef")
     def network_analyzer_configuration_ref(
         self,
     ) -> "NetworkAnalyzerConfigurationReference":
-        '''(experimental) A reference to a NetworkAnalyzerConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NetworkAnalyzerConfiguration resource.'''
         ...
 
 
@@ -448,10 +394,7 @@ class _INetworkAnalyzerConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NetworkAnalyzerConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NetworkAnalyzerConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotwireless.INetworkAnalyzerConfigurationRef"
 
@@ -460,10 +403,7 @@ class _INetworkAnalyzerConfigurationRefProxy(
     def network_analyzer_configuration_ref(
         self,
     ) -> "NetworkAnalyzerConfigurationReference":
-        '''(experimental) A reference to a NetworkAnalyzerConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NetworkAnalyzerConfiguration resource.'''
         return typing.cast("NetworkAnalyzerConfigurationReference", jsii.get(self, "networkAnalyzerConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -476,18 +416,12 @@ class IPartnerAccountRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PartnerAccount.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PartnerAccount.'''
 
     @builtins.property
     @jsii.member(jsii_name="partnerAccountRef")
     def partner_account_ref(self) -> "PartnerAccountReference":
-        '''(experimental) A reference to a PartnerAccount resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PartnerAccount resource.'''
         ...
 
 
@@ -495,20 +429,14 @@ class _IPartnerAccountRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PartnerAccount.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PartnerAccount.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotwireless.IPartnerAccountRef"
 
     @builtins.property
     @jsii.member(jsii_name="partnerAccountRef")
     def partner_account_ref(self) -> "PartnerAccountReference":
-        '''(experimental) A reference to a PartnerAccount resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PartnerAccount resource.'''
         return typing.cast("PartnerAccountReference", jsii.get(self, "partnerAccountRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -521,18 +449,12 @@ class IServiceProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceProfile.'''
 
     @builtins.property
     @jsii.member(jsii_name="serviceProfileRef")
     def service_profile_ref(self) -> "ServiceProfileReference":
-        '''(experimental) A reference to a ServiceProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceProfile resource.'''
         ...
 
 
@@ -540,20 +462,14 @@ class _IServiceProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceProfile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotwireless.IServiceProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="serviceProfileRef")
     def service_profile_ref(self) -> "ServiceProfileReference":
-        '''(experimental) A reference to a ServiceProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceProfile resource.'''
         return typing.cast("ServiceProfileReference", jsii.get(self, "serviceProfileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -566,18 +482,12 @@ class ITaskDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TaskDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TaskDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="taskDefinitionRef")
     def task_definition_ref(self) -> "TaskDefinitionReference":
-        '''(experimental) A reference to a TaskDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TaskDefinition resource.'''
         ...
 
 
@@ -585,20 +495,14 @@ class _ITaskDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TaskDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TaskDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotwireless.ITaskDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="taskDefinitionRef")
     def task_definition_ref(self) -> "TaskDefinitionReference":
-        '''(experimental) A reference to a TaskDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TaskDefinition resource.'''
         return typing.cast("TaskDefinitionReference", jsii.get(self, "taskDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -613,18 +517,12 @@ class IWirelessDeviceImportTaskRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WirelessDeviceImportTask.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WirelessDeviceImportTask.'''
 
     @builtins.property
     @jsii.member(jsii_name="wirelessDeviceImportTaskRef")
     def wireless_device_import_task_ref(self) -> "WirelessDeviceImportTaskReference":
-        '''(experimental) A reference to a WirelessDeviceImportTask resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WirelessDeviceImportTask resource.'''
         ...
 
 
@@ -632,20 +530,14 @@ class _IWirelessDeviceImportTaskRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WirelessDeviceImportTask.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WirelessDeviceImportTask.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotwireless.IWirelessDeviceImportTaskRef"
 
     @builtins.property
     @jsii.member(jsii_name="wirelessDeviceImportTaskRef")
     def wireless_device_import_task_ref(self) -> "WirelessDeviceImportTaskReference":
-        '''(experimental) A reference to a WirelessDeviceImportTask resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WirelessDeviceImportTask resource.'''
         return typing.cast("WirelessDeviceImportTaskReference", jsii.get(self, "wirelessDeviceImportTaskRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -658,18 +550,12 @@ class IWirelessDeviceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WirelessDevice.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WirelessDevice.'''
 
     @builtins.property
     @jsii.member(jsii_name="wirelessDeviceRef")
     def wireless_device_ref(self) -> "WirelessDeviceReference":
-        '''(experimental) A reference to a WirelessDevice resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WirelessDevice resource.'''
         ...
 
 
@@ -677,20 +563,14 @@ class _IWirelessDeviceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WirelessDevice.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WirelessDevice.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotwireless.IWirelessDeviceRef"
 
     @builtins.property
     @jsii.member(jsii_name="wirelessDeviceRef")
     def wireless_device_ref(self) -> "WirelessDeviceReference":
-        '''(experimental) A reference to a WirelessDevice resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WirelessDevice resource.'''
         return typing.cast("WirelessDeviceReference", jsii.get(self, "wirelessDeviceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -703,18 +583,12 @@ class IWirelessGatewayRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WirelessGateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WirelessGateway.'''
 
     @builtins.property
     @jsii.member(jsii_name="wirelessGatewayRef")
     def wireless_gateway_ref(self) -> "WirelessGatewayReference":
-        '''(experimental) A reference to a WirelessGateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WirelessGateway resource.'''
         ...
 
 
@@ -722,20 +596,14 @@ class _IWirelessGatewayRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WirelessGateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WirelessGateway.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotwireless.IWirelessGatewayRef"
 
     @builtins.property
     @jsii.member(jsii_name="wirelessGatewayRef")
     def wireless_gateway_ref(self) -> "WirelessGatewayReference":
-        '''(experimental) A reference to a WirelessGateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WirelessGateway resource.'''
         return typing.cast("WirelessGatewayReference", jsii.get(self, "wirelessGatewayRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

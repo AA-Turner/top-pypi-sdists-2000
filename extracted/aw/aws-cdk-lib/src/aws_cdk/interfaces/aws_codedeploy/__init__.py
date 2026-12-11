@@ -210,18 +210,12 @@ class IApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         ...
 
 
@@ -229,20 +223,14 @@ class _IApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codedeploy.IApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         return typing.cast("ApplicationReference", jsii.get(self, "applicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -255,18 +243,12 @@ class IDeploymentConfigRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DeploymentConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DeploymentConfig.'''
 
     @builtins.property
     @jsii.member(jsii_name="deploymentConfigRef")
     def deployment_config_ref(self) -> "DeploymentConfigReference":
-        '''(experimental) A reference to a DeploymentConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DeploymentConfig resource.'''
         ...
 
 
@@ -274,20 +256,14 @@ class _IDeploymentConfigRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DeploymentConfig.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DeploymentConfig.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codedeploy.IDeploymentConfigRef"
 
     @builtins.property
     @jsii.member(jsii_name="deploymentConfigRef")
     def deployment_config_ref(self) -> "DeploymentConfigReference":
-        '''(experimental) A reference to a DeploymentConfig resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DeploymentConfig resource.'''
         return typing.cast("DeploymentConfigReference", jsii.get(self, "deploymentConfigRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -300,18 +276,12 @@ class IDeploymentGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DeploymentGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DeploymentGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="deploymentGroupRef")
     def deployment_group_ref(self) -> "DeploymentGroupReference":
-        '''(experimental) A reference to a DeploymentGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DeploymentGroup resource.'''
         ...
 
 
@@ -319,20 +289,14 @@ class _IDeploymentGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DeploymentGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DeploymentGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codedeploy.IDeploymentGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="deploymentGroupRef")
     def deployment_group_ref(self) -> "DeploymentGroupReference":
-        '''(experimental) A reference to a DeploymentGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DeploymentGroup resource.'''
         return typing.cast("DeploymentGroupReference", jsii.get(self, "deploymentGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

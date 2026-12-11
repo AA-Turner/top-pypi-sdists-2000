@@ -93,18 +93,12 @@ class ICustomActionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomAction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomAction.'''
 
     @builtins.property
     @jsii.member(jsii_name="customActionRef")
     def custom_action_ref(self) -> "CustomActionReference":
-        '''(experimental) A reference to a CustomAction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomAction resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _ICustomActionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomAction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomAction.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_chatbot.ICustomActionRef"
 
     @builtins.property
     @jsii.member(jsii_name="customActionRef")
     def custom_action_ref(self) -> "CustomActionReference":
-        '''(experimental) A reference to a CustomAction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomAction resource.'''
         return typing.cast("CustomActionReference", jsii.get(self, "customActionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -140,20 +128,14 @@ class IMicrosoftTeamsChannelConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MicrosoftTeamsChannelConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MicrosoftTeamsChannelConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="microsoftTeamsChannelConfigurationRef")
     def microsoft_teams_channel_configuration_ref(
         self,
     ) -> "MicrosoftTeamsChannelConfigurationReference":
-        '''(experimental) A reference to a MicrosoftTeamsChannelConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MicrosoftTeamsChannelConfiguration resource.'''
         ...
 
 
@@ -161,10 +143,7 @@ class _IMicrosoftTeamsChannelConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MicrosoftTeamsChannelConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MicrosoftTeamsChannelConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_chatbot.IMicrosoftTeamsChannelConfigurationRef"
 
@@ -173,10 +152,7 @@ class _IMicrosoftTeamsChannelConfigurationRefProxy(
     def microsoft_teams_channel_configuration_ref(
         self,
     ) -> "MicrosoftTeamsChannelConfigurationReference":
-        '''(experimental) A reference to a MicrosoftTeamsChannelConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MicrosoftTeamsChannelConfiguration resource.'''
         return typing.cast("MicrosoftTeamsChannelConfigurationReference", jsii.get(self, "microsoftTeamsChannelConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -191,18 +167,12 @@ class ISlackChannelConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SlackChannelConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SlackChannelConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="slackChannelConfigurationRef")
     def slack_channel_configuration_ref(self) -> "SlackChannelConfigurationReference":
-        '''(experimental) A reference to a SlackChannelConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SlackChannelConfiguration resource.'''
         ...
 
 
@@ -210,20 +180,14 @@ class _ISlackChannelConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SlackChannelConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SlackChannelConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_chatbot.ISlackChannelConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="slackChannelConfigurationRef")
     def slack_channel_configuration_ref(self) -> "SlackChannelConfigurationReference":
-        '''(experimental) A reference to a SlackChannelConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SlackChannelConfiguration resource.'''
         return typing.cast("SlackChannelConfigurationReference", jsii.get(self, "slackChannelConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

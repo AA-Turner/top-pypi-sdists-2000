@@ -46,18 +46,12 @@ class IInboundExternalLinkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InboundExternalLink.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InboundExternalLink.'''
 
     @builtins.property
     @jsii.member(jsii_name="inboundExternalLinkRef")
     def inbound_external_link_ref(self) -> "InboundExternalLinkReference":
-        '''(experimental) A reference to a InboundExternalLink resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InboundExternalLink resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _IInboundExternalLinkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InboundExternalLink.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InboundExternalLink.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rtbfabric.IInboundExternalLinkRef"
 
     @builtins.property
     @jsii.member(jsii_name="inboundExternalLinkRef")
     def inbound_external_link_ref(self) -> "InboundExternalLinkReference":
-        '''(experimental) A reference to a InboundExternalLink resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InboundExternalLink resource.'''
         return typing.cast("InboundExternalLinkReference", jsii.get(self, "inboundExternalLinkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -91,18 +79,12 @@ class ILinkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Link.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Link.'''
 
     @builtins.property
     @jsii.member(jsii_name="linkRef")
     def link_ref(self) -> "LinkReference":
-        '''(experimental) A reference to a Link resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Link resource.'''
         ...
 
 
@@ -110,20 +92,14 @@ class _ILinkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Link.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Link.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rtbfabric.ILinkRef"
 
     @builtins.property
     @jsii.member(jsii_name="linkRef")
     def link_ref(self) -> "LinkReference":
-        '''(experimental) A reference to a Link resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Link resource.'''
         return typing.cast("LinkReference", jsii.get(self, "linkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -136,18 +112,12 @@ class ILinkRoutingRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LinkRoutingRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LinkRoutingRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="linkRoutingRuleRef")
     def link_routing_rule_ref(self) -> "LinkRoutingRuleReference":
-        '''(experimental) A reference to a LinkRoutingRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LinkRoutingRule resource.'''
         ...
 
 
@@ -155,20 +125,14 @@ class _ILinkRoutingRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LinkRoutingRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LinkRoutingRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rtbfabric.ILinkRoutingRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="linkRoutingRuleRef")
     def link_routing_rule_ref(self) -> "LinkRoutingRuleReference":
-        '''(experimental) A reference to a LinkRoutingRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LinkRoutingRule resource.'''
         return typing.cast("LinkRoutingRuleReference", jsii.get(self, "linkRoutingRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +147,12 @@ class IOutboundExternalLinkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OutboundExternalLink.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OutboundExternalLink.'''
 
     @builtins.property
     @jsii.member(jsii_name="outboundExternalLinkRef")
     def outbound_external_link_ref(self) -> "OutboundExternalLinkReference":
-        '''(experimental) A reference to a OutboundExternalLink resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OutboundExternalLink resource.'''
         ...
 
 
@@ -202,20 +160,14 @@ class _IOutboundExternalLinkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OutboundExternalLink.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OutboundExternalLink.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rtbfabric.IOutboundExternalLinkRef"
 
     @builtins.property
     @jsii.member(jsii_name="outboundExternalLinkRef")
     def outbound_external_link_ref(self) -> "OutboundExternalLinkReference":
-        '''(experimental) A reference to a OutboundExternalLink resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OutboundExternalLink resource.'''
         return typing.cast("OutboundExternalLinkReference", jsii.get(self, "outboundExternalLinkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -228,18 +180,12 @@ class IRequesterGatewayRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RequesterGateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RequesterGateway.'''
 
     @builtins.property
     @jsii.member(jsii_name="requesterGatewayRef")
     def requester_gateway_ref(self) -> "RequesterGatewayReference":
-        '''(experimental) A reference to a RequesterGateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RequesterGateway resource.'''
         ...
 
 
@@ -247,20 +193,14 @@ class _IRequesterGatewayRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RequesterGateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RequesterGateway.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rtbfabric.IRequesterGatewayRef"
 
     @builtins.property
     @jsii.member(jsii_name="requesterGatewayRef")
     def requester_gateway_ref(self) -> "RequesterGatewayReference":
-        '''(experimental) A reference to a RequesterGateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RequesterGateway resource.'''
         return typing.cast("RequesterGatewayReference", jsii.get(self, "requesterGatewayRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -273,18 +213,12 @@ class IResponderGatewayRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResponderGateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResponderGateway.'''
 
     @builtins.property
     @jsii.member(jsii_name="responderGatewayRef")
     def responder_gateway_ref(self) -> "ResponderGatewayReference":
-        '''(experimental) A reference to a ResponderGateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResponderGateway resource.'''
         ...
 
 
@@ -292,20 +226,14 @@ class _IResponderGatewayRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResponderGateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResponderGateway.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rtbfabric.IResponderGatewayRef"
 
     @builtins.property
     @jsii.member(jsii_name="responderGatewayRef")
     def responder_gateway_ref(self) -> "ResponderGatewayReference":
-        '''(experimental) A reference to a ResponderGateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResponderGateway resource.'''
         return typing.cast("ResponderGatewayReference", jsii.get(self, "responderGatewayRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

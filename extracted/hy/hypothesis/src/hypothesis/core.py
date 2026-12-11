@@ -333,9 +333,9 @@ class example:
 
         .. note::
 
-            `HypoFuzz <https://hypofuzz.com/>`_ uses |example.via| to tag examples
+            :doc:`HypoFuzz </hypofuzz/index>` uses |example.via| to tag examples
             in the patch of its high-coverage set of explicit inputs, on
-            `the patches page <https://hypofuzz.com/example-dashboard/#/patches>`_.
+            the patches page of its dashboard.
         """
         if not isinstance(whence, str):
             raise InvalidArgument(".via() must be passed a string")
@@ -709,7 +709,7 @@ def execute_explicit_examples(state, wrapped_test, arguments, kwargs, original_s
                         representation=state._string_repr,
                         timing=state._timing_features,
                     )
-                    deliver_observation(tc)
+                    deliver_observation(tc, empty_data.observability)
 
             if fragments_reported:
                 verbose_report(fragments_reported[0].replace("Failing", "Trying", 1))
@@ -1426,7 +1426,7 @@ class StateForActualGivenExecution:
                     phase=phase,
                     backend_metadata=data.provider.observe_test_case(),
                 )
-                deliver_observation(tc)
+                deliver_observation(tc, data.observability)
 
                 for msg in data.provider.observe_information_messages(
                     lifetime="test_case"
@@ -1655,7 +1655,7 @@ class StateForActualGivenExecution:
                             ),
                         },
                     )
-                    deliver_observation(tc)
+                    deliver_observation(tc, ran_test_case.observability)
 
                 # Whether or not replay actually raised the exception again, we want
                 # to print the reproduce_failure decorator for the failing test case.
@@ -1868,7 +1868,7 @@ class HypothesisHandle:
         .. tip::
 
             | Want an integrated workflow for your team's local tests, CI, and continuous fuzzing?
-            | Use `HypoFuzz <https://hypofuzz.com/>`__ to fuzz your whole test suite, and find more bugs with the same tests!
+            | Use :doc:`HypoFuzz </hypofuzz/index>` to fuzz your whole test suite, and find more bugs with the same tests!
 
         .. seealso::
 
@@ -2452,7 +2452,7 @@ def given(
                             status=status,
                             backend_metadata=data.provider.observe_test_case(),
                         )
-                        deliver_observation(tc)
+                        deliver_observation(tc, data.observability)
                         state._timing_features = {}
 
                 assert isinstance(data.provider, BytestringProvider)

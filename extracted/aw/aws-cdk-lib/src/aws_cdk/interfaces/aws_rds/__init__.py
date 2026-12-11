@@ -1048,18 +1048,12 @@ class IClusterSnapshotRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterSnapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterSnapshot.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterSnapshotRef")
     def cluster_snapshot_ref(self) -> "ClusterSnapshotReference":
-        '''(experimental) A reference to a ClusterSnapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterSnapshot resource.'''
         ...
 
 
@@ -1067,20 +1061,14 @@ class _IClusterSnapshotRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterSnapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterSnapshot.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IClusterSnapshotRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterSnapshotRef")
     def cluster_snapshot_ref(self) -> "ClusterSnapshotReference":
-        '''(experimental) A reference to a ClusterSnapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterSnapshot resource.'''
         return typing.cast("ClusterSnapshotReference", jsii.get(self, "clusterSnapshotRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1093,18 +1081,12 @@ class ICustomDBEngineVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomDBEngineVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomDBEngineVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="customDbEngineVersionRef")
     def custom_db_engine_version_ref(self) -> "CustomDBEngineVersionReference":
-        '''(experimental) A reference to a CustomDBEngineVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomDBEngineVersion resource.'''
         ...
 
 
@@ -1112,20 +1094,14 @@ class _ICustomDBEngineVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomDBEngineVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomDBEngineVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.ICustomDBEngineVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="customDbEngineVersionRef")
     def custom_db_engine_version_ref(self) -> "CustomDBEngineVersionReference":
-        '''(experimental) A reference to a CustomDBEngineVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomDBEngineVersion resource.'''
         return typing.cast("CustomDBEngineVersionReference", jsii.get(self, "customDbEngineVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1138,18 +1114,12 @@ class IDBClusterEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBClusterEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBClusterEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbClusterEndpointRef")
     def db_cluster_endpoint_ref(self) -> "DBClusterEndpointReference":
-        '''(experimental) A reference to a DBClusterEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBClusterEndpoint resource.'''
         ...
 
 
@@ -1157,20 +1127,14 @@ class _IDBClusterEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBClusterEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBClusterEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBClusterEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbClusterEndpointRef")
     def db_cluster_endpoint_ref(self) -> "DBClusterEndpointReference":
-        '''(experimental) A reference to a DBClusterEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBClusterEndpoint resource.'''
         return typing.cast("DBClusterEndpointReference", jsii.get(self, "dbClusterEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1183,18 +1147,12 @@ class IDBClusterParameterGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBClusterParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBClusterParameterGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbClusterParameterGroupRef")
     def db_cluster_parameter_group_ref(self) -> "DBClusterParameterGroupReference":
-        '''(experimental) A reference to a DBClusterParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBClusterParameterGroup resource.'''
         ...
 
 
@@ -1202,20 +1160,14 @@ class _IDBClusterParameterGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBClusterParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBClusterParameterGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBClusterParameterGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbClusterParameterGroupRef")
     def db_cluster_parameter_group_ref(self) -> "DBClusterParameterGroupReference":
-        '''(experimental) A reference to a DBClusterParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBClusterParameterGroup resource.'''
         return typing.cast("DBClusterParameterGroupReference", jsii.get(self, "dbClusterParameterGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1228,18 +1180,12 @@ class IDBClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBCluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbClusterRef")
     def db_cluster_ref(self) -> "DBClusterReference":
-        '''(experimental) A reference to a DBCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBCluster resource.'''
         ...
 
 
@@ -1247,20 +1193,14 @@ class _IDBClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBCluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbClusterRef")
     def db_cluster_ref(self) -> "DBClusterReference":
-        '''(experimental) A reference to a DBCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBCluster resource.'''
         return typing.cast("DBClusterReference", jsii.get(self, "dbClusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1273,18 +1213,12 @@ class IDBInstanceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBInstance.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbInstanceRef")
     def db_instance_ref(self) -> "DBInstanceReference":
-        '''(experimental) A reference to a DBInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBInstance resource.'''
         ...
 
 
@@ -1292,20 +1226,14 @@ class _IDBInstanceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBInstance.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBInstanceRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbInstanceRef")
     def db_instance_ref(self) -> "DBInstanceReference":
-        '''(experimental) A reference to a DBInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBInstance resource.'''
         return typing.cast("DBInstanceReference", jsii.get(self, "dbInstanceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1318,18 +1246,12 @@ class IDBParameterGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBParameterGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbParameterGroupRef")
     def db_parameter_group_ref(self) -> "DBParameterGroupReference":
-        '''(experimental) A reference to a DBParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBParameterGroup resource.'''
         ...
 
 
@@ -1337,20 +1259,14 @@ class _IDBParameterGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBParameterGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBParameterGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBParameterGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbParameterGroupRef")
     def db_parameter_group_ref(self) -> "DBParameterGroupReference":
-        '''(experimental) A reference to a DBParameterGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBParameterGroup resource.'''
         return typing.cast("DBParameterGroupReference", jsii.get(self, "dbParameterGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1363,18 +1279,12 @@ class IDBProxyEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBProxyEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBProxyEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbProxyEndpointRef")
     def db_proxy_endpoint_ref(self) -> "DBProxyEndpointReference":
-        '''(experimental) A reference to a DBProxyEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBProxyEndpoint resource.'''
         ...
 
 
@@ -1382,20 +1292,14 @@ class _IDBProxyEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBProxyEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBProxyEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBProxyEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbProxyEndpointRef")
     def db_proxy_endpoint_ref(self) -> "DBProxyEndpointReference":
-        '''(experimental) A reference to a DBProxyEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBProxyEndpoint resource.'''
         return typing.cast("DBProxyEndpointReference", jsii.get(self, "dbProxyEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1408,18 +1312,12 @@ class IDBProxyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBProxy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBProxy.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbProxyRef")
     def db_proxy_ref(self) -> "DBProxyReference":
-        '''(experimental) A reference to a DBProxy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBProxy resource.'''
         ...
 
 
@@ -1427,20 +1325,14 @@ class _IDBProxyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBProxy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBProxy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBProxyRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbProxyRef")
     def db_proxy_ref(self) -> "DBProxyReference":
-        '''(experimental) A reference to a DBProxy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBProxy resource.'''
         return typing.cast("DBProxyReference", jsii.get(self, "dbProxyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1453,18 +1345,12 @@ class IDBProxyTargetGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBProxyTargetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBProxyTargetGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbProxyTargetGroupRef")
     def db_proxy_target_group_ref(self) -> "DBProxyTargetGroupReference":
-        '''(experimental) A reference to a DBProxyTargetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBProxyTargetGroup resource.'''
         ...
 
 
@@ -1472,20 +1358,14 @@ class _IDBProxyTargetGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBProxyTargetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBProxyTargetGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBProxyTargetGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbProxyTargetGroupRef")
     def db_proxy_target_group_ref(self) -> "DBProxyTargetGroupReference":
-        '''(experimental) A reference to a DBProxyTargetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBProxyTargetGroup resource.'''
         return typing.cast("DBProxyTargetGroupReference", jsii.get(self, "dbProxyTargetGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1498,18 +1378,12 @@ class IDBSecurityGroupIngressRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBSecurityGroupIngress.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBSecurityGroupIngress.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbSecurityGroupIngressRef")
     def db_security_group_ingress_ref(self) -> "DBSecurityGroupIngressReference":
-        '''(experimental) A reference to a DBSecurityGroupIngress resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBSecurityGroupIngress resource.'''
         ...
 
 
@@ -1517,20 +1391,14 @@ class _IDBSecurityGroupIngressRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBSecurityGroupIngress.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBSecurityGroupIngress.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBSecurityGroupIngressRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbSecurityGroupIngressRef")
     def db_security_group_ingress_ref(self) -> "DBSecurityGroupIngressReference":
-        '''(experimental) A reference to a DBSecurityGroupIngress resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBSecurityGroupIngress resource.'''
         return typing.cast("DBSecurityGroupIngressReference", jsii.get(self, "dbSecurityGroupIngressRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1543,18 +1411,12 @@ class IDBSecurityGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBSecurityGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBSecurityGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbSecurityGroupRef")
     def db_security_group_ref(self) -> "DBSecurityGroupReference":
-        '''(experimental) A reference to a DBSecurityGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBSecurityGroup resource.'''
         ...
 
 
@@ -1562,20 +1424,14 @@ class _IDBSecurityGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBSecurityGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBSecurityGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBSecurityGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbSecurityGroupRef")
     def db_security_group_ref(self) -> "DBSecurityGroupReference":
-        '''(experimental) A reference to a DBSecurityGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBSecurityGroup resource.'''
         return typing.cast("DBSecurityGroupReference", jsii.get(self, "dbSecurityGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1588,18 +1444,12 @@ class IDBShardGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBShardGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBShardGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbShardGroupRef")
     def db_shard_group_ref(self) -> "DBShardGroupReference":
-        '''(experimental) A reference to a DBShardGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBShardGroup resource.'''
         ...
 
 
@@ -1607,20 +1457,14 @@ class _IDBShardGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBShardGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBShardGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBShardGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbShardGroupRef")
     def db_shard_group_ref(self) -> "DBShardGroupReference":
-        '''(experimental) A reference to a DBShardGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBShardGroup resource.'''
         return typing.cast("DBShardGroupReference", jsii.get(self, "dbShardGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1633,18 +1477,12 @@ class IDBSnapshotRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBSnapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBSnapshot.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbSnapshotRef")
     def db_snapshot_ref(self) -> "DBSnapshotReference":
-        '''(experimental) A reference to a DBSnapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBSnapshot resource.'''
         ...
 
 
@@ -1652,20 +1490,14 @@ class _IDBSnapshotRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBSnapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBSnapshot.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBSnapshotRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbSnapshotRef")
     def db_snapshot_ref(self) -> "DBSnapshotReference":
-        '''(experimental) A reference to a DBSnapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBSnapshot resource.'''
         return typing.cast("DBSnapshotReference", jsii.get(self, "dbSnapshotRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1678,18 +1510,12 @@ class IDBSubnetGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBSubnetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBSubnetGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="dbSubnetGroupRef")
     def db_subnet_group_ref(self) -> "DBSubnetGroupReference":
-        '''(experimental) A reference to a DBSubnetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBSubnetGroup resource.'''
         ...
 
 
@@ -1697,20 +1523,14 @@ class _IDBSubnetGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DBSubnetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DBSubnetGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDBSubnetGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="dbSubnetGroupRef")
     def db_subnet_group_ref(self) -> "DBSubnetGroupReference":
-        '''(experimental) A reference to a DBSubnetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DBSubnetGroup resource.'''
         return typing.cast("DBSubnetGroupReference", jsii.get(self, "dbSubnetGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1723,18 +1543,12 @@ class IDeploymentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Deployment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Deployment.'''
 
     @builtins.property
     @jsii.member(jsii_name="deploymentRef")
     def deployment_ref(self) -> "DeploymentReference":
-        '''(experimental) A reference to a Deployment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Deployment resource.'''
         ...
 
 
@@ -1742,20 +1556,14 @@ class _IDeploymentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Deployment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Deployment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IDeploymentRef"
 
     @builtins.property
     @jsii.member(jsii_name="deploymentRef")
     def deployment_ref(self) -> "DeploymentReference":
-        '''(experimental) A reference to a Deployment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Deployment resource.'''
         return typing.cast("DeploymentReference", jsii.get(self, "deploymentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1768,18 +1576,12 @@ class IEventSubscriptionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventSubscription.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventSubscription.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventSubscriptionRef")
     def event_subscription_ref(self) -> "EventSubscriptionReference":
-        '''(experimental) A reference to a EventSubscription resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventSubscription resource.'''
         ...
 
 
@@ -1787,20 +1589,14 @@ class _IEventSubscriptionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventSubscription.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventSubscription.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IEventSubscriptionRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventSubscriptionRef")
     def event_subscription_ref(self) -> "EventSubscriptionReference":
-        '''(experimental) A reference to a EventSubscription resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventSubscription resource.'''
         return typing.cast("EventSubscriptionReference", jsii.get(self, "eventSubscriptionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1813,18 +1609,12 @@ class IGlobalClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GlobalCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GlobalCluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="globalClusterRef")
     def global_cluster_ref(self) -> "GlobalClusterReference":
-        '''(experimental) A reference to a GlobalCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GlobalCluster resource.'''
         ...
 
 
@@ -1832,20 +1622,14 @@ class _IGlobalClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GlobalCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GlobalCluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IGlobalClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="globalClusterRef")
     def global_cluster_ref(self) -> "GlobalClusterReference":
-        '''(experimental) A reference to a GlobalCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GlobalCluster resource.'''
         return typing.cast("GlobalClusterReference", jsii.get(self, "globalClusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1858,18 +1642,12 @@ class IIntegrationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Integration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Integration.'''
 
     @builtins.property
     @jsii.member(jsii_name="integrationRef")
     def integration_ref(self) -> "IntegrationReference":
-        '''(experimental) A reference to a Integration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Integration resource.'''
         ...
 
 
@@ -1877,20 +1655,14 @@ class _IIntegrationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Integration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Integration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IIntegrationRef"
 
     @builtins.property
     @jsii.member(jsii_name="integrationRef")
     def integration_ref(self) -> "IntegrationReference":
-        '''(experimental) A reference to a Integration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Integration resource.'''
         return typing.cast("IntegrationReference", jsii.get(self, "integrationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1903,18 +1675,12 @@ class IOptionGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OptionGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OptionGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="optionGroupRef")
     def option_group_ref(self) -> "OptionGroupReference":
-        '''(experimental) A reference to a OptionGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OptionGroup resource.'''
         ...
 
 
@@ -1922,20 +1688,14 @@ class _IOptionGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OptionGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OptionGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_rds.IOptionGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="optionGroupRef")
     def option_group_ref(self) -> "OptionGroupReference":
-        '''(experimental) A reference to a OptionGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OptionGroup resource.'''
         return typing.cast("OptionGroupReference", jsii.get(self, "optionGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

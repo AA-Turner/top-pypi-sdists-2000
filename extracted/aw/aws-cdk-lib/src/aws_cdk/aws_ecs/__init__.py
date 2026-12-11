@@ -2657,7 +2657,7 @@ ECS provides [mixins](https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib-re
 Applies one or more cluster settings to an ECS cluster. If a setting with the same name already exists, its value is replaced:
 
 ```python
-ecs.CfnCluster(self, "Cluster").with(ecs.mixins.ClusterSettings([ecs.CfnCluster.ClusterSettingsProperty(name="containerInsights", value="enhanced")]))
+ecs.CfnCluster(self, "Cluster").with_(ecs.mixins.ClusterSettings([ecs.CfnCluster.ClusterSettingsProperty(name="containerInsights", value="enhanced")]))
 ```
 '''
 from __future__ import annotations
@@ -10470,7 +10470,7 @@ class CfnCluster(
 
     Example::
 
-        ecs.CfnCluster(self, "Cluster").with(ecs.mixins.ClusterSettings([ecs.CfnCluster.ClusterSettingsProperty(name="containerInsights", value="enhanced")]))
+        ecs.CfnCluster(self, "Cluster").with_(ecs.mixins.ClusterSettings([ecs.CfnCluster.ClusterSettingsProperty(name="containerInsights", value="enhanced")]))
     '''
 
     def __init__(
@@ -15218,7 +15218,7 @@ class CfnDaemonTaskDefinition(
             self,
             *,
             enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
-            ignored_exit_codes: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            ignored_exit_codes: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             restart_attempt_period: typing.Optional[jsii.Number] = None,
         ) -> None:
             '''
@@ -15267,12 +15267,12 @@ class CfnDaemonTaskDefinition(
         @builtins.property
         def ignored_exit_codes(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-daemontaskdefinition-restartpolicy.html#cfn-ecs-daemontaskdefinition-restartpolicy-ignoredexitcodes
             '''
             result = self._values.get("ignored_exit_codes")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def restart_attempt_period(self) -> typing.Optional[jsii.Number]:
@@ -30990,7 +30990,7 @@ class CfnTaskDefinition(
             self,
             *,
             enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
-            ignored_exit_codes: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            ignored_exit_codes: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             restart_attempt_period: typing.Optional[jsii.Number] = None,
         ) -> None:
             '''You can enable a restart policy for each container defined in your task definition, to overcome transient failures faster and maintain task availability.
@@ -31043,7 +31043,7 @@ class CfnTaskDefinition(
         @builtins.property
         def ignored_exit_codes(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''A list of exit codes that Amazon ECS will ignore and not attempt a restart on.
 
             You can specify a maximum of 50 container exit codes. By default, Amazon ECS does not ignore any exit codes.
@@ -31051,7 +31051,7 @@ class CfnTaskDefinition(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-taskdefinition-restartpolicy.html#cfn-ecs-taskdefinition-restartpolicy-ignoredexitcodes
             '''
             result = self._values.get("ignored_exit_codes")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def restart_attempt_period(self) -> typing.Optional[jsii.Number]:
@@ -45865,7 +45865,7 @@ class FluentdLogDriverProps(BaseLogDriverProps):
             
             fluentd_log_driver_props = ecs.FluentdLogDriverProps(
                 address="address",
-                async=False,
+                async_=False,
                 async_connect=False,
                 buffer_limit=123,
                 env=["env"],
@@ -57798,7 +57798,7 @@ class FluentdLogDriver(
         
         fluentd_log_driver = ecs.FluentdLogDriver(
             address="address",
-            async=False,
+            async_=False,
             async_connect=False,
             buffer_limit=123,
             env=["env"],
@@ -61932,7 +61932,7 @@ def _typecheckingstub__f621cda2972269103abf9344b5b9cf0055f2d542de62e172add28b72b
 def _typecheckingstub__a1db66ee80df32b6944353d13b05d6481caaa15f344f545e6ee538a5af3aae8d(
     *,
     enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
-    ignored_exit_codes: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    ignored_exit_codes: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     restart_attempt_period: typing.Optional[jsii.Number] = None,
 ) -> None:
     """Type checking stubs"""
@@ -63609,7 +63609,7 @@ def _typecheckingstub__9f0e59715edb889cdb53a1111c692d2fcadb558bf86158ff87dec568d
 def _typecheckingstub__8ff4a086a815b10fb977e9150a7c099378c03c3a8fe78638f9abfeeaa1b6dad0(
     *,
     enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
-    ignored_exit_codes: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    ignored_exit_codes: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     restart_attempt_period: typing.Optional[jsii.Number] = None,
 ) -> None:
     """Type checking stubs"""

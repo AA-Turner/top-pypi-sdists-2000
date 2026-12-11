@@ -327,18 +327,12 @@ class IBackupAccessPointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BackupAccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BackupAccessPoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="backupAccessPointRef")
     def backup_access_point_ref(self) -> "BackupAccessPointReference":
-        '''(experimental) A reference to a BackupAccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BackupAccessPoint resource.'''
         ...
 
 
@@ -346,20 +340,14 @@ class _IBackupAccessPointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BackupAccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BackupAccessPoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_backup.IBackupAccessPointRef"
 
     @builtins.property
     @jsii.member(jsii_name="backupAccessPointRef")
     def backup_access_point_ref(self) -> "BackupAccessPointReference":
-        '''(experimental) A reference to a BackupAccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BackupAccessPoint resource.'''
         return typing.cast("BackupAccessPointReference", jsii.get(self, "backupAccessPointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -372,18 +360,12 @@ class IBackupPlanRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BackupPlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BackupPlan.'''
 
     @builtins.property
     @jsii.member(jsii_name="backupPlanRef")
     def backup_plan_ref(self) -> "BackupPlanReference":
-        '''(experimental) A reference to a BackupPlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BackupPlan resource.'''
         ...
 
 
@@ -391,20 +373,14 @@ class _IBackupPlanRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BackupPlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BackupPlan.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_backup.IBackupPlanRef"
 
     @builtins.property
     @jsii.member(jsii_name="backupPlanRef")
     def backup_plan_ref(self) -> "BackupPlanReference":
-        '''(experimental) A reference to a BackupPlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BackupPlan resource.'''
         return typing.cast("BackupPlanReference", jsii.get(self, "backupPlanRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -417,18 +393,12 @@ class IBackupSelectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BackupSelection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BackupSelection.'''
 
     @builtins.property
     @jsii.member(jsii_name="backupSelectionRef")
     def backup_selection_ref(self) -> "BackupSelectionReference":
-        '''(experimental) A reference to a BackupSelection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BackupSelection resource.'''
         ...
 
 
@@ -436,20 +406,14 @@ class _IBackupSelectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BackupSelection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BackupSelection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_backup.IBackupSelectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="backupSelectionRef")
     def backup_selection_ref(self) -> "BackupSelectionReference":
-        '''(experimental) A reference to a BackupSelection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BackupSelection resource.'''
         return typing.cast("BackupSelectionReference", jsii.get(self, "backupSelectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -462,18 +426,12 @@ class IBackupVaultRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BackupVault.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BackupVault.'''
 
     @builtins.property
     @jsii.member(jsii_name="backupVaultRef")
     def backup_vault_ref(self) -> "BackupVaultReference":
-        '''(experimental) A reference to a BackupVault resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BackupVault resource.'''
         ...
 
 
@@ -481,20 +439,14 @@ class _IBackupVaultRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BackupVault.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BackupVault.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_backup.IBackupVaultRef"
 
     @builtins.property
     @jsii.member(jsii_name="backupVaultRef")
     def backup_vault_ref(self) -> "BackupVaultReference":
-        '''(experimental) A reference to a BackupVault resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BackupVault resource.'''
         return typing.cast("BackupVaultReference", jsii.get(self, "backupVaultRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -507,18 +459,12 @@ class IFrameworkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Framework.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Framework.'''
 
     @builtins.property
     @jsii.member(jsii_name="frameworkRef")
     def framework_ref(self) -> "FrameworkReference":
-        '''(experimental) A reference to a Framework resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Framework resource.'''
         ...
 
 
@@ -526,20 +472,14 @@ class _IFrameworkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Framework.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Framework.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_backup.IFrameworkRef"
 
     @builtins.property
     @jsii.member(jsii_name="frameworkRef")
     def framework_ref(self) -> "FrameworkReference":
-        '''(experimental) A reference to a Framework resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Framework resource.'''
         return typing.cast("FrameworkReference", jsii.get(self, "frameworkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -552,18 +492,12 @@ class ILegalHoldRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LegalHold.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LegalHold.'''
 
     @builtins.property
     @jsii.member(jsii_name="legalHoldRef")
     def legal_hold_ref(self) -> "LegalHoldReference":
-        '''(experimental) A reference to a LegalHold resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LegalHold resource.'''
         ...
 
 
@@ -571,20 +505,14 @@ class _ILegalHoldRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LegalHold.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LegalHold.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_backup.ILegalHoldRef"
 
     @builtins.property
     @jsii.member(jsii_name="legalHoldRef")
     def legal_hold_ref(self) -> "LegalHoldReference":
-        '''(experimental) A reference to a LegalHold resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LegalHold resource.'''
         return typing.cast("LegalHoldReference", jsii.get(self, "legalHoldRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -599,20 +527,14 @@ class ILogicallyAirGappedBackupVaultRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LogicallyAirGappedBackupVault.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LogicallyAirGappedBackupVault.'''
 
     @builtins.property
     @jsii.member(jsii_name="logicallyAirGappedBackupVaultRef")
     def logically_air_gapped_backup_vault_ref(
         self,
     ) -> "LogicallyAirGappedBackupVaultReference":
-        '''(experimental) A reference to a LogicallyAirGappedBackupVault resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LogicallyAirGappedBackupVault resource.'''
         ...
 
 
@@ -620,10 +542,7 @@ class _ILogicallyAirGappedBackupVaultRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LogicallyAirGappedBackupVault.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LogicallyAirGappedBackupVault.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_backup.ILogicallyAirGappedBackupVaultRef"
 
@@ -632,10 +551,7 @@ class _ILogicallyAirGappedBackupVaultRefProxy(
     def logically_air_gapped_backup_vault_ref(
         self,
     ) -> "LogicallyAirGappedBackupVaultReference":
-        '''(experimental) A reference to a LogicallyAirGappedBackupVault resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LogicallyAirGappedBackupVault resource.'''
         return typing.cast("LogicallyAirGappedBackupVaultReference", jsii.get(self, "logicallyAirGappedBackupVaultRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -648,18 +564,12 @@ class IReportPlanRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReportPlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReportPlan.'''
 
     @builtins.property
     @jsii.member(jsii_name="reportPlanRef")
     def report_plan_ref(self) -> "ReportPlanReference":
-        '''(experimental) A reference to a ReportPlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReportPlan resource.'''
         ...
 
 
@@ -667,20 +577,14 @@ class _IReportPlanRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReportPlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReportPlan.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_backup.IReportPlanRef"
 
     @builtins.property
     @jsii.member(jsii_name="reportPlanRef")
     def report_plan_ref(self) -> "ReportPlanReference":
-        '''(experimental) A reference to a ReportPlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReportPlan resource.'''
         return typing.cast("ReportPlanReference", jsii.get(self, "reportPlanRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -693,18 +597,12 @@ class IRestoreTestingPlanRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RestoreTestingPlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RestoreTestingPlan.'''
 
     @builtins.property
     @jsii.member(jsii_name="restoreTestingPlanRef")
     def restore_testing_plan_ref(self) -> "RestoreTestingPlanReference":
-        '''(experimental) A reference to a RestoreTestingPlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RestoreTestingPlan resource.'''
         ...
 
 
@@ -712,20 +610,14 @@ class _IRestoreTestingPlanRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RestoreTestingPlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RestoreTestingPlan.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_backup.IRestoreTestingPlanRef"
 
     @builtins.property
     @jsii.member(jsii_name="restoreTestingPlanRef")
     def restore_testing_plan_ref(self) -> "RestoreTestingPlanReference":
-        '''(experimental) A reference to a RestoreTestingPlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RestoreTestingPlan resource.'''
         return typing.cast("RestoreTestingPlanReference", jsii.get(self, "restoreTestingPlanRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -740,18 +632,12 @@ class IRestoreTestingSelectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RestoreTestingSelection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RestoreTestingSelection.'''
 
     @builtins.property
     @jsii.member(jsii_name="restoreTestingSelectionRef")
     def restore_testing_selection_ref(self) -> "RestoreTestingSelectionReference":
-        '''(experimental) A reference to a RestoreTestingSelection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RestoreTestingSelection resource.'''
         ...
 
 
@@ -759,20 +645,14 @@ class _IRestoreTestingSelectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RestoreTestingSelection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RestoreTestingSelection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_backup.IRestoreTestingSelectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="restoreTestingSelectionRef")
     def restore_testing_selection_ref(self) -> "RestoreTestingSelectionReference":
-        '''(experimental) A reference to a RestoreTestingSelection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RestoreTestingSelection resource.'''
         return typing.cast("RestoreTestingSelectionReference", jsii.get(self, "restoreTestingSelectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -785,18 +665,12 @@ class ITieringConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TieringConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TieringConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="tieringConfigurationRef")
     def tiering_configuration_ref(self) -> "TieringConfigurationReference":
-        '''(experimental) A reference to a TieringConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TieringConfiguration resource.'''
         ...
 
 
@@ -804,20 +678,14 @@ class _ITieringConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TieringConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TieringConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_backup.ITieringConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="tieringConfigurationRef")
     def tiering_configuration_ref(self) -> "TieringConfigurationReference":
-        '''(experimental) A reference to a TieringConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TieringConfiguration resource.'''
         return typing.cast("TieringConfigurationReference", jsii.get(self, "tieringConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

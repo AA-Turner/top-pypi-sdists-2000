@@ -165,24 +165,17 @@ if kms.Key.is_lookup_dummy(dummy):
 
 ## Key Policies
 
-Controlling access and usage of KMS Keys requires the use of key policies (resource-based policies attached to the key);
-this is in contrast to most other AWS resources where access can be entirely controlled with IAM policies,
-and optionally complemented with resource policies. For more in-depth understanding of KMS key access and policies, see
+Controlling access and usage of KMS Keys always requires the use of a *Resource*
+Policy on the key, in contrast to most other AWS resources where in-account
+access can be entirely controlled with IAM *Identity* policies.
 
-* https://docs.aws.amazon.com/kms/latest/developerguide/control-access-overview.html
-* https://docs.aws.amazon.com/kms/latest/developerguide/key-policies.html
+> For more in-depth understanding of KMS key access and policies, see
+>
+> * https://docs.aws.amazon.com/kms/latest/developerguide/control-access-overview.html
+> * https://docs.aws.amazon.com/kms/latest/developerguide/key-policies.html
 
-KMS keys can be created to trust IAM policies. This is the default behavior for both the KMS APIs and in
-the console. This behavior is enabled by the '@aws-cdk/aws-kms:defaultKeyPolicies' feature flag,
-which is set for all new projects; for existing projects, this same behavior can be enabled by
-passing the `trustAccountIdentities` property as `true` when creating the key:
-
-```python
-kms.Key(self, "MyKey", trust_account_identities=True)
-```
-
-With either the `@aws-cdk/aws-kms:defaultKeyPolicies` feature flag set,
-or the `trustAccountIdentities` prop set, the Key will be given the following default key policy:
+By default, `kms.Key` will set a resource policy that fully defers access
+management to Identity Policies, by adding a policy statement like this:
 
 ```json
 {
@@ -193,9 +186,9 @@ or the `trustAccountIdentities` prop set, the Key will be given the following de
 }
 ```
 
-This policy grants full access to the key to the root account user.
-This enables the root account user -- via IAM policies -- to grant access to other IAM principals.
-With the above default policy, future permissions can be added to either the key policy or IAM principal policy.
+This is the same policy as configured on keys created by
+KMS APIs and via the Console.  With the above default policy, future permissions
+can be added to *either* the key policy or IAM principal policy.
 
 ```python
 key = kms.Key(self, "MyKey")
@@ -203,38 +196,18 @@ user = iam.User(self, "MyUser")
 key.grants.encrypt(user)
 ```
 
-Adopting the default KMS key policy (and so trusting account identities)
-solves many issues around cyclic dependencies between stacks.
-Without this default key policy, future permissions must be added to both the key policy and IAM principal policy,
-which can cause cyclic dependencies if the permissions cross stack boundaries.
-(For example, an encrypted bucket in one stack, and Lambda function that accesses it in another.)
-
 ### Appending to or replacing the default key policy
 
 The default key policy can be amended or replaced entirely, depending on your use case and requirements.
-A common addition to the key policy would be to add other key admins that are allowed to administer the key
-(e.g., change permissions, revoke, delete). Additional key admins can be specified at key creation or after
-via the `key.grants.admin` method.
+
+If the `policy` property is supplied, the given policy fully replaces the default key property, so be
+sure to include statements that keep the key manageable by at least one identity in your account.
+
+Additional key admins can be specified at key creation or after via the
+`key.grants.admin` method.
 
 ```python
-my_trusted_admin_role = iam.Role.from_role_arn(self, "TrustedRole", "arn:aws:iam:....")
-key = kms.Key(self, "MyKey",
-    admins=[my_trusted_admin_role]
-)
-
-second_key = kms.Key(self, "MyKey2")
-second_key.grants.admin(my_trusted_admin_role)
-```
-
-Alternatively, a custom key policy can be specified, which will replace the default key policy.
-
-> **Note**: In applications without the '@aws-cdk/aws-kms:defaultKeyPolicies' feature flag set
-> and with `trustedAccountIdentities` set to false (the default), specifying a policy at key creation *appends* the
-> provided policy to the default key policy, rather than *replacing* the default policy.
-
-```python
-my_trusted_admin_role = iam.Role.from_role_arn(self, "TrustedRole", "arn:aws:iam:....")
-# Creates a limited admin policy and assigns to the account root.
+# Default key policy: arbitrary identities in the account can USE the key but not MANAGE it
 my_custom_policy = iam.PolicyDocument(
     statements=[iam.PolicyStatement(
         actions=["kms:Create*", "kms:Describe*", "kms:Enable*", "kms:List*", "kms:Put*"
@@ -243,9 +216,21 @@ my_custom_policy = iam.PolicyDocument(
         resources=["*"]
     )]
 )
+
+# Explicit single admin role that can manage the key (delete, rotate, etc)
+my_trusted_admin_role = iam.Role.from_role_arn(self, "TrustedRole", "arn:aws:iam:....")
+
 key = kms.Key(self, "MyKey",
-    policy=my_custom_policy
+    # This fully replaces the default key policy
+    policy=my_custom_policy,
+
+    # Then add a single trusted admin to the key
+    admins=[my_trusted_admin_role]
 )
+
+# Or use the 'grants' API
+second_key = kms.Key(self, "MyKey2")
+second_key.grants.admin(my_trusted_admin_role)
 ```
 
 > **Warning:** Replacing the default key policy with one that only grants access to a specific user or role
@@ -2544,7 +2529,7 @@ class Key(
         :param key_usage: The cryptographic operations for which the key can be used. IMPORTANT: If you change this property of an existing key, the existing key is scheduled for deletion and a new key is created with the specified value. Default: KeyUsage.ENCRYPT_DECRYPT
         :param multi_region: Creates a multi-Region primary key that you can replicate in other AWS Regions. You can't change the ``multiRegion`` value after the KMS key is created. IMPORTANT: If you change the value of the ``multiRegion`` property on an existing KMS key, the update request fails, regardless of the value of the UpdateReplacePolicy attribute. This prevents you from accidentally deleting a KMS key by changing an immutable property value. Default: false
         :param pending_window: Specifies the number of days in the waiting period before AWS KMS deletes a CMK that has been removed from a CloudFormation stack. When you remove a customer master key (CMK) from a CloudFormation stack, AWS KMS schedules the CMK for deletion and starts the mandatory waiting period. The PendingWindowInDays property determines the length of waiting period. During the waiting period, the key state of CMK is Pending Deletion, which prevents the CMK from being used in cryptographic operations. When the waiting period expires, AWS KMS permanently deletes the CMK. Enter a value between 7 and 30 days. Default: - 30 days
-        :param policy: Custom policy document to attach to the KMS key. NOTE - If the ``@aws-cdk/aws-kms:defaultKeyPolicies`` feature flag is set (the default for new projects), this policy will *override* the default key policy and become the only key policy for the key. If the feature flag is not set, this policy will be appended to the default key policy. Default: - A policy document with permissions for the account root to administer the key will be created.
+        :param policy: Custom policy document to attach to the KMS key. By default, the key will have a policy that grants the account root full administrative permissions. This policy will *override* that default key policy and become the only key policy for the key. Be sure to add the necessary permissions for the account root or other administrators to manage the key if you configure a custom key policy. Default: - A policy document with permissions for the account root to administer the key will be created.
         :param removal_policy: Whether the encryption key should be retained when it is removed from the Stack. This is useful when one wants to retain access to data that was encrypted with a key that is being retired. Default: RemovalPolicy.Retain
         :param rotation_period: The period between each automatic rotation. Default: - set by CFN to 365 days.
         '''
@@ -3253,7 +3238,7 @@ class KeyProps:
         :param key_usage: The cryptographic operations for which the key can be used. IMPORTANT: If you change this property of an existing key, the existing key is scheduled for deletion and a new key is created with the specified value. Default: KeyUsage.ENCRYPT_DECRYPT
         :param multi_region: Creates a multi-Region primary key that you can replicate in other AWS Regions. You can't change the ``multiRegion`` value after the KMS key is created. IMPORTANT: If you change the value of the ``multiRegion`` property on an existing KMS key, the update request fails, regardless of the value of the UpdateReplacePolicy attribute. This prevents you from accidentally deleting a KMS key by changing an immutable property value. Default: false
         :param pending_window: Specifies the number of days in the waiting period before AWS KMS deletes a CMK that has been removed from a CloudFormation stack. When you remove a customer master key (CMK) from a CloudFormation stack, AWS KMS schedules the CMK for deletion and starts the mandatory waiting period. The PendingWindowInDays property determines the length of waiting period. During the waiting period, the key state of CMK is Pending Deletion, which prevents the CMK from being used in cryptographic operations. When the waiting period expires, AWS KMS permanently deletes the CMK. Enter a value between 7 and 30 days. Default: - 30 days
-        :param policy: Custom policy document to attach to the KMS key. NOTE - If the ``@aws-cdk/aws-kms:defaultKeyPolicies`` feature flag is set (the default for new projects), this policy will *override* the default key policy and become the only key policy for the key. If the feature flag is not set, this policy will be appended to the default key policy. Default: - A policy document with permissions for the account root to administer the key will be created.
+        :param policy: Custom policy document to attach to the KMS key. By default, the key will have a policy that grants the account root full administrative permissions. This policy will *override* that default key policy and become the only key policy for the key. Be sure to add the necessary permissions for the account root or other administrators to manage the key if you configure a custom key policy. Default: - A policy document with permissions for the account root to administer the key will be created.
         :param removal_policy: Whether the encryption key should be retained when it is removed from the Stack. This is useful when one wants to retain access to data that was encrypted with a key that is being retired. Default: RemovalPolicy.Retain
         :param rotation_period: The period between each automatic rotation. Default: - set by CFN to 365 days.
 
@@ -3442,9 +3427,11 @@ class KeyProps:
     def policy(self) -> typing.Optional["_aws_iam_1f54b5e8.PolicyDocument"]:
         '''Custom policy document to attach to the KMS key.
 
-        NOTE - If the ``@aws-cdk/aws-kms:defaultKeyPolicies`` feature flag is set (the default for new projects),
-        this policy will *override* the default key policy and become the only key policy for the key. If the
-        feature flag is not set, this policy will be appended to the default key policy.
+        By default, the key will have a policy that grants the account root full administrative permissions.
+
+        This policy will *override* that default key policy and become the only key policy for the key. Be sure
+        to add the necessary permissions for the account root or other administrators to manage the key if
+        you configure a custom key policy.
 
         :default:
 

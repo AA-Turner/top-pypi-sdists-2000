@@ -463,18 +463,12 @@ class ICapacityProviderRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CapacityProvider.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CapacityProvider.'''
 
     @builtins.property
     @jsii.member(jsii_name="capacityProviderRef")
     def capacity_provider_ref(self) -> "CapacityProviderReference":
-        '''(experimental) A reference to a CapacityProvider resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CapacityProvider resource.'''
         ...
 
 
@@ -482,20 +476,14 @@ class _ICapacityProviderRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CapacityProvider.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CapacityProvider.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecs.ICapacityProviderRef"
 
     @builtins.property
     @jsii.member(jsii_name="capacityProviderRef")
     def capacity_provider_ref(self) -> "CapacityProviderReference":
-        '''(experimental) A reference to a CapacityProvider resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CapacityProvider resource.'''
         return typing.cast("CapacityProviderReference", jsii.get(self, "capacityProviderRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -510,20 +498,14 @@ class IClusterCapacityProviderAssociationsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterCapacityProviderAssociations.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterCapacityProviderAssociations.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterCapacityProviderAssociationsRef")
     def cluster_capacity_provider_associations_ref(
         self,
     ) -> "ClusterCapacityProviderAssociationsReference":
-        '''(experimental) A reference to a ClusterCapacityProviderAssociations resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterCapacityProviderAssociations resource.'''
         ...
 
 
@@ -531,10 +513,7 @@ class _IClusterCapacityProviderAssociationsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ClusterCapacityProviderAssociations.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ClusterCapacityProviderAssociations.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecs.IClusterCapacityProviderAssociationsRef"
 
@@ -543,10 +522,7 @@ class _IClusterCapacityProviderAssociationsRefProxy(
     def cluster_capacity_provider_associations_ref(
         self,
     ) -> "ClusterCapacityProviderAssociationsReference":
-        '''(experimental) A reference to a ClusterCapacityProviderAssociations resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ClusterCapacityProviderAssociations resource.'''
         return typing.cast("ClusterCapacityProviderAssociationsReference", jsii.get(self, "clusterCapacityProviderAssociationsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -559,18 +535,12 @@ class IClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         ...
 
 
@@ -578,20 +548,14 @@ class _IClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecs.IClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         return typing.cast("ClusterReference", jsii.get(self, "clusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -604,18 +568,12 @@ class IDaemonRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Daemon.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Daemon.'''
 
     @builtins.property
     @jsii.member(jsii_name="daemonRef")
     def daemon_ref(self) -> "DaemonReference":
-        '''(experimental) A reference to a Daemon resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Daemon resource.'''
         ...
 
 
@@ -623,20 +581,14 @@ class _IDaemonRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Daemon.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Daemon.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecs.IDaemonRef"
 
     @builtins.property
     @jsii.member(jsii_name="daemonRef")
     def daemon_ref(self) -> "DaemonReference":
-        '''(experimental) A reference to a Daemon resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Daemon resource.'''
         return typing.cast("DaemonReference", jsii.get(self, "daemonRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -649,18 +601,12 @@ class IDaemonTaskDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DaemonTaskDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DaemonTaskDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="daemonTaskDefinitionRef")
     def daemon_task_definition_ref(self) -> "DaemonTaskDefinitionReference":
-        '''(experimental) A reference to a DaemonTaskDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DaemonTaskDefinition resource.'''
         ...
 
 
@@ -668,20 +614,14 @@ class _IDaemonTaskDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DaemonTaskDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DaemonTaskDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecs.IDaemonTaskDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="daemonTaskDefinitionRef")
     def daemon_task_definition_ref(self) -> "DaemonTaskDefinitionReference":
-        '''(experimental) A reference to a DaemonTaskDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DaemonTaskDefinition resource.'''
         return typing.cast("DaemonTaskDefinitionReference", jsii.get(self, "daemonTaskDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -694,18 +634,12 @@ class IExpressGatewayServiceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ExpressGatewayService.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ExpressGatewayService.'''
 
     @builtins.property
     @jsii.member(jsii_name="expressGatewayServiceRef")
     def express_gateway_service_ref(self) -> "ExpressGatewayServiceReference":
-        '''(experimental) A reference to a ExpressGatewayService resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ExpressGatewayService resource.'''
         ...
 
 
@@ -713,20 +647,14 @@ class _IExpressGatewayServiceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ExpressGatewayService.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ExpressGatewayService.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecs.IExpressGatewayServiceRef"
 
     @builtins.property
     @jsii.member(jsii_name="expressGatewayServiceRef")
     def express_gateway_service_ref(self) -> "ExpressGatewayServiceReference":
-        '''(experimental) A reference to a ExpressGatewayService resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ExpressGatewayService resource.'''
         return typing.cast("ExpressGatewayServiceReference", jsii.get(self, "expressGatewayServiceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -741,18 +669,12 @@ class IGatewayClusterAssociationsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GatewayClusterAssociations.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GatewayClusterAssociations.'''
 
     @builtins.property
     @jsii.member(jsii_name="gatewayClusterAssociationsRef")
     def gateway_cluster_associations_ref(self) -> "GatewayClusterAssociationsReference":
-        '''(experimental) A reference to a GatewayClusterAssociations resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GatewayClusterAssociations resource.'''
         ...
 
 
@@ -760,20 +682,14 @@ class _IGatewayClusterAssociationsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GatewayClusterAssociations.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GatewayClusterAssociations.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecs.IGatewayClusterAssociationsRef"
 
     @builtins.property
     @jsii.member(jsii_name="gatewayClusterAssociationsRef")
     def gateway_cluster_associations_ref(self) -> "GatewayClusterAssociationsReference":
-        '''(experimental) A reference to a GatewayClusterAssociations resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GatewayClusterAssociations resource.'''
         return typing.cast("GatewayClusterAssociationsReference", jsii.get(self, "gatewayClusterAssociationsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -786,18 +702,12 @@ class IGatewayRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Gateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Gateway.'''
 
     @builtins.property
     @jsii.member(jsii_name="gatewayRef")
     def gateway_ref(self) -> "GatewayReference":
-        '''(experimental) A reference to a Gateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Gateway resource.'''
         ...
 
 
@@ -805,20 +715,14 @@ class _IGatewayRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Gateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Gateway.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecs.IGatewayRef"
 
     @builtins.property
     @jsii.member(jsii_name="gatewayRef")
     def gateway_ref(self) -> "GatewayReference":
-        '''(experimental) A reference to a Gateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Gateway resource.'''
         return typing.cast("GatewayReference", jsii.get(self, "gatewayRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -831,18 +735,12 @@ class IPrimaryTaskSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrimaryTaskSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrimaryTaskSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="primaryTaskSetRef")
     def primary_task_set_ref(self) -> "PrimaryTaskSetReference":
-        '''(experimental) A reference to a PrimaryTaskSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrimaryTaskSet resource.'''
         ...
 
 
@@ -850,20 +748,14 @@ class _IPrimaryTaskSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrimaryTaskSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrimaryTaskSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecs.IPrimaryTaskSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="primaryTaskSetRef")
     def primary_task_set_ref(self) -> "PrimaryTaskSetReference":
-        '''(experimental) A reference to a PrimaryTaskSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrimaryTaskSet resource.'''
         return typing.cast("PrimaryTaskSetReference", jsii.get(self, "primaryTaskSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -876,18 +768,12 @@ class IServiceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Service.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Service.'''
 
     @builtins.property
     @jsii.member(jsii_name="serviceRef")
     def service_ref(self) -> "ServiceReference":
-        '''(experimental) A reference to a Service resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Service resource.'''
         ...
 
 
@@ -895,20 +781,14 @@ class _IServiceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Service.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Service.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecs.IServiceRef"
 
     @builtins.property
     @jsii.member(jsii_name="serviceRef")
     def service_ref(self) -> "ServiceReference":
-        '''(experimental) A reference to a Service resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Service resource.'''
         return typing.cast("ServiceReference", jsii.get(self, "serviceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -921,18 +801,12 @@ class ITaskDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TaskDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TaskDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="taskDefinitionRef")
     def task_definition_ref(self) -> "TaskDefinitionReference":
-        '''(experimental) A reference to a TaskDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TaskDefinition resource.'''
         ...
 
 
@@ -940,20 +814,14 @@ class _ITaskDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TaskDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TaskDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecs.ITaskDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="taskDefinitionRef")
     def task_definition_ref(self) -> "TaskDefinitionReference":
-        '''(experimental) A reference to a TaskDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TaskDefinition resource.'''
         return typing.cast("TaskDefinitionReference", jsii.get(self, "taskDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -966,18 +834,12 @@ class ITaskSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TaskSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TaskSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="taskSetRef")
     def task_set_ref(self) -> "TaskSetReference":
-        '''(experimental) A reference to a TaskSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TaskSet resource.'''
         ...
 
 
@@ -985,20 +847,14 @@ class _ITaskSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TaskSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TaskSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecs.ITaskSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="taskSetRef")
     def task_set_ref(self) -> "TaskSetReference":
-        '''(experimental) A reference to a TaskSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TaskSet resource.'''
         return typing.cast("TaskSetReference", jsii.get(self, "taskSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

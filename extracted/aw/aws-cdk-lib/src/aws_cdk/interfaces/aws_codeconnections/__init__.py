@@ -142,18 +142,12 @@ class IConnectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connection.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectionRef")
     def connection_ref(self) -> "ConnectionReference":
-        '''(experimental) A reference to a Connection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connection resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IConnectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codeconnections.IConnectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectionRef")
     def connection_ref(self) -> "ConnectionReference":
-        '''(experimental) A reference to a Connection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connection resource.'''
         return typing.cast("ConnectionReference", jsii.get(self, "connectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IHostRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Host.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Host.'''
 
     @builtins.property
     @jsii.member(jsii_name="hostRef")
     def host_ref(self) -> "HostReference":
-        '''(experimental) A reference to a Host resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Host resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IHostRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Host.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Host.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codeconnections.IHostRef"
 
     @builtins.property
     @jsii.member(jsii_name="hostRef")
     def host_ref(self) -> "HostReference":
-        '''(experimental) A reference to a Host resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Host resource.'''
         return typing.cast("HostReference", jsii.get(self, "hostRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

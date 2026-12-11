@@ -93,18 +93,12 @@ class IAliasRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Alias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Alias.'''
 
     @builtins.property
     @jsii.member(jsii_name="aliasRef")
     def alias_ref(self) -> "AliasReference":
-        '''(experimental) A reference to a Alias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Alias resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IAliasRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Alias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Alias.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kms.IAliasRef"
 
     @builtins.property
     @jsii.member(jsii_name="aliasRef")
     def alias_ref(self) -> "AliasReference":
-        '''(experimental) A reference to a Alias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Alias resource.'''
         return typing.cast("AliasReference", jsii.get(self, "aliasRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IKeyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Key.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Key.'''
 
     @builtins.property
     @jsii.member(jsii_name="keyRef")
     def key_ref(self) -> "KeyReference":
-        '''(experimental) A reference to a Key resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Key resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IKeyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Key.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Key.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kms.IKeyRef"
 
     @builtins.property
     @jsii.member(jsii_name="keyRef")
     def key_ref(self) -> "KeyReference":
-        '''(experimental) A reference to a Key resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Key resource.'''
         return typing.cast("KeyReference", jsii.get(self, "keyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class IReplicaKeyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReplicaKey.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReplicaKey.'''
 
     @builtins.property
     @jsii.member(jsii_name="replicaKeyRef")
     def replica_key_ref(self) -> "ReplicaKeyReference":
-        '''(experimental) A reference to a ReplicaKey resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReplicaKey resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _IReplicaKeyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReplicaKey.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReplicaKey.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_kms.IReplicaKeyRef"
 
     @builtins.property
     @jsii.member(jsii_name="replicaKeyRef")
     def replica_key_ref(self) -> "ReplicaKeyReference":
-        '''(experimental) A reference to a ReplicaKey resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReplicaKey resource.'''
         return typing.cast("ReplicaKeyReference", jsii.get(self, "replicaKeyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

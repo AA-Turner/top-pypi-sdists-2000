@@ -305,18 +305,12 @@ class IAppInstanceBotRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AppInstanceBot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AppInstanceBot.'''
 
     @builtins.property
     @jsii.member(jsii_name="appInstanceBotRef")
     def app_instance_bot_ref(self) -> "AppInstanceBotReference":
-        '''(experimental) A reference to a AppInstanceBot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AppInstanceBot resource.'''
         ...
 
 
@@ -324,20 +318,14 @@ class _IAppInstanceBotRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AppInstanceBot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AppInstanceBot.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_chime.IAppInstanceBotRef"
 
     @builtins.property
     @jsii.member(jsii_name="appInstanceBotRef")
     def app_instance_bot_ref(self) -> "AppInstanceBotReference":
-        '''(experimental) A reference to a AppInstanceBot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AppInstanceBot resource.'''
         return typing.cast("AppInstanceBotReference", jsii.get(self, "appInstanceBotRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -350,18 +338,12 @@ class IAppInstanceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AppInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AppInstance.'''
 
     @builtins.property
     @jsii.member(jsii_name="appInstanceRef")
     def app_instance_ref(self) -> "AppInstanceReference":
-        '''(experimental) A reference to a AppInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AppInstance resource.'''
         ...
 
 
@@ -369,20 +351,14 @@ class _IAppInstanceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AppInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AppInstance.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_chime.IAppInstanceRef"
 
     @builtins.property
     @jsii.member(jsii_name="appInstanceRef")
     def app_instance_ref(self) -> "AppInstanceReference":
-        '''(experimental) A reference to a AppInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AppInstance resource.'''
         return typing.cast("AppInstanceReference", jsii.get(self, "appInstanceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -395,18 +371,12 @@ class IAppInstanceUserRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AppInstanceUser.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AppInstanceUser.'''
 
     @builtins.property
     @jsii.member(jsii_name="appInstanceUserRef")
     def app_instance_user_ref(self) -> "AppInstanceUserReference":
-        '''(experimental) A reference to a AppInstanceUser resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AppInstanceUser resource.'''
         ...
 
 
@@ -414,20 +384,14 @@ class _IAppInstanceUserRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AppInstanceUser.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AppInstanceUser.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_chime.IAppInstanceUserRef"
 
     @builtins.property
     @jsii.member(jsii_name="appInstanceUserRef")
     def app_instance_user_ref(self) -> "AppInstanceUserReference":
-        '''(experimental) A reference to a AppInstanceUser resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AppInstanceUser resource.'''
         return typing.cast("AppInstanceUserReference", jsii.get(self, "appInstanceUserRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -440,18 +404,12 @@ class IChannelFlowRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ChannelFlow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ChannelFlow.'''
 
     @builtins.property
     @jsii.member(jsii_name="channelFlowRef")
     def channel_flow_ref(self) -> "ChannelFlowReference":
-        '''(experimental) A reference to a ChannelFlow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ChannelFlow resource.'''
         ...
 
 
@@ -459,20 +417,14 @@ class _IChannelFlowRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ChannelFlow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ChannelFlow.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_chime.IChannelFlowRef"
 
     @builtins.property
     @jsii.member(jsii_name="channelFlowRef")
     def channel_flow_ref(self) -> "ChannelFlowReference":
-        '''(experimental) A reference to a ChannelFlow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ChannelFlow resource.'''
         return typing.cast("ChannelFlowReference", jsii.get(self, "channelFlowRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -485,18 +437,12 @@ class IChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         ...
 
 
@@ -504,20 +450,14 @@ class _IChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_chime.IChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         return typing.cast("ChannelReference", jsii.get(self, "channelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -532,20 +472,14 @@ class IMediaInsightsPipelineConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MediaInsightsPipelineConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MediaInsightsPipelineConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="mediaInsightsPipelineConfigurationRef")
     def media_insights_pipeline_configuration_ref(
         self,
     ) -> "MediaInsightsPipelineConfigurationReference":
-        '''(experimental) A reference to a MediaInsightsPipelineConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MediaInsightsPipelineConfiguration resource.'''
         ...
 
 
@@ -553,10 +487,7 @@ class _IMediaInsightsPipelineConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MediaInsightsPipelineConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MediaInsightsPipelineConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_chime.IMediaInsightsPipelineConfigurationRef"
 
@@ -565,10 +496,7 @@ class _IMediaInsightsPipelineConfigurationRefProxy(
     def media_insights_pipeline_configuration_ref(
         self,
     ) -> "MediaInsightsPipelineConfigurationReference":
-        '''(experimental) A reference to a MediaInsightsPipelineConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MediaInsightsPipelineConfiguration resource.'''
         return typing.cast("MediaInsightsPipelineConfigurationReference", jsii.get(self, "mediaInsightsPipelineConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -583,20 +511,14 @@ class IMediaPipelineKinesisVideoStreamPoolRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MediaPipelineKinesisVideoStreamPool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MediaPipelineKinesisVideoStreamPool.'''
 
     @builtins.property
     @jsii.member(jsii_name="mediaPipelineKinesisVideoStreamPoolRef")
     def media_pipeline_kinesis_video_stream_pool_ref(
         self,
     ) -> "MediaPipelineKinesisVideoStreamPoolReference":
-        '''(experimental) A reference to a MediaPipelineKinesisVideoStreamPool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MediaPipelineKinesisVideoStreamPool resource.'''
         ...
 
 
@@ -604,10 +526,7 @@ class _IMediaPipelineKinesisVideoStreamPoolRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MediaPipelineKinesisVideoStreamPool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MediaPipelineKinesisVideoStreamPool.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_chime.IMediaPipelineKinesisVideoStreamPoolRef"
 
@@ -616,10 +535,7 @@ class _IMediaPipelineKinesisVideoStreamPoolRefProxy(
     def media_pipeline_kinesis_video_stream_pool_ref(
         self,
     ) -> "MediaPipelineKinesisVideoStreamPoolReference":
-        '''(experimental) A reference to a MediaPipelineKinesisVideoStreamPool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MediaPipelineKinesisVideoStreamPool resource.'''
         return typing.cast("MediaPipelineKinesisVideoStreamPoolReference", jsii.get(self, "mediaPipelineKinesisVideoStreamPoolRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -632,18 +548,12 @@ class ISipMediaApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SipMediaApplication.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SipMediaApplication.'''
 
     @builtins.property
     @jsii.member(jsii_name="sipMediaApplicationRef")
     def sip_media_application_ref(self) -> "SipMediaApplicationReference":
-        '''(experimental) A reference to a SipMediaApplication resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SipMediaApplication resource.'''
         ...
 
 
@@ -651,20 +561,14 @@ class _ISipMediaApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SipMediaApplication.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SipMediaApplication.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_chime.ISipMediaApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="sipMediaApplicationRef")
     def sip_media_application_ref(self) -> "SipMediaApplicationReference":
-        '''(experimental) A reference to a SipMediaApplication resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SipMediaApplication resource.'''
         return typing.cast("SipMediaApplicationReference", jsii.get(self, "sipMediaApplicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -677,18 +581,12 @@ class IVoiceConnectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VoiceConnector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VoiceConnector.'''
 
     @builtins.property
     @jsii.member(jsii_name="voiceConnectorRef")
     def voice_connector_ref(self) -> "VoiceConnectorReference":
-        '''(experimental) A reference to a VoiceConnector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VoiceConnector resource.'''
         ...
 
 
@@ -696,20 +594,14 @@ class _IVoiceConnectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VoiceConnector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VoiceConnector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_chime.IVoiceConnectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="voiceConnectorRef")
     def voice_connector_ref(self) -> "VoiceConnectorReference":
-        '''(experimental) A reference to a VoiceConnector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VoiceConnector resource.'''
         return typing.cast("VoiceConnectorReference", jsii.get(self, "voiceConnectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

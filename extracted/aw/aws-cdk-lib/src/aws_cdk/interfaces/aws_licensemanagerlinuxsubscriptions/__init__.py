@@ -46,18 +46,12 @@ class ISubscriptionProviderRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SubscriptionProvider.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SubscriptionProvider.'''
 
     @builtins.property
     @jsii.member(jsii_name="subscriptionProviderRef")
     def subscription_provider_ref(self) -> "SubscriptionProviderReference":
-        '''(experimental) A reference to a SubscriptionProvider resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SubscriptionProvider resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _ISubscriptionProviderRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SubscriptionProvider.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SubscriptionProvider.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_licensemanagerlinuxsubscriptions.ISubscriptionProviderRef"
 
     @builtins.property
     @jsii.member(jsii_name="subscriptionProviderRef")
     def subscription_provider_ref(self) -> "SubscriptionProviderReference":
-        '''(experimental) A reference to a SubscriptionProvider resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SubscriptionProvider resource.'''
         return typing.cast("SubscriptionProviderReference", jsii.get(self, "subscriptionProviderRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

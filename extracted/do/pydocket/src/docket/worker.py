@@ -30,7 +30,7 @@ from ._deliveries import default_fallback_task, read_delivery
 from ._cancellation import CANCEL_MSG_CLEANUP, _wait_for_event, cancel_task, cancelling
 from ._lua import Arg, Key, redis_script
 from ._redelivery import RedeliverySweep, renew_leases
-from ._redis import RedisClient, redis_is_unavailable
+from ._redis import RedisClient, redis_is_unavailable, without_repeated_arguments
 from ._telemetry import suppress_instrumentation
 from redis.exceptions import LockError, RedisError, ResponseError
 from typing_extensions import Self
@@ -59,6 +59,7 @@ from .dependencies._concurrency import PARKED_DEPTH_BATCH, parked_depth
 from .dependencies._perpetual import perpetual_is_live
 from .dependencies._resolution import (
     detect_single_conflicts,
+    prepare_task_arguments,
     validate_worker_dependencies,
 )
 from .docket import (
@@ -68,6 +69,7 @@ from .docket import (
     RedisMessageID,
     RedisReadGroupResponse,
 )
+from ._exception_text import exception_message, record_exception
 from .execution import TaskFunction, compact_signature, pickle_exception
 from .instrumentation import (
     PARKED_DEPTH,
@@ -688,7 +690,8 @@ class Worker:
             for task in completed_tasks:
                 message_id = active_tasks.pop(task)
                 execution = task_executions.pop(task)
-                self._tasks_by_key.pop(execution.key, None)
+                if self._tasks_by_key.get(execution.key) is task:
+                    del self._tasks_by_key[execution.key]
                 cancelled_by_docket = task in self._cancelled_by_docket
                 self._cancelled_by_docket.discard(task)
                 if task.cancelled():
@@ -1148,21 +1151,20 @@ class Worker:
                         for k, v in dependencies.items()
                         if not k.startswith("__worker_dep__")
                     }
-                    final_kwargs = {**execution.kwargs, **task_dependencies}
-
+                    final_args, final_kwargs = prepare_task_arguments(
+                        execution, task_dependencies
+                    )
                     # Check for a Runtime dependency (e.g., Timeout) that controls execution
                     runtime = get_single_dependency_of_type(dependencies, Runtime)
                     if runtime:
                         result = await runtime.run(
                             execution,
                             execution.function,
-                            execution.args,
+                            final_args,
                             final_kwargs,
                         )
                     else:
-                        result = await execution.function(
-                            *execution.args, **final_kwargs
-                        )
+                        result = await execution.function(*final_args, **final_kwargs)
 
                     duration = log_context["duration"] = time.time() - start
                     TASKS_SUCCEEDED.add(1, counter_labels)
@@ -1243,8 +1245,8 @@ class Worker:
                 # A requested retry is ERROR only when no handler takes it
                 requested_retry = _is_requested_retry(e)
                 if not requested_retry:
-                    span.record_exception(e)
-                    span.set_status(Status(StatusCode.ERROR, str(e)))
+                    record_exception(span, e)
+                    span.set_status(Status(StatusCode.ERROR, exception_message(e)))
 
                 outcome = TaskOutcome(
                     duration=timedelta(seconds=duration),
@@ -1264,8 +1266,8 @@ class Worker:
                         span.set_status(Status(StatusCode.OK))
                 else:
                     if requested_retry:
-                        span.record_exception(e)
-                        span.set_status(Status(StatusCode.ERROR, str(e)))
+                        record_exception(span, e)
+                        span.set_status(Status(StatusCode.ERROR, exception_message(e)))
 
                     # Not retried - check for completion handler (e.g., Perpetual)
                     completion_handler = get_single_dependency_of_type(
@@ -1303,7 +1305,7 @@ class Worker:
                             )
 
                         # Mark execution as failed with error message
-                        error_msg = f"{type(e).__name__}: {str(e)}"
+                        error_msg = f"{type(e).__name__}: {exception_message(e)}"
                         await execution.mark_as_failed(error_msg, result_key=result_key)
             finally:
                 TASKS_RUNNING.add(-1, counter_labels)
@@ -1450,12 +1452,14 @@ class Worker:
                         if message is None:
                             continue  # pragma: no cover - CPython gh-106749
                         await self._handle_cancellation(message)  # ty: ignore[invalid-argument-type]
-            except RedisError:
+            except RedisError as error:
                 if session.stopping.is_set():
                     return  # pragma: no cover
                 REDIS_DISRUPTIONS.add(1, self.labels())
                 logger.warning(
-                    "Redis error in cancellation listener, reconnecting...",
+                    "Redis error in cancellation listener, reconnecting... (%s: %s)",
+                    type(error).__name__,
+                    without_repeated_arguments(error),
                     extra=log_context,
                 )
                 if await _wait_for_event(session.stopping, 1):
@@ -1463,18 +1467,17 @@ class Worker:
             except Exception:
                 if session.stopping.is_set():
                     return  # pragma: no cover
-                logger.exception(
-                    "Error in cancellation listener",
-                    exc_info=True,
-                    extra=log_context,
-                )
+                logger.exception("Error in cancellation listener", extra=log_context)
                 if await _wait_for_event(session.stopping, 1):
                     return
 
     async def _handle_cancellation(self, message: PubSubMessage) -> None:
         """Handle a cancellation message by cancelling the matching task."""
         data = message["data"]
-        key: TaskKey = data.decode() if isinstance(data, bytes) else data
+        try:
+            key: TaskKey = data.decode() if isinstance(data, bytes) else data
+        except UnicodeDecodeError:  # Docket publishes task keys, which are text
+            return
 
         task = self._tasks_by_key.get(key)
         # A cancel can arrive twice: once from Docket.cancel() and once from a

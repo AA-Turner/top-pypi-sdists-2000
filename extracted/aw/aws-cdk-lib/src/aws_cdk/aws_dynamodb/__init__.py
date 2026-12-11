@@ -6279,7 +6279,7 @@ class CfnTable(
         :param table_name: A name for the table. If you don't specify a name, AWS CloudFormation generates a unique physical ID and uses that ID for the table name. For more information, see `Name Type <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-name.html>`_ . .. epigraph:: If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name.
         :param tags: An array of key-value pairs to apply to this resource. For more information, see `Tag <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-resource-tags.html>`_ .
         :param time_to_live_specification: Specifies the Time to Live (TTL) settings for the table. .. epigraph:: For detailed information about the limits in DynamoDB, see `Limits in Amazon DynamoDB <https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Limits.html>`_ in the Amazon DynamoDB Developer Guide.
-        :param vector_indexes: 
+        :param vector_indexes: The vector indexes to create on the table. Each vector index enables similarity search on a vector attribute. Vector indexes are supported only on tables that use on-demand capacity mode. To use vector indexes, you must set ``BillingMode`` to ``PAY_PER_REQUEST``. In a single stack operation, you can create or delete one index. This index can be a global secondary index or a vector index, but not one of each. To change more indexes, use a separate stack operation for each.
         :param warm_throughput: Represents the warm throughput (in read units per second and write units per second) for creating a table.
         '''
         if __debug__:
@@ -6788,6 +6788,7 @@ class CfnTable(
     def vector_indexes(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTable.VectorIndexProperty"]]]]:
+        '''The vector indexes to create on the table.'''
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTable.VectorIndexProperty"]]]], jsii.get(self, "vectorIndexes"))
 
     @vector_indexes.setter
@@ -8322,9 +8323,10 @@ class CfnTable(
             attribute_name: builtins.str,
             search_schema_element_type: builtins.str,
         ) -> None:
-            '''
-            :param attribute_name: 
-            :param search_schema_element_type: 
+            '''An element in the search schema of a vector index.
+
+            :param attribute_name: The name of the attribute. This attribute must also be declared in the table's ``AttributeDefinitions``.
+            :param search_schema_element_type: The role of the attribute in the search schema. Valid values: - ``HASH`` - A partition key that partitions the vector index for independent scaling. When specified, you must provide this attribute's value in the ``SearchConditionExpression``. - ``INLINE_FILTER`` - An attribute projected into the vector index for filtering at the storage layer during search. Inline filters are optional in the ``SearchConditionExpression``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dynamodb-table-searchschemaelement.html
             :exampleMetadata: fixture=_generated
@@ -8351,7 +8353,10 @@ class CfnTable(
 
         @builtins.property
         def attribute_name(self) -> builtins.str:
-            '''
+            '''The name of the attribute.
+
+            This attribute must also be declared in the table's ``AttributeDefinitions``.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dynamodb-table-searchschemaelement.html#cfn-dynamodb-table-searchschemaelement-attributename
             '''
             result = self._values.get("attribute_name")
@@ -8360,7 +8365,13 @@ class CfnTable(
 
         @builtins.property
         def search_schema_element_type(self) -> builtins.str:
-            '''
+            '''The role of the attribute in the search schema.
+
+            Valid values:
+
+            - ``HASH`` - A partition key that partitions the vector index for independent scaling. When specified, you must provide this attribute's value in the ``SearchConditionExpression``.
+            - ``INLINE_FILTER`` - An attribute projected into the vector index for filtering at the storage layer during search. Inline filters are optional in the ``SearchConditionExpression``.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dynamodb-table-searchschemaelement.html#cfn-dynamodb-table-searchschemaelement-searchschemaelementtype
             '''
             result = self._values.get("search_schema_element_type")
@@ -8584,8 +8595,9 @@ class CfnTable(
     )
     class VectorAttributeProperty:
         def __init__(self, *, attribute_name: builtins.str) -> None:
-            '''
-            :param attribute_name: 
+            '''The definition of a vector attribute for a vector index.
+
+            :param attribute_name: The name of the vector attribute.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dynamodb-table-vectorattribute.html
             :exampleMetadata: fixture=_generated
@@ -8609,7 +8621,8 @@ class CfnTable(
 
         @builtins.property
         def attribute_name(self) -> builtins.str:
-            '''
+            '''The name of the vector attribute.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dynamodb-table-vectorattribute.html#cfn-dynamodb-table-vectorattribute-attributename
             '''
             result = self._values.get("attribute_name")
@@ -8650,13 +8663,14 @@ class CfnTable(
             vector_attribute: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTable.VectorAttributeProperty", typing.Dict[builtins.str, typing.Any]]],
             search_schema: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTable.SearchSchemaElementProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         ) -> None:
-            '''
-            :param dimensions: 
-            :param distance_function: 
-            :param index_name: 
+            '''Contains the configuration settings for a vector index, including the index name, vector attribute, dimensions, distance function, search schema, and projection.
+
+            :param dimensions: The number of dimensions in each vector.
+            :param distance_function: The distance function used to calculate similarity between vectors. Valid values: ``COSINE``, ``EUCLIDEAN``, ``DOT_PRODUCT``.
+            :param index_name: The name of the vector index.
             :param projection: Represents attributes that are copied (projected) from the table into an index. These are in addition to the primary key attributes and index key attributes, which are automatically projected.
-            :param vector_attribute: 
-            :param search_schema: 
+            :param vector_attribute: The definition of a vector attribute for a vector index.
+            :param search_schema: The search schema that defines partition key and inline filter attributes for the vector index. Every attribute that you reference in ``SearchSchema`` must also be declared in the table's ``AttributeDefinitions``, the same way key attributes are declared for a global secondary index. Otherwise, the request fails with a ``ValidationException``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dynamodb-table-vectorindex.html
             :exampleMetadata: fixture=_generated
@@ -8706,7 +8720,8 @@ class CfnTable(
 
         @builtins.property
         def dimensions(self) -> jsii.Number:
-            '''
+            '''The number of dimensions in each vector.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dynamodb-table-vectorindex.html#cfn-dynamodb-table-vectorindex-dimensions
             '''
             result = self._values.get("dimensions")
@@ -8715,7 +8730,10 @@ class CfnTable(
 
         @builtins.property
         def distance_function(self) -> builtins.str:
-            '''
+            '''The distance function used to calculate similarity between vectors.
+
+            Valid values: ``COSINE``, ``EUCLIDEAN``, ``DOT_PRODUCT``.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dynamodb-table-vectorindex.html#cfn-dynamodb-table-vectorindex-distancefunction
             '''
             result = self._values.get("distance_function")
@@ -8724,7 +8742,8 @@ class CfnTable(
 
         @builtins.property
         def index_name(self) -> builtins.str:
-            '''
+            '''The name of the vector index.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dynamodb-table-vectorindex.html#cfn-dynamodb-table-vectorindex-indexname
             '''
             result = self._values.get("index_name")
@@ -8749,7 +8768,8 @@ class CfnTable(
         def vector_attribute(
             self,
         ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTable.VectorAttributeProperty"]:
-            '''
+            '''The definition of a vector attribute for a vector index.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dynamodb-table-vectorindex.html#cfn-dynamodb-table-vectorindex-vectorattribute
             '''
             result = self._values.get("vector_attribute")
@@ -8760,7 +8780,10 @@ class CfnTable(
         def search_schema(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTable.SearchSchemaElementProperty"]]]]:
-            '''
+            '''The search schema that defines partition key and inline filter attributes for the vector index.
+
+            Every attribute that you reference in ``SearchSchema`` must also be declared in the table's ``AttributeDefinitions``, the same way key attributes are declared for a global secondary index. Otherwise, the request fails with a ``ValidationException``.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dynamodb-table-vectorindex.html#cfn-dynamodb-table-vectorindex-searchschema
             '''
             result = self._values.get("search_schema")
@@ -8927,7 +8950,7 @@ class CfnTableProps:
         :param table_name: A name for the table. If you don't specify a name, AWS CloudFormation generates a unique physical ID and uses that ID for the table name. For more information, see `Name Type <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-name.html>`_ . .. epigraph:: If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name.
         :param tags: An array of key-value pairs to apply to this resource. For more information, see `Tag <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-resource-tags.html>`_ .
         :param time_to_live_specification: Specifies the Time to Live (TTL) settings for the table. .. epigraph:: For detailed information about the limits in DynamoDB, see `Limits in Amazon DynamoDB <https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Limits.html>`_ in the Amazon DynamoDB Developer Guide.
-        :param vector_indexes: 
+        :param vector_indexes: The vector indexes to create on the table. Each vector index enables similarity search on a vector attribute. Vector indexes are supported only on tables that use on-demand capacity mode. To use vector indexes, you must set ``BillingMode`` to ``PAY_PER_REQUEST``. In a single stack operation, you can create or delete one index. This index can be a global secondary index or a vector index, but not one of each. To change more indexes, use a separate stack operation for each.
         :param warm_throughput: Represents the warm throughput (in read units per second and write units per second) for creating a table.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-dynamodb-table.html
@@ -9431,7 +9454,12 @@ class CfnTableProps:
     def vector_indexes(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTable.VectorIndexProperty"]]]]:
-        '''
+        '''The vector indexes to create on the table.
+
+        Each vector index enables similarity search on a vector attribute.
+        Vector indexes are supported only on tables that use on-demand capacity mode. To use vector indexes, you must set ``BillingMode`` to ``PAY_PER_REQUEST``.
+        In a single stack operation, you can create or delete one index. This index can be a global secondary index or a vector index, but not one of each. To change more indexes, use a separate stack operation for each.
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-dynamodb-table.html#cfn-dynamodb-table-vectorindexes
         '''
         result = self._values.get("vector_indexes")

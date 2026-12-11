@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pycurl
-Version: 7.49.0
+Version: 7.49.1
 Summary: PycURL -- A Python Interface To The cURL library
 Author-email: Kjetil Jacobsen <kjetilja@gmail.com>, "Markus F.X.J. Oberhumer" <markus@oberhumer.com>, Oleg Pudeyev <oleg@bsdpower.com>
 Maintainer-email: Oleg Pudeyev <oleg@bsdpower.com>

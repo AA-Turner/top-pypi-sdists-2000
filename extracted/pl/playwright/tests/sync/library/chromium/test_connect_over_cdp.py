@@ -16,9 +16,11 @@
 
 import json
 import os
+import re
 import signal
 import sys
 import time
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -28,6 +30,7 @@ from typing import Any, Callable, Dict, Generator, List, Optional, TypeVar
 import pytest
 
 from playwright._impl._greenlets import wait_for_future
+from playwright._impl._sync_base import mapping as api_mapping
 from playwright.sync_api import (
     Browser,
     BrowserType,
@@ -108,13 +111,35 @@ def test_CD_001_should_connect_to_an_existing_cdp_session(
         user_data_dir, **launch_arguments, args=["--remote-debugging-port=0"]
     )
     try:
-        port = (user_data_dir / "DevToolsActivePort").read_text().splitlines()[0]
+        # The browser writes this file some time after the launch, and not atomically.
+        active_port = ""
+        # Python: expect.poll() with the upstream expectation timeout.
+        deadline = time.monotonic() + 10
+        while (
+            not re.match(r"^\d+\n/devtools/browser/.+", active_port)
+            and time.monotonic() < deadline
+        ):
+            try:
+                active_port = (user_data_dir / "DevToolsActivePort").read_text()
+            except OSError:
+                active_port = ""
+            if not re.match(r"^\d+\n/devtools/browser/.+", active_port):
+                time.sleep(0.1)
+        assert re.match(r"^\d+\n/devtools/browser/.+", active_port)
+        port = active_port.split("\n")[0]
         cdp_browser = browser_type.connect_over_cdp(
             endpoint_url=f"http://127.0.0.1:{port}/",
         )
         contexts = cdp_browser.contexts
         assert len(contexts) == 1
         cdp_browser.close()
+
+        url_browser = browser_type.connect_over_cdp(
+            "remote-debugging://chromium?"
+            + urllib.parse.urlencode({"userDataDir": str(user_data_dir)})
+        )
+        assert len(url_browser.contexts) == 1
+        url_browser.close()
 
         if is_linux:
             environments: List[Dict[str, Optional[str]]] = [
@@ -266,7 +291,8 @@ def test_CD_004_should_connect_when_an_existing_page_has_been_discarded(
         discards.goto("chrome://discards/")
         # Discarding replaces the tab's WebContents, but the url in the table survives.
         row = discards.get_by_role("row", name=victim_url)
-        row.get_by_text("Urgent Discard").click()
+        # This click hangs on the macOS bots sometimes. The timeout makes the error show the call log.
+        row.get_by_text("Urgent Discard").click(timeout=10000)
         expect(row).to_contain_text("discarded")
         # The renderer process is shut down asynchronously after the discard.
         discards.wait_for_timeout(3000)
@@ -347,9 +373,13 @@ def test_CD_007_should_write_traces_to_provided_artifacts_dir_on_connect_over_cd
         context.tracing.start(name="cdp-trace", snapshots=True, screenshots=True)
         page = context.new_page()
         page.set_content("<button>Hello</button>")
+        # The trace file of a discarded chunk is removed, check it before the chunk stops.
+        deadline = time.monotonic() + 5
+        while not (artifacts_dir / "cdp-trace.trace").exists():
+            assert time.monotonic() < deadline
+            time.sleep(0.1)
         context.tracing.stop_chunk()
 
-        assert (artifacts_dir / "cdp-trace.trace").exists()
         assert (artifacts_dir / "cdp-trace.network").exists()
         assert (artifacts_dir / "resources").exists()
 
@@ -671,6 +701,62 @@ def test_CD_019_should_return_valid_browser_from_context_browser(
         browser_server.close()
 
 
+def test_CD_055_should_work_with_registered_selector_engines(
+    playwright: Playwright,
+    browser_type: BrowserType,
+    launch_arguments: Dict,
+    port: int,
+) -> None:
+    browser_server = launch(browser_type, launch_arguments, port)
+    try:
+        existing_page = browser_server.new_page()
+        existing_page.set_content("<div>existing</div>")
+        existing_page.evaluate("() => console.log(document.querySelector('div'))")
+        # Python: invoke the engine factory, as the JS function argument does.
+        playwright.selectors.register(
+            "cdpTag",
+            """(() => ({
+      query: (root, selector) => root.querySelector(selector),
+      queryAll: (root, selector) => Array.from(root.querySelectorAll(selector)),
+    }))()""",
+        )
+        cdp_browser = browser_type.connect_over_cdp(f"http://127.0.0.1:{port}/")
+        assert (
+            cdp_browser.contexts[0].pages[0].locator("cdpTag=div").text_content()
+            == "existing"
+        )
+        page = cdp_browser.contexts[0].new_page()
+        page.set_content("<div>hello</div>")
+        assert page.locator("cdpTag=div").text_content() == "hello"
+        cdp_browser.close()
+    finally:
+        browser_server.close()
+
+
+def test_CD_056_should_respect_the_test_id_attribute_in_strict_mode_errors(
+    playwright: Playwright,
+    browser_type: BrowserType,
+    launch_arguments: Dict,
+    port: int,
+) -> None:
+    browser_server = launch(browser_type, launch_arguments, port)
+    try:
+        playwright.selectors.set_test_id_attribute("data-foo")
+        cdp_browser = browser_type.connect_over_cdp(f"http://127.0.0.1:{port}/")
+        page = cdp_browser.contexts[0].new_page()
+        page.set_content(
+            '<button data-foo="a">x</button><button data-foo="b">x</button>'
+        )
+        with pytest.raises(Error) as exc_info:
+            page.locator("button").click()
+        # Python: strict mode errors name the Python locator API.
+        assert 'aka get_by_test_id("a")' in exc_info.value.message
+        cdp_browser.close()
+    finally:
+        playwright.selectors.set_test_id_attribute("data-testid")
+        browser_server.close()
+
+
 def test_CD_020_should_report_an_expected_error_when_the_endpoint_url_returns_a_non_expected_status_code(
     browser_type: BrowserType, server: Server
 ) -> None:
@@ -685,7 +771,7 @@ def test_CD_020_should_report_an_expected_error_when_the_endpoint_url_returns_a_
             endpoint_url=server.PREFIX,
         )
     assert (
-        f"BrowserType.connect_over_cdp: Unexpected status 404 when connecting to {server.PREFIX}/json/version/"
+        f"Unexpected status 404 when connecting to {server.PREFIX}/json/version/"
         in exc_info.value.message
     )
 
@@ -703,7 +789,7 @@ def test_CD_021_should_report_an_expected_error_when_the_endpoint_url_json_web_s
         browser_type.connect_over_cdp(
             endpoint_url=server.PREFIX,
         )
-    assert "BrowserType.connect_over_cdp: Invalid URL" in exc_info.value.message
+    assert "Invalid URL" in exc_info.value.message
 
 
 def test_CD_022_should_connect_to_an_existing_cdp_session_when_passed_as_a_first_argument(
@@ -965,6 +1051,212 @@ def test_CD_035_no_defaults_should_not_affect_new_contexts(
         browser.close()
     finally:
         browser_server.close()
+
+
+def test_CD_058_should_click_in_a_background_page_with_no_defaults(
+    browser_type: BrowserType, launch_arguments: Dict, port: int
+) -> None:
+    browser_server = launch(browser_type, launch_arguments, port)
+    try:
+        browser = browser_type.connect_over_cdp(
+            endpoint_url=f"http://127.0.0.1:{port}/", no_defaults=True
+        )
+        default_context = browser.contexts[0]
+        page = default_context.new_page()
+        page.set_content(
+            """<button onclick="this.textContent = 'Clicked'">Click me</button>"""
+        )
+        other_page = default_context.new_page()
+        other_page.bring_to_front()
+
+        page.get_by_role("button").click(timeout=5000)
+        expect(page.get_by_role("button")).to_have_text("Clicked")
+
+        browser.close()
+    finally:
+        browser_server.close()
+
+
+def test_CD_054_should_not_wait_for_a_busy_page_longer_than_max_page_attach_time(
+    browser_type: BrowserType,
+    server: Server,
+    launch_arguments: Dict,
+    port: int,
+    sync_gather: Callable,
+) -> None:
+    # The busy page should not share a renderer with the other page.
+    browser_server = launch(browser_type, launch_arguments, port, "--site-per-process")
+    try:
+        cdp_browser1 = browser_type.connect_over_cdp(
+            endpoint_url=f"http://127.0.0.1:{port}/",
+        )
+        context1 = cdp_browser1.contexts[0]
+        page1 = context1.new_page()
+        page1.goto(server.CROSS_PROCESS_PREFIX + "/title.html")
+        busy_page1 = context1.new_page()
+        busy_page1.goto(server.EMPTY_PAGE)
+
+        # Python: sync_gather runs the busy evaluate alongside the remaining test.
+        def make_busy() -> None:
+            with suppress(Error):
+                busy_page1.evaluate(
+                    """() => {
+                    console.log('busy');
+                    const start = Date.now();
+                    while (Date.now() - start < 5000) {}
+                }"""
+                )
+
+        def connect_while_busy() -> None:
+            busy_page1.wait_for_event(
+                "console", predicate=lambda message: message.text == "busy"
+            )
+            # Python: the option is undocumented; call the implementation directly.
+            cdp_browser2: Browser = api_mapping.from_impl(
+                browser_type._sync(
+                    browser_type._impl_obj.connect_over_cdp(
+                        endpoint_url=f"http://127.0.0.1:{port}/",
+                        timeout=None,
+                        slow_mo=None,
+                        headers=None,
+                        is_local=None,
+                        no_defaults=None,
+                        artifacts_dir=None,
+                        max_page_attach_time=500,
+                    )
+                )
+            )
+            context2 = cdp_browser2.contexts[0]
+            pages = context2.pages
+            assert [page.url for page in pages] == [
+                server.CROSS_PROCESS_PREFIX + "/title.html"
+            ]
+            assert pages[0].title() == "Woof-Woof"
+            # The busy page is reported when its renderer responds again.
+            busy_page2 = context2.wait_for_event("page")
+            assert busy_page2.url == server.EMPTY_PAGE
+            assert busy_page2.evaluate("() => 1 + 1") == 2
+            cdp_browser2.close()
+            cdp_browser1.close()
+
+        sync_gather(connect_while_busy, make_busy)
+    finally:
+        browser_server.close()
+
+
+def test_CD_057_should_connect_to_an_existing_page_that_activated_a_prerender(
+    browser_type: BrowserType,
+    create_user_data_dir: Callable[[], Path],
+    headless: bool,
+    server: Server,
+    browser_channel: Optional[str],
+    sync_gather: Callable,
+) -> None:
+    if browser_channel:
+        pytest.skip("Test default channel only")
+
+    # Chromium does not prerender in a tab with a DevTools session attached, so the tab
+    # must prerender and activate before anything connects to it. Launch the browser
+    # without Playwright and open the tab through the http endpoint.
+    def page_a(request: TestServerRequest) -> None:
+        request.setHeader("Content-Type", "text/html")
+        request.write(
+            b"""
+      <script type="speculationrules">{"prerender":[{"source":"list","urls":["/prerender-b.html"]}]}</script>
+      <a id="go" href="/prerender-b.html">go</a>
+      <script>setTimeout(() => go.click(), 1000)</script>
+    """
+        )
+        request.finish()
+
+    def page_b(request: TestServerRequest) -> None:
+        request.setHeader("Content-Type", "text/html")
+        request.write(
+            b"""<title>Page B</title><button onclick="alert('hi')">button</button>"""
+        )
+        request.finish()
+
+    server.set_route("/prerender-a.html", page_a)
+    server.set_route("/prerender-b.html", page_b)
+    browser_process = ChildProcess(
+        [
+            browser_type.executable_path,
+            *(["--headless=new"] if headless else []),
+            "--remote-debugging-port=0",
+            "--user-data-dir=" + str(create_user_data_dir()),
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--no-sandbox",
+            # Without these, the browser can wait for the system key storage and never load the page.
+            "--password-store=basic",
+            "--use-mock-keychain",
+        ]
+    )
+    try:
+        # The browser prints the endpoint when it starts to listen.
+        browser_process.wait_for_output("DevTools listening on ws://")
+        endpoint = re.search(
+            r"DevTools listening on ws://([^/]+)/", browser_process.output
+        )
+        assert endpoint
+        endpoint_url = f"http://{endpoint[1]}/"
+        request = urllib.request.Request(
+            endpoint_url + "json/new?" + server.PREFIX + "/prerender-a.html",
+            method="PUT",
+        )
+        with urllib.request.urlopen(request) as response:
+            target_id = json.load(response)["id"]
+        # Wait for the tab to activate the prerendered page.
+        deadline = time.monotonic() + 10
+        while True:
+            targets = json.loads(http_get(endpoint_url + "json/list"))
+            target_url = next(
+                (target["url"] for target in targets if target["id"] == target_id), None
+            )
+            if (
+                target_url == server.PREFIX + "/prerender-b.html"
+                or time.monotonic() > deadline
+            ):
+                break
+            time.sleep(0.1)
+        assert target_url == server.PREFIX + "/prerender-b.html"
+
+        cdp_browser = browser_type.connect_over_cdp(endpoint_url)
+        page = next(
+            (
+                page
+                for page in cdp_browser.contexts[0].pages
+                if page.url == server.PREFIX + "/prerender-b.html"
+            ),
+            None,
+        )
+        assert page
+        assert page.title() == "Page B"
+        # Make sure the page was actually prerendered, otherwise this test is not testing anything.
+        assert (
+            page.evaluate(
+                "() => performance.getEntriesByType('navigation')[0].activationStart"
+            )
+            > 0
+        )
+        assert page.locator("button").bounding_box()
+        session = page.context.new_cdp_session(page.main_frame)
+        assert (
+            session.send("Runtime.evaluate", {"expression": "document.title"})[
+                "result"
+            ]["value"]
+            == "Page B"
+        )
+
+        def handle_dialog() -> None:
+            dialog = page.wait_for_event("dialog")
+            assert dialog.message == "hi"
+            dialog.dismiss()
+
+        sync_gather(handle_dialog, lambda: page.locator("button").click())
+        cdp_browser.close()
+    finally:
+        browser_process.kill()
 
 
 def test_CD_053_should_connect_when_another_client_inspects_a_terminated_shared_worker(

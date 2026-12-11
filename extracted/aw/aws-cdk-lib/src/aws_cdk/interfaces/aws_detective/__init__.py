@@ -93,18 +93,12 @@ class IGraphRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Graph.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Graph.'''
 
     @builtins.property
     @jsii.member(jsii_name="graphRef")
     def graph_ref(self) -> "GraphReference":
-        '''(experimental) A reference to a Graph resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Graph resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IGraphRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Graph.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Graph.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_detective.IGraphRef"
 
     @builtins.property
     @jsii.member(jsii_name="graphRef")
     def graph_ref(self) -> "GraphReference":
-        '''(experimental) A reference to a Graph resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Graph resource.'''
         return typing.cast("GraphReference", jsii.get(self, "graphRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IMemberInvitationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MemberInvitation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MemberInvitation.'''
 
     @builtins.property
     @jsii.member(jsii_name="memberInvitationRef")
     def member_invitation_ref(self) -> "MemberInvitationReference":
-        '''(experimental) A reference to a MemberInvitation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MemberInvitation resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IMemberInvitationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MemberInvitation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MemberInvitation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_detective.IMemberInvitationRef"
 
     @builtins.property
     @jsii.member(jsii_name="memberInvitationRef")
     def member_invitation_ref(self) -> "MemberInvitationReference":
-        '''(experimental) A reference to a MemberInvitation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MemberInvitation resource.'''
         return typing.cast("MemberInvitationReference", jsii.get(self, "memberInvitationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class IOrganizationAdminRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OrganizationAdmin.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OrganizationAdmin.'''
 
     @builtins.property
     @jsii.member(jsii_name="organizationAdminRef")
     def organization_admin_ref(self) -> "OrganizationAdminReference":
-        '''(experimental) A reference to a OrganizationAdmin resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OrganizationAdmin resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _IOrganizationAdminRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OrganizationAdmin.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OrganizationAdmin.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_detective.IOrganizationAdminRef"
 
     @builtins.property
     @jsii.member(jsii_name="organizationAdminRef")
     def organization_admin_ref(self) -> "OrganizationAdminReference":
-        '''(experimental) A reference to a OrganizationAdmin resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OrganizationAdmin resource.'''
         return typing.cast("OrganizationAdminReference", jsii.get(self, "organizationAdminRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

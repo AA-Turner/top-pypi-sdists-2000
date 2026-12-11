@@ -191,18 +191,12 @@ class IComponentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Component.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Component.'''
 
     @builtins.property
     @jsii.member(jsii_name="componentRef")
     def component_ref(self) -> "ComponentReference":
-        '''(experimental) A reference to a Component resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Component resource.'''
         ...
 
 
@@ -210,20 +204,14 @@ class _IComponentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Component.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Component.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_imagebuilder.IComponentRef"
 
     @builtins.property
     @jsii.member(jsii_name="componentRef")
     def component_ref(self) -> "ComponentReference":
-        '''(experimental) A reference to a Component resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Component resource.'''
         return typing.cast("ComponentReference", jsii.get(self, "componentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -238,18 +226,12 @@ class IContainerRecipeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContainerRecipe.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContainerRecipe.'''
 
     @builtins.property
     @jsii.member(jsii_name="containerRecipeRef")
     def container_recipe_ref(self) -> "ContainerRecipeReference":
-        '''(experimental) A reference to a ContainerRecipe resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContainerRecipe resource.'''
         ...
 
 
@@ -257,20 +239,14 @@ class _IContainerRecipeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContainerRecipe.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContainerRecipe.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_imagebuilder.IContainerRecipeRef"
 
     @builtins.property
     @jsii.member(jsii_name="containerRecipeRef")
     def container_recipe_ref(self) -> "ContainerRecipeReference":
-        '''(experimental) A reference to a ContainerRecipe resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContainerRecipe resource.'''
         return typing.cast("ContainerRecipeReference", jsii.get(self, "containerRecipeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -285,18 +261,12 @@ class IDistributionConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DistributionConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DistributionConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="distributionConfigurationRef")
     def distribution_configuration_ref(self) -> "DistributionConfigurationReference":
-        '''(experimental) A reference to a DistributionConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DistributionConfiguration resource.'''
         ...
 
 
@@ -304,20 +274,14 @@ class _IDistributionConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DistributionConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DistributionConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_imagebuilder.IDistributionConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="distributionConfigurationRef")
     def distribution_configuration_ref(self) -> "DistributionConfigurationReference":
-        '''(experimental) A reference to a DistributionConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DistributionConfiguration resource.'''
         return typing.cast("DistributionConfigurationReference", jsii.get(self, "distributionConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -330,18 +294,12 @@ class IImagePipelineRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ImagePipeline.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ImagePipeline.'''
 
     @builtins.property
     @jsii.member(jsii_name="imagePipelineRef")
     def image_pipeline_ref(self) -> "ImagePipelineReference":
-        '''(experimental) A reference to a ImagePipeline resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ImagePipeline resource.'''
         ...
 
 
@@ -349,20 +307,14 @@ class _IImagePipelineRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ImagePipeline.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ImagePipeline.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_imagebuilder.IImagePipelineRef"
 
     @builtins.property
     @jsii.member(jsii_name="imagePipelineRef")
     def image_pipeline_ref(self) -> "ImagePipelineReference":
-        '''(experimental) A reference to a ImagePipeline resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ImagePipeline resource.'''
         return typing.cast("ImagePipelineReference", jsii.get(self, "imagePipelineRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -375,18 +327,12 @@ class IImageRecipeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ImageRecipe.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ImageRecipe.'''
 
     @builtins.property
     @jsii.member(jsii_name="imageRecipeRef")
     def image_recipe_ref(self) -> "ImageRecipeReference":
-        '''(experimental) A reference to a ImageRecipe resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ImageRecipe resource.'''
         ...
 
 
@@ -394,20 +340,14 @@ class _IImageRecipeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ImageRecipe.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ImageRecipe.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_imagebuilder.IImageRecipeRef"
 
     @builtins.property
     @jsii.member(jsii_name="imageRecipeRef")
     def image_recipe_ref(self) -> "ImageRecipeReference":
-        '''(experimental) A reference to a ImageRecipe resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ImageRecipe resource.'''
         return typing.cast("ImageRecipeReference", jsii.get(self, "imageRecipeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -420,18 +360,12 @@ class IImageRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Image.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Image.'''
 
     @builtins.property
     @jsii.member(jsii_name="imageRef")
     def image_ref(self) -> "ImageReference":
-        '''(experimental) A reference to a Image resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Image resource.'''
         ...
 
 
@@ -439,20 +373,14 @@ class _IImageRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Image.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Image.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_imagebuilder.IImageRef"
 
     @builtins.property
     @jsii.member(jsii_name="imageRef")
     def image_ref(self) -> "ImageReference":
-        '''(experimental) A reference to a Image resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Image resource.'''
         return typing.cast("ImageReference", jsii.get(self, "imageRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -467,20 +395,14 @@ class IInfrastructureConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InfrastructureConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InfrastructureConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="infrastructureConfigurationRef")
     def infrastructure_configuration_ref(
         self,
     ) -> "InfrastructureConfigurationReference":
-        '''(experimental) A reference to a InfrastructureConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InfrastructureConfiguration resource.'''
         ...
 
 
@@ -488,10 +410,7 @@ class _IInfrastructureConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InfrastructureConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InfrastructureConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_imagebuilder.IInfrastructureConfigurationRef"
 
@@ -500,10 +419,7 @@ class _IInfrastructureConfigurationRefProxy(
     def infrastructure_configuration_ref(
         self,
     ) -> "InfrastructureConfigurationReference":
-        '''(experimental) A reference to a InfrastructureConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InfrastructureConfiguration resource.'''
         return typing.cast("InfrastructureConfigurationReference", jsii.get(self, "infrastructureConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -518,18 +434,12 @@ class ILifecyclePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LifecyclePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LifecyclePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="lifecyclePolicyRef")
     def lifecycle_policy_ref(self) -> "LifecyclePolicyReference":
-        '''(experimental) A reference to a LifecyclePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LifecyclePolicy resource.'''
         ...
 
 
@@ -537,20 +447,14 @@ class _ILifecyclePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LifecyclePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LifecyclePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_imagebuilder.ILifecyclePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="lifecyclePolicyRef")
     def lifecycle_policy_ref(self) -> "LifecyclePolicyReference":
-        '''(experimental) A reference to a LifecyclePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LifecyclePolicy resource.'''
         return typing.cast("LifecyclePolicyReference", jsii.get(self, "lifecyclePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -563,18 +467,12 @@ class IWorkflowRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workflow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workflow.'''
 
     @builtins.property
     @jsii.member(jsii_name="workflowRef")
     def workflow_ref(self) -> "WorkflowReference":
-        '''(experimental) A reference to a Workflow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workflow resource.'''
         ...
 
 
@@ -582,20 +480,14 @@ class _IWorkflowRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Workflow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Workflow.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_imagebuilder.IWorkflowRef"
 
     @builtins.property
     @jsii.member(jsii_name="workflowRef")
     def workflow_ref(self) -> "WorkflowReference":
-        '''(experimental) A reference to a Workflow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Workflow resource.'''
         return typing.cast("WorkflowReference", jsii.get(self, "workflowRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

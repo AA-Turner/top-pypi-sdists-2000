@@ -160,18 +160,12 @@ class IAssessmentFrameworkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AssessmentFramework.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AssessmentFramework.'''
 
     @builtins.property
     @jsii.member(jsii_name="assessmentFrameworkRef")
     def assessment_framework_ref(self) -> "AssessmentFrameworkReference":
-        '''(experimental) A reference to a AssessmentFramework resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AssessmentFramework resource.'''
         ...
 
 
@@ -179,20 +173,14 @@ class _IAssessmentFrameworkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AssessmentFramework.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AssessmentFramework.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_auditmanager.IAssessmentFrameworkRef"
 
     @builtins.property
     @jsii.member(jsii_name="assessmentFrameworkRef")
     def assessment_framework_ref(self) -> "AssessmentFrameworkReference":
-        '''(experimental) A reference to a AssessmentFramework resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AssessmentFramework resource.'''
         return typing.cast("AssessmentFrameworkReference", jsii.get(self, "assessmentFrameworkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -205,18 +193,12 @@ class IAssessmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Assessment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Assessment.'''
 
     @builtins.property
     @jsii.member(jsii_name="assessmentRef")
     def assessment_ref(self) -> "AssessmentReference":
-        '''(experimental) A reference to a Assessment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Assessment resource.'''
         ...
 
 
@@ -224,20 +206,14 @@ class _IAssessmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Assessment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Assessment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_auditmanager.IAssessmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="assessmentRef")
     def assessment_ref(self) -> "AssessmentReference":
-        '''(experimental) A reference to a Assessment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Assessment resource.'''
         return typing.cast("AssessmentReference", jsii.get(self, "assessmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

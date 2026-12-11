@@ -5076,6 +5076,7 @@ class CfnEvaluationForm(
         # The values are placeholders you should change.
         from aws_cdk import aws_connect as connect
         
+        # evaluation_form_item_enablement_condition_property_: connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty
         # evaluation_form_section_property_: connect.CfnEvaluationForm.EvaluationFormSectionProperty
         
         cfn_evaluation_form = connect.CfnEvaluationForm(self, "MyCfnEvaluationForm",
@@ -5099,16 +5100,25 @@ class CfnEvaluationForm(
                                 action="action",
                                 condition=connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty(
                                     operands=[connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionOperandProperty(
+                                        condition=evaluation_form_item_enablement_condition_property_,
                                         expression=connect.CfnEvaluationForm.EvaluationFormItemEnablementExpressionProperty(
                                             comparator="comparator",
                                             source=connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceProperty(
                                                 type="type",
         
                                                 # the properties below are optional
-                                                ref_id="refId"
+                                                ai_metrics_field="aiMetricsField",
+                                                contact_attribute_key="contactAttributeKey",
+                                                contact_field="contactField",
+                                                evaluation_metadata_field="evaluationMetadataField",
+                                                ref_id="refId",
+                                                segment_attribute_key="segmentAttributeKey"
                                             ),
                                             values=[connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceValueProperty(
+                                                boolean_value=False,
+                                                numeric_value=123,
                                                 ref_id="refId",
+                                                string_value="stringValue",
                                                 type="type"
                                             )]
                                         )
@@ -5782,6 +5792,7 @@ class CfnEvaluationForm(
                 # The values are placeholders you should change.
                 from aws_cdk import aws_connect as connect
                 
+                # evaluation_form_item_enablement_condition_property_: connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty
                 # evaluation_form_section_property_: connect.CfnEvaluationForm.EvaluationFormSectionProperty
                 
                 evaluation_form_base_item_property = connect.CfnEvaluationForm.EvaluationFormBaseItemProperty(
@@ -5803,16 +5814,25 @@ class CfnEvaluationForm(
                                     action="action",
                                     condition=connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty(
                                         operands=[connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionOperandProperty(
+                                            condition=evaluation_form_item_enablement_condition_property_,
                                             expression=connect.CfnEvaluationForm.EvaluationFormItemEnablementExpressionProperty(
                                                 comparator="comparator",
                                                 source=connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceProperty(
                                                     type="type",
                 
                                                     # the properties below are optional
-                                                    ref_id="refId"
+                                                    ai_metrics_field="aiMetricsField",
+                                                    contact_attribute_key="contactAttributeKey",
+                                                    contact_field="contactField",
+                                                    evaluation_metadata_field="evaluationMetadataField",
+                                                    ref_id="refId",
+                                                    segment_attribute_key="segmentAttributeKey"
                                                 ),
                                                 values=[connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceValueProperty(
+                                                    boolean_value=False,
+                                                    numeric_value=123,
                                                     ref_id="refId",
+                                                    string_value="stringValue",
                                                     type="type"
                                                 )]
                                             )
@@ -6004,16 +6024,18 @@ class CfnEvaluationForm(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionOperandProperty",
         jsii_struct_bases=[],
-        name_mapping={"expression": "expression"},
+        name_mapping={"condition": "condition", "expression": "expression"},
     )
     class EvaluationFormItemEnablementConditionOperandProperty:
         def __init__(
             self,
             *,
+            condition: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             expression: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEvaluationForm.EvaluationFormItemEnablementExpressionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''An operand of the enablement condition.
 
+            :param condition: A condition for item enablement.
             :param expression: An expression of the enablement condition.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementconditionoperand.html
@@ -6025,17 +6047,33 @@ class CfnEvaluationForm(
                 # The values are placeholders you should change.
                 from aws_cdk import aws_connect as connect
                 
+                # evaluation_form_item_enablement_condition_operand_property_: connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionOperandProperty
+                
                 evaluation_form_item_enablement_condition_operand_property = connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionOperandProperty(
+                    condition=connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty(
+                        operands=[evaluation_form_item_enablement_condition_operand_property_],
+                
+                        # the properties below are optional
+                        operator="operator"
+                    ),
                     expression=connect.CfnEvaluationForm.EvaluationFormItemEnablementExpressionProperty(
                         comparator="comparator",
                         source=connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceProperty(
                             type="type",
                 
                             # the properties below are optional
-                            ref_id="refId"
+                            ai_metrics_field="aiMetricsField",
+                            contact_attribute_key="contactAttributeKey",
+                            contact_field="contactField",
+                            evaluation_metadata_field="evaluationMetadataField",
+                            ref_id="refId",
+                            segment_attribute_key="segmentAttributeKey"
                         ),
                         values=[connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceValueProperty(
+                            boolean_value=False,
+                            numeric_value=123,
                             ref_id="refId",
+                            string_value="stringValue",
                             type="type"
                         )]
                     )
@@ -6043,10 +6081,24 @@ class CfnEvaluationForm(
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__7424b1961cb60c135d54fb18291096ad719b1a7b344a0a00f02daae87f487cac)
+                check_type(argname="argument condition", value=condition, expected_type=type_hints["condition"])
                 check_type(argname="argument expression", value=expression, expected_type=type_hints["expression"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if condition is not None:
+                self._values["condition"] = condition
             if expression is not None:
                 self._values["expression"] = expression
+
+        @builtins.property
+        def condition(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty"]]:
+            '''A condition for item enablement.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementconditionoperand.html#cfn-connect-evaluationform-evaluationformitemenablementconditionoperand-condition
+            '''
+            result = self._values.get("condition")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty"]], result)
 
         @builtins.property
         def expression(
@@ -6096,18 +6148,29 @@ class CfnEvaluationForm(
                 # The values are placeholders you should change.
                 from aws_cdk import aws_connect as connect
                 
+                # evaluation_form_item_enablement_condition_property_: connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty
+                
                 evaluation_form_item_enablement_condition_property = connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty(
                     operands=[connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionOperandProperty(
+                        condition=evaluation_form_item_enablement_condition_property_,
                         expression=connect.CfnEvaluationForm.EvaluationFormItemEnablementExpressionProperty(
                             comparator="comparator",
                             source=connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceProperty(
                                 type="type",
                 
                                 # the properties below are optional
-                                ref_id="refId"
+                                ai_metrics_field="aiMetricsField",
+                                contact_attribute_key="contactAttributeKey",
+                                contact_field="contactField",
+                                evaluation_metadata_field="evaluationMetadataField",
+                                ref_id="refId",
+                                segment_attribute_key="segmentAttributeKey"
                             ),
                             values=[connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceValueProperty(
+                                boolean_value=False,
+                                numeric_value=123,
                                 ref_id="refId",
+                                string_value="stringValue",
                                 type="type"
                             )]
                         )
@@ -6191,20 +6254,31 @@ class CfnEvaluationForm(
                 # The values are placeholders you should change.
                 from aws_cdk import aws_connect as connect
                 
+                # evaluation_form_item_enablement_condition_property_: connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty
+                
                 evaluation_form_item_enablement_configuration_property = connect.CfnEvaluationForm.EvaluationFormItemEnablementConfigurationProperty(
                     action="action",
                     condition=connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty(
                         operands=[connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionOperandProperty(
+                            condition=evaluation_form_item_enablement_condition_property_,
                             expression=connect.CfnEvaluationForm.EvaluationFormItemEnablementExpressionProperty(
                                 comparator="comparator",
                                 source=connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceProperty(
                                     type="type",
                 
                                     # the properties below are optional
-                                    ref_id="refId"
+                                    ai_metrics_field="aiMetricsField",
+                                    contact_attribute_key="contactAttributeKey",
+                                    contact_field="contactField",
+                                    evaluation_metadata_field="evaluationMetadataField",
+                                    ref_id="refId",
+                                    segment_attribute_key="segmentAttributeKey"
                                 ),
                                 values=[connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceValueProperty(
+                                    boolean_value=False,
+                                    numeric_value=123,
                                     ref_id="refId",
+                                    string_value="stringValue",
                                     type="type"
                                 )]
                             )
@@ -6310,10 +6384,18 @@ class CfnEvaluationForm(
                         type="type",
                 
                         # the properties below are optional
-                        ref_id="refId"
+                        ai_metrics_field="aiMetricsField",
+                        contact_attribute_key="contactAttributeKey",
+                        contact_field="contactField",
+                        evaluation_metadata_field="evaluationMetadataField",
+                        ref_id="refId",
+                        segment_attribute_key="segmentAttributeKey"
                     ),
                     values=[connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceValueProperty(
+                        boolean_value=False,
+                        numeric_value=123,
                         ref_id="refId",
+                        string_value="stringValue",
                         type="type"
                     )]
                 )
@@ -6377,19 +6459,37 @@ class CfnEvaluationForm(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceProperty",
         jsii_struct_bases=[],
-        name_mapping={"type": "type", "ref_id": "refId"},
+        name_mapping={
+            "type": "type",
+            "ai_metrics_field": "aiMetricsField",
+            "contact_attribute_key": "contactAttributeKey",
+            "contact_field": "contactField",
+            "evaluation_metadata_field": "evaluationMetadataField",
+            "ref_id": "refId",
+            "segment_attribute_key": "segmentAttributeKey",
+        },
     )
     class EvaluationFormItemEnablementSourceProperty:
         def __init__(
             self,
             *,
             type: builtins.str,
+            ai_metrics_field: typing.Optional[builtins.str] = None,
+            contact_attribute_key: typing.Optional[builtins.str] = None,
+            contact_field: typing.Optional[builtins.str] = None,
+            evaluation_metadata_field: typing.Optional[builtins.str] = None,
             ref_id: typing.Optional[builtins.str] = None,
+            segment_attribute_key: typing.Optional[builtins.str] = None,
         ) -> None:
             '''An enablement expression source item.
 
             :param type: A type of source item.
+            :param ai_metrics_field: The AI metrics field used by an AI_METRICS enablement source.
+            :param contact_attribute_key: 
+            :param contact_field: The contact field used by a CONTACT enablement source.
+            :param evaluation_metadata_field: The evaluation metadata field used by an EVALUATION_METADATA enablement source.
             :param ref_id: A referenceId of the source item.
+            :param segment_attribute_key: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementsource.html
             :exampleMetadata: fixture=_generated
@@ -6404,18 +6504,38 @@ class CfnEvaluationForm(
                     type="type",
                 
                     # the properties below are optional
-                    ref_id="refId"
+                    ai_metrics_field="aiMetricsField",
+                    contact_attribute_key="contactAttributeKey",
+                    contact_field="contactField",
+                    evaluation_metadata_field="evaluationMetadataField",
+                    ref_id="refId",
+                    segment_attribute_key="segmentAttributeKey"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__d57c3b1336375ff46cac69cfdb0fdbc67905ffaef7fc35793a2e952a6099c597)
                 check_type(argname="argument type", value=type, expected_type=type_hints["type"])
+                check_type(argname="argument ai_metrics_field", value=ai_metrics_field, expected_type=type_hints["ai_metrics_field"])
+                check_type(argname="argument contact_attribute_key", value=contact_attribute_key, expected_type=type_hints["contact_attribute_key"])
+                check_type(argname="argument contact_field", value=contact_field, expected_type=type_hints["contact_field"])
+                check_type(argname="argument evaluation_metadata_field", value=evaluation_metadata_field, expected_type=type_hints["evaluation_metadata_field"])
                 check_type(argname="argument ref_id", value=ref_id, expected_type=type_hints["ref_id"])
+                check_type(argname="argument segment_attribute_key", value=segment_attribute_key, expected_type=type_hints["segment_attribute_key"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "type": type,
             }
+            if ai_metrics_field is not None:
+                self._values["ai_metrics_field"] = ai_metrics_field
+            if contact_attribute_key is not None:
+                self._values["contact_attribute_key"] = contact_attribute_key
+            if contact_field is not None:
+                self._values["contact_field"] = contact_field
+            if evaluation_metadata_field is not None:
+                self._values["evaluation_metadata_field"] = evaluation_metadata_field
             if ref_id is not None:
                 self._values["ref_id"] = ref_id
+            if segment_attribute_key is not None:
+                self._values["segment_attribute_key"] = segment_attribute_key
 
         @builtins.property
         def type(self) -> builtins.str:
@@ -6428,12 +6548,55 @@ class CfnEvaluationForm(
             return typing.cast(builtins.str, result)
 
         @builtins.property
+        def ai_metrics_field(self) -> typing.Optional[builtins.str]:
+            '''The AI metrics field used by an AI_METRICS enablement source.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementsource.html#cfn-connect-evaluationform-evaluationformitemenablementsource-aimetricsfield
+            '''
+            result = self._values.get("ai_metrics_field")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def contact_attribute_key(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementsource.html#cfn-connect-evaluationform-evaluationformitemenablementsource-contactattributekey
+            '''
+            result = self._values.get("contact_attribute_key")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def contact_field(self) -> typing.Optional[builtins.str]:
+            '''The contact field used by a CONTACT enablement source.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementsource.html#cfn-connect-evaluationform-evaluationformitemenablementsource-contactfield
+            '''
+            result = self._values.get("contact_field")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def evaluation_metadata_field(self) -> typing.Optional[builtins.str]:
+            '''The evaluation metadata field used by an EVALUATION_METADATA enablement source.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementsource.html#cfn-connect-evaluationform-evaluationformitemenablementsource-evaluationmetadatafield
+            '''
+            result = self._values.get("evaluation_metadata_field")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
         def ref_id(self) -> typing.Optional[builtins.str]:
             '''A referenceId of the source item.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementsource.html#cfn-connect-evaluationform-evaluationformitemenablementsource-refid
             '''
             result = self._values.get("ref_id")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def segment_attribute_key(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementsource.html#cfn-connect-evaluationform-evaluationformitemenablementsource-segmentattributekey
+            '''
+            result = self._values.get("segment_attribute_key")
             return typing.cast(typing.Optional[builtins.str], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
@@ -6450,18 +6613,30 @@ class CfnEvaluationForm(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceValueProperty",
         jsii_struct_bases=[],
-        name_mapping={"ref_id": "refId", "type": "type"},
+        name_mapping={
+            "boolean_value": "booleanValue",
+            "numeric_value": "numericValue",
+            "ref_id": "refId",
+            "string_value": "stringValue",
+            "type": "type",
+        },
     )
     class EvaluationFormItemEnablementSourceValueProperty:
         def __init__(
             self,
             *,
+            boolean_value: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            numeric_value: typing.Optional[jsii.Number] = None,
             ref_id: typing.Optional[builtins.str] = None,
+            string_value: typing.Optional[builtins.str] = None,
             type: typing.Optional[builtins.str] = None,
         ) -> None:
             '''An enablement expression source value.
 
+            :param boolean_value: 
+            :param numeric_value: 
             :param ref_id: A referenceId of the source value.
+            :param string_value: 
             :param type: A type of source item value.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementsourcevalue.html
@@ -6474,19 +6649,49 @@ class CfnEvaluationForm(
                 from aws_cdk import aws_connect as connect
                 
                 evaluation_form_item_enablement_source_value_property = connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceValueProperty(
+                    boolean_value=False,
+                    numeric_value=123,
                     ref_id="refId",
+                    string_value="stringValue",
                     type="type"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__855c40da72ef6f32c384437820c0fa147a5d6bc4aa0341cace248d1f1a2fcc4e)
+                check_type(argname="argument boolean_value", value=boolean_value, expected_type=type_hints["boolean_value"])
+                check_type(argname="argument numeric_value", value=numeric_value, expected_type=type_hints["numeric_value"])
                 check_type(argname="argument ref_id", value=ref_id, expected_type=type_hints["ref_id"])
+                check_type(argname="argument string_value", value=string_value, expected_type=type_hints["string_value"])
                 check_type(argname="argument type", value=type, expected_type=type_hints["type"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if boolean_value is not None:
+                self._values["boolean_value"] = boolean_value
+            if numeric_value is not None:
+                self._values["numeric_value"] = numeric_value
             if ref_id is not None:
                 self._values["ref_id"] = ref_id
+            if string_value is not None:
+                self._values["string_value"] = string_value
             if type is not None:
                 self._values["type"] = type
+
+        @builtins.property
+        def boolean_value(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementsourcevalue.html#cfn-connect-evaluationform-evaluationformitemenablementsourcevalue-booleanvalue
+            '''
+            result = self._values.get("boolean_value")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        @builtins.property
+        def numeric_value(self) -> typing.Optional[jsii.Number]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementsourcevalue.html#cfn-connect-evaluationform-evaluationformitemenablementsourcevalue-numericvalue
+            '''
+            result = self._values.get("numeric_value")
+            return typing.cast(typing.Optional[jsii.Number], result)
 
         @builtins.property
         def ref_id(self) -> typing.Optional[builtins.str]:
@@ -6495,6 +6700,14 @@ class CfnEvaluationForm(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementsourcevalue.html#cfn-connect-evaluationform-evaluationformitemenablementsourcevalue-refid
             '''
             result = self._values.get("ref_id")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def string_value(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformitemenablementsourcevalue.html#cfn-connect-evaluationform-evaluationformitemenablementsourcevalue-stringvalue
+            '''
+            result = self._values.get("string_value")
             return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
@@ -6545,6 +6758,7 @@ class CfnEvaluationForm(
                 # The values are placeholders you should change.
                 from aws_cdk import aws_connect as connect
                 
+                # evaluation_form_item_enablement_condition_property_: connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty
                 # evaluation_form_item_property_: connect.CfnEvaluationForm.EvaluationFormItemProperty
                 
                 evaluation_form_item_property = connect.CfnEvaluationForm.EvaluationFormItemProperty(
@@ -6558,16 +6772,25 @@ class CfnEvaluationForm(
                             action="action",
                             condition=connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty(
                                 operands=[connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionOperandProperty(
+                                    condition=evaluation_form_item_enablement_condition_property_,
                                     expression=connect.CfnEvaluationForm.EvaluationFormItemEnablementExpressionProperty(
                                         comparator="comparator",
                                         source=connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceProperty(
                                             type="type",
                 
                                             # the properties below are optional
-                                            ref_id="refId"
+                                            ai_metrics_field="aiMetricsField",
+                                            contact_attribute_key="contactAttributeKey",
+                                            contact_field="contactField",
+                                            evaluation_metadata_field="evaluationMetadataField",
+                                            ref_id="refId",
+                                            segment_attribute_key="segmentAttributeKey"
                                         ),
                                         values=[connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceValueProperty(
+                                            boolean_value=False,
+                                            numeric_value=123,
                                             ref_id="refId",
+                                            string_value="stringValue",
                                             type="type"
                                         )]
                                     )
@@ -7835,6 +8058,8 @@ class CfnEvaluationForm(
                 # The values are placeholders you should change.
                 from aws_cdk import aws_connect as connect
                 
+                # evaluation_form_item_enablement_condition_property_: connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty
+                
                 evaluation_form_question_property = connect.CfnEvaluationForm.EvaluationFormQuestionProperty(
                     question_type="questionType",
                     ref_id="refId",
@@ -7845,16 +8070,25 @@ class CfnEvaluationForm(
                         action="action",
                         condition=connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty(
                             operands=[connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionOperandProperty(
+                                condition=evaluation_form_item_enablement_condition_property_,
                                 expression=connect.CfnEvaluationForm.EvaluationFormItemEnablementExpressionProperty(
                                     comparator="comparator",
                                     source=connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceProperty(
                                         type="type",
                 
                                         # the properties below are optional
-                                        ref_id="refId"
+                                        ai_metrics_field="aiMetricsField",
+                                        contact_attribute_key="contactAttributeKey",
+                                        contact_field="contactField",
+                                        evaluation_metadata_field="evaluationMetadataField",
+                                        ref_id="refId",
+                                        segment_attribute_key="segmentAttributeKey"
                                     ),
                                     values=[connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceValueProperty(
+                                        boolean_value=False,
+                                        numeric_value=123,
                                         ref_id="refId",
+                                        string_value="stringValue",
                                         type="type"
                                     )]
                                 )
@@ -8625,6 +8859,7 @@ class CfnEvaluationForm(
                 # The values are placeholders you should change.
                 from aws_cdk import aws_connect as connect
                 
+                # evaluation_form_item_enablement_condition_property_: connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty
                 # evaluation_form_section_property_: connect.CfnEvaluationForm.EvaluationFormSectionProperty
                 
                 evaluation_form_section_property = connect.CfnEvaluationForm.EvaluationFormSectionProperty(
@@ -8645,16 +8880,25 @@ class CfnEvaluationForm(
                                 action="action",
                                 condition=connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty(
                                     operands=[connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionOperandProperty(
+                                        condition=evaluation_form_item_enablement_condition_property_,
                                         expression=connect.CfnEvaluationForm.EvaluationFormItemEnablementExpressionProperty(
                                             comparator="comparator",
                                             source=connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceProperty(
                                                 type="type",
                 
                                                 # the properties below are optional
-                                                ref_id="refId"
+                                                ai_metrics_field="aiMetricsField",
+                                                contact_attribute_key="contactAttributeKey",
+                                                contact_field="contactField",
+                                                evaluation_metadata_field="evaluationMetadataField",
+                                                ref_id="refId",
+                                                segment_attribute_key="segmentAttributeKey"
                                             ),
                                             values=[connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceValueProperty(
+                                                boolean_value=False,
+                                                numeric_value=123,
                                                 ref_id="refId",
+                                                string_value="stringValue",
                                                 type="type"
                                             )]
                                         )
@@ -10349,6 +10593,7 @@ class CfnEvaluationFormProps:
             # The values are placeholders you should change.
             from aws_cdk import aws_connect as connect
             
+            # evaluation_form_item_enablement_condition_property_: connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty
             # evaluation_form_section_property_: connect.CfnEvaluationForm.EvaluationFormSectionProperty
             
             cfn_evaluation_form_props = connect.CfnEvaluationFormProps(
@@ -10372,16 +10617,25 @@ class CfnEvaluationFormProps:
                                     action="action",
                                     condition=connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty(
                                         operands=[connect.CfnEvaluationForm.EvaluationFormItemEnablementConditionOperandProperty(
+                                            condition=evaluation_form_item_enablement_condition_property_,
                                             expression=connect.CfnEvaluationForm.EvaluationFormItemEnablementExpressionProperty(
                                                 comparator="comparator",
                                                 source=connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceProperty(
                                                     type="type",
             
                                                     # the properties below are optional
-                                                    ref_id="refId"
+                                                    ai_metrics_field="aiMetricsField",
+                                                    contact_attribute_key="contactAttributeKey",
+                                                    contact_field="contactField",
+                                                    evaluation_metadata_field="evaluationMetadataField",
+                                                    ref_id="refId",
+                                                    segment_attribute_key="segmentAttributeKey"
                                                 ),
                                                 values=[connect.CfnEvaluationForm.EvaluationFormItemEnablementSourceValueProperty(
+                                                    boolean_value=False,
+                                                    numeric_value=123,
                                                     ref_id="refId",
+                                                    string_value="stringValue",
                                                     type="type"
                                                 )]
                                             )
@@ -11808,9 +12062,9 @@ class CfnHoursOfOperation(
         def __init__(
             self,
             *,
-            by_month: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
-            by_month_day: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
-            by_weekday_occurrence: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            by_month: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
+            by_month_day: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
+            by_weekday_occurrence: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             frequency: typing.Optional[builtins.str] = None,
             interval: typing.Optional[jsii.Number] = None,
         ) -> None:
@@ -11861,34 +12115,34 @@ class CfnHoursOfOperation(
         @builtins.property
         def by_month(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''List of months (1-12) for recurrence pattern.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-hoursofoperation-recurrencepattern.html#cfn-connect-hoursofoperation-recurrencepattern-bymonth
             '''
             result = self._values.get("by_month")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def by_month_day(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''List of month days (-1 to 31) for recurrence pattern.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-hoursofoperation-recurrencepattern.html#cfn-connect-hoursofoperation-recurrencepattern-bymonthday
             '''
             result = self._values.get("by_month_day")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def by_weekday_occurrence(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-hoursofoperation-recurrencepattern.html#cfn-connect-hoursofoperation-recurrencepattern-byweekdayoccurrence
             '''
             result = self._values.get("by_weekday_occurrence")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def frequency(self) -> typing.Optional[builtins.str]:
@@ -15055,7 +15309,7 @@ class CfnMetric(
             self,
             *,
             comparison: builtins.str,
-            values: typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"],
+            values: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]],
         ) -> None:
             '''
             :param comparison: 
@@ -15096,13 +15350,13 @@ class CfnMetric(
         @builtins.property
         def values(
             self,
-        ) -> typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]:
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-metric-metricfilternumbercondition.html#cfn-connect-metric-metricfilternumbercondition-values
             '''
             result = self._values.get("values")
             assert result is not None, "Required property 'values' is missing"
-            return typing.cast(typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"], result)
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -20185,6 +20439,15 @@ class CfnRule(
             ),
         
             # the properties below are optional
+            pre_evaluation_filters=connect.CfnRule.PreEvaluationFiltersProperty(
+                and_conditions=[connect.CfnRule.PreEvaluationFilterProperty(
+                    filter_key="filterKey",
+                    filter_type="filterType",
+                    filter_value="filterValue",
+                    operator="operator",
+                    resource_type="resourceType"
+                )]
+            ),
             tags=[CfnTag(
                 key="key",
                 value="value"
@@ -20203,6 +20466,7 @@ class CfnRule(
         name: builtins.str,
         publish_status: builtins.str,
         trigger_event_source: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRule.RuleTriggerEventSourceProperty", typing.Dict[builtins.str, typing.Any]]],
+        pre_evaluation_filters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRule.PreEvaluationFiltersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Create a new ``AWS::Connect::Rule``.
@@ -20215,6 +20479,7 @@ class CfnRule(
         :param name: The name of the rule.
         :param publish_status: The publish status of the rule. *Allowed values* : ``DRAFT`` | ``PUBLISHED``
         :param trigger_event_source: The event source to trigger the rule.
+        :param pre_evaluation_filters: 
         :param tags: The tags used to organize, track, or control access for this resource. For example, { "tags": {"key1":"value1", "key2":"value2"} }.
         '''
         if __debug__:
@@ -20228,6 +20493,7 @@ class CfnRule(
             name=name,
             publish_status=publish_status,
             trigger_event_source=trigger_event_source,
+            pre_evaluation_filters=pre_evaluation_filters,
             tags=tags,
         )
 
@@ -20295,6 +20561,14 @@ class CfnRule(
         :cloudformationAttribute: RuleArn
         '''
         return typing.cast(builtins.str, jsii.get(self, "attrRuleArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrRuleCapabilityTiers")
+    def attr_rule_capability_tiers(self) -> typing.List[builtins.str]:
+        '''
+        :cloudformationAttribute: RuleCapabilityTiers
+        '''
+        return typing.cast(typing.List[builtins.str], jsii.get(self, "attrRuleCapabilityTiers"))
 
     @builtins.property
     @jsii.member(jsii_name="cfnProperties")
@@ -20407,6 +20681,23 @@ class CfnRule(
         jsii.set(self, "triggerEventSource", value)
 
     @builtins.property
+    @jsii.member(jsii_name="preEvaluationFilters")
+    def pre_evaluation_filters(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.PreEvaluationFiltersProperty"]]:
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.PreEvaluationFiltersProperty"]], jsii.get(self, "preEvaluationFilters"))
+
+    @pre_evaluation_filters.setter
+    def pre_evaluation_filters(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.PreEvaluationFiltersProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__487b2ba757431518de28d1f8ae6690b288e0fe0e25ee90595b3a92395cb51c64)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "preEvaluationFilters", value)
+
+    @builtins.property
     @jsii.member(jsii_name="tagsRaw")
     def tags_raw(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
         '''The tags used to organize, track, or control access for this resource.'''
@@ -20442,10 +20733,10 @@ class CfnRule(
         def __init__(
             self,
             *,
-            assign_contact_category_actions: typing.Optional[typing.Union[typing.Sequence[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            assign_contact_category_actions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Any]]] = None,
             assign_sla_actions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRule.AssignSlaActionProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             create_case_actions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRule.CreateCaseActionProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
-            end_associated_tasks_actions: typing.Optional[typing.Union[typing.Sequence[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            end_associated_tasks_actions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Any]]] = None,
             event_bridge_actions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRule.EventBridgeActionProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             send_in_app_notification_actions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRule.SendInAppNotificationActionProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             send_notification_actions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRule.SendNotificationActionProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -20627,7 +20918,7 @@ class CfnRule(
         @builtins.property
         def assign_contact_category_actions(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]]:
             '''Information about the contact category action.
 
             The syntax can be empty, for example, ``{}`` .
@@ -20635,7 +20926,7 @@ class CfnRule(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-actions.html#cfn-connect-rule-actions-assigncontactcategoryactions
             '''
             result = self._values.get("assign_contact_category_actions")
-            return typing.cast(typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]], result)
 
         @builtins.property
         def assign_sla_actions(
@@ -20662,13 +20953,13 @@ class CfnRule(
         @builtins.property
         def end_associated_tasks_actions(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]]:
             '''This action will end associated tasks when a rule is triggered.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-actions.html#cfn-connect-rule-actions-endassociatedtasksactions
             '''
             result = self._values.get("end_associated_tasks_actions")
-            return typing.cast(typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]], result)
 
         @builtins.property
         def event_bridge_actions(
@@ -21641,6 +21932,189 @@ class CfnRule(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_connect.CfnRule.PreEvaluationFilterProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "filter_key": "filterKey",
+            "filter_type": "filterType",
+            "filter_value": "filterValue",
+            "operator": "operator",
+            "resource_type": "resourceType",
+        },
+    )
+    class PreEvaluationFilterProperty:
+        def __init__(
+            self,
+            *,
+            filter_key: builtins.str,
+            filter_type: builtins.str,
+            filter_value: builtins.str,
+            operator: builtins.str,
+            resource_type: builtins.str,
+        ) -> None:
+            '''
+            :param filter_key: The key of the filter.
+            :param filter_type: The type of the filter.
+            :param filter_value: The value of the filter.
+            :param operator: The comparison operator for the filter.
+            :param resource_type: The type of resource the filter applies to.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilter.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_connect as connect
+                
+                pre_evaluation_filter_property = connect.CfnRule.PreEvaluationFilterProperty(
+                    filter_key="filterKey",
+                    filter_type="filterType",
+                    filter_value="filterValue",
+                    operator="operator",
+                    resource_type="resourceType"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__da0b1588c7d6e7fe450158bd6ef79f1bf921e788308556b955b9acfd6de68d4c)
+                check_type(argname="argument filter_key", value=filter_key, expected_type=type_hints["filter_key"])
+                check_type(argname="argument filter_type", value=filter_type, expected_type=type_hints["filter_type"])
+                check_type(argname="argument filter_value", value=filter_value, expected_type=type_hints["filter_value"])
+                check_type(argname="argument operator", value=operator, expected_type=type_hints["operator"])
+                check_type(argname="argument resource_type", value=resource_type, expected_type=type_hints["resource_type"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "filter_key": filter_key,
+                "filter_type": filter_type,
+                "filter_value": filter_value,
+                "operator": operator,
+                "resource_type": resource_type,
+            }
+
+        @builtins.property
+        def filter_key(self) -> builtins.str:
+            '''The key of the filter.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilter.html#cfn-connect-rule-preevaluationfilter-filterkey
+            '''
+            result = self._values.get("filter_key")
+            assert result is not None, "Required property 'filter_key' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def filter_type(self) -> builtins.str:
+            '''The type of the filter.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilter.html#cfn-connect-rule-preevaluationfilter-filtertype
+            '''
+            result = self._values.get("filter_type")
+            assert result is not None, "Required property 'filter_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def filter_value(self) -> builtins.str:
+            '''The value of the filter.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilter.html#cfn-connect-rule-preevaluationfilter-filtervalue
+            '''
+            result = self._values.get("filter_value")
+            assert result is not None, "Required property 'filter_value' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def operator(self) -> builtins.str:
+            '''The comparison operator for the filter.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilter.html#cfn-connect-rule-preevaluationfilter-operator
+            '''
+            result = self._values.get("operator")
+            assert result is not None, "Required property 'operator' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def resource_type(self) -> builtins.str:
+            '''The type of resource the filter applies to.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilter.html#cfn-connect-rule-preevaluationfilter-resourcetype
+            '''
+            result = self._values.get("resource_type")
+            assert result is not None, "Required property 'resource_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "PreEvaluationFilterProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_connect.CfnRule.PreEvaluationFiltersProperty",
+        jsii_struct_bases=[],
+        name_mapping={"and_conditions": "andConditions"},
+    )
+    class PreEvaluationFiltersProperty:
+        def __init__(
+            self,
+            *,
+            and_conditions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRule.PreEvaluationFilterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        ) -> None:
+            '''
+            :param and_conditions: A list of filter conditions that are combined with AND logic.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilters.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_connect as connect
+                
+                pre_evaluation_filters_property = connect.CfnRule.PreEvaluationFiltersProperty(
+                    and_conditions=[connect.CfnRule.PreEvaluationFilterProperty(
+                        filter_key="filterKey",
+                        filter_type="filterType",
+                        filter_value="filterValue",
+                        operator="operator",
+                        resource_type="resourceType"
+                    )]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__bc9db7273c906765712445f93ceadea623e30f4fe2a627df6432ddf146f3a343)
+                check_type(argname="argument and_conditions", value=and_conditions, expected_type=type_hints["and_conditions"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if and_conditions is not None:
+                self._values["and_conditions"] = and_conditions
+
+        @builtins.property
+        def and_conditions(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.PreEvaluationFilterProperty"]]]]:
+            '''A list of filter conditions that are combined with AND logic.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilters.html#cfn-connect-rule-preevaluationfilters-andconditions
+            '''
+            result = self._values.get("and_conditions")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.PreEvaluationFilterProperty"]]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "PreEvaluationFiltersProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_connect.CfnRule.ReferenceProperty",
         jsii_struct_bases=[],
         name_mapping={"type": "type", "value": "value"},
@@ -22388,6 +22862,7 @@ class CfnRule(
         "name": "name",
         "publish_status": "publishStatus",
         "trigger_event_source": "triggerEventSource",
+        "pre_evaluation_filters": "preEvaluationFilters",
         "tags": "tags",
     },
 )
@@ -22401,6 +22876,7 @@ class CfnRuleProps:
         name: builtins.str,
         publish_status: builtins.str,
         trigger_event_source: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRule.RuleTriggerEventSourceProperty", typing.Dict[builtins.str, typing.Any]]],
+        pre_evaluation_filters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRule.PreEvaluationFiltersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Properties for defining a ``CfnRule``.
@@ -22411,6 +22887,7 @@ class CfnRuleProps:
         :param name: The name of the rule.
         :param publish_status: The publish status of the rule. *Allowed values* : ``DRAFT`` | ``PUBLISHED``
         :param trigger_event_source: The event source to trigger the rule.
+        :param pre_evaluation_filters: 
         :param tags: The tags used to organize, track, or control access for this resource. For example, { "tags": {"key1":"value1", "key2":"value2"} }.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connect-rule.html
@@ -22550,6 +23027,15 @@ class CfnRuleProps:
                 ),
             
                 # the properties below are optional
+                pre_evaluation_filters=connect.CfnRule.PreEvaluationFiltersProperty(
+                    and_conditions=[connect.CfnRule.PreEvaluationFilterProperty(
+                        filter_key="filterKey",
+                        filter_type="filterType",
+                        filter_value="filterValue",
+                        operator="operator",
+                        resource_type="resourceType"
+                    )]
+                ),
                 tags=[CfnTag(
                     key="key",
                     value="value"
@@ -22564,6 +23050,7 @@ class CfnRuleProps:
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
             check_type(argname="argument publish_status", value=publish_status, expected_type=type_hints["publish_status"])
             check_type(argname="argument trigger_event_source", value=trigger_event_source, expected_type=type_hints["trigger_event_source"])
+            check_type(argname="argument pre_evaluation_filters", value=pre_evaluation_filters, expected_type=type_hints["pre_evaluation_filters"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "actions": actions,
@@ -22573,6 +23060,8 @@ class CfnRuleProps:
             "publish_status": publish_status,
             "trigger_event_source": trigger_event_source,
         }
+        if pre_evaluation_filters is not None:
+            self._values["pre_evaluation_filters"] = pre_evaluation_filters
         if tags is not None:
             self._values["tags"] = tags
 
@@ -22641,6 +23130,16 @@ class CfnRuleProps:
         result = self._values.get("trigger_event_source")
         assert result is not None, "Required property 'trigger_event_source' is missing"
         return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.RuleTriggerEventSourceProperty"], result)
+
+    @builtins.property
+    def pre_evaluation_filters(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.PreEvaluationFiltersProperty"]]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connect-rule.html#cfn-connect-rule-preevaluationfilters
+        '''
+        result = self._values.get("pre_evaluation_filters")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.PreEvaluationFiltersProperty"]], result)
 
     @builtins.property
     def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
@@ -22968,7 +23467,7 @@ class CfnSecurityProfile(
         instance_arn: typing.Union[builtins.str, "_aws_connect_b79b68b2.IInstanceRef"],
         security_profile_name: builtins.str,
         allowed_access_control_hierarchy_group_id: typing.Optional[builtins.str] = None,
-        allowed_access_control_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        allowed_access_control_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
         allowed_flow_modules: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSecurityProfile.FlowModuleProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         applications: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSecurityProfile.ApplicationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         description: typing.Optional[builtins.str] = None,
@@ -23170,14 +23669,14 @@ class CfnSecurityProfile(
     @jsii.member(jsii_name="allowedAccessControlTags")
     def allowed_access_control_tags(
         self,
-    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
         '''The list of tags that a security profile uses to restrict access to resources in Amazon Connect.'''
-        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], jsii.get(self, "allowedAccessControlTags"))
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], jsii.get(self, "allowedAccessControlTags"))
 
     @allowed_access_control_tags.setter
     def allowed_access_control_tags(
         self,
-        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]],
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__077ab92a2b57c565722ae2a0fff7719378cf0f3194b2c2b620c43393660a0fd5)
@@ -23785,7 +24284,7 @@ class CfnSecurityProfileProps:
         instance_arn: typing.Union[builtins.str, "_aws_connect_b79b68b2.IInstanceRef"],
         security_profile_name: builtins.str,
         allowed_access_control_hierarchy_group_id: typing.Optional[builtins.str] = None,
-        allowed_access_control_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        allowed_access_control_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
         allowed_flow_modules: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSecurityProfile.FlowModuleProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         applications: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSecurityProfile.ApplicationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         description: typing.Optional[builtins.str] = None,
@@ -23935,13 +24434,13 @@ class CfnSecurityProfileProps:
     @builtins.property
     def allowed_access_control_tags(
         self,
-    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
         '''The list of tags that a security profile uses to restrict access to resources in Amazon Connect.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connect-securityprofile.html#cfn-connect-securityprofile-allowedaccesscontroltags
         '''
         result = self._values.get("allowed_access_control_tags")
-        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], result)
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], result)
 
     @builtins.property
     def allowed_flow_modules(
@@ -33791,6 +34290,7 @@ def _typecheckingstub__5f23a880d7bbcb8fab0eba70189a52c3eb1d392f5651dc0f0a2fe54cf
 
 def _typecheckingstub__7424b1961cb60c135d54fb18291096ad719b1a7b344a0a00f02daae87f487cac(
     *,
+    condition: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEvaluationForm.EvaluationFormItemEnablementConditionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     expression: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEvaluationForm.EvaluationFormItemEnablementExpressionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -33825,14 +34325,22 @@ def _typecheckingstub__6c4a1ac75d0247a87e23eddef9c206b1a37f65a8a1f47e799dc3383a2
 def _typecheckingstub__d57c3b1336375ff46cac69cfdb0fdbc67905ffaef7fc35793a2e952a6099c597(
     *,
     type: builtins.str,
+    ai_metrics_field: typing.Optional[builtins.str] = None,
+    contact_attribute_key: typing.Optional[builtins.str] = None,
+    contact_field: typing.Optional[builtins.str] = None,
+    evaluation_metadata_field: typing.Optional[builtins.str] = None,
     ref_id: typing.Optional[builtins.str] = None,
+    segment_attribute_key: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
 
 def _typecheckingstub__855c40da72ef6f32c384437820c0fa147a5d6bc4aa0341cace248d1f1a2fcc4e(
     *,
+    boolean_value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    numeric_value: typing.Optional[jsii.Number] = None,
     ref_id: typing.Optional[builtins.str] = None,
+    string_value: typing.Optional[builtins.str] = None,
     type: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
@@ -34302,9 +34810,9 @@ def _typecheckingstub__68cacc106512aa900b19fb5e71bedbe1a26270a14dd17de3f5bd0d4e3
 
 def _typecheckingstub__7e626e609b2038a6e672a968893eb93bfb0c925c803b19a12ce024c34da2393b(
     *,
-    by_month: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
-    by_month_day: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
-    by_weekday_occurrence: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    by_month: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
+    by_month_day: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
+    by_weekday_occurrence: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     frequency: typing.Optional[builtins.str] = None,
     interval: typing.Optional[jsii.Number] = None,
 ) -> None:
@@ -34772,7 +35280,7 @@ def _typecheckingstub__e89e090e28bcd10819898a6040ac1516705ff6e42774af58a3dc6f2a0
 def _typecheckingstub__76dde2b5b67f12d5909381f9a5b2847d09b70607da2f2ed887916d7ebe02c14c(
     *,
     comparison: builtins.str,
-    values: typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable],
+    values: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -35600,6 +36108,7 @@ def _typecheckingstub__999d5f7971fc0ea0f693e0f9a61faf62317d493403a6d249ca1db6bc5
     name: builtins.str,
     publish_status: builtins.str,
     trigger_event_source: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRule.RuleTriggerEventSourceProperty, typing.Dict[builtins.str, typing.Any]]],
+    pre_evaluation_filters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRule.PreEvaluationFiltersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -35665,6 +36174,12 @@ def _typecheckingstub__6a752b13b9a86d9caa3ed642e2b19a8ac6db9d24515c76f729c8ad704
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__487b2ba757431518de28d1f8ae6690b288e0fe0e25ee90595b3a92395cb51c64(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnRule.PreEvaluationFiltersProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__a7ff60d02ce44f26fb689403f0b8615b44a5b305d316fb9e80298948590ae2d2(
     value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
 ) -> None:
@@ -35673,10 +36188,10 @@ def _typecheckingstub__a7ff60d02ce44f26fb689403f0b8615b44a5b305d316fb9e802989485
 
 def _typecheckingstub__0ef20a75dbfc13161d3fff13ec1c4969adde44c34f62addd27e480514ce92395(
     *,
-    assign_contact_category_actions: typing.Optional[typing.Union[typing.Sequence[typing.Any], _aws_cdk_0cae9daa.IResolvable]] = None,
+    assign_contact_category_actions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Any]]] = None,
     assign_sla_actions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRule.AssignSlaActionProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     create_case_actions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRule.CreateCaseActionProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
-    end_associated_tasks_actions: typing.Optional[typing.Union[typing.Sequence[typing.Any], _aws_cdk_0cae9daa.IResolvable]] = None,
+    end_associated_tasks_actions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Any]]] = None,
     event_bridge_actions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRule.EventBridgeActionProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     send_in_app_notification_actions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRule.SendInAppNotificationActionProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     send_notification_actions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRule.SendNotificationActionProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -35772,6 +36287,24 @@ def _typecheckingstub__4d577395a2866fe40fdf75bbcc932da0701cd7985bbb4de4e2ef65243
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__da0b1588c7d6e7fe450158bd6ef79f1bf921e788308556b955b9acfd6de68d4c(
+    *,
+    filter_key: builtins.str,
+    filter_type: builtins.str,
+    filter_value: builtins.str,
+    operator: builtins.str,
+    resource_type: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__bc9db7273c906765712445f93ceadea623e30f4fe2a627df6432ddf146f3a343(
+    *,
+    and_conditions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRule.PreEvaluationFilterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__d6a9deeefd8de7f6bdabd5dee0827f879a4b6911d8516976e0492403b3a4724a(
     *,
     type: builtins.str,
@@ -35849,6 +36382,7 @@ def _typecheckingstub__86228e744389fdc43748e3523fb391089cfd59a98fc3cac55a6aff07c
     name: builtins.str,
     publish_status: builtins.str,
     trigger_event_source: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRule.RuleTriggerEventSourceProperty, typing.Dict[builtins.str, typing.Any]]],
+    pre_evaluation_filters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRule.PreEvaluationFiltersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -35909,7 +36443,7 @@ def _typecheckingstub__3e088a4b4379aab0e18ddc67fbe352d07789383efb957a27db08764dc
     instance_arn: typing.Union[builtins.str, _aws_connect_b79b68b2.IInstanceRef],
     security_profile_name: builtins.str,
     allowed_access_control_hierarchy_group_id: typing.Optional[builtins.str] = None,
-    allowed_access_control_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    allowed_access_control_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
     allowed_flow_modules: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSecurityProfile.FlowModuleProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     applications: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSecurityProfile.ApplicationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     description: typing.Optional[builtins.str] = None,
@@ -35965,7 +36499,7 @@ def _typecheckingstub__8b0f82dacb2707268147290732f6c1267555107e35b8b506a336b00a5
     pass
 
 def _typecheckingstub__077ab92a2b57c565722ae2a0fff7719378cf0f3194b2c2b620c43393660a0fd5(
-    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, _aws_cdk_0cae9daa.CfnTag]]]],
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.CfnTag, _aws_cdk_0cae9daa.IResolvable]]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -36070,7 +36604,7 @@ def _typecheckingstub__8a8ad9faa5e934c4966c739f0b5e3756a03460ba17b7caf0aca4e2611
     instance_arn: typing.Union[builtins.str, _aws_connect_b79b68b2.IInstanceRef],
     security_profile_name: builtins.str,
     allowed_access_control_hierarchy_group_id: typing.Optional[builtins.str] = None,
-    allowed_access_control_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    allowed_access_control_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
     allowed_flow_modules: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSecurityProfile.FlowModuleProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     applications: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSecurityProfile.ApplicationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     description: typing.Optional[builtins.str] = None,

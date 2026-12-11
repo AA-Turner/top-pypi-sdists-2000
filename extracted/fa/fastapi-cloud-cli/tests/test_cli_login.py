@@ -1,12 +1,10 @@
 import json
-from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 import pytest
 import respx
-import time_machine
 from httpx import Response
 from inline_snapshot import snapshot
 from typer.testing import CliRunner
@@ -27,7 +25,7 @@ def test_shows_a_message_if_something_is_wrong(
 ) -> None:
     with patch("fastapi_cloud_cli.commands.login.typer.launch") as mock_open:
         respx_mock.post(
-            "/login/device/authorization",
+            "/device/code",
             data={"client_id": settings.client_id},
         ).mock(return_value=Response(500))
 
@@ -48,7 +46,7 @@ def test_full_login(
 ) -> None:
     with patch("fastapi_cloud_cli.commands.login.typer.launch") as mock_open:
         respx_mock.post(
-            "/login/device/authorization",
+            "/device/code",
             data={"client_id": settings.client_id},
         ).mock(
             return_value=Response(
@@ -64,7 +62,7 @@ def test_full_login(
             )
         )
         respx_mock.post(
-            "/login/device/token",
+            "/token",
             data={
                 "device_code": "5678",
                 "client_id": settings.client_id,
@@ -85,18 +83,16 @@ def test_full_login(
 
         # Verify auth file was created with correct content
         assert json.loads(temp_auth_config.read_text()) == {
-            "access_token": "test_token_1234",
-            "expires_at": None,
+            "access_token": "test_token_1234"
         }
 
 
 @pytest.mark.respx
-@time_machine.travel(datetime(2026, 11, 2, 12, tzinfo=UTC), tick=False)
-def test_login_saves_token_expiry(
+def test_login_does_not_save_the_token_expiry(
     respx_mock: respx.MockRouter, temp_auth_config: Path, settings: Settings
 ) -> None:
     respx_mock.post(
-        "/login/device/authorization",
+        "/device/code",
         data={"client_id": settings.client_id},
     ).mock(
         return_value=Response(
@@ -110,7 +106,7 @@ def test_login_saves_token_expiry(
         )
     )
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "5678",
             "client_id": settings.client_id,
@@ -132,10 +128,10 @@ def test_login_saves_token_expiry(
 
     assert result.exit_code == 0
 
-    expires_at = datetime(2026, 11, 10, 11, 59, 50, tzinfo=UTC)
+    # FastAPI Cloud extends a login while it's used, so the lifetime it had
+    # at login says nothing later.
     assert json.loads(temp_auth_config.read_text()) == {
-        "access_token": "test_token_1234",
-        "expires_at": int(expires_at.timestamp()),
+        "access_token": "test_token_1234"
     }
 
 
@@ -145,7 +141,7 @@ def test_cloud_auth_login_alias_uses_interactive_login(
 ) -> None:
     with patch("fastapi_cloud_cli.commands.login.typer.launch") as mock_open:
         respx_mock.post(
-            "/login/device/authorization",
+            "/device/code",
             data={"client_id": settings.client_id},
         ).mock(
             return_value=Response(
@@ -161,7 +157,7 @@ def test_cloud_auth_login_alias_uses_interactive_login(
             )
         )
         respx_mock.post(
-            "/login/device/token",
+            "/token",
             data={
                 "device_code": "5678",
                 "client_id": settings.client_id,
@@ -186,7 +182,7 @@ def test_cloud_login_json_returns_authorization_data(
 ) -> None:
     with patch("fastapi_cloud_cli.commands.login.typer.launch") as mock_open:
         respx_mock.post(
-            "/login/device/authorization",
+            "/device/code",
             data={"client_id": settings.client_id},
         ).mock(
             return_value=Response(
@@ -224,7 +220,7 @@ def test_top_level_login_json_returns_authorization_data(
 ) -> None:
     with patch("fastapi_cloud_cli.commands.login.typer.launch") as mock_open:
         respx_mock.post(
-            "/login/device/authorization",
+            "/device/code",
             data={"client_id": settings.client_id},
         ).mock(
             return_value=Response(
@@ -269,7 +265,7 @@ def test_auth_login_as_json_returns_authorization_data(
 ) -> None:
     with patch("fastapi_cloud_cli.commands.login.typer.launch") as mock_open:
         respx_mock.post(
-            "/login/device/authorization",
+            "/device/code",
             data={"client_id": settings.client_id},
         ).mock(
             return_value=Response(
@@ -306,7 +302,7 @@ def test_auth_wait_as_json_writes_auth_config(
     respx_mock: respx.MockRouter, temp_auth_config: Path, settings: Settings
 ) -> None:
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "5678",
             "client_id": settings.client_id,
@@ -331,7 +327,7 @@ def test_auth_wait_shows_login_title(
     respx_mock: respx.MockRouter, temp_auth_config: Path, settings: Settings
 ) -> None:
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "5678",
             "client_id": settings.client_id,
@@ -352,7 +348,7 @@ def test_full_login_with_no_open_shows_manual_authorization_details(
 ) -> None:
     with patch("fastapi_cloud_cli.commands.login.typer.launch") as mock_open:
         respx_mock.post(
-            "/login/device/authorization",
+            "/device/code",
             data={"client_id": settings.client_id},
         ).mock(
             return_value=Response(
@@ -368,7 +364,7 @@ def test_full_login_with_no_open_shows_manual_authorization_details(
             )
         )
         respx_mock.post(
-            "/login/device/token",
+            "/token",
             data={
                 "device_code": "5678",
                 "client_id": settings.client_id,
@@ -393,7 +389,7 @@ def test_auth_wait_json_timeout_returns_error_envelope(
     settings: Settings,
 ) -> None:
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "5678",
             "client_id": settings.client_id,
@@ -425,6 +421,37 @@ def test_auth_wait_json_timeout_returns_error_envelope(
             "code": "timeout",
             "message": "Login timed out before authorization completed.",
             "hint": "Try again with a longer --timeout value.",
+        }
+    }
+    assert not temp_auth_config.exists()
+
+
+@pytest.mark.respx
+def test_auth_wait_json_expired_code_returns_error_envelope(
+    respx_mock: respx.MockRouter,
+    temp_auth_config: Path,
+    settings: Settings,
+) -> None:
+    respx_mock.post(
+        "/token",
+        data={
+            "device_code": "5678",
+            "client_id": settings.client_id,
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+        },
+    ).mock(return_value=Response(400, json={"error": "expired_token"}))
+
+    result = runner.invoke(
+        app,
+        ["cloud", "auth", "wait", "--device-code", "5678", "--json"],
+    )
+
+    assert result.exit_code == 1
+    assert json.loads(result.stdout) == {
+        "error": {
+            "code": "timeout",
+            "message": "The login request expired before authorization completed.",
+            "hint": "Run `fastapi cloud login` again.",
         }
     }
     assert not temp_auth_config.exists()
@@ -471,9 +498,7 @@ def test_login_shows_authorization_declined(
     temp_auth_config: Path,
     settings: Settings,
 ) -> None:
-    respx_mock.post(
-        "/login/device/authorization", data={"client_id": settings.client_id}
-    ).respond(
+    respx_mock.post("/device/code", data={"client_id": settings.client_id}).respond(
         200,
         json={
             "verification_uri_complete": "http://test.com/device?code=query-code",
@@ -483,7 +508,7 @@ def test_login_shows_authorization_declined(
         },
     )
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "5678",
             "client_id": settings.client_id,
@@ -515,7 +540,7 @@ def test_auth_wait_shows_authorization_declined(
     settings: Settings,
 ) -> None:
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "5678",
             "client_id": settings.client_id,
@@ -553,7 +578,7 @@ def test_auth_wait_json_authorization_declined_returns_error_envelope(
         responses.append(Response(400, json={"error": "authorization_pending"}))
     responses.append(Response(400, json={"error": "access_denied"}))
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "5678",
             "client_id": settings.client_id,
@@ -593,7 +618,7 @@ def test_fetch_access_token_uses_default_timeout(
     )
 
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "test_device_code",
             "client_id": settings.client_id,
@@ -622,7 +647,7 @@ def test_full_login_with_deploy_token_set(
 ) -> None:
     with patch("fastapi_cloud_cli.commands.login.typer.launch") as mock_open:
         respx_mock.post(
-            "/login/device/authorization",
+            "/device/code",
             data={"client_id": settings.client_id},
         ).mock(
             return_value=Response(
@@ -636,7 +661,7 @@ def test_full_login_with_deploy_token_set(
             )
         )
         respx_mock.post(
-            "/login/device/token",
+            "/token",
             data={
                 "device_code": "5678",
                 "client_id": settings.client_id,
@@ -676,7 +701,7 @@ def test_fetch_access_token_success_immediately(
     from fastapi_cloud_cli.commands._flow import fetch_access_token
 
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "test_device_code",
             "client_id": settings.client_id,
@@ -700,7 +725,7 @@ def test_fetch_access_token_authorization_pending_then_success(
 
     # First call returns authorization pending, second call succeeds
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "test_device_code",
             "client_id": settings.client_id,
@@ -722,6 +747,37 @@ def test_fetch_access_token_authorization_pending_then_success(
 
 
 @pytest.mark.respx
+def test_fetch_access_token_waits_longer_after_slow_down(
+    respx_mock: respx.MockRouter,
+    settings: Settings,
+) -> None:
+    from fastapi_cloud_cli.api import APIClient
+    from fastapi_cloud_cli.commands._flow import fetch_access_token
+
+    respx_mock.post(
+        "/token",
+        data={
+            "device_code": "test_device_code",
+            "client_id": settings.client_id,
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+        },
+    ).mock(
+        side_effect=[
+            Response(400, json={"error": "slow_down"}),
+            Response(400, json={"error": "authorization_pending"}),
+            Response(200, json={"access_token": "test_token_after_slow_down"}),
+        ]
+    )
+
+    with patch("fastapi_cloud_cli.commands._flow.time.sleep") as mock_sleep:
+        with APIClient() as client:
+            token = fetch_access_token(client, "test_device_code", 3)
+
+    assert token.access_token == "test_token_after_slow_down"
+    assert [call.args for call in mock_sleep.call_args_list] == [(8,), (8,)]
+
+
+@pytest.mark.respx
 def test_fetch_access_token_handles_unknown_oauth_error(
     respx_mock: respx.MockRouter,
     settings: Settings,
@@ -730,7 +786,7 @@ def test_fetch_access_token_handles_unknown_oauth_error(
     from fastapi_cloud_cli.commands._flow import fetch_access_token
 
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "test_device_code",
             "client_id": settings.client_id,
@@ -751,7 +807,7 @@ def test_fetch_access_token_handles_500_error(
     from fastapi_cloud_cli.commands._flow import fetch_access_token
 
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "test_device_code",
             "client_id": settings.client_id,
@@ -772,7 +828,7 @@ def test_login_replaces_stored_token(
     settings: Settings,
 ) -> None:
     respx_mock.post(
-        "/login/device/authorization",
+        "/device/code",
         data={"client_id": settings.client_id},
     ).mock(
         return_value=Response(
@@ -786,7 +842,7 @@ def test_login_replaces_stored_token(
         )
     )
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "5678",
             "client_id": settings.client_id,
@@ -809,19 +865,14 @@ FastAPI Cloud
 
    Now you are logged in! 🚀\
 """)
-    assert json.loads(temp_auth_config.read_text()) == {
-        "access_token": "new_token",
-        "expires_at": None,
-    }
+    assert json.loads(temp_auth_config.read_text()) == {"access_token": "new_token"}
     assert logout_route.call_count == 1
 
 
 def _mock_device_login(
     respx_mock: respx.MockRouter, settings: Settings, token_response: Response
 ) -> None:
-    respx_mock.post(
-        "/login/device/authorization", data={"client_id": settings.client_id}
-    ).respond(
+    respx_mock.post("/device/code", data={"client_id": settings.client_id}).respond(
         200,
         json={
             "verification_uri_complete": "http://test.com/device?code=query-code",
@@ -831,7 +882,7 @@ def _mock_device_login(
         },
     )
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "5678",
             "client_id": settings.client_id,
@@ -866,21 +917,25 @@ def test_login_succeeds_when_the_replaced_login_is_not_revoked(
 
 
 @pytest.mark.respx
-def test_login_does_not_revoke_an_expired_login(
+def test_login_revokes_a_login_whose_saved_expiry_has_passed(
     respx_mock: respx.MockRouter,
-    logged_in_with_expired_token: None,
+    logged_in_with_past_saved_expiry: None,
     temp_auth_config: Path,
     settings: Settings,
 ) -> None:
-    # No /logout route: respx fails any request to it.
+    # The saved expiry doesn't say whether the login still works.
     _mock_device_login(
         respx_mock, settings, Response(200, json={"access_token": "new_token"})
     )
+    logout_route = respx_mock.post(
+        "/logout", headers={"Authorization": f"Bearer {USER_TOKEN}"}
+    ).mock(return_value=Response(204))
 
     result = runner.invoke(app, ["login", "--no-open"])
 
     assert result.exit_code == 0
-    assert json.loads(temp_auth_config.read_text())["access_token"] == "new_token"
+    assert logout_route.call_count == 1
+    assert json.loads(temp_auth_config.read_text()) == {"access_token": "new_token"}
 
 
 @pytest.mark.respx
@@ -910,7 +965,7 @@ def test_auth_wait_revokes_the_replaced_login(
     settings: Settings,
 ) -> None:
     respx_mock.post(
-        "/login/device/token",
+        "/token",
         data={
             "device_code": "5678",
             "client_id": settings.client_id,

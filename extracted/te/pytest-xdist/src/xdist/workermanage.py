@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from collections.abc import Sequence
 import enum
 import fnmatch
@@ -8,7 +9,6 @@ from pathlib import Path
 import re
 import sys
 from typing import Any
-from typing import Callable
 from typing import Literal
 from typing import Union
 import uuid
@@ -72,7 +72,7 @@ class NodeManager:
         for spec in specs:
             if not isinstance(spec, execnet.XSpec):
                 spec = execnet.XSpec(spec)
-            if getattr(spec, "execmodel", None) != "main_thread_only":
+            if getattr(spec, "execmodel", None) is None:
                 spec = execnet.XSpec(f"execmodel=main_thread_only//{spec}")
             if not spec.chdir and not spec.popen:
                 spec.chdir = defaultchdir
@@ -94,19 +94,23 @@ class NodeManager:
     ) -> list[WorkerController]:
         self.config.hook.pytest_xdist_setupnodes(config=self.config, specs=self.specs)
         self.trace("setting up nodes")
-        return [self.setup_node(spec, putevent) for spec in self.specs]
+        return [
+            self.setup_node(spec, putevent, worker_index)
+            for worker_index, spec in enumerate(self.specs)
+        ]
 
     def setup_node(
         self,
         spec: execnet.XSpec,
         putevent: Callable[[tuple[str, dict[str, Any]]], None],
+        worker_index: int = 0,
     ) -> WorkerController:
-        if getattr(spec, "execmodel", None) != "main_thread_only":
+        if getattr(spec, "execmodel", None) is None:
             spec = execnet.XSpec(f"execmodel=main_thread_only//{spec}")
         gw = self.group.makegateway(spec)
         self.config.hook.pytest_xdist_newgateway(gateway=gw)
         self.rsync_roots(gw)
-        node = WorkerController(self, gw, self.config, putevent)
+        node = WorkerController(self, gw, self.config, putevent, worker_index)
         # Keep the node alive.
         gw.node = node  # type: ignore[attr-defined]
         node.setup()
@@ -299,17 +303,22 @@ class WorkerController:
         gateway: execnet.Gateway,
         config: pytest.Config,
         putevent: Callable[[tuple[str, dict[str, Any]]], None],
+        worker_index: int = 0,
     ) -> None:
         config.pluginmanager.register(self.RemoteHook())
         self.nodemanager = nodemanager
         self.putevent = putevent
         self.gateway = gateway
         self.config = config
+        workercount = len(nodemanager.specs)
+        ramp = getattr(config.option, "ramp", 0.0)
+        rampdelay = ramp * worker_index / workercount if workercount and ramp else 0.0
         self.workerinput = {
             "workerid": gateway.id,
-            "workercount": len(nodemanager.specs),
+            "workercount": workercount,
             "testrunuid": nodemanager.testrunuid,
             "mainargv": sys.argv,
+            "rampdelay": rampdelay,
         }
         self._down = False
         self._shutdown_sent = False
@@ -411,9 +420,7 @@ class WorkerController:
             eventname, kwargs = eventcall
             if eventname in ("collectionstart",):
                 self.log(f"ignoring {eventname}({kwargs})")
-            elif eventname == "workerready":
-                self.notify_inproc(eventname, node=self, **kwargs)
-            elif eventname == "internal_error":
+            elif eventname in {"workerready", "internal_error"}:
                 self.notify_inproc(eventname, node=self, **kwargs)
             elif eventname == "workerfinished":
                 self._down = True
@@ -430,10 +437,13 @@ class WorkerController:
                     rep.item_index = item_index
                 self.notify_inproc(eventname, node=self, rep=rep)
             elif eventname == "collectionfinish":
-                self.notify_inproc(eventname, node=self, ids=kwargs["ids"])
-            elif eventname == "runtest_protocol_complete":
-                self.notify_inproc(eventname, node=self, **kwargs)
-            elif eventname == "unscheduled":
+                self.notify_inproc(
+                    eventname,
+                    node=self,
+                    ids=kwargs["ids"],
+                    group_names=kwargs.get("group_names"),
+                )
+            elif eventname in {"runtest_protocol_complete", "unscheduled"}:
                 self.notify_inproc(eventname, node=self, **kwargs)
             elif eventname == "logwarning":
                 self.notify_inproc(

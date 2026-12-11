@@ -728,18 +728,12 @@ class IConnectAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConnectAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConnectAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectAttachmentRef")
     def connect_attachment_ref(self) -> "ConnectAttachmentReference":
-        '''(experimental) A reference to a ConnectAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConnectAttachment resource.'''
         ...
 
 
@@ -747,20 +741,14 @@ class _IConnectAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConnectAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConnectAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.IConnectAttachmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectAttachmentRef")
     def connect_attachment_ref(self) -> "ConnectAttachmentReference":
-        '''(experimental) A reference to a ConnectAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConnectAttachment resource.'''
         return typing.cast("ConnectAttachmentReference", jsii.get(self, "connectAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -773,18 +761,12 @@ class IConnectPeerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConnectPeer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConnectPeer.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectPeerRef")
     def connect_peer_ref(self) -> "ConnectPeerReference":
-        '''(experimental) A reference to a ConnectPeer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConnectPeer resource.'''
         ...
 
 
@@ -792,20 +774,14 @@ class _IConnectPeerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConnectPeer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConnectPeer.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.IConnectPeerRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectPeerRef")
     def connect_peer_ref(self) -> "ConnectPeerReference":
-        '''(experimental) A reference to a ConnectPeer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConnectPeer resource.'''
         return typing.cast("ConnectPeerReference", jsii.get(self, "connectPeerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -818,18 +794,12 @@ class IConnectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connection.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectionRef")
     def connection_ref(self) -> "ConnectionReference":
-        '''(experimental) A reference to a Connection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connection resource.'''
         ...
 
 
@@ -837,20 +807,14 @@ class _IConnectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.IConnectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectionRef")
     def connection_ref(self) -> "ConnectionReference":
-        '''(experimental) A reference to a Connection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connection resource.'''
         return typing.cast("ConnectionReference", jsii.get(self, "connectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -865,18 +829,12 @@ class IContextStoreAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContextStoreAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContextStoreAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="contextStoreAssociationRef")
     def context_store_association_ref(self) -> "ContextStoreAssociationReference":
-        '''(experimental) A reference to a ContextStoreAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContextStoreAssociation resource.'''
         ...
 
 
@@ -884,20 +842,14 @@ class _IContextStoreAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContextStoreAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContextStoreAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.IContextStoreAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="contextStoreAssociationRef")
     def context_store_association_ref(self) -> "ContextStoreAssociationReference":
-        '''(experimental) A reference to a ContextStoreAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContextStoreAssociation resource.'''
         return typing.cast("ContextStoreAssociationReference", jsii.get(self, "contextStoreAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -910,18 +862,12 @@ class IContextStoreRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContextStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContextStore.'''
 
     @builtins.property
     @jsii.member(jsii_name="contextStoreRef")
     def context_store_ref(self) -> "ContextStoreReference":
-        '''(experimental) A reference to a ContextStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContextStore resource.'''
         ...
 
 
@@ -929,20 +875,14 @@ class _IContextStoreRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContextStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContextStore.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.IContextStoreRef"
 
     @builtins.property
     @jsii.member(jsii_name="contextStoreRef")
     def context_store_ref(self) -> "ContextStoreReference":
-        '''(experimental) A reference to a ContextStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContextStore resource.'''
         return typing.cast("ContextStoreReference", jsii.get(self, "contextStoreRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -957,20 +897,14 @@ class ICoreNetworkPrefixListAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CoreNetworkPrefixListAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CoreNetworkPrefixListAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="coreNetworkPrefixListAssociationRef")
     def core_network_prefix_list_association_ref(
         self,
     ) -> "CoreNetworkPrefixListAssociationReference":
-        '''(experimental) A reference to a CoreNetworkPrefixListAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CoreNetworkPrefixListAssociation resource.'''
         ...
 
 
@@ -978,10 +912,7 @@ class _ICoreNetworkPrefixListAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CoreNetworkPrefixListAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CoreNetworkPrefixListAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.ICoreNetworkPrefixListAssociationRef"
 
@@ -990,10 +921,7 @@ class _ICoreNetworkPrefixListAssociationRefProxy(
     def core_network_prefix_list_association_ref(
         self,
     ) -> "CoreNetworkPrefixListAssociationReference":
-        '''(experimental) A reference to a CoreNetworkPrefixListAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CoreNetworkPrefixListAssociation resource.'''
         return typing.cast("CoreNetworkPrefixListAssociationReference", jsii.get(self, "coreNetworkPrefixListAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1006,18 +934,12 @@ class ICoreNetworkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CoreNetwork.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CoreNetwork.'''
 
     @builtins.property
     @jsii.member(jsii_name="coreNetworkRef")
     def core_network_ref(self) -> "CoreNetworkReference":
-        '''(experimental) A reference to a CoreNetwork resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CoreNetwork resource.'''
         ...
 
 
@@ -1025,20 +947,14 @@ class _ICoreNetworkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CoreNetwork.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CoreNetwork.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.ICoreNetworkRef"
 
     @builtins.property
     @jsii.member(jsii_name="coreNetworkRef")
     def core_network_ref(self) -> "CoreNetworkReference":
-        '''(experimental) A reference to a CoreNetwork resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CoreNetwork resource.'''
         return typing.cast("CoreNetworkReference", jsii.get(self, "coreNetworkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1053,18 +969,12 @@ class ICustomerGatewayAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomerGatewayAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomerGatewayAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="customerGatewayAssociationRef")
     def customer_gateway_association_ref(self) -> "CustomerGatewayAssociationReference":
-        '''(experimental) A reference to a CustomerGatewayAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomerGatewayAssociation resource.'''
         ...
 
 
@@ -1072,20 +982,14 @@ class _ICustomerGatewayAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CustomerGatewayAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CustomerGatewayAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.ICustomerGatewayAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="customerGatewayAssociationRef")
     def customer_gateway_association_ref(self) -> "CustomerGatewayAssociationReference":
-        '''(experimental) A reference to a CustomerGatewayAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CustomerGatewayAssociation resource.'''
         return typing.cast("CustomerGatewayAssociationReference", jsii.get(self, "customerGatewayAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1098,18 +1002,12 @@ class IDeviceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Device.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Device.'''
 
     @builtins.property
     @jsii.member(jsii_name="deviceRef")
     def device_ref(self) -> "DeviceReference":
-        '''(experimental) A reference to a Device resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Device resource.'''
         ...
 
 
@@ -1117,20 +1015,14 @@ class _IDeviceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Device.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Device.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.IDeviceRef"
 
     @builtins.property
     @jsii.member(jsii_name="deviceRef")
     def device_ref(self) -> "DeviceReference":
-        '''(experimental) A reference to a Device resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Device resource.'''
         return typing.cast("DeviceReference", jsii.get(self, "deviceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1145,20 +1037,14 @@ class IDirectConnectGatewayAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DirectConnectGatewayAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DirectConnectGatewayAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="directConnectGatewayAttachmentRef")
     def direct_connect_gateway_attachment_ref(
         self,
     ) -> "DirectConnectGatewayAttachmentReference":
-        '''(experimental) A reference to a DirectConnectGatewayAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DirectConnectGatewayAttachment resource.'''
         ...
 
 
@@ -1166,10 +1052,7 @@ class _IDirectConnectGatewayAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DirectConnectGatewayAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DirectConnectGatewayAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.IDirectConnectGatewayAttachmentRef"
 
@@ -1178,10 +1061,7 @@ class _IDirectConnectGatewayAttachmentRefProxy(
     def direct_connect_gateway_attachment_ref(
         self,
     ) -> "DirectConnectGatewayAttachmentReference":
-        '''(experimental) A reference to a DirectConnectGatewayAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DirectConnectGatewayAttachment resource.'''
         return typing.cast("DirectConnectGatewayAttachmentReference", jsii.get(self, "directConnectGatewayAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1196,18 +1076,12 @@ class IGlobalNetworkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GlobalNetwork.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GlobalNetwork.'''
 
     @builtins.property
     @jsii.member(jsii_name="globalNetworkRef")
     def global_network_ref(self) -> "GlobalNetworkReference":
-        '''(experimental) A reference to a GlobalNetwork resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GlobalNetwork resource.'''
         ...
 
 
@@ -1215,20 +1089,14 @@ class _IGlobalNetworkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a GlobalNetwork.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a GlobalNetwork.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.IGlobalNetworkRef"
 
     @builtins.property
     @jsii.member(jsii_name="globalNetworkRef")
     def global_network_ref(self) -> "GlobalNetworkReference":
-        '''(experimental) A reference to a GlobalNetwork resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a GlobalNetwork resource.'''
         return typing.cast("GlobalNetworkReference", jsii.get(self, "globalNetworkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1243,18 +1111,12 @@ class ILinkAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LinkAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LinkAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="linkAssociationRef")
     def link_association_ref(self) -> "LinkAssociationReference":
-        '''(experimental) A reference to a LinkAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LinkAssociation resource.'''
         ...
 
 
@@ -1262,20 +1124,14 @@ class _ILinkAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LinkAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LinkAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.ILinkAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="linkAssociationRef")
     def link_association_ref(self) -> "LinkAssociationReference":
-        '''(experimental) A reference to a LinkAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LinkAssociation resource.'''
         return typing.cast("LinkAssociationReference", jsii.get(self, "linkAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1288,18 +1144,12 @@ class ILinkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Link.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Link.'''
 
     @builtins.property
     @jsii.member(jsii_name="linkRef")
     def link_ref(self) -> "LinkReference":
-        '''(experimental) A reference to a Link resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Link resource.'''
         ...
 
 
@@ -1307,20 +1157,14 @@ class _ILinkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Link.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Link.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.ILinkRef"
 
     @builtins.property
     @jsii.member(jsii_name="linkRef")
     def link_ref(self) -> "LinkReference":
-        '''(experimental) A reference to a Link resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Link resource.'''
         return typing.cast("LinkReference", jsii.get(self, "linkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1333,18 +1177,12 @@ class ISiteRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Site.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Site.'''
 
     @builtins.property
     @jsii.member(jsii_name="siteRef")
     def site_ref(self) -> "SiteReference":
-        '''(experimental) A reference to a Site resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Site resource.'''
         ...
 
 
@@ -1352,20 +1190,14 @@ class _ISiteRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Site.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Site.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.ISiteRef"
 
     @builtins.property
     @jsii.member(jsii_name="siteRef")
     def site_ref(self) -> "SiteReference":
-        '''(experimental) A reference to a Site resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Site resource.'''
         return typing.cast("SiteReference", jsii.get(self, "siteRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1380,18 +1212,12 @@ class ISiteToSiteVpnAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SiteToSiteVpnAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SiteToSiteVpnAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="siteToSiteVpnAttachmentRef")
     def site_to_site_vpn_attachment_ref(self) -> "SiteToSiteVpnAttachmentReference":
-        '''(experimental) A reference to a SiteToSiteVpnAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SiteToSiteVpnAttachment resource.'''
         ...
 
 
@@ -1399,24 +1225,90 @@ class _ISiteToSiteVpnAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SiteToSiteVpnAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SiteToSiteVpnAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.ISiteToSiteVpnAttachmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="siteToSiteVpnAttachmentRef")
     def site_to_site_vpn_attachment_ref(self) -> "SiteToSiteVpnAttachmentReference":
-        '''(experimental) A reference to a SiteToSiteVpnAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SiteToSiteVpnAttachment resource.'''
         return typing.cast("SiteToSiteVpnAttachmentReference", jsii.get(self, "siteToSiteVpnAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, ISiteToSiteVpnAttachmentRef).__jsii_proxy_class__ = lambda : _ISiteToSiteVpnAttachmentRefProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_networkmanager.ISseConnectRef")
+class ISseConnectRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a SseConnect.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="sseConnectRef")
+    def sse_connect_ref(self) -> "SseConnectReference":
+        '''A reference to a SseConnect resource.'''
+        ...
+
+
+class _ISseConnectRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a SseConnect.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.ISseConnectRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="sseConnectRef")
+    def sse_connect_ref(self) -> "SseConnectReference":
+        '''A reference to a SseConnect resource.'''
+        return typing.cast("SseConnectReference", jsii.get(self, "sseConnectRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, ISseConnectRef).__jsii_proxy_class__ = lambda : _ISseConnectRefProxy
+
+
+@jsii.interface(
+    jsii_type="aws-cdk-lib.interfaces.aws_networkmanager.ISseConnectTransitGatewayAttachmentRef"
+)
+class ISseConnectTransitGatewayAttachmentRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a SseConnectTransitGatewayAttachment.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="sseConnectTransitGatewayAttachmentRef")
+    def sse_connect_transit_gateway_attachment_ref(
+        self,
+    ) -> "SseConnectTransitGatewayAttachmentReference":
+        '''A reference to a SseConnectTransitGatewayAttachment resource.'''
+        ...
+
+
+class _ISseConnectTransitGatewayAttachmentRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a SseConnectTransitGatewayAttachment.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.ISseConnectTransitGatewayAttachmentRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="sseConnectTransitGatewayAttachmentRef")
+    def sse_connect_transit_gateway_attachment_ref(
+        self,
+    ) -> "SseConnectTransitGatewayAttachmentReference":
+        '''A reference to a SseConnectTransitGatewayAttachment resource.'''
+        return typing.cast("SseConnectTransitGatewayAttachmentReference", jsii.get(self, "sseConnectTransitGatewayAttachmentRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, ISseConnectTransitGatewayAttachmentRef).__jsii_proxy_class__ = lambda : _ISseConnectTransitGatewayAttachmentRefProxy
 
 
 @jsii.interface(
@@ -1427,18 +1319,12 @@ class ITransitGatewayPeeringRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TransitGatewayPeering.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TransitGatewayPeering.'''
 
     @builtins.property
     @jsii.member(jsii_name="transitGatewayPeeringRef")
     def transit_gateway_peering_ref(self) -> "TransitGatewayPeeringReference":
-        '''(experimental) A reference to a TransitGatewayPeering resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TransitGatewayPeering resource.'''
         ...
 
 
@@ -1446,20 +1332,14 @@ class _ITransitGatewayPeeringRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TransitGatewayPeering.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TransitGatewayPeering.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.ITransitGatewayPeeringRef"
 
     @builtins.property
     @jsii.member(jsii_name="transitGatewayPeeringRef")
     def transit_gateway_peering_ref(self) -> "TransitGatewayPeeringReference":
-        '''(experimental) A reference to a TransitGatewayPeering resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TransitGatewayPeering resource.'''
         return typing.cast("TransitGatewayPeeringReference", jsii.get(self, "transitGatewayPeeringRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1474,18 +1354,12 @@ class ITransitGatewayRegistrationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TransitGatewayRegistration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TransitGatewayRegistration.'''
 
     @builtins.property
     @jsii.member(jsii_name="transitGatewayRegistrationRef")
     def transit_gateway_registration_ref(self) -> "TransitGatewayRegistrationReference":
-        '''(experimental) A reference to a TransitGatewayRegistration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TransitGatewayRegistration resource.'''
         ...
 
 
@@ -1493,20 +1367,14 @@ class _ITransitGatewayRegistrationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TransitGatewayRegistration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TransitGatewayRegistration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.ITransitGatewayRegistrationRef"
 
     @builtins.property
     @jsii.member(jsii_name="transitGatewayRegistrationRef")
     def transit_gateway_registration_ref(self) -> "TransitGatewayRegistrationReference":
-        '''(experimental) A reference to a TransitGatewayRegistration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TransitGatewayRegistration resource.'''
         return typing.cast("TransitGatewayRegistrationReference", jsii.get(self, "transitGatewayRegistrationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1521,20 +1389,14 @@ class ITransitGatewayRouteTableAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TransitGatewayRouteTableAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TransitGatewayRouteTableAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="transitGatewayRouteTableAttachmentRef")
     def transit_gateway_route_table_attachment_ref(
         self,
     ) -> "TransitGatewayRouteTableAttachmentReference":
-        '''(experimental) A reference to a TransitGatewayRouteTableAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TransitGatewayRouteTableAttachment resource.'''
         ...
 
 
@@ -1542,10 +1404,7 @@ class _ITransitGatewayRouteTableAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TransitGatewayRouteTableAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TransitGatewayRouteTableAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.ITransitGatewayRouteTableAttachmentRef"
 
@@ -1554,10 +1413,7 @@ class _ITransitGatewayRouteTableAttachmentRefProxy(
     def transit_gateway_route_table_attachment_ref(
         self,
     ) -> "TransitGatewayRouteTableAttachmentReference":
-        '''(experimental) A reference to a TransitGatewayRouteTableAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TransitGatewayRouteTableAttachment resource.'''
         return typing.cast("TransitGatewayRouteTableAttachmentReference", jsii.get(self, "transitGatewayRouteTableAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1572,18 +1428,12 @@ class IVpcAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VpcAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VpcAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="vpcAttachmentRef")
     def vpc_attachment_ref(self) -> "VpcAttachmentReference":
-        '''(experimental) A reference to a VpcAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VpcAttachment resource.'''
         ...
 
 
@@ -1591,20 +1441,14 @@ class _IVpcAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VpcAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VpcAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkmanager.IVpcAttachmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="vpcAttachmentRef")
     def vpc_attachment_ref(self) -> "VpcAttachmentReference":
-        '''(experimental) A reference to a VpcAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VpcAttachment resource.'''
         return typing.cast("VpcAttachmentReference", jsii.get(self, "vpcAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1904,6 +1748,110 @@ class SiteToSiteVpnAttachmentReference:
 
 
 @jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_networkmanager.SseConnectReference",
+    jsii_struct_bases=[],
+    name_mapping={"sse_connect_arn": "sseConnectArn"},
+)
+class SseConnectReference:
+    def __init__(self, *, sse_connect_arn: builtins.str) -> None:
+        '''A reference to a SseConnect resource.
+
+        :param sse_connect_arn: The Arn of the SseConnect resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_networkmanager as interfaces_networkmanager
+            
+            sse_connect_reference = interfaces_networkmanager.SseConnectReference(
+                sse_connect_arn="sseConnectArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__834cedcd9c8bca5258ad640528d718ee8b8efbfe24df153cf2c98f84473358d3)
+            check_type(argname="argument sse_connect_arn", value=sse_connect_arn, expected_type=type_hints["sse_connect_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "sse_connect_arn": sse_connect_arn,
+        }
+
+    @builtins.property
+    def sse_connect_arn(self) -> builtins.str:
+        '''The Arn of the SseConnect resource.'''
+        result = self._values.get("sse_connect_arn")
+        assert result is not None, "Required property 'sse_connect_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "SseConnectReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_networkmanager.SseConnectTransitGatewayAttachmentReference",
+    jsii_struct_bases=[],
+    name_mapping={
+        "sse_connect_transit_gateway_attachment_arn": "sseConnectTransitGatewayAttachmentArn",
+    },
+)
+class SseConnectTransitGatewayAttachmentReference:
+    def __init__(
+        self,
+        *,
+        sse_connect_transit_gateway_attachment_arn: builtins.str,
+    ) -> None:
+        '''A reference to a SseConnectTransitGatewayAttachment resource.
+
+        :param sse_connect_transit_gateway_attachment_arn: The Arn of the SseConnectTransitGatewayAttachment resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_networkmanager as interfaces_networkmanager
+            
+            sse_connect_transit_gateway_attachment_reference = interfaces_networkmanager.SseConnectTransitGatewayAttachmentReference(
+                sse_connect_transit_gateway_attachment_arn="sseConnectTransitGatewayAttachmentArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f61cbe21ed7bd7e60cae33b815a9b6467417c4ae602916a6dd95c3813243be4e)
+            check_type(argname="argument sse_connect_transit_gateway_attachment_arn", value=sse_connect_transit_gateway_attachment_arn, expected_type=type_hints["sse_connect_transit_gateway_attachment_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "sse_connect_transit_gateway_attachment_arn": sse_connect_transit_gateway_attachment_arn,
+        }
+
+    @builtins.property
+    def sse_connect_transit_gateway_attachment_arn(self) -> builtins.str:
+        '''The Arn of the SseConnectTransitGatewayAttachment resource.'''
+        result = self._values.get("sse_connect_transit_gateway_attachment_arn")
+        assert result is not None, "Required property 'sse_connect_transit_gateway_attachment_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "SseConnectTransitGatewayAttachmentReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
     jsii_type="aws-cdk-lib.interfaces.aws_networkmanager.TransitGatewayPeeringReference",
     jsii_struct_bases=[],
     name_mapping={"peering_id": "peeringId"},
@@ -2145,6 +2093,8 @@ __all__ = [
     "ILinkRef",
     "ISiteRef",
     "ISiteToSiteVpnAttachmentRef",
+    "ISseConnectRef",
+    "ISseConnectTransitGatewayAttachmentRef",
     "ITransitGatewayPeeringRef",
     "ITransitGatewayRegistrationRef",
     "ITransitGatewayRouteTableAttachmentRef",
@@ -2153,6 +2103,8 @@ __all__ = [
     "LinkReference",
     "SiteReference",
     "SiteToSiteVpnAttachmentReference",
+    "SseConnectReference",
+    "SseConnectTransitGatewayAttachmentReference",
     "TransitGatewayPeeringReference",
     "TransitGatewayRegistrationReference",
     "TransitGatewayRouteTableAttachmentReference",
@@ -2280,6 +2232,20 @@ def _typecheckingstub__e76be5f29a222b5891d4e06d0afd1fcd7f48acc2e6da1cdf3e87bd85d
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__834cedcd9c8bca5258ad640528d718ee8b8efbfe24df153cf2c98f84473358d3(
+    *,
+    sse_connect_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f61cbe21ed7bd7e60cae33b815a9b6467417c4ae602916a6dd95c3813243be4e(
+    *,
+    sse_connect_transit_gateway_attachment_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__a2a5774a214ff0fd3d589935d7f77652018d176ecedffdd6131df23ea828c21a(
     *,
     peering_id: builtins.str,
@@ -2309,5 +2275,5 @@ def _typecheckingstub__0e0ff976fac1bf48401e97de79ca9adb82683b277d96c4c2b04e54051
     """Type checking stubs"""
     pass
 
-for cls in [IConnectAttachmentRef, IConnectPeerRef, IConnectionRef, IContextStoreAssociationRef, IContextStoreRef, ICoreNetworkPrefixListAssociationRef, ICoreNetworkRef, ICustomerGatewayAssociationRef, IDeviceRef, IDirectConnectGatewayAttachmentRef, IGlobalNetworkRef, ILinkAssociationRef, ILinkRef, ISiteRef, ISiteToSiteVpnAttachmentRef, ITransitGatewayPeeringRef, ITransitGatewayRegistrationRef, ITransitGatewayRouteTableAttachmentRef, IVpcAttachmentRef]:
+for cls in [IConnectAttachmentRef, IConnectPeerRef, IConnectionRef, IContextStoreAssociationRef, IContextStoreRef, ICoreNetworkPrefixListAssociationRef, ICoreNetworkRef, ICustomerGatewayAssociationRef, IDeviceRef, IDirectConnectGatewayAttachmentRef, IGlobalNetworkRef, ILinkAssociationRef, ILinkRef, ISiteRef, ISiteToSiteVpnAttachmentRef, ISseConnectRef, ISseConnectTransitGatewayAttachmentRef, ITransitGatewayPeeringRef, ITransitGatewayRegistrationRef, ITransitGatewayRouteTableAttachmentRef, IVpcAttachmentRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

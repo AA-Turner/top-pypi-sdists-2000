@@ -1974,15 +1974,15 @@ They are applied during or after construct construction using the `.with()` meth
 
 ```python
 # Apply mixins fluently with .with()
-s3.CfnBucket(scope, "MyL1Bucket").with(BucketBlockPublicAccess()).with(BucketAutoDeleteObjects())
+s3.CfnBucket(scope, "MyL1Bucket").with_(BucketBlockPublicAccess()).with_(BucketAutoDeleteObjects())
 
 # Apply multiple mixins to the same construct
-s3.CfnBucket(scope, "MyL1Bucket").with(BucketBlockPublicAccess(), BucketAutoDeleteObjects())
+s3.CfnBucket(scope, "MyL1Bucket").with_(BucketBlockPublicAccess(), BucketAutoDeleteObjects())
 
 # Mixins work with all types of constructs:
 # L1, L2 and even custom constructs
-s3.Bucket(stack, "MyL2Bucket").with(BucketBlockPublicAccess())
-CustomBucket(stack, "MyCustomBucket").with(BucketBlockPublicAccess())
+s3.Bucket(stack, "MyL2Bucket").with_(BucketBlockPublicAccess())
+CustomBucket(stack, "MyCustomBucket").with_(BucketBlockPublicAccess())
 ```
 
 There is an alternative form available that allows additional, advanced configuration of Mixin application: `Mixins.of()`.
@@ -2090,7 +2090,7 @@ class EnableVersioning(Mixin):
         )
 
 # Usage
-s3.CfnBucket(scope, "MyBucket").with(EnableVersioning())
+s3.CfnBucket(scope, "MyBucket").with_(EnableVersioning())
 ```
 
 We recommend to implement Mixins at the L1 level and to have them target a specific resource construct.
@@ -3396,38 +3396,42 @@ class ArnComponents:
 
         Example::
 
-            from aws_cdk.aws_apigatewayv2_authorizers import WebSocketIamAuthorizer
-            from aws_cdk.aws_apigatewayv2_integrations import WebSocketLambdaIntegration
-            
-            # This function handles your connect route
-            # connect_handler: lambda.Function
+            import aws_cdk as cdk
+            import aws_cdk.aws_iam as iam
             
             
-            web_socket_api = apigwv2.WebSocketApi(self, "WebSocketApi")
-            
-            web_socket_api.add_route("$connect",
-                integration=WebSocketLambdaIntegration("Integration", connect_handler),
-                authorizer=WebSocketIamAuthorizer()
+            stack = Stack()
+            my_bucket = s3.Bucket(self, "myBucket")
+            s3_origin = origins.S3Origin(my_bucket)
+            distribution = cloudfront.Distribution(self, "myDist",
+                default_behavior=cloudfront.BehaviorOptions(origin=s3_origin)
             )
             
-            # Create an IAM user (identity)
-            user = iam.User(self, "User")
-            
-            web_socket_arn = Stack.of(self).format_arn(
-                service="execute-api",
-                resource=web_socket_api.api_id
+            # Construct the bucket policy statement
+            distribution_arn = stack.format_arn(
+                service="cloudfront",
+                region="",
+                resource="distribution",
+                resource_name=distribution.distribution_id,
+                arn_format=cdk.ArnFormat.SLASH_RESOURCE_NAME
             )
             
-            # Grant access to the IAM user
-            user.attach_inline_policy(iam.Policy(self, "AllowInvoke",
-                statements=[
-                    iam.PolicyStatement(
-                        actions=["execute-api:Invoke"],
-                        effect=iam.Effect.ALLOW,
-                        resources=[web_socket_arn]
-                    )
-                ]
-            ))
+            cloudfront_sp = iam.ServicePrincipal("cloudfront.amazonaws.com")
+            
+            oac_bucket_policy_statement = iam.PolicyStatement(
+                effect=iam.Effect.ALLOW,
+                principals=[cloudfront_sp],
+                actions=["s3:GetObject"],
+                resources=[my_bucket.arn_for_objects("*")],
+                conditions={
+                    "StringEquals": {
+                        "AWS:SourceArn": distribution_arn
+                    }
+                }
+            )
+            
+            # Add statement to bucket policy
+            my_bucket.add_to_resource_policy(oac_bucket_policy_statement)
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__4565cb9b5469dd4d4c1d23e54f8933087065a599bfce16e56da30ffbcbeccfc0)
@@ -3543,16 +3547,42 @@ class ArnFormat(enum.Enum):
 
     Example::
 
-        # stack: Stack
+        import aws_cdk as cdk
+        import aws_cdk.aws_iam as iam
         
         
-        # Builds "arn:<PARTITION>:lambda:<REGION>:<ACCOUNT>:function:MyFunction"
-        stack.format_arn(
-            service="lambda",
-            resource="function",
-            arn_format=ArnFormat.COLON_RESOURCE_NAME,
-            resource_name="MyFunction"
+        stack = Stack()
+        my_bucket = s3.Bucket(self, "myBucket")
+        s3_origin = origins.S3Origin(my_bucket)
+        distribution = cloudfront.Distribution(self, "myDist",
+            default_behavior=cloudfront.BehaviorOptions(origin=s3_origin)
         )
+        
+        # Construct the bucket policy statement
+        distribution_arn = stack.format_arn(
+            service="cloudfront",
+            region="",
+            resource="distribution",
+            resource_name=distribution.distribution_id,
+            arn_format=cdk.ArnFormat.SLASH_RESOURCE_NAME
+        )
+        
+        cloudfront_sp = iam.ServicePrincipal("cloudfront.amazonaws.com")
+        
+        oac_bucket_policy_statement = iam.PolicyStatement(
+            effect=iam.Effect.ALLOW,
+            principals=[cloudfront_sp],
+            actions=["s3:GetObject"],
+            resources=[my_bucket.arn_for_objects("*")],
+            conditions={
+                "StringEquals": {
+                    "AWS:SourceArn": distribution_arn
+                }
+            }
+        )
+        
+        # Add statement to bucket policy
+        my_bucket.add_to_resource_policy(oac_bucket_policy_statement)
     '''
 
     NO_RESOURCE_NAME = "NO_RESOURCE_NAME"
@@ -7776,6 +7806,7 @@ typing.cast(typing.Any, CfnElement).__jsii_proxy_class__ = lambda : _CfnElementP
     jsii_struct_bases=[],
     name_mapping={
         "generated_template_name": "generatedTemplateName",
+        "stack_id": "stackId",
         "template_configuration": "templateConfiguration",
     },
 )
@@ -7784,11 +7815,13 @@ class CfnGeneratedTemplateProps:
         self,
         *,
         generated_template_name: builtins.str,
-        template_configuration: typing.Optional[typing.Union["IResolvable", typing.Union["CfnGeneratedTemplate.TemplateConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        stack_id: typing.Optional[builtins.str] = None,
+        template_configuration: typing.Optional[typing.Union[typing.Union["CfnGeneratedTemplate.TemplateConfigurationProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
     ) -> None:
         '''Properties for defining a ``CfnGeneratedTemplate``.
 
         :param generated_template_name: The name assigned to the generated template.
+        :param stack_id: The Amazon Resource Name (ARN) of the stack to use as the base stack for the generated template.
         :param template_configuration: The configuration details of the generated template.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-generatedtemplate.html
@@ -7804,6 +7837,7 @@ class CfnGeneratedTemplateProps:
                 generated_template_name="generatedTemplateName",
             
                 # the properties below are optional
+                stack_id="stackId",
                 template_configuration=cdk.CfnGeneratedTemplate.TemplateConfigurationProperty(
                     deletion_policy="deletionPolicy",
                     update_replace_policy="updateReplacePolicy"
@@ -7813,10 +7847,13 @@ class CfnGeneratedTemplateProps:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__197b8c24c09026b19d09a7be28791c8d86f8c8ed0bce5b4cd03a9aeb4b213107)
             check_type(argname="argument generated_template_name", value=generated_template_name, expected_type=type_hints["generated_template_name"])
+            check_type(argname="argument stack_id", value=stack_id, expected_type=type_hints["stack_id"])
             check_type(argname="argument template_configuration", value=template_configuration, expected_type=type_hints["template_configuration"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "generated_template_name": generated_template_name,
         }
+        if stack_id is not None:
+            self._values["stack_id"] = stack_id
         if template_configuration is not None:
             self._values["template_configuration"] = template_configuration
 
@@ -7831,15 +7868,24 @@ class CfnGeneratedTemplateProps:
         return typing.cast(builtins.str, result)
 
     @builtins.property
+    def stack_id(self) -> typing.Optional[builtins.str]:
+        '''The Amazon Resource Name (ARN) of the stack to use as the base stack for the generated template.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-generatedtemplate.html#cfn-cloudformation-generatedtemplate-stackid
+        '''
+        result = self._values.get("stack_id")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
     def template_configuration(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnGeneratedTemplate.TemplateConfigurationProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnGeneratedTemplate.TemplateConfigurationProperty", "IResolvable"]]:
         '''The configuration details of the generated template.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-generatedtemplate.html#cfn-cloudformation-generatedtemplate-templateconfiguration
         '''
         result = self._values.get("template_configuration")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnGeneratedTemplate.TemplateConfigurationProperty"]], result)
+        return typing.cast(typing.Optional[typing.Union["CfnGeneratedTemplate.TemplateConfigurationProperty", "IResolvable"]], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -7877,12 +7923,12 @@ class CfnGuardHookProps:
         execution_role: builtins.str,
         failure_mode: builtins.str,
         hook_status: builtins.str,
-        rule_location: typing.Union["IResolvable", typing.Union["CfnGuardHook.S3LocationProperty", typing.Dict[builtins.str, typing.Any]]],
+        rule_location: typing.Union[typing.Union["CfnGuardHook.S3LocationProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"],
         target_operations: typing.Sequence[builtins.str],
         log_bucket: typing.Optional[builtins.str] = None,
-        options: typing.Optional[typing.Union["IResolvable", typing.Union["CfnGuardHook.OptionsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-        stack_filters: typing.Optional[typing.Union["IResolvable", typing.Union["CfnGuardHook.StackFiltersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-        target_filters: typing.Optional[typing.Union["IResolvable", typing.Union["CfnGuardHook.TargetFiltersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        options: typing.Optional[typing.Union[typing.Union["CfnGuardHook.OptionsProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
+        stack_filters: typing.Optional[typing.Union[typing.Union["CfnGuardHook.StackFiltersProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
+        target_filters: typing.Optional[typing.Union[typing.Union["CfnGuardHook.TargetFiltersProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
     ) -> None:
         '''Properties for defining a ``CfnGuardHook``.
 
@@ -8037,14 +8083,14 @@ class CfnGuardHookProps:
     @builtins.property
     def rule_location(
         self,
-    ) -> typing.Union["IResolvable", "CfnGuardHook.S3LocationProperty"]:
+    ) -> typing.Union["CfnGuardHook.S3LocationProperty", "IResolvable"]:
         '''Specifies the S3 location of your Guard rules.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-guardhook.html#cfn-cloudformation-guardhook-rulelocation
         '''
         result = self._values.get("rule_location")
         assert result is not None, "Required property 'rule_location' is missing"
-        return typing.cast(typing.Union["IResolvable", "CfnGuardHook.S3LocationProperty"], result)
+        return typing.cast(typing.Union["CfnGuardHook.S3LocationProperty", "IResolvable"], result)
 
     @builtins.property
     def target_operations(self) -> typing.List[builtins.str]:
@@ -8074,18 +8120,18 @@ class CfnGuardHookProps:
     @builtins.property
     def options(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnGuardHook.OptionsProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnGuardHook.OptionsProperty", "IResolvable"]]:
         '''Specifies the S3 location of your input parameters.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-guardhook.html#cfn-cloudformation-guardhook-options
         '''
         result = self._values.get("options")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnGuardHook.OptionsProperty"]], result)
+        return typing.cast(typing.Optional[typing.Union["CfnGuardHook.OptionsProperty", "IResolvable"]], result)
 
     @builtins.property
     def stack_filters(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnGuardHook.StackFiltersProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnGuardHook.StackFiltersProperty", "IResolvable"]]:
         '''Specifies the stack level filters for the Hook.
 
         Example stack level filter in JSON:
@@ -8099,12 +8145,12 @@ class CfnGuardHookProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-guardhook.html#cfn-cloudformation-guardhook-stackfilters
         '''
         result = self._values.get("stack_filters")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnGuardHook.StackFiltersProperty"]], result)
+        return typing.cast(typing.Optional[typing.Union["CfnGuardHook.StackFiltersProperty", "IResolvable"]], result)
 
     @builtins.property
     def target_filters(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnGuardHook.TargetFiltersProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnGuardHook.TargetFiltersProperty", "IResolvable"]]:
         '''Specifies the target filters for the Hook.
 
         Example target filter in JSON:
@@ -8118,7 +8164,7 @@ class CfnGuardHookProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-guardhook.html#cfn-cloudformation-guardhook-targetfilters
         '''
         result = self._values.get("target_filters")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnGuardHook.TargetFiltersProperty"]], result)
+        return typing.cast(typing.Optional[typing.Union["CfnGuardHook.TargetFiltersProperty", "IResolvable"]], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -8500,7 +8546,7 @@ class CfnHookVersionProps:
         schema_handler_package: builtins.str,
         type_name: builtins.str,
         execution_role_arn: typing.Optional[builtins.str] = None,
-        logging_config: typing.Optional[typing.Union["IResolvable", typing.Union["CfnHookVersion.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        logging_config: typing.Optional[typing.Union[typing.Union["CfnHookVersion.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
     ) -> None:
         '''Properties for defining a ``CfnHookVersion``.
 
@@ -8595,13 +8641,13 @@ class CfnHookVersionProps:
     @builtins.property
     def logging_config(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnHookVersion.LoggingConfigProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnHookVersion.LoggingConfigProperty", "IResolvable"]]:
         '''Contains logging configuration information for an extension.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-hookversion.html#cfn-cloudformation-hookversion-loggingconfig
         '''
         result = self._values.get("logging_config")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnHookVersion.LoggingConfigProperty"]], result)
+        return typing.cast(typing.Optional[typing.Union["CfnHookVersion.LoggingConfigProperty", "IResolvable"]], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -8700,9 +8746,9 @@ class CfnLambdaHookProps:
         lambda_function: builtins.str,
         target_operations: typing.Sequence[builtins.str],
         auto_update: typing.Optional[typing.Union[builtins.bool, "IResolvable"]] = None,
-        logging_config: typing.Optional[typing.Union["IResolvable", typing.Union["CfnLambdaHook.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-        stack_filters: typing.Optional[typing.Union["IResolvable", typing.Union["CfnLambdaHook.StackFiltersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-        target_filters: typing.Optional[typing.Union["IResolvable", typing.Union["CfnLambdaHook.TargetFiltersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        logging_config: typing.Optional[typing.Union[typing.Union["CfnLambdaHook.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
+        stack_filters: typing.Optional[typing.Union[typing.Union["CfnLambdaHook.StackFiltersProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
+        target_filters: typing.Optional[typing.Union[typing.Union["CfnLambdaHook.TargetFiltersProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
     ) -> None:
         '''Properties for defining a ``CfnLambdaHook``.
 
@@ -8886,18 +8932,18 @@ class CfnLambdaHookProps:
     @builtins.property
     def logging_config(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.LoggingConfigProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnLambdaHook.LoggingConfigProperty", "IResolvable"]]:
         '''Contains logging configuration information for an extension.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-lambdahook.html#cfn-cloudformation-lambdahook-loggingconfig
         '''
         result = self._values.get("logging_config")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.LoggingConfigProperty"]], result)
+        return typing.cast(typing.Optional[typing.Union["CfnLambdaHook.LoggingConfigProperty", "IResolvable"]], result)
 
     @builtins.property
     def stack_filters(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.StackFiltersProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnLambdaHook.StackFiltersProperty", "IResolvable"]]:
         '''Specifies the stack level filters for the Hook.
 
         Example stack level filter in JSON:
@@ -8911,12 +8957,12 @@ class CfnLambdaHookProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-lambdahook.html#cfn-cloudformation-lambdahook-stackfilters
         '''
         result = self._values.get("stack_filters")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.StackFiltersProperty"]], result)
+        return typing.cast(typing.Optional[typing.Union["CfnLambdaHook.StackFiltersProperty", "IResolvable"]], result)
 
     @builtins.property
     def target_filters(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.TargetFiltersProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnLambdaHook.TargetFiltersProperty", "IResolvable"]]:
         '''Specifies the target filters for the Hook.
 
         Example target filter in JSON:
@@ -8930,7 +8976,7 @@ class CfnLambdaHookProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-lambdahook.html#cfn-cloudformation-lambdahook-targetfilters
         '''
         result = self._values.get("target_filters")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.TargetFiltersProperty"]], result)
+        return typing.cast(typing.Optional[typing.Union["CfnLambdaHook.TargetFiltersProperty", "IResolvable"]], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -10772,14 +10818,14 @@ class CfnResource(
         return typing.cast(typing.Any, jsii.invoke(self, "getMetadata", [key]))
 
     @jsii.member(jsii_name="obtainDependencies")
-    def obtain_dependencies(self) -> typing.List[typing.Union["Stack", "CfnResource"]]:
+    def obtain_dependencies(self) -> typing.List[typing.Union["CfnResource", "Stack"]]:
         '''Retrieves an array of resources and stacks this resource depends on.
 
         For resources depended on directly, returns the ``CfnResource`` object. For
         dependencies on other stacks, returns the ``Stack`` object. The order of the
         array is not guaranteed.
         '''
-        return typing.cast(typing.List[typing.Union["Stack", "CfnResource"]], jsii.invoke(self, "obtainDependencies", []))
+        return typing.cast(typing.List[typing.Union["CfnResource", "Stack"]], jsii.invoke(self, "obtainDependencies", []))
 
     @jsii.member(jsii_name="removeDependency")
     def remove_dependency(self, target: "CfnResource") -> None:
@@ -11528,7 +11574,7 @@ class CfnResourceVersionProps:
         schema_handler_package: builtins.str,
         type_name: builtins.str,
         execution_role_arn: typing.Optional[builtins.str] = None,
-        logging_config: typing.Optional[typing.Union["IResolvable", typing.Union["CfnResourceVersion.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        logging_config: typing.Optional[typing.Union[typing.Union["CfnResourceVersion.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
     ) -> None:
         '''Properties for defining a ``CfnResourceVersion``.
 
@@ -11624,13 +11670,13 @@ class CfnResourceVersionProps:
     @builtins.property
     def logging_config(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnResourceVersion.LoggingConfigProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnResourceVersion.LoggingConfigProperty", "IResolvable"]]:
         '''Logging configuration information for a resource.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-resourceversion.html#cfn-cloudformation-resourceversion-loggingconfig
         '''
         result = self._values.get("logging_config")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnResourceVersion.LoggingConfigProperty"]], result)
+        return typing.cast(typing.Optional[typing.Union["CfnResourceVersion.LoggingConfigProperty", "IResolvable"]], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -11740,7 +11786,7 @@ class CfnRuleAssertion:
             # cfn_condition_expression: cdk.ICfnConditionExpression
             
             cfn_rule_assertion = cdk.CfnRuleAssertion(
-                assert=cfn_condition_expression,
+                assert_=cfn_condition_expression,
                 assert_description="assertDescription"
             )
         '''
@@ -11827,7 +11873,7 @@ class CfnRuleProps:
             
             cfn_rule_props = cdk.CfnRuleProps(
                 assertions=[cdk.CfnRuleAssertion(
-                    assert=cfn_condition_expression,
+                    assert_=cfn_condition_expression,
                     assert_description="assertDescription"
                 )],
                 rule_condition=cfn_condition_expression
@@ -12053,15 +12099,15 @@ class CfnStackSetProps:
         permission_model: builtins.str,
         stack_set_name: builtins.str,
         administration_role_arn: typing.Optional[typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"]] = None,
-        auto_deployment: typing.Optional[typing.Union["IResolvable", typing.Union["CfnStackSet.AutoDeploymentProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        auto_deployment: typing.Optional[typing.Union[typing.Union["CfnStackSet.AutoDeploymentProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
         call_as: typing.Optional[builtins.str] = None,
         capabilities: typing.Optional[typing.Sequence[builtins.str]] = None,
         description: typing.Optional[builtins.str] = None,
         execution_role_name: typing.Optional[typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"]] = None,
         managed_execution: typing.Any = None,
-        operation_preferences: typing.Optional[typing.Union["IResolvable", typing.Union["CfnStackSet.OperationPreferencesProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-        parameters: typing.Optional[typing.Union["IResolvable", typing.Sequence[typing.Union["IResolvable", typing.Union["CfnStackSet.ParameterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
-        stack_instances_group: typing.Optional[typing.Union["IResolvable", typing.Sequence[typing.Union["IResolvable", typing.Union["CfnStackSet.StackInstancesProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        operation_preferences: typing.Optional[typing.Union[typing.Union["CfnStackSet.OperationPreferencesProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
+        parameters: typing.Optional[typing.Union["IResolvable", typing.Sequence[typing.Union[typing.Union["CfnStackSet.ParameterProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]]]] = None,
+        stack_instances_group: typing.Optional[typing.Union["IResolvable", typing.Sequence[typing.Union[typing.Union["CfnStackSet.StackInstancesProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         template_body: typing.Optional[builtins.str] = None,
         template_url: typing.Optional[builtins.str] = None,
@@ -12240,7 +12286,7 @@ class CfnStackSetProps:
     @builtins.property
     def auto_deployment(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnStackSet.AutoDeploymentProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnStackSet.AutoDeploymentProperty", "IResolvable"]]:
         '''Describes whether StackSets automatically deploys to AWS Organizations accounts that are added to a target organization or organizational unit (OU).
 
         For more information, see `Enable or disable automatic deployments for StackSets in AWS Organizations <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html>`_ in the *CloudFormation User Guide* .
@@ -12250,7 +12296,7 @@ class CfnStackSetProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-stackset.html#cfn-cloudformation-stackset-autodeployment
         '''
         result = self._values.get("auto_deployment")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnStackSet.AutoDeploymentProperty"]], result)
+        return typing.cast(typing.Optional[typing.Union["CfnStackSet.AutoDeploymentProperty", "IResolvable"]], result)
 
     @builtins.property
     def call_as(self) -> typing.Optional[builtins.str]:
@@ -12330,35 +12376,35 @@ class CfnStackSetProps:
     @builtins.property
     def operation_preferences(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnStackSet.OperationPreferencesProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnStackSet.OperationPreferencesProperty", "IResolvable"]]:
         '''The user-specified preferences for how CloudFormation performs a StackSet operation.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-stackset.html#cfn-cloudformation-stackset-operationpreferences
         '''
         result = self._values.get("operation_preferences")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnStackSet.OperationPreferencesProperty"]], result)
+        return typing.cast(typing.Optional[typing.Union["CfnStackSet.OperationPreferencesProperty", "IResolvable"]], result)
 
     @builtins.property
     def parameters(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnStackSet.ParameterProperty"]]]]:
+    ) -> typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["CfnStackSet.ParameterProperty", "IResolvable"]]]]:
         '''The input parameters for the StackSet template.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-stackset.html#cfn-cloudformation-stackset-parameters
         '''
         result = self._values.get("parameters")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnStackSet.ParameterProperty"]]]], result)
+        return typing.cast(typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["CfnStackSet.ParameterProperty", "IResolvable"]]]], result)
 
     @builtins.property
     def stack_instances_group(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnStackSet.StackInstancesProperty"]]]]:
+    ) -> typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["CfnStackSet.StackInstancesProperty", "IResolvable"]]]]:
         '''A group of stack instances with parameters in some specific accounts and Regions.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-stackset.html#cfn-cloudformation-stackset-stackinstancesgroup
         '''
         result = self._values.get("stack_instances_group")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnStackSet.StackInstancesProperty"]]]], result)
+        return typing.cast(typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["CfnStackSet.StackInstancesProperty", "IResolvable"]]]], result)
 
     @builtins.property
     def tags(self) -> typing.Optional[typing.List["CfnTag"]]:
@@ -13076,7 +13122,7 @@ class CfnTypeActivationProps:
         *,
         auto_update: typing.Optional[typing.Union[builtins.bool, "IResolvable"]] = None,
         execution_role_arn: typing.Optional[builtins.str] = None,
-        logging_config: typing.Optional[typing.Union["IResolvable", typing.Union["CfnTypeActivation.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        logging_config: typing.Optional[typing.Union[typing.Union["CfnTypeActivation.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
         major_version: typing.Optional[builtins.str] = None,
         public_type_arn: typing.Optional[builtins.str] = None,
         publisher_id: typing.Optional[builtins.str] = None,
@@ -13184,13 +13230,13 @@ class CfnTypeActivationProps:
     @builtins.property
     def logging_config(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnTypeActivation.LoggingConfigProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnTypeActivation.LoggingConfigProperty", "IResolvable"]]:
         '''Specifies logging configuration information for an extension.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-typeactivation.html#cfn-cloudformation-typeactivation-loggingconfig
         '''
         result = self._values.get("logging_config")
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnTypeActivation.LoggingConfigProperty"]], result)
+        return typing.cast(typing.Optional[typing.Union["CfnTypeActivation.LoggingConfigProperty", "IResolvable"]], result)
 
     @builtins.property
     def major_version(self) -> typing.Optional[builtins.str]:
@@ -13895,7 +13941,7 @@ class CombineStrategyOptions:
             
             # Mixins always use L1 (CloudFormation) property names and shapes,
             # regardless of what the L2 API looks like.
-            table.with(CfnGlobalTablePropsMixin(CfnGlobalTableMixinProps(
+            table.with_(CfnGlobalTablePropsMixin(CfnGlobalTableMixinProps(
                 replicas=[CfnGlobalTablePropsMixin.ReplicaSpecificationProperty(
                     region="eu-west-1",
                     # L1 prop: pointInTimeRecoverySpecification is an object
@@ -14274,6 +14320,9 @@ class CrossStackReferences(
 
         Equivalent to ``scope.node.setContext(DEFAULT_CROSS_STACK_REFERENCES, strength)``.
 
+        If there is a disagreement in default strength between the producing and
+        consuming sides, the producing side's setting takes precedence.
+
         :param strength: - The reference strength to use.
         '''
         if __debug__:
@@ -14289,6 +14338,9 @@ class CrossStackReferences(
         this resource will use the specified strength instead of the global default.
 
         Equivalent to ``scope.applyCrossStackReferenceStrength(strength)``.
+
+        If there is a disagreement in default strength between the producing and
+        consuming sides, the producing side's setting takes precedence.
 
         :param strength: - The reference strength to use.
         '''
@@ -23628,7 +23680,10 @@ class NestedStackProps:
                             deployment.node.add_dependency(method)
                     Stage(self, "Stage", deployment=deployment)
             
-            RootStack(App())
+            app = App()
+            RootStack(app)
+            
+            app.synth()
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__68736f67b0cf5effa29d0315b62c690a91db0932ebc56b25811b40ec08a95ba9)
@@ -24242,12 +24297,17 @@ class PolicyValidationStack:
         account_id: typing.Optional[builtins.str] = None,
         region: typing.Optional[builtins.str] = None,
     ) -> None:
-        '''Information about a single stack that is being validated.
+        '''Information about a single stack template that is being validated.
 
-        :param stack_construct_path: The Stack's construct path.
-        :param template_path: The path to the template file on disk.
-        :param account_id: The account ID for this stack, if known. Default: - the account ID is unknown
-        :param region: The region for this stack, if known. Default: - the region is unknown
+        Note that this type is called ``PolicyValidationStack``, but doesn't
+        necessarily represent an actual CloudFormation stack. It can also represent a
+        Nested Stack, a StackSet Stack, or a Service Catalog Product. It would
+        have been more accurate to name it ``ValidatableTemplate`` instead.
+
+        :param stack_construct_path: The construct path of the construct producing this template.
+        :param template_path: The path to the template file on disk. Should be absolute.
+        :param account_id: The account ID in which this template will be deployed, if known. If the account ID is not known, the validator will have to assume this template could be deployed in any account. Default: - the account ID is unknown
+        :param region: The region in which this template will be deployed, if known. If the region is not known, the validator will have to assume this template could be deployed in any region. Default: - the region is unknown
 
         :exampleMetadata: fixture=_generated
 
@@ -24283,21 +24343,27 @@ class PolicyValidationStack:
 
     @builtins.property
     def stack_construct_path(self) -> builtins.str:
-        '''The Stack's construct path.'''
+        '''The construct path of the construct producing this template.'''
         result = self._values.get("stack_construct_path")
         assert result is not None, "Required property 'stack_construct_path' is missing"
         return typing.cast(builtins.str, result)
 
     @builtins.property
     def template_path(self) -> builtins.str:
-        '''The path to the template file on disk.'''
+        '''The path to the template file on disk.
+
+        Should be absolute.
+        '''
         result = self._values.get("template_path")
         assert result is not None, "Required property 'template_path' is missing"
         return typing.cast(builtins.str, result)
 
     @builtins.property
     def account_id(self) -> typing.Optional[builtins.str]:
-        '''The account ID for this stack, if known.
+        '''The account ID in which this template will be deployed, if known.
+
+        If the account ID is not known, the validator will have to assume
+        this template could be deployed in any account.
 
         :default: - the account ID is unknown
         '''
@@ -24306,7 +24372,10 @@ class PolicyValidationStack:
 
     @builtins.property
     def region(self) -> typing.Optional[builtins.str]:
-        '''The region for this stack, if known.
+        '''The region in which this template will be deployed, if known.
+
+        If the region is not known, the validator will have to assume
+        this template could be deployed in any region.
 
         :default: - the region is unknown
         '''
@@ -27669,7 +27738,7 @@ class Stack(
         self,
         *,
         key: builtins.str,
-        props: typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AmiContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AvailabilityZonesContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.HostedZoneContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.SSMParameterContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.VpcContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.EndpointServiceAvailabilityZonesContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.LoadBalancerContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.LoadBalancerListenerContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.SecurityGroupContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.KeyContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.CcApiContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.PluginContextQuery", typing.Dict[builtins.str, typing.Any]]],
+        props: typing.Union[typing.Union["_cloud_assembly_schema_6576227e.AmiContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.AvailabilityZonesContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.CcApiContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.EndpointServiceAvailabilityZonesContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.HostedZoneContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.KeyContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.LoadBalancerContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.LoadBalancerListenerContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.PluginContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.SSMParameterContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.SecurityGroupContextQuery", typing.Dict[builtins.str, typing.Any]], typing.Union["_cloud_assembly_schema_6576227e.VpcContextQuery", typing.Dict[builtins.str, typing.Any]]],
         provider: "_cloud_assembly_schema_6576227e.ContextProvider",
     ) -> None:
         '''Indicate that a context key was expected.
@@ -27688,15 +27757,29 @@ class Stack(
         return typing.cast(None, jsii.invoke(self, "reportMissingContextKey", [report]))
 
     @jsii.member(jsii_name="resolve")
-    def resolve(self, obj: typing.Any) -> typing.Any:
+    def resolve(
+        self,
+        obj: typing.Any,
+        scope: typing.Optional["_constructs_77d1e7e8.IConstruct"] = None,
+    ) -> typing.Any:
         '''Resolve a tokenized value in the context of the current stack.
 
+        ``scope`` will be passed as the resolution context for the token,
+        and should preferably be set. It will be set to the Stack
+        if not given.
+
+        References will resolve to their in-scope values. If the input contains
+        cross-stack references, the output may not be valid deployable
+        CloudFormation.
+
         :param obj: -
+        :param scope: -
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__fc0e3c3521b8b1af2135cc88fe62f43e86e5662683245cb943659d156cf1a68e)
             check_type(argname="argument obj", value=obj, expected_type=type_hints["obj"])
-        return typing.cast(typing.Any, jsii.invoke(self, "resolve", [obj]))
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+        return typing.cast(typing.Any, jsii.invoke(self, "resolve", [obj, scope]))
 
     @jsii.member(jsii_name="splitArn")
     def split_arn(self, arn: builtins.str, arn_format: "ArnFormat") -> "ArnComponents":
@@ -27943,6 +28026,8 @@ class Stack(
     @jsii.member(jsii_name="templateFile")
     def template_file(self) -> builtins.str:
         '''The name of the CloudFormation template file emitted to the output directory during synthesis.
+
+        This file name is relative to the containing Stage's output directory.
 
         Example value: ``MyStack.template.json``
         '''
@@ -36182,6 +36267,7 @@ class CfnGeneratedTemplate(
             generated_template_name="generatedTemplateName",
         
             # the properties below are optional
+            stack_id="stackId",
             template_configuration=cdk.CfnGeneratedTemplate.TemplateConfigurationProperty(
                 deletion_policy="deletionPolicy",
                 update_replace_policy="updateReplacePolicy"
@@ -36195,13 +36281,15 @@ class CfnGeneratedTemplate(
         id: builtins.str,
         *,
         generated_template_name: builtins.str,
-        template_configuration: typing.Optional[typing.Union["IResolvable", typing.Union["CfnGeneratedTemplate.TemplateConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        stack_id: typing.Optional[builtins.str] = None,
+        template_configuration: typing.Optional[typing.Union[typing.Union["CfnGeneratedTemplate.TemplateConfigurationProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
     ) -> None:
         '''Create a new ``AWS::CloudFormation::GeneratedTemplate``.
 
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
         :param generated_template_name: The name assigned to the generated template.
+        :param stack_id: The Amazon Resource Name (ARN) of the stack to use as the base stack for the generated template.
         :param template_configuration: The configuration details of the generated template.
         '''
         if __debug__:
@@ -36210,6 +36298,7 @@ class CfnGeneratedTemplate(
             check_type(argname="argument id", value=id, expected_type=type_hints["id"])
         props = CfnGeneratedTemplateProps(
             generated_template_name=generated_template_name,
+            stack_id=stack_id,
             template_configuration=template_configuration,
         )
 
@@ -36358,17 +36447,30 @@ class CfnGeneratedTemplate(
         jsii.set(self, "generatedTemplateName", value)
 
     @builtins.property
+    @jsii.member(jsii_name="stackId")
+    def stack_id(self) -> typing.Optional[builtins.str]:
+        '''The Amazon Resource Name (ARN) of the stack to use as the base stack for the generated template.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "stackId"))
+
+    @stack_id.setter
+    def stack_id(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__bd05c3cf6e9c6fc4a5b6d85df43674718e6664faa401643ffbbebc00caf9db42)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "stackId", value)
+
+    @builtins.property
     @jsii.member(jsii_name="templateConfiguration")
     def template_configuration(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnGeneratedTemplate.TemplateConfigurationProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnGeneratedTemplate.TemplateConfigurationProperty", "IResolvable"]]:
         '''The configuration details of the generated template.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnGeneratedTemplate.TemplateConfigurationProperty"]], jsii.get(self, "templateConfiguration"))
+        return typing.cast(typing.Optional[typing.Union["CfnGeneratedTemplate.TemplateConfigurationProperty", "IResolvable"]], jsii.get(self, "templateConfiguration"))
 
     @template_configuration.setter
     def template_configuration(
         self,
-        value: typing.Optional[typing.Union["IResolvable", "CfnGeneratedTemplate.TemplateConfigurationProperty"]],
+        value: typing.Optional[typing.Union["CfnGeneratedTemplate.TemplateConfigurationProperty", "IResolvable"]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__8a5cea298bbdcc5fea3ee90283516b63244b816d5c9259f4a0b6d4863825e76e)
@@ -36636,12 +36738,12 @@ class CfnGuardHook(
         execution_role: builtins.str,
         failure_mode: builtins.str,
         hook_status: builtins.str,
-        rule_location: typing.Union["IResolvable", typing.Union["CfnGuardHook.S3LocationProperty", typing.Dict[builtins.str, typing.Any]]],
+        rule_location: typing.Union[typing.Union["CfnGuardHook.S3LocationProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"],
         target_operations: typing.Sequence[builtins.str],
         log_bucket: typing.Optional[builtins.str] = None,
-        options: typing.Optional[typing.Union["IResolvable", typing.Union["CfnGuardHook.OptionsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-        stack_filters: typing.Optional[typing.Union["IResolvable", typing.Union["CfnGuardHook.StackFiltersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-        target_filters: typing.Optional[typing.Union["IResolvable", typing.Union["CfnGuardHook.TargetFiltersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        options: typing.Optional[typing.Union[typing.Union["CfnGuardHook.OptionsProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
+        stack_filters: typing.Optional[typing.Union[typing.Union["CfnGuardHook.StackFiltersProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
+        target_filters: typing.Optional[typing.Union[typing.Union["CfnGuardHook.TargetFiltersProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
     ) -> None:
         '''Create a new ``AWS::CloudFormation::GuardHook``.
 
@@ -36804,14 +36906,14 @@ class CfnGuardHook(
     @jsii.member(jsii_name="ruleLocation")
     def rule_location(
         self,
-    ) -> typing.Union["IResolvable", "CfnGuardHook.S3LocationProperty"]:
+    ) -> typing.Union["CfnGuardHook.S3LocationProperty", "IResolvable"]:
         '''Specifies the S3 location of your Guard rules.'''
-        return typing.cast(typing.Union["IResolvable", "CfnGuardHook.S3LocationProperty"], jsii.get(self, "ruleLocation"))
+        return typing.cast(typing.Union["CfnGuardHook.S3LocationProperty", "IResolvable"], jsii.get(self, "ruleLocation"))
 
     @rule_location.setter
     def rule_location(
         self,
-        value: typing.Union["IResolvable", "CfnGuardHook.S3LocationProperty"],
+        value: typing.Union["CfnGuardHook.S3LocationProperty", "IResolvable"],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__2dd7a94264b39d1c6984dcd5da3b88f9e4b4a6698c14a1ceb364dde28ed5079d)
@@ -36848,14 +36950,14 @@ class CfnGuardHook(
     @jsii.member(jsii_name="options")
     def options(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnGuardHook.OptionsProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnGuardHook.OptionsProperty", "IResolvable"]]:
         '''Specifies the S3 location of your input parameters.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnGuardHook.OptionsProperty"]], jsii.get(self, "options"))
+        return typing.cast(typing.Optional[typing.Union["CfnGuardHook.OptionsProperty", "IResolvable"]], jsii.get(self, "options"))
 
     @options.setter
     def options(
         self,
-        value: typing.Optional[typing.Union["IResolvable", "CfnGuardHook.OptionsProperty"]],
+        value: typing.Optional[typing.Union["CfnGuardHook.OptionsProperty", "IResolvable"]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__72a34d4a2e31683bbacfca52f8500480feb773f1d0bb8dfd891f0c07eba975ef)
@@ -36866,14 +36968,14 @@ class CfnGuardHook(
     @jsii.member(jsii_name="stackFilters")
     def stack_filters(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnGuardHook.StackFiltersProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnGuardHook.StackFiltersProperty", "IResolvable"]]:
         '''Specifies the stack level filters for the Hook.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnGuardHook.StackFiltersProperty"]], jsii.get(self, "stackFilters"))
+        return typing.cast(typing.Optional[typing.Union["CfnGuardHook.StackFiltersProperty", "IResolvable"]], jsii.get(self, "stackFilters"))
 
     @stack_filters.setter
     def stack_filters(
         self,
-        value: typing.Optional[typing.Union["IResolvable", "CfnGuardHook.StackFiltersProperty"]],
+        value: typing.Optional[typing.Union["CfnGuardHook.StackFiltersProperty", "IResolvable"]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__0102df7c7e94c66e6c55290d9509c5cbc77b7f58c865dab580e07f5729f7daaa)
@@ -36884,14 +36986,14 @@ class CfnGuardHook(
     @jsii.member(jsii_name="targetFilters")
     def target_filters(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnGuardHook.TargetFiltersProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnGuardHook.TargetFiltersProperty", "IResolvable"]]:
         '''Specifies the target filters for the Hook.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnGuardHook.TargetFiltersProperty"]], jsii.get(self, "targetFilters"))
+        return typing.cast(typing.Optional[typing.Union["CfnGuardHook.TargetFiltersProperty", "IResolvable"]], jsii.get(self, "targetFilters"))
 
     @target_filters.setter
     def target_filters(
         self,
-        value: typing.Optional[typing.Union["IResolvable", "CfnGuardHook.TargetFiltersProperty"]],
+        value: typing.Optional[typing.Union["CfnGuardHook.TargetFiltersProperty", "IResolvable"]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__2c07d8e25f948404b7d403a52c44adfd2f8e72c8f2562df3d53c28d2455a5043)
@@ -36999,7 +37101,7 @@ class CfnGuardHook(
         def __init__(
             self,
             *,
-            input_params: typing.Optional[typing.Union["IResolvable", typing.Union["CfnGuardHook.S3LocationProperty", typing.Dict[builtins.str, typing.Any]], typing.Sequence[typing.Union["IResolvable", typing.Union["CfnGuardHook.S3LocationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            input_params: typing.Optional[typing.Union[typing.Union["CfnGuardHook.S3LocationProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable", typing.Sequence[typing.Union[typing.Union["CfnGuardHook.S3LocationProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]]]] = None,
         ) -> None:
             '''Specifies the input parameters for a Guard Hook.
 
@@ -37033,13 +37135,13 @@ class CfnGuardHook(
         @builtins.property
         def input_params(
             self,
-        ) -> typing.Optional[typing.Union["IResolvable", "CfnGuardHook.S3LocationProperty", typing.List[typing.Union["IResolvable", "CfnGuardHook.S3LocationProperty"]]]]:
+        ) -> typing.Optional[typing.Union["CfnGuardHook.S3LocationProperty", "IResolvable", typing.List[typing.Union["CfnGuardHook.S3LocationProperty", "IResolvable"]]]]:
             '''Specifies the S3 location where your input parameters are located.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudformation-guardhook-options.html#cfn-cloudformation-guardhook-options-inputparams
             '''
             result = self._values.get("input_params")
-            return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnGuardHook.S3LocationProperty", typing.List[typing.Union["IResolvable", "CfnGuardHook.S3LocationProperty"]]]], result)
+            return typing.cast(typing.Optional[typing.Union["CfnGuardHook.S3LocationProperty", "IResolvable", typing.List[typing.Union["CfnGuardHook.S3LocationProperty", "IResolvable"]]]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -37145,8 +37247,8 @@ class CfnGuardHook(
             self,
             *,
             filtering_criteria: builtins.str,
-            stack_names: typing.Optional[typing.Union["IResolvable", typing.Union["CfnGuardHook.StackNamesProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-            stack_roles: typing.Optional[typing.Union["IResolvable", typing.Union["CfnGuardHook.StackRolesProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            stack_names: typing.Optional[typing.Union[typing.Union["CfnGuardHook.StackNamesProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
+            stack_roles: typing.Optional[typing.Union[typing.Union["CfnGuardHook.StackRolesProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
         ) -> None:
             '''The ``StackFilters`` property type specifies stack level filters for a Hook.
 
@@ -37212,24 +37314,24 @@ class CfnGuardHook(
         @builtins.property
         def stack_names(
             self,
-        ) -> typing.Optional[typing.Union["IResolvable", "CfnGuardHook.StackNamesProperty"]]:
+        ) -> typing.Optional[typing.Union["CfnGuardHook.StackNamesProperty", "IResolvable"]]:
             '''Includes or excludes specific stacks from Hook invocations.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudformation-guardhook-stackfilters.html#cfn-cloudformation-guardhook-stackfilters-stacknames
             '''
             result = self._values.get("stack_names")
-            return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnGuardHook.StackNamesProperty"]], result)
+            return typing.cast(typing.Optional[typing.Union["CfnGuardHook.StackNamesProperty", "IResolvable"]], result)
 
         @builtins.property
         def stack_roles(
             self,
-        ) -> typing.Optional[typing.Union["IResolvable", "CfnGuardHook.StackRolesProperty"]]:
+        ) -> typing.Optional[typing.Union["CfnGuardHook.StackRolesProperty", "IResolvable"]]:
             '''Includes or excludes specific stacks from Hook invocations based on their associated IAM roles.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudformation-guardhook-stackfilters.html#cfn-cloudformation-guardhook-stackfilters-stackroles
             '''
             result = self._values.get("stack_roles")
-            return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnGuardHook.StackRolesProperty"]], result)
+            return typing.cast(typing.Optional[typing.Union["CfnGuardHook.StackRolesProperty", "IResolvable"]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -37408,7 +37510,7 @@ class CfnGuardHook(
         def __init__(
             self,
             *,
-            targets: typing.Union["IResolvable", typing.Sequence[typing.Union["IResolvable", typing.Union["CfnGuardHook.HookTargetProperty", typing.Dict[builtins.str, typing.Any]]]]],
+            targets: typing.Union["IResolvable", typing.Sequence[typing.Union[typing.Union["CfnGuardHook.HookTargetProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]]],
             actions: typing.Optional[typing.Sequence[builtins.str]] = None,
             invocation_points: typing.Optional[typing.Sequence[builtins.str]] = None,
             target_names: typing.Optional[typing.Sequence[builtins.str]] = None,
@@ -37463,14 +37565,14 @@ class CfnGuardHook(
         @builtins.property
         def targets(
             self,
-        ) -> typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnGuardHook.HookTargetProperty"]]]:
+        ) -> typing.Union["IResolvable", typing.List[typing.Union["CfnGuardHook.HookTargetProperty", "IResolvable"]]]:
             '''List of hook targets.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudformation-guardhook-targetfilters.html#cfn-cloudformation-guardhook-targetfilters-targets
             '''
             result = self._values.get("targets")
             assert result is not None, "Required property 'targets' is missing"
-            return typing.cast(typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnGuardHook.HookTargetProperty"]]], result)
+            return typing.cast(typing.Union["IResolvable", typing.List[typing.Union["CfnGuardHook.HookTargetProperty", "IResolvable"]]], result)
 
         @builtins.property
         def actions(self) -> typing.Optional[typing.List[builtins.str]]:
@@ -37923,7 +38025,7 @@ class CfnHookVersion(
         schema_handler_package: builtins.str,
         type_name: builtins.str,
         execution_role_arn: typing.Optional[builtins.str] = None,
-        logging_config: typing.Optional[typing.Union["IResolvable", typing.Union["CfnHookVersion.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        logging_config: typing.Optional[typing.Union[typing.Union["CfnHookVersion.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
     ) -> None:
         '''Create a new ``AWS::CloudFormation::HookVersion``.
 
@@ -38111,14 +38213,14 @@ class CfnHookVersion(
     @jsii.member(jsii_name="loggingConfig")
     def logging_config(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnHookVersion.LoggingConfigProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnHookVersion.LoggingConfigProperty", "IResolvable"]]:
         '''Contains logging configuration information for an extension.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnHookVersion.LoggingConfigProperty"]], jsii.get(self, "loggingConfig"))
+        return typing.cast(typing.Optional[typing.Union["CfnHookVersion.LoggingConfigProperty", "IResolvable"]], jsii.get(self, "loggingConfig"))
 
     @logging_config.setter
     def logging_config(
         self,
-        value: typing.Optional[typing.Union["IResolvable", "CfnHookVersion.LoggingConfigProperty"]],
+        value: typing.Optional[typing.Union["CfnHookVersion.LoggingConfigProperty", "IResolvable"]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__3db339eaaa37dfe72ee5f61fbe419e70e49b5d4471ce4c5733792ddeb0c097dc)
@@ -38366,9 +38468,9 @@ class CfnLambdaHook(
         lambda_function: builtins.str,
         target_operations: typing.Sequence[builtins.str],
         auto_update: typing.Optional[typing.Union[builtins.bool, "IResolvable"]] = None,
-        logging_config: typing.Optional[typing.Union["IResolvable", typing.Union["CfnLambdaHook.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-        stack_filters: typing.Optional[typing.Union["IResolvable", typing.Union["CfnLambdaHook.StackFiltersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-        target_filters: typing.Optional[typing.Union["IResolvable", typing.Union["CfnLambdaHook.TargetFiltersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        logging_config: typing.Optional[typing.Union[typing.Union["CfnLambdaHook.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
+        stack_filters: typing.Optional[typing.Union[typing.Union["CfnLambdaHook.StackFiltersProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
+        target_filters: typing.Optional[typing.Union[typing.Union["CfnLambdaHook.TargetFiltersProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
     ) -> None:
         '''Create a new ``AWS::CloudFormation::LambdaHook``.
 
@@ -38578,14 +38680,14 @@ class CfnLambdaHook(
     @jsii.member(jsii_name="loggingConfig")
     def logging_config(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.LoggingConfigProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnLambdaHook.LoggingConfigProperty", "IResolvable"]]:
         '''Contains logging configuration information for an extension.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.LoggingConfigProperty"]], jsii.get(self, "loggingConfig"))
+        return typing.cast(typing.Optional[typing.Union["CfnLambdaHook.LoggingConfigProperty", "IResolvable"]], jsii.get(self, "loggingConfig"))
 
     @logging_config.setter
     def logging_config(
         self,
-        value: typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.LoggingConfigProperty"]],
+        value: typing.Optional[typing.Union["CfnLambdaHook.LoggingConfigProperty", "IResolvable"]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__f5336ce2ed282bf7c5ee1ecc88b6762e307a0c7d7faccd68d92ecaadc89fb264)
@@ -38596,14 +38698,14 @@ class CfnLambdaHook(
     @jsii.member(jsii_name="stackFilters")
     def stack_filters(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.StackFiltersProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnLambdaHook.StackFiltersProperty", "IResolvable"]]:
         '''Specifies the stack level filters for the Hook.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.StackFiltersProperty"]], jsii.get(self, "stackFilters"))
+        return typing.cast(typing.Optional[typing.Union["CfnLambdaHook.StackFiltersProperty", "IResolvable"]], jsii.get(self, "stackFilters"))
 
     @stack_filters.setter
     def stack_filters(
         self,
-        value: typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.StackFiltersProperty"]],
+        value: typing.Optional[typing.Union["CfnLambdaHook.StackFiltersProperty", "IResolvable"]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__b3b265cde01add2f07458da4c365ab2135a7f387383ca39d0b26bfac5dbed2f2)
@@ -38614,14 +38716,14 @@ class CfnLambdaHook(
     @jsii.member(jsii_name="targetFilters")
     def target_filters(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.TargetFiltersProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnLambdaHook.TargetFiltersProperty", "IResolvable"]]:
         '''Specifies the target filters for the Hook.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.TargetFiltersProperty"]], jsii.get(self, "targetFilters"))
+        return typing.cast(typing.Optional[typing.Union["CfnLambdaHook.TargetFiltersProperty", "IResolvable"]], jsii.get(self, "targetFilters"))
 
     @target_filters.setter
     def target_filters(
         self,
-        value: typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.TargetFiltersProperty"]],
+        value: typing.Optional[typing.Union["CfnLambdaHook.TargetFiltersProperty", "IResolvable"]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__b3f0452e1487a1c5085ea420b80ea51e64c7defd79084c39a9f38bc17b122184)
@@ -38805,8 +38907,8 @@ class CfnLambdaHook(
             self,
             *,
             filtering_criteria: builtins.str,
-            stack_names: typing.Optional[typing.Union["IResolvable", typing.Union["CfnLambdaHook.StackNamesProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-            stack_roles: typing.Optional[typing.Union["IResolvable", typing.Union["CfnLambdaHook.StackRolesProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            stack_names: typing.Optional[typing.Union[typing.Union["CfnLambdaHook.StackNamesProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
+            stack_roles: typing.Optional[typing.Union[typing.Union["CfnLambdaHook.StackRolesProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
         ) -> None:
             '''The ``StackFilters`` property type specifies stack level filters for a Hook.
 
@@ -38872,24 +38974,24 @@ class CfnLambdaHook(
         @builtins.property
         def stack_names(
             self,
-        ) -> typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.StackNamesProperty"]]:
+        ) -> typing.Optional[typing.Union["CfnLambdaHook.StackNamesProperty", "IResolvable"]]:
             '''Includes or excludes specific stacks from Hook invocations.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudformation-lambdahook-stackfilters.html#cfn-cloudformation-lambdahook-stackfilters-stacknames
             '''
             result = self._values.get("stack_names")
-            return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.StackNamesProperty"]], result)
+            return typing.cast(typing.Optional[typing.Union["CfnLambdaHook.StackNamesProperty", "IResolvable"]], result)
 
         @builtins.property
         def stack_roles(
             self,
-        ) -> typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.StackRolesProperty"]]:
+        ) -> typing.Optional[typing.Union["CfnLambdaHook.StackRolesProperty", "IResolvable"]]:
             '''Includes or excludes specific stacks from Hook invocations based on their associated IAM roles.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudformation-lambdahook-stackfilters.html#cfn-cloudformation-lambdahook-stackfilters-stackroles
             '''
             result = self._values.get("stack_roles")
-            return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnLambdaHook.StackRolesProperty"]], result)
+            return typing.cast(typing.Optional[typing.Union["CfnLambdaHook.StackRolesProperty", "IResolvable"]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -39068,7 +39170,7 @@ class CfnLambdaHook(
         def __init__(
             self,
             *,
-            targets: typing.Union["IResolvable", typing.Sequence[typing.Union["IResolvable", typing.Union["CfnLambdaHook.HookTargetProperty", typing.Dict[builtins.str, typing.Any]]]]],
+            targets: typing.Union["IResolvable", typing.Sequence[typing.Union[typing.Union["CfnLambdaHook.HookTargetProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]]],
             actions: typing.Optional[typing.Sequence[builtins.str]] = None,
             invocation_points: typing.Optional[typing.Sequence[builtins.str]] = None,
             target_names: typing.Optional[typing.Sequence[builtins.str]] = None,
@@ -39123,14 +39225,14 @@ class CfnLambdaHook(
         @builtins.property
         def targets(
             self,
-        ) -> typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnLambdaHook.HookTargetProperty"]]]:
+        ) -> typing.Union["IResolvable", typing.List[typing.Union["CfnLambdaHook.HookTargetProperty", "IResolvable"]]]:
             '''List of hook targets.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudformation-lambdahook-targetfilters.html#cfn-cloudformation-lambdahook-targetfilters-targets
             '''
             result = self._values.get("targets")
             assert result is not None, "Required property 'targets' is missing"
-            return typing.cast(typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnLambdaHook.HookTargetProperty"]]], result)
+            return typing.cast(typing.Union["IResolvable", typing.List[typing.Union["CfnLambdaHook.HookTargetProperty", "IResolvable"]]], result)
 
         @builtins.property
         def actions(self) -> typing.Optional[typing.List[builtins.str]]:
@@ -40497,7 +40599,7 @@ class CfnResourceVersion(
         schema_handler_package: builtins.str,
         type_name: builtins.str,
         execution_role_arn: typing.Optional[builtins.str] = None,
-        logging_config: typing.Optional[typing.Union["IResolvable", typing.Union["CfnResourceVersion.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        logging_config: typing.Optional[typing.Union[typing.Union["CfnResourceVersion.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
     ) -> None:
         '''Create a new ``AWS::CloudFormation::ResourceVersion``.
 
@@ -40711,14 +40813,14 @@ class CfnResourceVersion(
     @jsii.member(jsii_name="loggingConfig")
     def logging_config(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnResourceVersion.LoggingConfigProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnResourceVersion.LoggingConfigProperty", "IResolvable"]]:
         '''Logging configuration information for a resource.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnResourceVersion.LoggingConfigProperty"]], jsii.get(self, "loggingConfig"))
+        return typing.cast(typing.Optional[typing.Union["CfnResourceVersion.LoggingConfigProperty", "IResolvable"]], jsii.get(self, "loggingConfig"))
 
     @logging_config.setter
     def logging_config(
         self,
-        value: typing.Optional[typing.Union["IResolvable", "CfnResourceVersion.LoggingConfigProperty"]],
+        value: typing.Optional[typing.Union["CfnResourceVersion.LoggingConfigProperty", "IResolvable"]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__0023472172aa2dc5cedd209d8df08ad231cc90ecdfd1ce431ed9d5d0165034df)
@@ -41310,15 +41412,15 @@ class CfnStackSet(
         permission_model: builtins.str,
         stack_set_name: builtins.str,
         administration_role_arn: typing.Optional[typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"]] = None,
-        auto_deployment: typing.Optional[typing.Union["IResolvable", typing.Union["CfnStackSet.AutoDeploymentProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        auto_deployment: typing.Optional[typing.Union[typing.Union["CfnStackSet.AutoDeploymentProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
         call_as: typing.Optional[builtins.str] = None,
         capabilities: typing.Optional[typing.Sequence[builtins.str]] = None,
         description: typing.Optional[builtins.str] = None,
         execution_role_name: typing.Optional[typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"]] = None,
         managed_execution: typing.Any = None,
-        operation_preferences: typing.Optional[typing.Union["IResolvable", typing.Union["CfnStackSet.OperationPreferencesProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-        parameters: typing.Optional[typing.Union["IResolvable", typing.Sequence[typing.Union["IResolvable", typing.Union["CfnStackSet.ParameterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
-        stack_instances_group: typing.Optional[typing.Union["IResolvable", typing.Sequence[typing.Union["IResolvable", typing.Union["CfnStackSet.StackInstancesProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        operation_preferences: typing.Optional[typing.Union[typing.Union["CfnStackSet.OperationPreferencesProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
+        parameters: typing.Optional[typing.Union["IResolvable", typing.Sequence[typing.Union[typing.Union["CfnStackSet.ParameterProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]]]] = None,
+        stack_instances_group: typing.Optional[typing.Union["IResolvable", typing.Sequence[typing.Union[typing.Union["CfnStackSet.StackInstancesProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         template_body: typing.Optional[builtins.str] = None,
         template_url: typing.Optional[builtins.str] = None,
@@ -41497,14 +41599,14 @@ class CfnStackSet(
     @jsii.member(jsii_name="autoDeployment")
     def auto_deployment(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnStackSet.AutoDeploymentProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnStackSet.AutoDeploymentProperty", "IResolvable"]]:
         '''Describes whether StackSets automatically deploys to AWS Organizations accounts that are added to a target organization or organizational unit (OU).'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnStackSet.AutoDeploymentProperty"]], jsii.get(self, "autoDeployment"))
+        return typing.cast(typing.Optional[typing.Union["CfnStackSet.AutoDeploymentProperty", "IResolvable"]], jsii.get(self, "autoDeployment"))
 
     @auto_deployment.setter
     def auto_deployment(
         self,
-        value: typing.Optional[typing.Union["IResolvable", "CfnStackSet.AutoDeploymentProperty"]],
+        value: typing.Optional[typing.Union["CfnStackSet.AutoDeploymentProperty", "IResolvable"]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__d8b70cf0a59aaa8cfdb268b6617eb15a49e9b73ccfbbc6e55c6337feada2b437)
@@ -41567,14 +41669,14 @@ class CfnStackSet(
     @jsii.member(jsii_name="operationPreferences")
     def operation_preferences(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnStackSet.OperationPreferencesProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnStackSet.OperationPreferencesProperty", "IResolvable"]]:
         '''The user-specified preferences for how CloudFormation performs a StackSet operation.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnStackSet.OperationPreferencesProperty"]], jsii.get(self, "operationPreferences"))
+        return typing.cast(typing.Optional[typing.Union["CfnStackSet.OperationPreferencesProperty", "IResolvable"]], jsii.get(self, "operationPreferences"))
 
     @operation_preferences.setter
     def operation_preferences(
         self,
-        value: typing.Optional[typing.Union["IResolvable", "CfnStackSet.OperationPreferencesProperty"]],
+        value: typing.Optional[typing.Union["CfnStackSet.OperationPreferencesProperty", "IResolvable"]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__8e37d30562640aa75e0ac76db39c35de57213394a2ce91bdf51e549a80b2f018)
@@ -41585,14 +41687,14 @@ class CfnStackSet(
     @jsii.member(jsii_name="parameters")
     def parameters(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnStackSet.ParameterProperty"]]]]:
+    ) -> typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["CfnStackSet.ParameterProperty", "IResolvable"]]]]:
         '''The input parameters for the StackSet template.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnStackSet.ParameterProperty"]]]], jsii.get(self, "parameters"))
+        return typing.cast(typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["CfnStackSet.ParameterProperty", "IResolvable"]]]], jsii.get(self, "parameters"))
 
     @parameters.setter
     def parameters(
         self,
-        value: typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnStackSet.ParameterProperty"]]]],
+        value: typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["CfnStackSet.ParameterProperty", "IResolvable"]]]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__09dcba4507180e686f621170a91e1dfc965d008d03485dd491ba2d1cc410e35a)
@@ -41603,14 +41705,14 @@ class CfnStackSet(
     @jsii.member(jsii_name="stackInstancesGroup")
     def stack_instances_group(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnStackSet.StackInstancesProperty"]]]]:
+    ) -> typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["CfnStackSet.StackInstancesProperty", "IResolvable"]]]]:
         '''A group of stack instances with parameters in some specific accounts and Regions.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnStackSet.StackInstancesProperty"]]]], jsii.get(self, "stackInstancesGroup"))
+        return typing.cast(typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["CfnStackSet.StackInstancesProperty", "IResolvable"]]]], jsii.get(self, "stackInstancesGroup"))
 
     @stack_instances_group.setter
     def stack_instances_group(
         self,
-        value: typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnStackSet.StackInstancesProperty"]]]],
+        value: typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["CfnStackSet.StackInstancesProperty", "IResolvable"]]]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__8190897c9db2be7522404cc59a903c2a29fb676e3e499e673b2a3d41196fb27c)
@@ -42223,9 +42325,9 @@ class CfnStackSet(
         def __init__(
             self,
             *,
-            deployment_targets: typing.Union["IResolvable", typing.Union["CfnStackSet.DeploymentTargetsProperty", typing.Dict[builtins.str, typing.Any]]],
+            deployment_targets: typing.Union[typing.Union["CfnStackSet.DeploymentTargetsProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"],
             regions: typing.Sequence[builtins.str],
-            parameter_overrides: typing.Optional[typing.Union["IResolvable", typing.Sequence[typing.Union["IResolvable", typing.Union["CfnStackSet.ParameterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            parameter_overrides: typing.Optional[typing.Union["IResolvable", typing.Sequence[typing.Union[typing.Union["CfnStackSet.ParameterProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]]]] = None,
         ) -> None:
             '''Stack instances in some specific accounts and Regions.
 
@@ -42273,14 +42375,14 @@ class CfnStackSet(
         @builtins.property
         def deployment_targets(
             self,
-        ) -> typing.Union["IResolvable", "CfnStackSet.DeploymentTargetsProperty"]:
+        ) -> typing.Union["CfnStackSet.DeploymentTargetsProperty", "IResolvable"]:
             '''The AWS Organizations accounts or AWS accounts to deploy stacks to in the specified Regions.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudformation-stackset-stackinstances.html#cfn-cloudformation-stackset-stackinstances-deploymenttargets
             '''
             result = self._values.get("deployment_targets")
             assert result is not None, "Required property 'deployment_targets' is missing"
-            return typing.cast(typing.Union["IResolvable", "CfnStackSet.DeploymentTargetsProperty"], result)
+            return typing.cast(typing.Union["CfnStackSet.DeploymentTargetsProperty", "IResolvable"], result)
 
         @builtins.property
         def regions(self) -> typing.List[builtins.str]:
@@ -42295,13 +42397,13 @@ class CfnStackSet(
         @builtins.property
         def parameter_overrides(
             self,
-        ) -> typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnStackSet.ParameterProperty"]]]]:
+        ) -> typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["CfnStackSet.ParameterProperty", "IResolvable"]]]]:
             '''A list of StackSet parameters whose values you want to override in the selected stack instances.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudformation-stackset-stackinstances.html#cfn-cloudformation-stackset-stackinstances-parameteroverrides
             '''
             result = self._values.get("parameter_overrides")
-            return typing.cast(typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["IResolvable", "CfnStackSet.ParameterProperty"]]]], result)
+            return typing.cast(typing.Optional[typing.Union["IResolvable", typing.List[typing.Union["CfnStackSet.ParameterProperty", "IResolvable"]]]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -42359,7 +42461,7 @@ class CfnTypeActivation(
         *,
         auto_update: typing.Optional[typing.Union[builtins.bool, "IResolvable"]] = None,
         execution_role_arn: typing.Optional[builtins.str] = None,
-        logging_config: typing.Optional[typing.Union["IResolvable", typing.Union["CfnTypeActivation.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        logging_config: typing.Optional[typing.Union[typing.Union["CfnTypeActivation.LoggingConfigProperty", typing.Dict[builtins.str, typing.Any]], "IResolvable"]] = None,
         major_version: typing.Optional[builtins.str] = None,
         public_type_arn: typing.Optional[builtins.str] = None,
         publisher_id: typing.Optional[builtins.str] = None,
@@ -42521,14 +42623,14 @@ class CfnTypeActivation(
     @jsii.member(jsii_name="loggingConfig")
     def logging_config(
         self,
-    ) -> typing.Optional[typing.Union["IResolvable", "CfnTypeActivation.LoggingConfigProperty"]]:
+    ) -> typing.Optional[typing.Union["CfnTypeActivation.LoggingConfigProperty", "IResolvable"]]:
         '''Specifies logging configuration information for an extension.'''
-        return typing.cast(typing.Optional[typing.Union["IResolvable", "CfnTypeActivation.LoggingConfigProperty"]], jsii.get(self, "loggingConfig"))
+        return typing.cast(typing.Optional[typing.Union["CfnTypeActivation.LoggingConfigProperty", "IResolvable"]], jsii.get(self, "loggingConfig"))
 
     @logging_config.setter
     def logging_config(
         self,
-        value: typing.Optional[typing.Union["IResolvable", "CfnTypeActivation.LoggingConfigProperty"]],
+        value: typing.Optional[typing.Union["CfnTypeActivation.LoggingConfigProperty", "IResolvable"]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__980f164c67ee3423187ae7c96a8caae825eb72c714cb6b6d07a224f79fdebc60)
@@ -44494,6 +44596,8 @@ class NestedStack(Stack, metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.NestedS
     def template_file(self) -> builtins.str:
         '''The name of the CloudFormation template file emitted to the output directory during synthesis.
 
+        This file name is relative to the containing Stage's output directory.
+
         Example value: ``MyStack.template.json``
         '''
         return typing.cast(builtins.str, jsii.get(self, "templateFile"))
@@ -45870,11 +45974,13 @@ __all__ = [
     "aws_aiops",
     "aws_amazonmq",
     "aws_amplify",
+    "aws_amplifygen3",
     "aws_amplifyuibuilder",
     "aws_apigateway",
     "aws_apigatewayv2",
     "aws_apigatewayv2_authorizers",
     "aws_apigatewayv2_integrations",
+    "aws_apiportal",
     "aws_appconfig",
     "aws_appfabric",
     "aws_appflow",
@@ -45890,6 +45996,7 @@ __all__ = [
     "aws_aps",
     "aws_arcregionswitch",
     "aws_arczonalshift",
+    "aws_assurance",
     "aws_athena",
     "aws_auditmanager",
     "aws_autoscaling",
@@ -45918,6 +46025,7 @@ __all__ = [
     "aws_cleanrooms",
     "aws_cleanroomsml",
     "aws_cloud9",
+    "aws_cloudextensions",
     "aws_cloudformation",
     "aws_cloudfront",
     "aws_cloudfront_origins",
@@ -45946,6 +46054,7 @@ __all__ = [
     "aws_connectcampaigns",
     "aws_connectcampaignsv2",
     "aws_controltower",
+    "aws_credentialbroker",
     "aws_cur",
     "aws_customerprofiles",
     "aws_databrew",
@@ -45979,6 +46088,7 @@ __all__ = [
     "aws_elasticache",
     "aws_elasticbeanstalk",
     "aws_elasticloadbalancing",
+    "aws_elasticloadbalancingproxy",
     "aws_elasticloadbalancingv2",
     "aws_elasticloadbalancingv2_actions",
     "aws_elasticloadbalancingv2_targets",
@@ -46092,6 +46202,7 @@ __all__ = [
     "aws_odb",
     "aws_omics",
     "aws_opensearch",
+    "aws_opensearchmemory",
     "aws_opensearchserverless",
     "aws_opensearchservice",
     "aws_opsworks",
@@ -46228,11 +46339,13 @@ if typing.TYPE_CHECKING:
     from . import aws_aiops as aws_aiops
     from . import aws_amazonmq as aws_amazonmq
     from . import aws_amplify as aws_amplify
+    from . import aws_amplifygen3 as aws_amplifygen3
     from . import aws_amplifyuibuilder as aws_amplifyuibuilder
     from . import aws_apigateway as aws_apigateway
     from . import aws_apigatewayv2 as aws_apigatewayv2
     from . import aws_apigatewayv2_authorizers as aws_apigatewayv2_authorizers
     from . import aws_apigatewayv2_integrations as aws_apigatewayv2_integrations
+    from . import aws_apiportal as aws_apiportal
     from . import aws_appconfig as aws_appconfig
     from . import aws_appfabric as aws_appfabric
     from . import aws_appflow as aws_appflow
@@ -46248,6 +46361,7 @@ if typing.TYPE_CHECKING:
     from . import aws_aps as aws_aps
     from . import aws_arcregionswitch as aws_arcregionswitch
     from . import aws_arczonalshift as aws_arczonalshift
+    from . import aws_assurance as aws_assurance
     from . import aws_athena as aws_athena
     from . import aws_auditmanager as aws_auditmanager
     from . import aws_autoscaling as aws_autoscaling
@@ -46276,6 +46390,7 @@ if typing.TYPE_CHECKING:
     from . import aws_cleanrooms as aws_cleanrooms
     from . import aws_cleanroomsml as aws_cleanroomsml
     from . import aws_cloud9 as aws_cloud9
+    from . import aws_cloudextensions as aws_cloudextensions
     from . import aws_cloudformation as aws_cloudformation
     from . import aws_cloudfront as aws_cloudfront
     from . import aws_cloudfront_origins as aws_cloudfront_origins
@@ -46304,6 +46419,7 @@ if typing.TYPE_CHECKING:
     from . import aws_connectcampaigns as aws_connectcampaigns
     from . import aws_connectcampaignsv2 as aws_connectcampaignsv2
     from . import aws_controltower as aws_controltower
+    from . import aws_credentialbroker as aws_credentialbroker
     from . import aws_cur as aws_cur
     from . import aws_customerprofiles as aws_customerprofiles
     from . import aws_databrew as aws_databrew
@@ -46337,6 +46453,7 @@ if typing.TYPE_CHECKING:
     from . import aws_elasticache as aws_elasticache
     from . import aws_elasticbeanstalk as aws_elasticbeanstalk
     from . import aws_elasticloadbalancing as aws_elasticloadbalancing
+    from . import aws_elasticloadbalancingproxy as aws_elasticloadbalancingproxy
     from . import aws_elasticloadbalancingv2 as aws_elasticloadbalancingv2
     from . import aws_elasticloadbalancingv2_actions as aws_elasticloadbalancingv2_actions
     from . import aws_elasticloadbalancingv2_targets as aws_elasticloadbalancingv2_targets
@@ -46450,6 +46567,7 @@ if typing.TYPE_CHECKING:
     from . import aws_odb as aws_odb
     from . import aws_omics as aws_omics
     from . import aws_opensearch as aws_opensearch
+    from . import aws_opensearchmemory as aws_opensearchmemory
     from . import aws_opensearchserverless as aws_opensearchserverless
     from . import aws_opensearchservice as aws_opensearchservice
     from . import aws_opsworks as aws_opsworks
@@ -46584,11 +46702,13 @@ _SUBMODULES = {
     "aws_aiops",
     "aws_amazonmq",
     "aws_amplify",
+    "aws_amplifygen3",
     "aws_amplifyuibuilder",
     "aws_apigateway",
     "aws_apigatewayv2",
     "aws_apigatewayv2_authorizers",
     "aws_apigatewayv2_integrations",
+    "aws_apiportal",
     "aws_appconfig",
     "aws_appfabric",
     "aws_appflow",
@@ -46604,6 +46724,7 @@ _SUBMODULES = {
     "aws_aps",
     "aws_arcregionswitch",
     "aws_arczonalshift",
+    "aws_assurance",
     "aws_athena",
     "aws_auditmanager",
     "aws_autoscaling",
@@ -46632,6 +46753,7 @@ _SUBMODULES = {
     "aws_cleanrooms",
     "aws_cleanroomsml",
     "aws_cloud9",
+    "aws_cloudextensions",
     "aws_cloudformation",
     "aws_cloudfront",
     "aws_cloudfront_origins",
@@ -46660,6 +46782,7 @@ _SUBMODULES = {
     "aws_connectcampaigns",
     "aws_connectcampaignsv2",
     "aws_controltower",
+    "aws_credentialbroker",
     "aws_cur",
     "aws_customerprofiles",
     "aws_databrew",
@@ -46693,6 +46816,7 @@ _SUBMODULES = {
     "aws_elasticache",
     "aws_elasticbeanstalk",
     "aws_elasticloadbalancing",
+    "aws_elasticloadbalancingproxy",
     "aws_elasticloadbalancingv2",
     "aws_elasticloadbalancingv2_actions",
     "aws_elasticloadbalancingv2_targets",
@@ -46806,6 +46930,7 @@ _SUBMODULES = {
     "aws_odb",
     "aws_omics",
     "aws_opensearch",
+    "aws_opensearchmemory",
     "aws_opensearchserverless",
     "aws_opensearchservice",
     "aws_opsworks",
@@ -47505,7 +47630,8 @@ def _typecheckingstub__35527c1c15f1d11226cd8202c8bb59488bfa266082a6df8314d095974
 def _typecheckingstub__197b8c24c09026b19d09a7be28791c8d86f8c8ed0bce5b4cd03a9aeb4b213107(
     *,
     generated_template_name: builtins.str,
-    template_configuration: typing.Optional[typing.Union[IResolvable, typing.Union[CfnGeneratedTemplate.TemplateConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    stack_id: typing.Optional[builtins.str] = None,
+    template_configuration: typing.Optional[typing.Union[typing.Union[CfnGeneratedTemplate.TemplateConfigurationProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -47516,12 +47642,12 @@ def _typecheckingstub__0af504bd749e0a62686c10b562deecc015abe54143ca61ed442f20ab5
     execution_role: builtins.str,
     failure_mode: builtins.str,
     hook_status: builtins.str,
-    rule_location: typing.Union[IResolvable, typing.Union[CfnGuardHook.S3LocationProperty, typing.Dict[builtins.str, typing.Any]]],
+    rule_location: typing.Union[typing.Union[CfnGuardHook.S3LocationProperty, typing.Dict[builtins.str, typing.Any]], IResolvable],
     target_operations: typing.Sequence[builtins.str],
     log_bucket: typing.Optional[builtins.str] = None,
-    options: typing.Optional[typing.Union[IResolvable, typing.Union[CfnGuardHook.OptionsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    stack_filters: typing.Optional[typing.Union[IResolvable, typing.Union[CfnGuardHook.StackFiltersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    target_filters: typing.Optional[typing.Union[IResolvable, typing.Union[CfnGuardHook.TargetFiltersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    options: typing.Optional[typing.Union[typing.Union[CfnGuardHook.OptionsProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
+    stack_filters: typing.Optional[typing.Union[typing.Union[CfnGuardHook.StackFiltersProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
+    target_filters: typing.Optional[typing.Union[typing.Union[CfnGuardHook.TargetFiltersProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -47574,7 +47700,7 @@ def _typecheckingstub__1bf57ffb1ed0d81059c9db4f1de2ad76bfbe14ae3d69e26fc60ae87ed
     schema_handler_package: builtins.str,
     type_name: builtins.str,
     execution_role_arn: typing.Optional[builtins.str] = None,
-    logging_config: typing.Optional[typing.Union[IResolvable, typing.Union[CfnHookVersion.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    logging_config: typing.Optional[typing.Union[typing.Union[CfnHookVersion.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -47595,9 +47721,9 @@ def _typecheckingstub__4a131cdc86d452e41ccdf75ad468f0b377a8ec03cc7f13c95235a7c90
     lambda_function: builtins.str,
     target_operations: typing.Sequence[builtins.str],
     auto_update: typing.Optional[typing.Union[builtins.bool, IResolvable]] = None,
-    logging_config: typing.Optional[typing.Union[IResolvable, typing.Union[CfnLambdaHook.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    stack_filters: typing.Optional[typing.Union[IResolvable, typing.Union[CfnLambdaHook.StackFiltersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    target_filters: typing.Optional[typing.Union[IResolvable, typing.Union[CfnLambdaHook.TargetFiltersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    logging_config: typing.Optional[typing.Union[typing.Union[CfnLambdaHook.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
+    stack_filters: typing.Optional[typing.Union[typing.Union[CfnLambdaHook.StackFiltersProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
+    target_filters: typing.Optional[typing.Union[typing.Union[CfnLambdaHook.TargetFiltersProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -48017,7 +48143,7 @@ def _typecheckingstub__9e4f7bf87543cdb186b133d3f86faf2b73a94e38243a2b4a2c84aeb30
     schema_handler_package: builtins.str,
     type_name: builtins.str,
     execution_role_arn: typing.Optional[builtins.str] = None,
-    logging_config: typing.Optional[typing.Union[IResolvable, typing.Union[CfnResourceVersion.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    logging_config: typing.Optional[typing.Union[typing.Union[CfnResourceVersion.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -48071,15 +48197,15 @@ def _typecheckingstub__e15110ff9adbcf3562be747350b3e0243d50e812fb8981e69fee1a1e0
     permission_model: builtins.str,
     stack_set_name: builtins.str,
     administration_role_arn: typing.Optional[typing.Union[builtins.str, _aws_iam_632e20f6.IRoleRef]] = None,
-    auto_deployment: typing.Optional[typing.Union[IResolvable, typing.Union[CfnStackSet.AutoDeploymentProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    auto_deployment: typing.Optional[typing.Union[typing.Union[CfnStackSet.AutoDeploymentProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
     call_as: typing.Optional[builtins.str] = None,
     capabilities: typing.Optional[typing.Sequence[builtins.str]] = None,
     description: typing.Optional[builtins.str] = None,
     execution_role_name: typing.Optional[typing.Union[builtins.str, _aws_iam_632e20f6.IRoleRef]] = None,
     managed_execution: typing.Any = None,
-    operation_preferences: typing.Optional[typing.Union[IResolvable, typing.Union[CfnStackSet.OperationPreferencesProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    parameters: typing.Optional[typing.Union[IResolvable, typing.Sequence[typing.Union[IResolvable, typing.Union[CfnStackSet.ParameterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
-    stack_instances_group: typing.Optional[typing.Union[IResolvable, typing.Sequence[typing.Union[IResolvable, typing.Union[CfnStackSet.StackInstancesProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    operation_preferences: typing.Optional[typing.Union[typing.Union[CfnStackSet.OperationPreferencesProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
+    parameters: typing.Optional[typing.Union[IResolvable, typing.Sequence[typing.Union[typing.Union[CfnStackSet.ParameterProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]]]] = None,
+    stack_instances_group: typing.Optional[typing.Union[IResolvable, typing.Sequence[typing.Union[typing.Union[CfnStackSet.StackInstancesProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     template_body: typing.Optional[builtins.str] = None,
     template_url: typing.Optional[builtins.str] = None,
@@ -48157,7 +48283,7 @@ def _typecheckingstub__2a433522c98b0bfa51cbfe5f74bac91e1f2e68987f761fa799c6050ef
     *,
     auto_update: typing.Optional[typing.Union[builtins.bool, IResolvable]] = None,
     execution_role_arn: typing.Optional[builtins.str] = None,
-    logging_config: typing.Optional[typing.Union[IResolvable, typing.Union[CfnTypeActivation.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    logging_config: typing.Optional[typing.Union[typing.Union[CfnTypeActivation.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
     major_version: typing.Optional[builtins.str] = None,
     public_type_arn: typing.Optional[builtins.str] = None,
     publisher_id: typing.Optional[builtins.str] = None,
@@ -50128,6 +50254,7 @@ def _typecheckingstub__363ae1d6a0b84b63acd48fd337e70f58cc140887b9d61b4f55f925b3a
 
 def _typecheckingstub__fc0e3c3521b8b1af2135cc88fe62f43e86e5662683245cb943659d156cf1a68e(
     obj: typing.Any,
+    scope: typing.Optional[_constructs_77d1e7e8.IConstruct] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -50970,7 +51097,8 @@ def _typecheckingstub__079daed3c556ee3579b90c4b8c4e9b4946791b7e85b9c1ff1abea6ef2
     id: builtins.str,
     *,
     generated_template_name: builtins.str,
-    template_configuration: typing.Optional[typing.Union[IResolvable, typing.Union[CfnGeneratedTemplate.TemplateConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    stack_id: typing.Optional[builtins.str] = None,
+    template_configuration: typing.Optional[typing.Union[typing.Union[CfnGeneratedTemplate.TemplateConfigurationProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51005,8 +51133,14 @@ def _typecheckingstub__838ea95b782aef96eae5e68cce0db470f2ba0630edc82b6968769e1e3
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__bd05c3cf6e9c6fc4a5b6d85df43674718e6664faa401643ffbbebc00caf9db42(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__8a5cea298bbdcc5fea3ee90283516b63244b816d5c9259f4a0b6d4863825e76e(
-    value: typing.Optional[typing.Union[IResolvable, CfnGeneratedTemplate.TemplateConfigurationProperty]],
+    value: typing.Optional[typing.Union[CfnGeneratedTemplate.TemplateConfigurationProperty, IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51037,12 +51171,12 @@ def _typecheckingstub__af8d2663a8bac5046ca50537b031b46f870c6edd4948ed8528ca4e3ff
     execution_role: builtins.str,
     failure_mode: builtins.str,
     hook_status: builtins.str,
-    rule_location: typing.Union[IResolvable, typing.Union[CfnGuardHook.S3LocationProperty, typing.Dict[builtins.str, typing.Any]]],
+    rule_location: typing.Union[typing.Union[CfnGuardHook.S3LocationProperty, typing.Dict[builtins.str, typing.Any]], IResolvable],
     target_operations: typing.Sequence[builtins.str],
     log_bucket: typing.Optional[builtins.str] = None,
-    options: typing.Optional[typing.Union[IResolvable, typing.Union[CfnGuardHook.OptionsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    stack_filters: typing.Optional[typing.Union[IResolvable, typing.Union[CfnGuardHook.StackFiltersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    target_filters: typing.Optional[typing.Union[IResolvable, typing.Union[CfnGuardHook.TargetFiltersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    options: typing.Optional[typing.Union[typing.Union[CfnGuardHook.OptionsProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
+    stack_filters: typing.Optional[typing.Union[typing.Union[CfnGuardHook.StackFiltersProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
+    target_filters: typing.Optional[typing.Union[typing.Union[CfnGuardHook.TargetFiltersProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51090,7 +51224,7 @@ def _typecheckingstub__a0503d05f0013b3ec54c828f41393c0bbe48ce0160b435e3137fc4130
     pass
 
 def _typecheckingstub__2dd7a94264b39d1c6984dcd5da3b88f9e4b4a6698c14a1ceb364dde28ed5079d(
-    value: typing.Union[IResolvable, CfnGuardHook.S3LocationProperty],
+    value: typing.Union[CfnGuardHook.S3LocationProperty, IResolvable],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51108,19 +51242,19 @@ def _typecheckingstub__f1653dcc5a8f1aa9f759e9eb03c0fee924d8a51e1170b933a810e1b62
     pass
 
 def _typecheckingstub__72a34d4a2e31683bbacfca52f8500480feb773f1d0bb8dfd891f0c07eba975ef(
-    value: typing.Optional[typing.Union[IResolvable, CfnGuardHook.OptionsProperty]],
+    value: typing.Optional[typing.Union[CfnGuardHook.OptionsProperty, IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass
 
 def _typecheckingstub__0102df7c7e94c66e6c55290d9509c5cbc77b7f58c865dab580e07f5729f7daaa(
-    value: typing.Optional[typing.Union[IResolvable, CfnGuardHook.StackFiltersProperty]],
+    value: typing.Optional[typing.Union[CfnGuardHook.StackFiltersProperty, IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass
 
 def _typecheckingstub__2c07d8e25f948404b7d403a52c44adfd2f8e72c8f2562df3d53c28d2455a5043(
-    value: typing.Optional[typing.Union[IResolvable, CfnGuardHook.TargetFiltersProperty]],
+    value: typing.Optional[typing.Union[CfnGuardHook.TargetFiltersProperty, IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51136,7 +51270,7 @@ def _typecheckingstub__db8b1657d3f3b07986674bc25e9dc656a6052c212816bc8d02a3be486
 
 def _typecheckingstub__fc8b5f7d5493afa375ed8c4a6ed28a6b7a5188af9fc0a1ab0a10e79d528a33a1(
     *,
-    input_params: typing.Optional[typing.Union[IResolvable, typing.Union[CfnGuardHook.S3LocationProperty, typing.Dict[builtins.str, typing.Any]], typing.Sequence[typing.Union[IResolvable, typing.Union[CfnGuardHook.S3LocationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    input_params: typing.Optional[typing.Union[typing.Union[CfnGuardHook.S3LocationProperty, typing.Dict[builtins.str, typing.Any]], IResolvable, typing.Sequence[typing.Union[typing.Union[CfnGuardHook.S3LocationProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51152,8 +51286,8 @@ def _typecheckingstub__db40e290d1d6f7ec380b50c1c08edfd2a7d426622e5451751d644d44a
 def _typecheckingstub__c725c2529158bf1ff4b3acb1996aac584cb097df45a4c3aba51b9924ea38f375(
     *,
     filtering_criteria: builtins.str,
-    stack_names: typing.Optional[typing.Union[IResolvable, typing.Union[CfnGuardHook.StackNamesProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    stack_roles: typing.Optional[typing.Union[IResolvable, typing.Union[CfnGuardHook.StackRolesProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    stack_names: typing.Optional[typing.Union[typing.Union[CfnGuardHook.StackNamesProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
+    stack_roles: typing.Optional[typing.Union[typing.Union[CfnGuardHook.StackRolesProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51176,7 +51310,7 @@ def _typecheckingstub__38f57021d7e9ce2c114dd9e04b76ad13f99d241effea8d0e3f3391d84
 
 def _typecheckingstub__54414c99414c15df123d19676b346d63fe72e646cc3c7110b2d4267650dcc681(
     *,
-    targets: typing.Union[IResolvable, typing.Sequence[typing.Union[IResolvable, typing.Union[CfnGuardHook.HookTargetProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    targets: typing.Union[IResolvable, typing.Sequence[typing.Union[typing.Union[CfnGuardHook.HookTargetProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]]],
     actions: typing.Optional[typing.Sequence[builtins.str]] = None,
     invocation_points: typing.Optional[typing.Sequence[builtins.str]] = None,
     target_names: typing.Optional[typing.Sequence[builtins.str]] = None,
@@ -51298,7 +51432,7 @@ def _typecheckingstub__078668880abfd0c0f2734a0bb0b02389ba4e9e8f78aafce77ef802b75
     schema_handler_package: builtins.str,
     type_name: builtins.str,
     execution_role_arn: typing.Optional[builtins.str] = None,
-    logging_config: typing.Optional[typing.Union[IResolvable, typing.Union[CfnHookVersion.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    logging_config: typing.Optional[typing.Union[typing.Union[CfnHookVersion.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51346,7 +51480,7 @@ def _typecheckingstub__d5403222bfd0884b8acb5d4119733e58e50d23b347d9f5866e11160c7
     pass
 
 def _typecheckingstub__3db339eaaa37dfe72ee5f61fbe419e70e49b5d4471ce4c5733792ddeb0c097dc(
-    value: typing.Optional[typing.Union[IResolvable, CfnHookVersion.LoggingConfigProperty]],
+    value: typing.Optional[typing.Union[CfnHookVersion.LoggingConfigProperty, IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51385,9 +51519,9 @@ def _typecheckingstub__407b4a631e3a832f02376728222302ded8f1ba90d2538b0469e5b9964
     lambda_function: builtins.str,
     target_operations: typing.Sequence[builtins.str],
     auto_update: typing.Optional[typing.Union[builtins.bool, IResolvable]] = None,
-    logging_config: typing.Optional[typing.Union[IResolvable, typing.Union[CfnLambdaHook.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    stack_filters: typing.Optional[typing.Union[IResolvable, typing.Union[CfnLambdaHook.StackFiltersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    target_filters: typing.Optional[typing.Union[IResolvable, typing.Union[CfnLambdaHook.TargetFiltersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    logging_config: typing.Optional[typing.Union[typing.Union[CfnLambdaHook.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
+    stack_filters: typing.Optional[typing.Union[typing.Union[CfnLambdaHook.StackFiltersProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
+    target_filters: typing.Optional[typing.Union[typing.Union[CfnLambdaHook.TargetFiltersProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51453,19 +51587,19 @@ def _typecheckingstub__53a8fc968b06c25349ace7ccbffd32e448d214adb51415f103df40f25
     pass
 
 def _typecheckingstub__f5336ce2ed282bf7c5ee1ecc88b6762e307a0c7d7faccd68d92ecaadc89fb264(
-    value: typing.Optional[typing.Union[IResolvable, CfnLambdaHook.LoggingConfigProperty]],
+    value: typing.Optional[typing.Union[CfnLambdaHook.LoggingConfigProperty, IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass
 
 def _typecheckingstub__b3b265cde01add2f07458da4c365ab2135a7f387383ca39d0b26bfac5dbed2f2(
-    value: typing.Optional[typing.Union[IResolvable, CfnLambdaHook.StackFiltersProperty]],
+    value: typing.Optional[typing.Union[CfnLambdaHook.StackFiltersProperty, IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass
 
 def _typecheckingstub__b3f0452e1487a1c5085ea420b80ea51e64c7defd79084c39a9f38bc17b122184(
-    value: typing.Optional[typing.Union[IResolvable, CfnLambdaHook.TargetFiltersProperty]],
+    value: typing.Optional[typing.Union[CfnLambdaHook.TargetFiltersProperty, IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51490,8 +51624,8 @@ def _typecheckingstub__55dba4f1e752bc771e3f79937f0682e93fdd79ff896eea58a90700cad
 def _typecheckingstub__84b989a5da45d0bad88a9ecf93b8aa1724884132ffa59bcc73894e0c44565050(
     *,
     filtering_criteria: builtins.str,
-    stack_names: typing.Optional[typing.Union[IResolvable, typing.Union[CfnLambdaHook.StackNamesProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    stack_roles: typing.Optional[typing.Union[IResolvable, typing.Union[CfnLambdaHook.StackRolesProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    stack_names: typing.Optional[typing.Union[typing.Union[CfnLambdaHook.StackNamesProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
+    stack_roles: typing.Optional[typing.Union[typing.Union[CfnLambdaHook.StackRolesProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51514,7 +51648,7 @@ def _typecheckingstub__4d69101af7797194522cb8e9463486ca30f37bb88a63e6a6a008a687c
 
 def _typecheckingstub__b1e4952bfed38df912ad6c5f8fe2d6ef91fc6d169fea5f1c2f78a373ec7eb8a4(
     *,
-    targets: typing.Union[IResolvable, typing.Sequence[typing.Union[IResolvable, typing.Union[CfnLambdaHook.HookTargetProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    targets: typing.Union[IResolvable, typing.Sequence[typing.Union[typing.Union[CfnLambdaHook.HookTargetProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]]],
     actions: typing.Optional[typing.Sequence[builtins.str]] = None,
     invocation_points: typing.Optional[typing.Sequence[builtins.str]] = None,
     target_names: typing.Optional[typing.Sequence[builtins.str]] = None,
@@ -51863,7 +51997,7 @@ def _typecheckingstub__2b8ad9f57724ef77dbe9f5f786e17e26a1a668e26d50b4a1b0577b348
     schema_handler_package: builtins.str,
     type_name: builtins.str,
     execution_role_arn: typing.Optional[builtins.str] = None,
-    logging_config: typing.Optional[typing.Union[IResolvable, typing.Union[CfnResourceVersion.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    logging_config: typing.Optional[typing.Union[typing.Union[CfnResourceVersion.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -51911,7 +52045,7 @@ def _typecheckingstub__2b411b10388d66bdeecf4fc2285b1d70b7851f0a9a93dfc2885fdd005
     pass
 
 def _typecheckingstub__0023472172aa2dc5cedd209d8df08ad231cc90ecdfd1ce431ed9d5d0165034df(
-    value: typing.Optional[typing.Union[IResolvable, CfnResourceVersion.LoggingConfigProperty]],
+    value: typing.Optional[typing.Union[CfnResourceVersion.LoggingConfigProperty, IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -52002,15 +52136,15 @@ def _typecheckingstub__18f5cbcbd69d140eff69172745aeef070057c3c18635b8197f16a411b
     permission_model: builtins.str,
     stack_set_name: builtins.str,
     administration_role_arn: typing.Optional[typing.Union[builtins.str, _aws_iam_632e20f6.IRoleRef]] = None,
-    auto_deployment: typing.Optional[typing.Union[IResolvable, typing.Union[CfnStackSet.AutoDeploymentProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    auto_deployment: typing.Optional[typing.Union[typing.Union[CfnStackSet.AutoDeploymentProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
     call_as: typing.Optional[builtins.str] = None,
     capabilities: typing.Optional[typing.Sequence[builtins.str]] = None,
     description: typing.Optional[builtins.str] = None,
     execution_role_name: typing.Optional[typing.Union[builtins.str, _aws_iam_632e20f6.IRoleRef]] = None,
     managed_execution: typing.Any = None,
-    operation_preferences: typing.Optional[typing.Union[IResolvable, typing.Union[CfnStackSet.OperationPreferencesProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    parameters: typing.Optional[typing.Union[IResolvable, typing.Sequence[typing.Union[IResolvable, typing.Union[CfnStackSet.ParameterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
-    stack_instances_group: typing.Optional[typing.Union[IResolvable, typing.Sequence[typing.Union[IResolvable, typing.Union[CfnStackSet.StackInstancesProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    operation_preferences: typing.Optional[typing.Union[typing.Union[CfnStackSet.OperationPreferencesProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
+    parameters: typing.Optional[typing.Union[IResolvable, typing.Sequence[typing.Union[typing.Union[CfnStackSet.ParameterProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]]]] = None,
+    stack_instances_group: typing.Optional[typing.Union[IResolvable, typing.Sequence[typing.Union[typing.Union[CfnStackSet.StackInstancesProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     template_body: typing.Optional[builtins.str] = None,
     template_url: typing.Optional[builtins.str] = None,
@@ -52061,7 +52195,7 @@ def _typecheckingstub__a1afa6f5b2ddfce1c00329978432389c241e56e66ed95e108061eec86
     pass
 
 def _typecheckingstub__d8b70cf0a59aaa8cfdb268b6617eb15a49e9b73ccfbbc6e55c6337feada2b437(
-    value: typing.Optional[typing.Union[IResolvable, CfnStackSet.AutoDeploymentProperty]],
+    value: typing.Optional[typing.Union[CfnStackSet.AutoDeploymentProperty, IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -52091,19 +52225,19 @@ def _typecheckingstub__69b51712ff6404ccdc84f33ee3ab1d6f9badd506eff63172a852cf116
     pass
 
 def _typecheckingstub__8e37d30562640aa75e0ac76db39c35de57213394a2ce91bdf51e549a80b2f018(
-    value: typing.Optional[typing.Union[IResolvable, CfnStackSet.OperationPreferencesProperty]],
+    value: typing.Optional[typing.Union[CfnStackSet.OperationPreferencesProperty, IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass
 
 def _typecheckingstub__09dcba4507180e686f621170a91e1dfc965d008d03485dd491ba2d1cc410e35a(
-    value: typing.Optional[typing.Union[IResolvable, typing.List[typing.Union[IResolvable, CfnStackSet.ParameterProperty]]]],
+    value: typing.Optional[typing.Union[IResolvable, typing.List[typing.Union[CfnStackSet.ParameterProperty, IResolvable]]]],
 ) -> None:
     """Type checking stubs"""
     pass
 
 def _typecheckingstub__8190897c9db2be7522404cc59a903c2a29fb676e3e499e673b2a3d41196fb27c(
-    value: typing.Optional[typing.Union[IResolvable, typing.List[typing.Union[IResolvable, CfnStackSet.StackInstancesProperty]]]],
+    value: typing.Optional[typing.Union[IResolvable, typing.List[typing.Union[CfnStackSet.StackInstancesProperty, IResolvable]]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -52175,9 +52309,9 @@ def _typecheckingstub__c9f7c95adf33539228d9bc3ea41d88218f87f0f85b91d5b3233c795be
 
 def _typecheckingstub__e7d66a8558e629f62fb71d874325502c3860f07e6d5dcbd973aa54ee9f1682ea(
     *,
-    deployment_targets: typing.Union[IResolvable, typing.Union[CfnStackSet.DeploymentTargetsProperty, typing.Dict[builtins.str, typing.Any]]],
+    deployment_targets: typing.Union[typing.Union[CfnStackSet.DeploymentTargetsProperty, typing.Dict[builtins.str, typing.Any]], IResolvable],
     regions: typing.Sequence[builtins.str],
-    parameter_overrides: typing.Optional[typing.Union[IResolvable, typing.Sequence[typing.Union[IResolvable, typing.Union[CfnStackSet.ParameterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    parameter_overrides: typing.Optional[typing.Union[IResolvable, typing.Sequence[typing.Union[typing.Union[CfnStackSet.ParameterProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -52188,7 +52322,7 @@ def _typecheckingstub__83c9f50e45c1a9b6dad5a314b8d93c8d2e61927a933d80a7c06b07c75
     *,
     auto_update: typing.Optional[typing.Union[builtins.bool, IResolvable]] = None,
     execution_role_arn: typing.Optional[builtins.str] = None,
-    logging_config: typing.Optional[typing.Union[IResolvable, typing.Union[CfnTypeActivation.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    logging_config: typing.Optional[typing.Union[typing.Union[CfnTypeActivation.LoggingConfigProperty, typing.Dict[builtins.str, typing.Any]], IResolvable]] = None,
     major_version: typing.Optional[builtins.str] = None,
     public_type_arn: typing.Optional[builtins.str] = None,
     publisher_id: typing.Optional[builtins.str] = None,
@@ -52237,7 +52371,7 @@ def _typecheckingstub__bb05a6bbb1b69a349ef62f54aa558d35fb999b6840e9e91e441d92959
     pass
 
 def _typecheckingstub__980f164c67ee3423187ae7c96a8caae825eb72c714cb6b6d07a224f79fdebc60(
-    value: typing.Optional[typing.Union[IResolvable, CfnTypeActivation.LoggingConfigProperty]],
+    value: typing.Optional[typing.Union[CfnTypeActivation.LoggingConfigProperty, IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass

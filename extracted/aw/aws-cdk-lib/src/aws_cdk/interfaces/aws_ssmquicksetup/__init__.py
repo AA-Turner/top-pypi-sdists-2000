@@ -95,18 +95,12 @@ class IConfigurationManagerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfigurationManager.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfigurationManager.'''
 
     @builtins.property
     @jsii.member(jsii_name="configurationManagerRef")
     def configuration_manager_ref(self) -> "ConfigurationManagerReference":
-        '''(experimental) A reference to a ConfigurationManager resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfigurationManager resource.'''
         ...
 
 
@@ -114,20 +108,14 @@ class _IConfigurationManagerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfigurationManager.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfigurationManager.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ssmquicksetup.IConfigurationManagerRef"
 
     @builtins.property
     @jsii.member(jsii_name="configurationManagerRef")
     def configuration_manager_ref(self) -> "ConfigurationManagerReference":
-        '''(experimental) A reference to a ConfigurationManager resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfigurationManager resource.'''
         return typing.cast("ConfigurationManagerReference", jsii.get(self, "configurationManagerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -142,18 +130,12 @@ class ILifecycleAutomationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LifecycleAutomation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LifecycleAutomation.'''
 
     @builtins.property
     @jsii.member(jsii_name="lifecycleAutomationRef")
     def lifecycle_automation_ref(self) -> "LifecycleAutomationReference":
-        '''(experimental) A reference to a LifecycleAutomation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LifecycleAutomation resource.'''
         ...
 
 
@@ -161,20 +143,14 @@ class _ILifecycleAutomationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LifecycleAutomation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LifecycleAutomation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ssmquicksetup.ILifecycleAutomationRef"
 
     @builtins.property
     @jsii.member(jsii_name="lifecycleAutomationRef")
     def lifecycle_automation_ref(self) -> "LifecycleAutomationReference":
-        '''(experimental) A reference to a LifecycleAutomation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LifecycleAutomation resource.'''
         return typing.cast("LifecycleAutomationReference", jsii.get(self, "lifecycleAutomationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

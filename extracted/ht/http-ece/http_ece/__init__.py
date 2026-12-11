@@ -5,10 +5,10 @@ import struct
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 MAX_RECORD_SIZE = pow(2, 31) - 1
 MIN_RECORD_SIZE = 3
@@ -104,7 +104,7 @@ def derive_key(
     if dh is not None:
         if private_key is None:
             raise ECEException("DH requires a private_key")
-        (secret, context) = derive_dh(
+        secret, context = derive_dh(
             mode=mode,
             version=version,
             private_key=private_key,
@@ -273,7 +273,7 @@ def decrypt(
         content = content_header["content"]
         overhead += 16
 
-    (key_, nonce_) = derive_key(
+    key_, nonce_ = derive_key(
         "decrypt",
         version=version,
         salt=salt,
@@ -304,7 +304,7 @@ def decrypt(
                 result += unpad_legacy(data)
             counter += 1
     except InvalidTag as ex:
-        raise ECEException("Decryption error: {}".format(repr(ex)))
+        raise ECEException(f"Decryption error: {ex!r}")
     return result
 
 
@@ -391,7 +391,7 @@ def encrypt(
     if salt is None:
         salt = os.urandom(16)
 
-    (key_, nonce_) = derive_key(
+    key_, nonce_ = derive_key(
         "encrypt",
         version=version,
         salt=salt,

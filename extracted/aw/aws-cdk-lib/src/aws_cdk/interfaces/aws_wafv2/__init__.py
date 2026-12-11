@@ -44,18 +44,12 @@ class IIPSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IPSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IPSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="ipSetRef")
     def ip_set_ref(self) -> "IPSetReference":
-        '''(experimental) A reference to a IPSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IPSet resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IIPSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IPSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IPSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wafv2.IIPSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="ipSetRef")
     def ip_set_ref(self) -> "IPSetReference":
-        '''(experimental) A reference to a IPSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IPSet resource.'''
         return typing.cast("IPSetReference", jsii.get(self, "ipSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class ILoggingConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LoggingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LoggingConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="loggingConfigurationRef")
     def logging_configuration_ref(self) -> "LoggingConfigurationReference":
-        '''(experimental) A reference to a LoggingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LoggingConfiguration resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _ILoggingConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LoggingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LoggingConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wafv2.ILoggingConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="loggingConfigurationRef")
     def logging_configuration_ref(self) -> "LoggingConfigurationReference":
-        '''(experimental) A reference to a LoggingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LoggingConfiguration resource.'''
         return typing.cast("LoggingConfigurationReference", jsii.get(self, "loggingConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -228,18 +204,12 @@ class IRegexPatternSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RegexPatternSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RegexPatternSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="regexPatternSetRef")
     def regex_pattern_set_ref(self) -> "RegexPatternSetReference":
-        '''(experimental) A reference to a RegexPatternSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RegexPatternSet resource.'''
         ...
 
 
@@ -247,20 +217,14 @@ class _IRegexPatternSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RegexPatternSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RegexPatternSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wafv2.IRegexPatternSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="regexPatternSetRef")
     def regex_pattern_set_ref(self) -> "RegexPatternSetReference":
-        '''(experimental) A reference to a RegexPatternSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RegexPatternSet resource.'''
         return typing.cast("RegexPatternSetReference", jsii.get(self, "regexPatternSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -273,18 +237,12 @@ class IRuleGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RuleGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RuleGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="ruleGroupRef")
     def rule_group_ref(self) -> "RuleGroupReference":
-        '''(experimental) A reference to a RuleGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RuleGroup resource.'''
         ...
 
 
@@ -292,20 +250,14 @@ class _IRuleGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RuleGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RuleGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wafv2.IRuleGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="ruleGroupRef")
     def rule_group_ref(self) -> "RuleGroupReference":
-        '''(experimental) A reference to a RuleGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RuleGroup resource.'''
         return typing.cast("RuleGroupReference", jsii.get(self, "ruleGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -318,18 +270,12 @@ class IWebACLAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebACLAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebACLAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="webAclAssociationRef")
     def web_acl_association_ref(self) -> "WebACLAssociationReference":
-        '''(experimental) A reference to a WebACLAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebACLAssociation resource.'''
         ...
 
 
@@ -337,20 +283,14 @@ class _IWebACLAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebACLAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebACLAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wafv2.IWebACLAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="webAclAssociationRef")
     def web_acl_association_ref(self) -> "WebACLAssociationReference":
-        '''(experimental) A reference to a WebACLAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebACLAssociation resource.'''
         return typing.cast("WebACLAssociationReference", jsii.get(self, "webAclAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -363,18 +303,12 @@ class IWebACLRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebACL.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebACL.'''
 
     @builtins.property
     @jsii.member(jsii_name="webAclRef")
     def web_acl_ref(self) -> "WebACLReference":
-        '''(experimental) A reference to a WebACL resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebACL resource.'''
         ...
 
 
@@ -382,20 +316,14 @@ class _IWebACLRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebACL.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebACL.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wafv2.IWebACLRef"
 
     @builtins.property
     @jsii.member(jsii_name="webAclRef")
     def web_acl_ref(self) -> "WebACLReference":
-        '''(experimental) A reference to a WebACL resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebACL resource.'''
         return typing.cast("WebACLReference", jsii.get(self, "webAclRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

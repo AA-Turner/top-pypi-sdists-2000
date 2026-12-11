@@ -95,18 +95,12 @@ class ICallAnalyticsCategoryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CallAnalyticsCategory.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CallAnalyticsCategory.'''
 
     @builtins.property
     @jsii.member(jsii_name="callAnalyticsCategoryRef")
     def call_analytics_category_ref(self) -> "CallAnalyticsCategoryReference":
-        '''(experimental) A reference to a CallAnalyticsCategory resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CallAnalyticsCategory resource.'''
         ...
 
 
@@ -114,20 +108,14 @@ class _ICallAnalyticsCategoryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CallAnalyticsCategory.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CallAnalyticsCategory.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_transcribe.ICallAnalyticsCategoryRef"
 
     @builtins.property
     @jsii.member(jsii_name="callAnalyticsCategoryRef")
     def call_analytics_category_ref(self) -> "CallAnalyticsCategoryReference":
-        '''(experimental) A reference to a CallAnalyticsCategory resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CallAnalyticsCategory resource.'''
         return typing.cast("CallAnalyticsCategoryReference", jsii.get(self, "callAnalyticsCategoryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -142,18 +130,12 @@ class IMedicalVocabularyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MedicalVocabulary.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MedicalVocabulary.'''
 
     @builtins.property
     @jsii.member(jsii_name="medicalVocabularyRef")
     def medical_vocabulary_ref(self) -> "MedicalVocabularyReference":
-        '''(experimental) A reference to a MedicalVocabulary resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MedicalVocabulary resource.'''
         ...
 
 
@@ -161,20 +143,14 @@ class _IMedicalVocabularyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MedicalVocabulary.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MedicalVocabulary.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_transcribe.IMedicalVocabularyRef"
 
     @builtins.property
     @jsii.member(jsii_name="medicalVocabularyRef")
     def medical_vocabulary_ref(self) -> "MedicalVocabularyReference":
-        '''(experimental) A reference to a MedicalVocabulary resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MedicalVocabulary resource.'''
         return typing.cast("MedicalVocabularyReference", jsii.get(self, "medicalVocabularyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +163,12 @@ class IVocabularyFilterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VocabularyFilter.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VocabularyFilter.'''
 
     @builtins.property
     @jsii.member(jsii_name="vocabularyFilterRef")
     def vocabulary_filter_ref(self) -> "VocabularyFilterReference":
-        '''(experimental) A reference to a VocabularyFilter resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VocabularyFilter resource.'''
         ...
 
 
@@ -206,20 +176,14 @@ class _IVocabularyFilterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VocabularyFilter.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VocabularyFilter.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_transcribe.IVocabularyFilterRef"
 
     @builtins.property
     @jsii.member(jsii_name="vocabularyFilterRef")
     def vocabulary_filter_ref(self) -> "VocabularyFilterReference":
-        '''(experimental) A reference to a VocabularyFilter resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VocabularyFilter resource.'''
         return typing.cast("VocabularyFilterReference", jsii.get(self, "vocabularyFilterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -232,18 +196,12 @@ class IVocabularyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Vocabulary.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Vocabulary.'''
 
     @builtins.property
     @jsii.member(jsii_name="vocabularyRef")
     def vocabulary_ref(self) -> "VocabularyReference":
-        '''(experimental) A reference to a Vocabulary resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Vocabulary resource.'''
         ...
 
 
@@ -251,20 +209,14 @@ class _IVocabularyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Vocabulary.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Vocabulary.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_transcribe.IVocabularyRef"
 
     @builtins.property
     @jsii.member(jsii_name="vocabularyRef")
     def vocabulary_ref(self) -> "VocabularyReference":
-        '''(experimental) A reference to a Vocabulary resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Vocabulary resource.'''
         return typing.cast("VocabularyReference", jsii.get(self, "vocabularyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

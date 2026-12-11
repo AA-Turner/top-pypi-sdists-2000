@@ -142,18 +142,12 @@ class IDatasetGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DatasetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DatasetGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="datasetGroupRef")
     def dataset_group_ref(self) -> "DatasetGroupReference":
-        '''(experimental) A reference to a DatasetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DatasetGroup resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IDatasetGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DatasetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DatasetGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_forecast.IDatasetGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="datasetGroupRef")
     def dataset_group_ref(self) -> "DatasetGroupReference":
-        '''(experimental) A reference to a DatasetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DatasetGroup resource.'''
         return typing.cast("DatasetGroupReference", jsii.get(self, "datasetGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IDatasetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dataset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dataset.'''
 
     @builtins.property
     @jsii.member(jsii_name="datasetRef")
     def dataset_ref(self) -> "DatasetReference":
-        '''(experimental) A reference to a Dataset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dataset resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IDatasetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dataset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dataset.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_forecast.IDatasetRef"
 
     @builtins.property
     @jsii.member(jsii_name="datasetRef")
     def dataset_ref(self) -> "DatasetReference":
-        '''(experimental) A reference to a Dataset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dataset resource.'''
         return typing.cast("DatasetReference", jsii.get(self, "datasetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

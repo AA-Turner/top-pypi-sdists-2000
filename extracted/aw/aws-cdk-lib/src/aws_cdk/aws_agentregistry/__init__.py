@@ -77,6 +77,355 @@ else:
     _constructs_77d1e7e8 = _LazyImport("constructs")
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_agentregistry_506fb521.IPublisherRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnPublisher(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_agentregistry.CfnPublisher",
+):
+    '''Definition of AWS::AgentRegistry::Publisher Resource Type.
+
+    A Publisher is a domain that an AWS account proves ownership of. While creation is in progress, retrieve the DNS challenge through the Agent Registry ListPublishers and GetPublisher APIs. The resource reaches CREATE_COMPLETE after the domain is verified and the Publisher status is ACTIVE.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-agentregistry-publisher.html
+    :cloudformationResource: AWS::AgentRegistry::Publisher
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_agentregistry as agentregistry
+        
+        cfn_publisher = agentregistry.CfnPublisher(self, "MyCfnPublisher",
+            value=agentregistry.CfnPublisher.IdentifierProperty(
+                domain="domain"
+            ),
+        
+            # the properties below are optional
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnPublisher.IdentifierProperty", typing.Dict[builtins.str, typing.Any]]],
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::AgentRegistry::Publisher``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param value: The identifier value. Exactly one member is set.
+        :param tags: Tags to assign to the Publisher.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1e95542546d22b092e3d9739a0684ceb438750bdd87e0620224d93c525910b28)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnPublisherProps(value=value, tags=tags)
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForPublisher")
+    @builtins.classmethod
+    def arn_for_publisher(
+        cls,
+        resource: "_aws_agentregistry_506fb521.IPublisherRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8a3490b278f7c626f2126c5bcf81629e9e43f60c051bba36d8511098c1586016)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForPublisher", [resource]))
+
+    @jsii.member(jsii_name="isCfnPublisher")
+    @builtins.classmethod
+    def is_cfn_publisher(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnPublisher.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__748b75f41a6877e48ef3ebf506ecb4ff80d4cb87d7a704a9f58a9b2db8eae23d)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnPublisher", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c6ccc769d9bbdef92a2d6c25bcd2cee159c2033115ff4fab3a9ca497aa06f225)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__57b05e2a31e8b44e5ab7477307f0e67cd583cabcf55408b55bc5fbf3f0788ee3)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrCreatedAt")
+    def attr_created_at(self) -> builtins.str:
+        '''The timestamp when the Publisher was created.
+
+        :cloudformationAttribute: CreatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrPublisherArn")
+    def attr_publisher_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the Publisher.
+
+        The Publisher is a global resource, so the ARN has no Region.
+
+        :cloudformationAttribute: PublisherArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrPublisherArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStatus")
+    def attr_status(self) -> builtins.str:
+        '''The verification status of the Publisher.
+
+        :cloudformationAttribute: Status
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUpdatedAt")
+    def attr_updated_at(self) -> builtins.str:
+        '''The timestamp when the Publisher was last updated.
+
+        :cloudformationAttribute: UpdatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="publisherRef")
+    def publisher_ref(self) -> "_aws_agentregistry_506fb521.PublisherReference":
+        '''A reference to a Publisher resource.'''
+        return typing.cast("_aws_agentregistry_506fb521.PublisherReference", jsii.get(self, "publisherRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="value")
+    def value(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublisher.IdentifierProperty"]:
+        '''The identifier value.'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublisher.IdentifierProperty"], jsii.get(self, "value"))
+
+    @value.setter
+    def value(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublisher.IdentifierProperty"],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__31c6cf32330982783a17bbe0d5960aa19b4ee7962330cb677e6ac7746dd2cebf)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "value", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''Tags to assign to the Publisher.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7ddcc92d10001b7619c1769ef2bb2b94d53618f789e59cf4ec71ad804e7b353e)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_agentregistry.CfnPublisher.IdentifierProperty",
+        jsii_struct_bases=[],
+        name_mapping={"domain": "domain"},
+    )
+    class IdentifierProperty:
+        def __init__(self, *, domain: builtins.str) -> None:
+            '''The identifier value.
+
+            Exactly one member is set.
+
+            :param domain: The fully qualified domain name (RFC 1035/1123) with at least two labels, in lowercase. The service stores domain names in lowercase, so specify the value in lowercase to avoid drift.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-publisher-identifier.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_agentregistry as agentregistry
+                
+                identifier_property = agentregistry.CfnPublisher.IdentifierProperty(
+                    domain="domain"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__c78d7074d04269031d3bc62360dab0ffc610fe286f7e1106160fb3ff50a56fd7)
+                check_type(argname="argument domain", value=domain, expected_type=type_hints["domain"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "domain": domain,
+            }
+
+        @builtins.property
+        def domain(self) -> builtins.str:
+            '''The fully qualified domain name (RFC 1035/1123) with at least two labels, in lowercase.
+
+            The service stores domain names in lowercase, so specify the value in lowercase to avoid drift.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-publisher-identifier.html#cfn-agentregistry-publisher-identifier-domain
+            '''
+            result = self._values.get("domain")
+            assert result is not None, "Required property 'domain' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "IdentifierProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_agentregistry.CfnPublisherProps",
+    jsii_struct_bases=[],
+    name_mapping={"value": "value", "tags": "tags"},
+)
+class CfnPublisherProps:
+    def __init__(
+        self,
+        *,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnPublisher.IdentifierProperty", typing.Dict[builtins.str, typing.Any]]],
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnPublisher``.
+
+        :param value: The identifier value. Exactly one member is set.
+        :param tags: Tags to assign to the Publisher.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-agentregistry-publisher.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_agentregistry as agentregistry
+            
+            cfn_publisher_props = agentregistry.CfnPublisherProps(
+                value=agentregistry.CfnPublisher.IdentifierProperty(
+                    domain="domain"
+                ),
+            
+                # the properties below are optional
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__01c163aa8ca6abfac74dfbb727a64b38c9734989c7a0d5b97a5687617d338f58)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "value": value,
+        }
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def value(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublisher.IdentifierProperty"]:
+        '''The identifier value.
+
+        Exactly one member is set.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-agentregistry-publisher.html#cfn-agentregistry-publisher-value
+        '''
+        result = self._values.get("value")
+        assert result is not None, "Required property 'value' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublisher.IdentifierProperty"], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''Tags to assign to the Publisher.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-agentregistry-publisher.html#cfn-agentregistry-publisher-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnPublisherProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_agentregistry_506fb521.IRegistryRef, _aws_cdk_0cae9daa.ITaggableV2)
 class CfnRegistry(
     _aws_cdk_0cae9daa.CfnResource,
@@ -1622,8 +1971,44 @@ class CfnRegistryRecord(
                             data_schema_version="dataSchemaVersion",
                             source=agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
                                 from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
-                                    url="url"
+                                    url="url",
+        
+                                    # the properties below are optional
+                                    credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                                        credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                            iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                                region="region",
+                                                role_arn="roleArn",
+                                                service="service"
+                                            )
+                                        ),
+                                        credential_provider_type="credentialProviderType"
+                                    )]
                                 )
+                            )
+                        ),
+                        skill_package=agentregistry.CfnRegistryRecord.AgentSkillsPackageDescriptorProperty(
+                            source=agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
+                                from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
+                                    url="url",
+        
+                                    # the properties below are optional
+                                    credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                                        credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                            iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                                region="region",
+                                                role_arn="roleArn",
+                                                service="service"
+                                            )
+                                        ),
+                                        credential_provider_type="credentialProviderType"
+                                    )]
+                                )
+                            )
+                        ),
+                        source_configuration=agentregistry.CfnRegistryRecord.AgentSkillsSourceConfigurationProperty(
+                            s3=agentregistry.CfnRegistryRecord.S3SourceConfigurationProperty(
+                                bucket_owner_account_id="bucketOwnerAccountId"
                             )
                         )
                     ),
@@ -1792,6 +2177,15 @@ class CfnRegistryRecord(
         return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrArtifact")
+    def attr_artifact(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The skill package that the registry stores for the record.
+
+        :cloudformationAttribute: Artifact
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrArtifact"))
+
+    @builtins.property
     @jsii.member(jsii_name="attrCreatedAt")
     def attr_created_at(self) -> builtins.str:
         '''The timestamp when the registry record was created.
@@ -1841,9 +2235,20 @@ class CfnRegistryRecord(
     def attr_status(self) -> builtins.str:
         '''The lifecycle status of the registry record.
 
+        CREATE_PENDING_AUTH and UPDATE_PENDING_AUTH mean that the record waits for a user to authorize access to a GitHub source. CloudFormation doesn't support GitHub sources, so a create or update that reaches one of these states fails.
+
         :cloudformationAttribute: Status
         '''
         return typing.cast(builtins.str, jsii.get(self, "attrStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrSynchronizedSource")
+    def attr_synchronized_source(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The source that the registry last synchronized the record's skill content from.
+
+        :cloudformationAttribute: SynchronizedSource
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrSynchronizedSource"))
 
     @builtins.property
     @jsii.member(jsii_name="attrUpdatedAt")
@@ -2188,17 +2593,25 @@ class CfnRegistryRecord(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_agentregistry.CfnRegistryRecord.AgentSkillsAdditionalDataProperty",
         jsii_struct_bases=[],
-        name_mapping={"skill_md": "skillMd"},
+        name_mapping={
+            "skill_md": "skillMd",
+            "skill_package": "skillPackage",
+            "source_configuration": "sourceConfiguration",
+        },
     )
     class AgentSkillsAdditionalDataProperty:
         def __init__(
             self,
             *,
             skill_md: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRegistryRecord.AgentSkillsMdDescriptorProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            skill_package: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRegistryRecord.AgentSkillsPackageDescriptorProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            source_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRegistryRecord.AgentSkillsSourceConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''Additional data associated with an agent skills definition descriptor.
 
             :param skill_md: Markdown-format descriptor containing an agent skills document.
+            :param skill_package: The skill package descriptor. It names the source that the registry synchronizes a skill package (a ZIP archive that follows the Agent Skills specification) from. The registry validates the package, stores it, and sets SkillMd Data from the package's SKILL.md.
+            :param source_configuration: The provider-specific settings of a skill source. Specify the member that matches the source's provider, such as S3 for an Amazon S3 source.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-agentskillsadditionaldata.html
             :exampleMetadata: fixture=_generated
@@ -2215,8 +2628,44 @@ class CfnRegistryRecord(
                         data_schema_version="dataSchemaVersion",
                         source=agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
                             from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
-                                url="url"
+                                url="url",
+                
+                                # the properties below are optional
+                                credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                                    credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                        iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                            region="region",
+                                            role_arn="roleArn",
+                                            service="service"
+                                        )
+                                    ),
+                                    credential_provider_type="credentialProviderType"
+                                )]
                             )
+                        )
+                    ),
+                    skill_package=agentregistry.CfnRegistryRecord.AgentSkillsPackageDescriptorProperty(
+                        source=agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
+                            from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
+                                url="url",
+                
+                                # the properties below are optional
+                                credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                                    credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                        iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                            region="region",
+                                            role_arn="roleArn",
+                                            service="service"
+                                        )
+                                    ),
+                                    credential_provider_type="credentialProviderType"
+                                )]
+                            )
+                        )
+                    ),
+                    source_configuration=agentregistry.CfnRegistryRecord.AgentSkillsSourceConfigurationProperty(
+                        s3=agentregistry.CfnRegistryRecord.S3SourceConfigurationProperty(
+                            bucket_owner_account_id="bucketOwnerAccountId"
                         )
                     )
                 )
@@ -2224,9 +2673,15 @@ class CfnRegistryRecord(
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__6c5606d1e396f4b94e586f5e54c97f90c7d135dc36043fbf5824a249d6a5edbc)
                 check_type(argname="argument skill_md", value=skill_md, expected_type=type_hints["skill_md"])
+                check_type(argname="argument skill_package", value=skill_package, expected_type=type_hints["skill_package"])
+                check_type(argname="argument source_configuration", value=source_configuration, expected_type=type_hints["source_configuration"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
             if skill_md is not None:
                 self._values["skill_md"] = skill_md
+            if skill_package is not None:
+                self._values["skill_package"] = skill_package
+            if source_configuration is not None:
+                self._values["source_configuration"] = source_configuration
 
         @builtins.property
         def skill_md(
@@ -2238,6 +2693,32 @@ class CfnRegistryRecord(
             '''
             result = self._values.get("skill_md")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.AgentSkillsMdDescriptorProperty"]], result)
+
+        @builtins.property
+        def skill_package(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.AgentSkillsPackageDescriptorProperty"]]:
+            '''The skill package descriptor.
+
+            It names the source that the registry synchronizes a skill package (a ZIP archive that follows the Agent Skills specification) from. The registry validates the package, stores it, and sets SkillMd Data from the package's SKILL.md.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-agentskillsadditionaldata.html#cfn-agentregistry-registryrecord-agentskillsadditionaldata-skillpackage
+            '''
+            result = self._values.get("skill_package")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.AgentSkillsPackageDescriptorProperty"]], result)
+
+        @builtins.property
+        def source_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.AgentSkillsSourceConfigurationProperty"]]:
+            '''The provider-specific settings of a skill source.
+
+            Specify the member that matches the source's provider, such as S3 for an Amazon S3 source.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-agentskillsadditionaldata.html#cfn-agentregistry-registryrecord-agentskillsadditionaldata-sourceconfiguration
+            '''
+            result = self._values.get("source_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.AgentSkillsSourceConfigurationProperty"]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -2289,8 +2770,44 @@ class CfnRegistryRecord(
                             data_schema_version="dataSchemaVersion",
                             source=agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
                                 from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
-                                    url="url"
+                                    url="url",
+                
+                                    # the properties below are optional
+                                    credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                                        credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                            iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                                region="region",
+                                                role_arn="roleArn",
+                                                service="service"
+                                            )
+                                        ),
+                                        credential_provider_type="credentialProviderType"
+                                    )]
                                 )
+                            )
+                        ),
+                        skill_package=agentregistry.CfnRegistryRecord.AgentSkillsPackageDescriptorProperty(
+                            source=agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
+                                from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
+                                    url="url",
+                
+                                    # the properties below are optional
+                                    credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                                        credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                            iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                                region="region",
+                                                role_arn="roleArn",
+                                                service="service"
+                                            )
+                                        ),
+                                        credential_provider_type="credentialProviderType"
+                                    )]
+                                )
+                            )
+                        ),
+                        source_configuration=agentregistry.CfnRegistryRecord.AgentSkillsSourceConfigurationProperty(
+                            s3=agentregistry.CfnRegistryRecord.S3SourceConfigurationProperty(
+                                bucket_owner_account_id="bucketOwnerAccountId"
                             )
                         )
                     ),
@@ -2372,7 +2889,7 @@ class CfnRegistryRecord(
 
             :param data: Descriptor payload data.
             :param data_schema_version: Version of the descriptor type schema.
-            :param source: Source configuration for a SkillMd document. Unlike MCP/A2A sources, SkillMd does not support credential providers.
+            :param source: The source that the registry synchronizes agent skills content from: a SKILL.md document in SkillMd.Source, or a skill package in SkillPackage.Source.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-agentskillsmddescriptor.html
             :exampleMetadata: fixture=_generated
@@ -2388,7 +2905,19 @@ class CfnRegistryRecord(
                     data_schema_version="dataSchemaVersion",
                     source=agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
                         from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
-                            url="url"
+                            url="url",
+                
+                            # the properties below are optional
+                            credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                                credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                    iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                        region="region",
+                                        role_arn="roleArn",
+                                        service="service"
+                                    )
+                                ),
+                                credential_provider_type="credentialProviderType"
+                            )]
                         )
                     )
                 )
@@ -2428,9 +2957,7 @@ class CfnRegistryRecord(
         def source(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.SkillMdSourceProperty"]]:
-            '''Source configuration for a SkillMd document.
-
-            Unlike MCP/A2A sources, SkillMd does not support credential providers.
+            '''The source that the registry synchronizes agent skills content from: a SKILL.md document in SkillMd.Source, or a skill package in SkillPackage.Source.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-agentskillsmddescriptor.html#cfn-agentregistry-registryrecord-agentskillsmddescriptor-source
             '''
@@ -2445,6 +2972,143 @@ class CfnRegistryRecord(
 
         def __repr__(self) -> str:
             return "AgentSkillsMdDescriptorProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_agentregistry.CfnRegistryRecord.AgentSkillsPackageDescriptorProperty",
+        jsii_struct_bases=[],
+        name_mapping={"source": "source"},
+    )
+    class AgentSkillsPackageDescriptorProperty:
+        def __init__(
+            self,
+            *,
+            source: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRegistryRecord.SkillMdSourceProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''The skill package descriptor.
+
+            It names the source that the registry synchronizes a skill package (a ZIP archive that follows the Agent Skills specification) from. The registry validates the package, stores it, and sets SkillMd Data from the package's SKILL.md.
+
+            :param source: The source that the registry synchronizes agent skills content from: a SKILL.md document in SkillMd.Source, or a skill package in SkillPackage.Source.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-agentskillspackagedescriptor.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_agentregistry as agentregistry
+                
+                agent_skills_package_descriptor_property = agentregistry.CfnRegistryRecord.AgentSkillsPackageDescriptorProperty(
+                    source=agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
+                        from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
+                            url="url",
+                
+                            # the properties below are optional
+                            credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                                credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                    iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                        region="region",
+                                        role_arn="roleArn",
+                                        service="service"
+                                    )
+                                ),
+                                credential_provider_type="credentialProviderType"
+                            )]
+                        )
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__666f44d8ddc8e6ea1468ca73bb54bc908b36e70dd3ebae3d3c3849af2e8d48ed)
+                check_type(argname="argument source", value=source, expected_type=type_hints["source"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if source is not None:
+                self._values["source"] = source
+
+        @builtins.property
+        def source(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.SkillMdSourceProperty"]]:
+            '''The source that the registry synchronizes agent skills content from: a SKILL.md document in SkillMd.Source, or a skill package in SkillPackage.Source.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-agentskillspackagedescriptor.html#cfn-agentregistry-registryrecord-agentskillspackagedescriptor-source
+            '''
+            result = self._values.get("source")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.SkillMdSourceProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AgentSkillsPackageDescriptorProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_agentregistry.CfnRegistryRecord.AgentSkillsSourceConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"s3": "s3"},
+    )
+    class AgentSkillsSourceConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            s3: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRegistryRecord.S3SourceConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+        ) -> None:
+            '''The provider-specific settings of a skill source.
+
+            Specify the member that matches the source's provider, such as S3 for an Amazon S3 source.
+
+            :param s3: The settings of a skill source that the registry reads from Amazon S3.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-agentskillssourceconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_agentregistry as agentregistry
+                
+                agent_skills_source_configuration_property = agentregistry.CfnRegistryRecord.AgentSkillsSourceConfigurationProperty(
+                    s3=agentregistry.CfnRegistryRecord.S3SourceConfigurationProperty(
+                        bucket_owner_account_id="bucketOwnerAccountId"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__b0b496002c29d35207981c3558283f71951550461abc2375880f171c5a67c163)
+                check_type(argname="argument s3", value=s3, expected_type=type_hints["s3"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "s3": s3,
+            }
+
+        @builtins.property
+        def s3(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.S3SourceConfigurationProperty"]:
+            '''The settings of a skill source that the registry reads from Amazon S3.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-agentskillssourceconfiguration.html#cfn-agentregistry-registryrecord-agentskillssourceconfiguration-s3
+            '''
+            result = self._values.get("s3")
+            assert result is not None, "Required property 's3' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.S3SourceConfigurationProperty"], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AgentSkillsSourceConfigurationProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -2759,8 +3423,44 @@ class CfnRegistryRecord(
                                 data_schema_version="dataSchemaVersion",
                                 source=agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
                                     from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
-                                        url="url"
+                                        url="url",
+                
+                                        # the properties below are optional
+                                        credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                                            credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                                iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                                    region="region",
+                                                    role_arn="roleArn",
+                                                    service="service"
+                                                )
+                                            ),
+                                            credential_provider_type="credentialProviderType"
+                                        )]
                                     )
+                                )
+                            ),
+                            skill_package=agentregistry.CfnRegistryRecord.AgentSkillsPackageDescriptorProperty(
+                                source=agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
+                                    from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
+                                        url="url",
+                
+                                        # the properties below are optional
+                                        credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                                            credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                                iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                                    region="region",
+                                                    role_arn="roleArn",
+                                                    service="service"
+                                                )
+                                            ),
+                                            credential_provider_type="credentialProviderType"
+                                        )]
+                                    )
+                                )
+                            ),
+                            source_configuration=agentregistry.CfnRegistryRecord.AgentSkillsSourceConfigurationProperty(
+                                s3=agentregistry.CfnRegistryRecord.S3SourceConfigurationProperty(
+                                    bucket_owner_account_id="bucketOwnerAccountId"
                                 )
                             )
                         ),
@@ -3262,6 +3962,57 @@ class CfnRegistryRecord(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_agentregistry.CfnRegistryRecord.RegistryRecordArtifactProperty",
+        jsii_struct_bases=[],
+        name_mapping={"sha256": "sha256"},
+    )
+    class RegistryRecordArtifactProperty:
+        def __init__(self, *, sha256: typing.Optional[builtins.str] = None) -> None:
+            '''The skill package that the registry stores for the record.
+
+            :param sha256: The SHA-256 checksum of the skill package, as 64 lowercase hexadecimal characters.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-registryrecordartifact.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_agentregistry as agentregistry
+                
+                registry_record_artifact_property = agentregistry.CfnRegistryRecord.RegistryRecordArtifactProperty(
+                    sha256="sha256"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__76a5da13b2ec56885d0a7b5765b5343363951ddf0b20dffec2468e774c2d176b)
+                check_type(argname="argument sha256", value=sha256, expected_type=type_hints["sha256"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if sha256 is not None:
+                self._values["sha256"] = sha256
+
+        @builtins.property
+        def sha256(self) -> typing.Optional[builtins.str]:
+            '''The SHA-256 checksum of the skill package, as 64 lowercase hexadecimal characters.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-registryrecordartifact.html#cfn-agentregistry-registryrecord-registryrecordartifact-sha256
+            '''
+            result = self._values.get("sha256")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "RegistryRecordArtifactProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_agentregistry.CfnRegistryRecord.RegistryRecordCredentialProviderConfigurationProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -3643,17 +4394,247 @@ class CfnRegistryRecord(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_agentregistry.CfnRegistryRecord.RegistryRecordSynchronizedSourceProperty",
+        jsii_struct_bases=[],
+        name_mapping={"s3": "s3"},
+    )
+    class RegistryRecordSynchronizedSourceProperty:
+        def __init__(
+            self,
+            *,
+            s3: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRegistryRecord.S3SynchronizedSourceProperty", typing.Dict[builtins.str, typing.Any]]],
+        ) -> None:
+            '''The source that the registry last synchronized the record's skill content from.
+
+            :param s3: An Amazon S3 source that the registry synchronized the skill content from, and the object version that it read. At most one of VersionId and ETag is set.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-registryrecordsynchronizedsource.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_agentregistry as agentregistry
+                
+                registry_record_synchronized_source_property = agentregistry.CfnRegistryRecord.RegistryRecordSynchronizedSourceProperty(
+                    s3=agentregistry.CfnRegistryRecord.S3SynchronizedSourceProperty(
+                        synchronized_at="synchronizedAt",
+                
+                        # the properties below are optional
+                        e_tag="eTag",
+                        version_id="versionId"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__e5c3370299e32bd3258caac14eb58f8e6abf7280b88bd3459280a9dfb5cb485f)
+                check_type(argname="argument s3", value=s3, expected_type=type_hints["s3"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "s3": s3,
+            }
+
+        @builtins.property
+        def s3(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.S3SynchronizedSourceProperty"]:
+            '''An Amazon S3 source that the registry synchronized the skill content from, and the object version that it read.
+
+            At most one of VersionId and ETag is set.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-registryrecordsynchronizedsource.html#cfn-agentregistry-registryrecord-registryrecordsynchronizedsource-s3
+            '''
+            result = self._values.get("s3")
+            assert result is not None, "Required property 's3' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.S3SynchronizedSourceProperty"], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "RegistryRecordSynchronizedSourceProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_agentregistry.CfnRegistryRecord.S3SourceConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"bucket_owner_account_id": "bucketOwnerAccountId"},
+    )
+    class S3SourceConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            bucket_owner_account_id: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The settings of a skill source that the registry reads from Amazon S3.
+
+            :param bucket_owner_account_id: The ID of the AWS account that owns the source bucket. The registry checks that the bucket belongs to this account each time it reads the source. If you omit it for a source that uses an IAM role, the registry expects the bucket in the role's account. A source without a credential provider, which the registry reads as a public object, requires it.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-s3sourceconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_agentregistry as agentregistry
+                
+                s3_source_configuration_property = agentregistry.CfnRegistryRecord.S3SourceConfigurationProperty(
+                    bucket_owner_account_id="bucketOwnerAccountId"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__cb3489cf912f0a6fabeb2234d58a56801b948610fc9c234b0e579ce10e03fb64)
+                check_type(argname="argument bucket_owner_account_id", value=bucket_owner_account_id, expected_type=type_hints["bucket_owner_account_id"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if bucket_owner_account_id is not None:
+                self._values["bucket_owner_account_id"] = bucket_owner_account_id
+
+        @builtins.property
+        def bucket_owner_account_id(self) -> typing.Optional[builtins.str]:
+            '''The ID of the AWS account that owns the source bucket.
+
+            The registry checks that the bucket belongs to this account each time it reads the source. If you omit it for a source that uses an IAM role, the registry expects the bucket in the role's account. A source without a credential provider, which the registry reads as a public object, requires it.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-s3sourceconfiguration.html#cfn-agentregistry-registryrecord-s3sourceconfiguration-bucketowneraccountid
+            '''
+            result = self._values.get("bucket_owner_account_id")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "S3SourceConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_agentregistry.CfnRegistryRecord.S3SynchronizedSourceProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "synchronized_at": "synchronizedAt",
+            "e_tag": "eTag",
+            "version_id": "versionId",
+        },
+    )
+    class S3SynchronizedSourceProperty:
+        def __init__(
+            self,
+            *,
+            synchronized_at: builtins.str,
+            e_tag: typing.Optional[builtins.str] = None,
+            version_id: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''An Amazon S3 source that the registry synchronized the skill content from, and the object version that it read.
+
+            At most one of VersionId and ETag is set.
+
+            :param synchronized_at: The timestamp when the registry read the source.
+            :param e_tag: The entity tag (ETag) of the object that the registry read, without quotes, when the object has no version ID. Not recorded for a SKILL.md source on a registry that is encrypted with a customer managed key.
+            :param version_id: The version ID of the object that the registry read. Absent when the bucket isn't versioned.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-s3synchronizedsource.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_agentregistry as agentregistry
+                
+                s3_synchronized_source_property = agentregistry.CfnRegistryRecord.S3SynchronizedSourceProperty(
+                    synchronized_at="synchronizedAt",
+                
+                    # the properties below are optional
+                    e_tag="eTag",
+                    version_id="versionId"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__b4297653c11ac3f10ad69124f448daa881a88877fa3fb31b9d9214bed07d6922)
+                check_type(argname="argument synchronized_at", value=synchronized_at, expected_type=type_hints["synchronized_at"])
+                check_type(argname="argument e_tag", value=e_tag, expected_type=type_hints["e_tag"])
+                check_type(argname="argument version_id", value=version_id, expected_type=type_hints["version_id"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "synchronized_at": synchronized_at,
+            }
+            if e_tag is not None:
+                self._values["e_tag"] = e_tag
+            if version_id is not None:
+                self._values["version_id"] = version_id
+
+        @builtins.property
+        def synchronized_at(self) -> builtins.str:
+            '''The timestamp when the registry read the source.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-s3synchronizedsource.html#cfn-agentregistry-registryrecord-s3synchronizedsource-synchronizedat
+            '''
+            result = self._values.get("synchronized_at")
+            assert result is not None, "Required property 'synchronized_at' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def e_tag(self) -> typing.Optional[builtins.str]:
+            '''The entity tag (ETag) of the object that the registry read, without quotes, when the object has no version ID.
+
+            Not recorded for a SKILL.md source on a registry that is encrypted with a customer managed key.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-s3synchronizedsource.html#cfn-agentregistry-registryrecord-s3synchronizedsource-etag
+            '''
+            result = self._values.get("e_tag")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def version_id(self) -> typing.Optional[builtins.str]:
+            '''The version ID of the object that the registry read.
+
+            Absent when the bucket isn't versioned.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-s3synchronizedsource.html#cfn-agentregistry-registryrecord-s3synchronizedsource-versionid
+            '''
+            result = self._values.get("version_id")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "S3SynchronizedSourceProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty",
         jsii_struct_bases=[],
-        name_mapping={"url": "url"},
+        name_mapping={
+            "url": "url",
+            "credential_provider_configurations": "credentialProviderConfigurations",
+        },
     )
     class SkillMdSourceFromUrlProperty:
-        def __init__(self, *, url: builtins.str) -> None:
-            '''URL-based source for SkillMd content (sync is skipped;
+        def __init__(
+            self,
+            *,
+            url: builtins.str,
+            credential_provider_configurations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        ) -> None:
+            '''URL-based source of agent skills content.
 
-            content is provided inline via Data).
+            With an s3:// URL, the registry reads the Amazon S3 object when the record is created, and again whenever the URL, the credential provider or the bucket owner changes. Each read replaces the SKILL.md Data and sets the record's Name and Description from the name and description in the SKILL.md frontmatter, so set Name and Description to the same values and don't set SkillMd Data. An https:// URL is a reference URL that the registry doesn't synchronize from: where Amazon S3 skill synchronization is available, the registry accepts an https:// URL only on a record that already stores it, with the content provided inline in SkillMd Data.
 
-            :param url: URL source for the SkillMd document.
+            :param url: The URL of the source. For synchronization, specify an s3:/// URL that names one object in a bucket in the same AWS Region as the registry: a SKILL.md object for SkillMd, or a skill package ZIP object for SkillPackage.
+            :param credential_provider_configurations: The credential provider that the registry uses to read the source. For an Amazon S3 source, specify an IAM role in your account that the agent-registry.amazonaws.com service principal can assume and that can read the object. Omit it to read a public object, and set SourceConfiguration.S3.BucketOwnerAccountId instead.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-skillmdsourcefromurl.html
             :exampleMetadata: fixture=_generated
@@ -3665,25 +4646,55 @@ class CfnRegistryRecord(
                 from aws_cdk import aws_agentregistry as agentregistry
                 
                 skill_md_source_from_url_property = agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
-                    url="url"
+                    url="url",
+                
+                    # the properties below are optional
+                    credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                        credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                            iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                region="region",
+                                role_arn="roleArn",
+                                service="service"
+                            )
+                        ),
+                        credential_provider_type="credentialProviderType"
+                    )]
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__36100a2c70034e7269ce98469d7c7e1a48722fe1c424f841ea0238adc9fda700)
                 check_type(argname="argument url", value=url, expected_type=type_hints["url"])
+                check_type(argname="argument credential_provider_configurations", value=credential_provider_configurations, expected_type=type_hints["credential_provider_configurations"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "url": url,
             }
+            if credential_provider_configurations is not None:
+                self._values["credential_provider_configurations"] = credential_provider_configurations
 
         @builtins.property
         def url(self) -> builtins.str:
-            '''URL source for the SkillMd document.
+            '''The URL of the source.
+
+            For synchronization, specify an s3:/// URL that names one object in a bucket in the same AWS Region as the registry: a SKILL.md object for SkillMd, or a skill package ZIP object for SkillPackage.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-skillmdsourcefromurl.html#cfn-agentregistry-registryrecord-skillmdsourcefromurl-url
             '''
             result = self._values.get("url")
             assert result is not None, "Required property 'url' is missing"
             return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def credential_provider_configurations(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty"]]]]:
+            '''The credential provider that the registry uses to read the source.
+
+            For an Amazon S3 source, specify an IAM role in your account that the agent-registry.amazonaws.com service principal can assume and that can read the object. Omit it to read a public object, and set SourceConfiguration.S3.BucketOwnerAccountId instead.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-skillmdsourcefromurl.html#cfn-agentregistry-registryrecord-skillmdsourcefromurl-credentialproviderconfigurations
+            '''
+            result = self._values.get("credential_provider_configurations")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty"]]]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -3707,11 +4718,9 @@ class CfnRegistryRecord(
             *,
             from_url: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRegistryRecord.SkillMdSourceFromUrlProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
-            '''Source configuration for a SkillMd document.
+            '''The source that the registry synchronizes agent skills content from: a SKILL.md document in SkillMd.Source, or a skill package in SkillPackage.Source.
 
-            Unlike MCP/A2A sources, SkillMd does not support credential providers.
-
-            :param from_url: URL-based source for SkillMd content (sync is skipped; content is provided inline via Data).
+            :param from_url: URL-based source of agent skills content. With an s3:// URL, the registry reads the Amazon S3 object when the record is created, and again whenever the URL, the credential provider or the bucket owner changes. Each read replaces the SKILL.md Data and sets the record's Name and Description from the name and description in the SKILL.md frontmatter, so set Name and Description to the same values and don't set SkillMd Data. An https:// URL is a reference URL that the registry doesn't synchronize from: where Amazon S3 skill synchronization is available, the registry accepts an https:// URL only on a record that already stores it, with the content provided inline in SkillMd Data.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-skillmdsource.html
             :exampleMetadata: fixture=_generated
@@ -3724,7 +4733,19 @@ class CfnRegistryRecord(
                 
                 skill_md_source_property = agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
                     from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
-                        url="url"
+                        url="url",
+                
+                        # the properties below are optional
+                        credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                            credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                    region="region",
+                                    role_arn="roleArn",
+                                    service="service"
+                                )
+                            ),
+                            credential_provider_type="credentialProviderType"
+                        )]
                     )
                 )
             '''
@@ -3739,9 +4760,9 @@ class CfnRegistryRecord(
         def from_url(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.SkillMdSourceFromUrlProperty"]]:
-            '''URL-based source for SkillMd content (sync is skipped;
+            '''URL-based source of agent skills content.
 
-            content is provided inline via Data).
+            With an s3:// URL, the registry reads the Amazon S3 object when the record is created, and again whenever the URL, the credential provider or the bucket owner changes. Each read replaces the SKILL.md Data and sets the record's Name and Description from the name and description in the SKILL.md frontmatter, so set Name and Description to the same values and don't set SkillMd Data. An https:// URL is a reference URL that the registry doesn't synchronize from: where Amazon S3 skill synchronization is available, the registry accepts an https:// URL only on a record that already stores it, with the content provided inline in SkillMd Data.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-skillmdsource.html#cfn-agentregistry-registryrecord-skillmdsource-fromurl
             '''
@@ -3756,6 +4777,155 @@ class CfnRegistryRecord(
 
         def __repr__(self) -> str:
             return "SkillMdSourceProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "credential_provider": "credentialProvider",
+            "credential_provider_type": "credentialProviderType",
+        },
+    )
+    class SkillSourceCredentialProviderConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            credential_provider: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty", typing.Dict[builtins.str, typing.Any]]],
+            credential_provider_type: builtins.str,
+        ) -> None:
+            '''A credential provider configuration that the registry uses to read an agent skills source.
+
+            An Amazon S3 source takes an IAM role.
+
+            :param credential_provider: The credential provider details of an agent skills source. Specify IamCredentialProvider.
+            :param credential_provider_type: The type of the credential provider.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-skillsourcecredentialproviderconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_agentregistry as agentregistry
+                
+                skill_source_credential_provider_configuration_property = agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                    credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                        iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                            region="region",
+                            role_arn="roleArn",
+                            service="service"
+                        )
+                    ),
+                    credential_provider_type="credentialProviderType"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__176b1d16ebe3c24f44d5480c282def2bfc02a6af12e452531fc46c8ad4470818)
+                check_type(argname="argument credential_provider", value=credential_provider, expected_type=type_hints["credential_provider"])
+                check_type(argname="argument credential_provider_type", value=credential_provider_type, expected_type=type_hints["credential_provider_type"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "credential_provider": credential_provider,
+                "credential_provider_type": credential_provider_type,
+            }
+
+        @builtins.property
+        def credential_provider(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty"]:
+            '''The credential provider details of an agent skills source.
+
+            Specify IamCredentialProvider.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-skillsourcecredentialproviderconfiguration.html#cfn-agentregistry-registryrecord-skillsourcecredentialproviderconfiguration-credentialprovider
+            '''
+            result = self._values.get("credential_provider")
+            assert result is not None, "Required property 'credential_provider' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty"], result)
+
+        @builtins.property
+        def credential_provider_type(self) -> builtins.str:
+            '''The type of the credential provider.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-skillsourcecredentialproviderconfiguration.html#cfn-agentregistry-registryrecord-skillsourcecredentialproviderconfiguration-credentialprovidertype
+            '''
+            result = self._values.get("credential_provider_type")
+            assert result is not None, "Required property 'credential_provider_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SkillSourceCredentialProviderConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty",
+        jsii_struct_bases=[],
+        name_mapping={"iam_credential_provider": "iamCredentialProvider"},
+    )
+    class SkillSourceCredentialProviderUnionProperty:
+        def __init__(
+            self,
+            *,
+            iam_credential_provider: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''The credential provider details of an agent skills source.
+
+            Specify IamCredentialProvider.
+
+            :param iam_credential_provider: IAM credential provider configuration.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-skillsourcecredentialproviderunion.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_agentregistry as agentregistry
+                
+                skill_source_credential_provider_union_property = agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                    iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                        region="region",
+                        role_arn="roleArn",
+                        service="service"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__90d65820bf6bac3299f1f39c2f2c03eee828358d78958161138d0c97f91921d2)
+                check_type(argname="argument iam_credential_provider", value=iam_credential_provider, expected_type=type_hints["iam_credential_provider"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if iam_credential_provider is not None:
+                self._values["iam_credential_provider"] = iam_credential_provider
+
+        @builtins.property
+        def iam_credential_provider(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty"]]:
+            '''IAM credential provider configuration.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-agentregistry-registryrecord-skillsourcecredentialproviderunion.html#cfn-agentregistry-registryrecord-skillsourcecredentialproviderunion-iamcredentialprovider
+            '''
+            result = self._values.get("iam_credential_provider")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SkillSourceCredentialProviderUnionProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -3966,8 +5136,44 @@ class CfnRegistryRecordProps:
                                 data_schema_version="dataSchemaVersion",
                                 source=agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
                                     from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
-                                        url="url"
+                                        url="url",
+            
+                                        # the properties below are optional
+                                        credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                                            credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                                iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                                    region="region",
+                                                    role_arn="roleArn",
+                                                    service="service"
+                                                )
+                                            ),
+                                            credential_provider_type="credentialProviderType"
+                                        )]
                                     )
+                                )
+                            ),
+                            skill_package=agentregistry.CfnRegistryRecord.AgentSkillsPackageDescriptorProperty(
+                                source=agentregistry.CfnRegistryRecord.SkillMdSourceProperty(
+                                    from_url=agentregistry.CfnRegistryRecord.SkillMdSourceFromUrlProperty(
+                                        url="url",
+            
+                                        # the properties below are optional
+                                        credential_provider_configurations=[agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty(
+                                            credential_provider=agentregistry.CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty(
+                                                iam_credential_provider=agentregistry.CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty(
+                                                    region="region",
+                                                    role_arn="roleArn",
+                                                    service="service"
+                                                )
+                                            ),
+                                            credential_provider_type="credentialProviderType"
+                                        )]
+                                    )
+                                )
+                            ),
+                            source_configuration=agentregistry.CfnRegistryRecord.AgentSkillsSourceConfigurationProperty(
+                                s3=agentregistry.CfnRegistryRecord.S3SourceConfigurationProperty(
+                                    bucket_owner_account_id="bucketOwnerAccountId"
                                 )
                             )
                         ),
@@ -4178,6 +5384,8 @@ class CfnRegistryRecordProps:
 
 
 __all__ = [
+    "CfnPublisher",
+    "CfnPublisherProps",
     "CfnRegistry",
     "CfnRegistryProps",
     "CfnRegistryRecord",
@@ -4185,6 +5393,67 @@ __all__ = [
 ]
 
 publication.publish()
+
+def _typecheckingstub__1e95542546d22b092e3d9739a0684ceb438750bdd87e0620224d93c525910b28(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnPublisher.IdentifierProperty, typing.Dict[builtins.str, typing.Any]]],
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8a3490b278f7c626f2126c5bcf81629e9e43f60c051bba36d8511098c1586016(
+    resource: _aws_agentregistry_506fb521.IPublisherRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__748b75f41a6877e48ef3ebf506ecb4ff80d4cb87d7a704a9f58a9b2db8eae23d(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c6ccc769d9bbdef92a2d6c25bcd2cee159c2033115ff4fab3a9ca497aa06f225(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__57b05e2a31e8b44e5ab7477307f0e67cd583cabcf55408b55bc5fbf3f0788ee3(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__31c6cf32330982783a17bbe0d5960aa19b4ee7962330cb677e6ac7746dd2cebf(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnPublisher.IdentifierProperty],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7ddcc92d10001b7619c1769ef2bb2b94d53618f789e59cf4ec71ad804e7b353e(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c78d7074d04269031d3bc62360dab0ffc610fe286f7e1106160fb3ff50a56fd7(
+    *,
+    domain: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__01c163aa8ca6abfac74dfbb727a64b38c9734989c7a0d5b97a5687617d338f58(
+    *,
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnPublisher.IdentifierProperty, typing.Dict[builtins.str, typing.Any]]],
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
 
 def _typecheckingstub__c92eab34b9759c9076b623bf33eca391e46a29b4416fcb07c7b30302f1de95b4(
     scope: _constructs_77d1e7e8.Construct,
@@ -4492,6 +5761,8 @@ def _typecheckingstub__f14707a1d412fb23aeac570107aa3e17f2d92f3d9d3a1b55108cabaa4
 def _typecheckingstub__6c5606d1e396f4b94e586f5e54c97f90c7d135dc36043fbf5824a249d6a5edbc(
     *,
     skill_md: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRegistryRecord.AgentSkillsMdDescriptorProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    skill_package: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRegistryRecord.AgentSkillsPackageDescriptorProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    source_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRegistryRecord.AgentSkillsSourceConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4510,6 +5781,20 @@ def _typecheckingstub__1ae3cf7a8a04ae74aaedc504cd4c187cc310da85624594b69305579f7
     data: typing.Optional[builtins.str] = None,
     data_schema_version: typing.Optional[builtins.str] = None,
     source: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRegistryRecord.SkillMdSourceProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__666f44d8ddc8e6ea1468ca73bb54bc908b36e70dd3ebae3d3c3849af2e8d48ed(
+    *,
+    source: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRegistryRecord.SkillMdSourceProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b0b496002c29d35207981c3558283f71951550461abc2375880f171c5a67c163(
+    *,
+    s3: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRegistryRecord.S3SourceConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4580,6 +5865,13 @@ def _typecheckingstub__e4c43b5694c40617ea835f766e48eb876d2434232d439bbcfa3583c35
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__76a5da13b2ec56885d0a7b5765b5343363951ddf0b20dffec2468e774c2d176b(
+    *,
+    sha256: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__1a1b370274cb9cbf419b51f33da806996fb65f85fe96e8e23f2f24263a727b18(
     *,
     credential_provider: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRegistryRecord.RegistryRecordCredentialProviderUnionProperty, typing.Dict[builtins.str, typing.Any]]],
@@ -4615,9 +5907,33 @@ def _typecheckingstub__9948428878b83b74af2f15ff81bda2ded5437f03db55af853481abb03
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__e5c3370299e32bd3258caac14eb58f8e6abf7280b88bd3459280a9dfb5cb485f(
+    *,
+    s3: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRegistryRecord.S3SynchronizedSourceProperty, typing.Dict[builtins.str, typing.Any]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__cb3489cf912f0a6fabeb2234d58a56801b948610fc9c234b0e579ce10e03fb64(
+    *,
+    bucket_owner_account_id: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b4297653c11ac3f10ad69124f448daa881a88877fa3fb31b9d9214bed07d6922(
+    *,
+    synchronized_at: builtins.str,
+    e_tag: typing.Optional[builtins.str] = None,
+    version_id: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__36100a2c70034e7269ce98469d7c7e1a48722fe1c424f841ea0238adc9fda700(
     *,
     url: builtins.str,
+    credential_provider_configurations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRegistryRecord.SkillSourceCredentialProviderConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4625,6 +5941,21 @@ def _typecheckingstub__36100a2c70034e7269ce98469d7c7e1a48722fe1c424f841ea0238adc
 def _typecheckingstub__595c5cb5d6a3c5f7919222fc9acdb5b325682228947228957e5b1f08a4b28878(
     *,
     from_url: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRegistryRecord.SkillMdSourceFromUrlProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__176b1d16ebe3c24f44d5480c282def2bfc02a6af12e452531fc46c8ad4470818(
+    *,
+    credential_provider: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRegistryRecord.SkillSourceCredentialProviderUnionProperty, typing.Dict[builtins.str, typing.Any]]],
+    credential_provider_type: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__90d65820bf6bac3299f1f39c2f2c03eee828358d78958161138d0c97f91921d2(
+    *,
+    iam_credential_provider: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRegistryRecord.RegistryRecordIamCredentialProviderProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

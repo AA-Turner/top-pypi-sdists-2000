@@ -191,18 +191,12 @@ class IAnomalyMonitorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnomalyMonitor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnomalyMonitor.'''
 
     @builtins.property
     @jsii.member(jsii_name="anomalyMonitorRef")
     def anomaly_monitor_ref(self) -> "AnomalyMonitorReference":
-        '''(experimental) A reference to a AnomalyMonitor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnomalyMonitor resource.'''
         ...
 
 
@@ -210,20 +204,14 @@ class _IAnomalyMonitorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnomalyMonitor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnomalyMonitor.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ce.IAnomalyMonitorRef"
 
     @builtins.property
     @jsii.member(jsii_name="anomalyMonitorRef")
     def anomaly_monitor_ref(self) -> "AnomalyMonitorReference":
-        '''(experimental) A reference to a AnomalyMonitor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnomalyMonitor resource.'''
         return typing.cast("AnomalyMonitorReference", jsii.get(self, "anomalyMonitorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -236,18 +224,12 @@ class IAnomalySubscriptionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnomalySubscription.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnomalySubscription.'''
 
     @builtins.property
     @jsii.member(jsii_name="anomalySubscriptionRef")
     def anomaly_subscription_ref(self) -> "AnomalySubscriptionReference":
-        '''(experimental) A reference to a AnomalySubscription resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnomalySubscription resource.'''
         ...
 
 
@@ -255,20 +237,14 @@ class _IAnomalySubscriptionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnomalySubscription.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnomalySubscription.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ce.IAnomalySubscriptionRef"
 
     @builtins.property
     @jsii.member(jsii_name="anomalySubscriptionRef")
     def anomaly_subscription_ref(self) -> "AnomalySubscriptionReference":
-        '''(experimental) A reference to a AnomalySubscription resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnomalySubscription resource.'''
         return typing.cast("AnomalySubscriptionReference", jsii.get(self, "anomalySubscriptionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -281,18 +257,12 @@ class ICostCategoryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CostCategory.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CostCategory.'''
 
     @builtins.property
     @jsii.member(jsii_name="costCategoryRef")
     def cost_category_ref(self) -> "CostCategoryReference":
-        '''(experimental) A reference to a CostCategory resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CostCategory resource.'''
         ...
 
 
@@ -300,20 +270,14 @@ class _ICostCategoryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CostCategory.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CostCategory.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ce.ICostCategoryRef"
 
     @builtins.property
     @jsii.member(jsii_name="costCategoryRef")
     def cost_category_ref(self) -> "CostCategoryReference":
-        '''(experimental) A reference to a CostCategory resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CostCategory resource.'''
         return typing.cast("CostCategoryReference", jsii.get(self, "costCategoryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

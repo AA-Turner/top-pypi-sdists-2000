@@ -791,7 +791,7 @@ class CfnDeviceProfile(
             *,
             class_b_timeout: typing.Optional[jsii.Number] = None,
             class_c_timeout: typing.Optional[jsii.Number] = None,
-            factory_preset_freqs_list: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            factory_preset_freqs_list: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             mac_version: typing.Optional[builtins.str] = None,
             max_duty_cycle: typing.Optional[jsii.Number] = None,
             max_eirp: typing.Optional[jsii.Number] = None,
@@ -944,7 +944,7 @@ class CfnDeviceProfile(
         @builtins.property
         def factory_preset_freqs_list(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''The list of values that make up the FactoryPresetFreqs value.
 
             Valid range of values include a minimum value of 1000000 and a maximum value of 16700000.
@@ -952,7 +952,7 @@ class CfnDeviceProfile(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iotwireless-deviceprofile-lorawandeviceprofile.html#cfn-iotwireless-deviceprofile-lorawandeviceprofile-factorypresetfreqslist
             '''
             result = self._values.get("factory_preset_freqs_list")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def mac_version(self) -> typing.Optional[builtins.str]:
@@ -8308,7 +8308,7 @@ def _typecheckingstub__0558c6321ef1b0db79fd3fb29f490ef770458d60ef008b53201feac22
     *,
     class_b_timeout: typing.Optional[jsii.Number] = None,
     class_c_timeout: typing.Optional[jsii.Number] = None,
-    factory_preset_freqs_list: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    factory_preset_freqs_list: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     mac_version: typing.Optional[builtins.str] = None,
     max_duty_cycle: typing.Optional[jsii.Number] = None,
     max_eirp: typing.Optional[jsii.Number] = None,

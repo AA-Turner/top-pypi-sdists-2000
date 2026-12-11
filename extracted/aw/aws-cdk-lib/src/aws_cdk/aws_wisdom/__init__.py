@@ -2876,12 +2876,12 @@ class CfnAIAgent(
             self,
             *,
             connect_instance_arn: typing.Optional[builtins.str] = None,
-            input_schemas: typing.Optional[typing.Union[typing.Sequence[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            input_schemas: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Any]]] = None,
             locale: typing.Optional[builtins.str] = None,
             multi_agent_configurations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAIAgent.MultiAgentConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             orchestration_ai_guardrail_id: typing.Optional[builtins.str] = None,
             orchestration_ai_prompt_id: typing.Optional[builtins.str] = None,
-            output_schemas: typing.Optional[typing.Union[typing.Sequence[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            output_schemas: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Any]]] = None,
             tool_configurations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAIAgent.ToolConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         ) -> None:
             '''
@@ -3022,12 +3022,12 @@ class CfnAIAgent(
         @builtins.property
         def input_schemas(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-wisdom-aiagent-orchestrationaiagentconfiguration.html#cfn-wisdom-aiagent-orchestrationaiagentconfiguration-inputschemas
             '''
             result = self._values.get("input_schemas")
-            return typing.cast(typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]], result)
 
         @builtins.property
         def locale(self) -> typing.Optional[builtins.str]:
@@ -3066,12 +3066,12 @@ class CfnAIAgent(
         @builtins.property
         def output_schemas(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-wisdom-aiagent-orchestrationaiagentconfiguration.html#cfn-wisdom-aiagent-orchestrationaiagentconfiguration-outputschemas
             '''
             result = self._values.get("output_schemas")
-            return typing.cast(typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]], result)
 
         @builtins.property
         def tool_configurations(
@@ -16305,12 +16305,12 @@ def _typecheckingstub__bf2bbad68aea63c5546563872782e30b131382ddae5fbabf04602b928
 def _typecheckingstub__50792ed10fbfae7c3f42cc9d7c29f44107e43ed1ea2ce5a7603a2eb4e7b9be8f(
     *,
     connect_instance_arn: typing.Optional[builtins.str] = None,
-    input_schemas: typing.Optional[typing.Union[typing.Sequence[typing.Any], _aws_cdk_0cae9daa.IResolvable]] = None,
+    input_schemas: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Any]]] = None,
     locale: typing.Optional[builtins.str] = None,
     multi_agent_configurations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAIAgent.MultiAgentConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     orchestration_ai_guardrail_id: typing.Optional[builtins.str] = None,
     orchestration_ai_prompt_id: typing.Optional[builtins.str] = None,
-    output_schemas: typing.Optional[typing.Union[typing.Sequence[typing.Any], _aws_cdk_0cae9daa.IResolvable]] = None,
+    output_schemas: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Any]]] = None,
     tool_configurations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAIAgent.ToolConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
 ) -> None:
     """Type checking stubs"""

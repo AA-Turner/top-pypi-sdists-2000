@@ -112,18 +112,12 @@ class IConfigurationSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfigurationSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfigurationSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="configurationSetRef")
     def configuration_set_ref(self) -> "ConfigurationSetReference":
-        '''(experimental) A reference to a ConfigurationSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfigurationSet resource.'''
         ...
 
 
@@ -131,20 +125,14 @@ class _IConfigurationSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfigurationSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfigurationSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_smsvoice.IConfigurationSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="configurationSetRef")
     def configuration_set_ref(self) -> "ConfigurationSetReference":
-        '''(experimental) A reference to a ConfigurationSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfigurationSet resource.'''
         return typing.cast("ConfigurationSetReference", jsii.get(self, "configurationSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -159,18 +147,12 @@ class INotifyConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotifyConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotifyConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="notifyConfigurationRef")
     def notify_configuration_ref(self) -> "NotifyConfigurationReference":
-        '''(experimental) A reference to a NotifyConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotifyConfiguration resource.'''
         ...
 
 
@@ -178,20 +160,14 @@ class _INotifyConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotifyConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotifyConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_smsvoice.INotifyConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="notifyConfigurationRef")
     def notify_configuration_ref(self) -> "NotifyConfigurationReference":
-        '''(experimental) A reference to a NotifyConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotifyConfiguration resource.'''
         return typing.cast("NotifyConfigurationReference", jsii.get(self, "notifyConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -204,18 +180,12 @@ class IOptOutListRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OptOutList.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OptOutList.'''
 
     @builtins.property
     @jsii.member(jsii_name="optOutListRef")
     def opt_out_list_ref(self) -> "OptOutListReference":
-        '''(experimental) A reference to a OptOutList resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OptOutList resource.'''
         ...
 
 
@@ -223,20 +193,14 @@ class _IOptOutListRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OptOutList.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OptOutList.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_smsvoice.IOptOutListRef"
 
     @builtins.property
     @jsii.member(jsii_name="optOutListRef")
     def opt_out_list_ref(self) -> "OptOutListReference":
-        '''(experimental) A reference to a OptOutList resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OptOutList resource.'''
         return typing.cast("OptOutListReference", jsii.get(self, "optOutListRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -249,18 +213,12 @@ class IPhoneNumberRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PhoneNumber.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PhoneNumber.'''
 
     @builtins.property
     @jsii.member(jsii_name="phoneNumberRef")
     def phone_number_ref(self) -> "PhoneNumberReference":
-        '''(experimental) A reference to a PhoneNumber resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PhoneNumber resource.'''
         ...
 
 
@@ -268,20 +226,14 @@ class _IPhoneNumberRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PhoneNumber.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PhoneNumber.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_smsvoice.IPhoneNumberRef"
 
     @builtins.property
     @jsii.member(jsii_name="phoneNumberRef")
     def phone_number_ref(self) -> "PhoneNumberReference":
-        '''(experimental) A reference to a PhoneNumber resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PhoneNumber resource.'''
         return typing.cast("PhoneNumberReference", jsii.get(self, "phoneNumberRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -294,18 +246,12 @@ class IPoolRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pool.'''
 
     @builtins.property
     @jsii.member(jsii_name="poolRef")
     def pool_ref(self) -> "PoolReference":
-        '''(experimental) A reference to a Pool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pool resource.'''
         ...
 
 
@@ -313,20 +259,14 @@ class _IPoolRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pool.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_smsvoice.IPoolRef"
 
     @builtins.property
     @jsii.member(jsii_name="poolRef")
     def pool_ref(self) -> "PoolReference":
-        '''(experimental) A reference to a Pool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pool resource.'''
         return typing.cast("PoolReference", jsii.get(self, "poolRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -341,18 +281,12 @@ class IProtectConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProtectConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProtectConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="protectConfigurationRef")
     def protect_configuration_ref(self) -> "ProtectConfigurationReference":
-        '''(experimental) A reference to a ProtectConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProtectConfiguration resource.'''
         ...
 
 
@@ -360,20 +294,14 @@ class _IProtectConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProtectConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProtectConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_smsvoice.IProtectConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="protectConfigurationRef")
     def protect_configuration_ref(self) -> "ProtectConfigurationReference":
-        '''(experimental) A reference to a ProtectConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProtectConfiguration resource.'''
         return typing.cast("ProtectConfigurationReference", jsii.get(self, "protectConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -386,18 +314,12 @@ class IRcsAgentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RcsAgent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RcsAgent.'''
 
     @builtins.property
     @jsii.member(jsii_name="rcsAgentRef")
     def rcs_agent_ref(self) -> "RcsAgentReference":
-        '''(experimental) A reference to a RcsAgent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RcsAgent resource.'''
         ...
 
 
@@ -405,20 +327,14 @@ class _IRcsAgentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RcsAgent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RcsAgent.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_smsvoice.IRcsAgentRef"
 
     @builtins.property
     @jsii.member(jsii_name="rcsAgentRef")
     def rcs_agent_ref(self) -> "RcsAgentReference":
-        '''(experimental) A reference to a RcsAgent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RcsAgent resource.'''
         return typing.cast("RcsAgentReference", jsii.get(self, "rcsAgentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -433,18 +349,12 @@ class IRegistrationAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RegistrationAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RegistrationAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="registrationAttachmentRef")
     def registration_attachment_ref(self) -> "RegistrationAttachmentReference":
-        '''(experimental) A reference to a RegistrationAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RegistrationAttachment resource.'''
         ...
 
 
@@ -452,20 +362,14 @@ class _IRegistrationAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RegistrationAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RegistrationAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_smsvoice.IRegistrationAttachmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="registrationAttachmentRef")
     def registration_attachment_ref(self) -> "RegistrationAttachmentReference":
-        '''(experimental) A reference to a RegistrationAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RegistrationAttachment resource.'''
         return typing.cast("RegistrationAttachmentReference", jsii.get(self, "registrationAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -478,18 +382,12 @@ class IRegistrationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Registration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Registration.'''
 
     @builtins.property
     @jsii.member(jsii_name="registrationRef")
     def registration_ref(self) -> "RegistrationReference":
-        '''(experimental) A reference to a Registration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Registration resource.'''
         ...
 
 
@@ -497,20 +395,14 @@ class _IRegistrationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Registration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Registration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_smsvoice.IRegistrationRef"
 
     @builtins.property
     @jsii.member(jsii_name="registrationRef")
     def registration_ref(self) -> "RegistrationReference":
-        '''(experimental) A reference to a Registration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Registration resource.'''
         return typing.cast("RegistrationReference", jsii.get(self, "registrationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -523,18 +415,12 @@ class IResourcePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         ...
 
 
@@ -542,20 +428,14 @@ class _IResourcePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_smsvoice.IResourcePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         return typing.cast("ResourcePolicyReference", jsii.get(self, "resourcePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -568,18 +448,12 @@ class ISenderIdRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SenderId.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SenderId.'''
 
     @builtins.property
     @jsii.member(jsii_name="senderIdRef")
     def sender_id_ref(self) -> "SenderIdReference":
-        '''(experimental) A reference to a SenderId resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SenderId resource.'''
         ...
 
 
@@ -587,20 +461,14 @@ class _ISenderIdRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SenderId.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SenderId.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_smsvoice.ISenderIdRef"
 
     @builtins.property
     @jsii.member(jsii_name="senderIdRef")
     def sender_id_ref(self) -> "SenderIdReference":
-        '''(experimental) A reference to a SenderId resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SenderId resource.'''
         return typing.cast("SenderIdReference", jsii.get(self, "senderIdRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -615,18 +483,12 @@ class IVerifiedDestinationNumberRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VerifiedDestinationNumber.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VerifiedDestinationNumber.'''
 
     @builtins.property
     @jsii.member(jsii_name="verifiedDestinationNumberRef")
     def verified_destination_number_ref(self) -> "VerifiedDestinationNumberReference":
-        '''(experimental) A reference to a VerifiedDestinationNumber resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VerifiedDestinationNumber resource.'''
         ...
 
 
@@ -634,20 +496,14 @@ class _IVerifiedDestinationNumberRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VerifiedDestinationNumber.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VerifiedDestinationNumber.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_smsvoice.IVerifiedDestinationNumberRef"
 
     @builtins.property
     @jsii.member(jsii_name="verifiedDestinationNumberRef")
     def verified_destination_number_ref(self) -> "VerifiedDestinationNumberReference":
-        '''(experimental) A reference to a VerifiedDestinationNumber resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VerifiedDestinationNumber resource.'''
         return typing.cast("VerifiedDestinationNumberReference", jsii.get(self, "verifiedDestinationNumberRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

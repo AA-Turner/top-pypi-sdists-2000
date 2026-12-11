@@ -1626,7 +1626,7 @@ class CfnAcmeEndpoint(
         *,
         authorization_behavior: builtins.str,
         certificate_authority: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAcmeEndpoint.CertificateAuthorityProperty", typing.Dict[builtins.str, typing.Any]]],
-        certificate_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        certificate_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
         contact: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["CfnAcmeEndpoint.TagsItemsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
@@ -1788,14 +1788,14 @@ class CfnAcmeEndpoint(
     @jsii.member(jsii_name="certificateTags")
     def certificate_tags(
         self,
-    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
         '''Tags applied to certificates issued via this endpoint.'''
-        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], jsii.get(self, "certificateTags"))
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], jsii.get(self, "certificateTags"))
 
     @certificate_tags.setter
     def certificate_tags(
         self,
-        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]],
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__5e33b51187f8666a9dc02f74a731588740bb7e1d6f225ba656c245497d4e3bfe)
@@ -2029,7 +2029,7 @@ class CfnAcmeEndpointProps:
         *,
         authorization_behavior: builtins.str,
         certificate_authority: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAcmeEndpoint.CertificateAuthorityProperty", typing.Dict[builtins.str, typing.Any]]],
-        certificate_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        certificate_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
         contact: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["CfnAcmeEndpoint.TagsItemsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
@@ -2114,13 +2114,13 @@ class CfnAcmeEndpointProps:
     @builtins.property
     def certificate_tags(
         self,
-    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
         '''Tags applied to certificates issued via this endpoint.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-certificatemanager-acmeendpoint.html#cfn-certificatemanager-acmeendpoint-certificatetags
         '''
         result = self._values.get("certificate_tags")
-        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], result)
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], result)
 
     @builtins.property
     def contact(self) -> typing.Optional[builtins.str]:
@@ -2654,12 +2654,14 @@ class CfnCertificate(
             certificate_authority_arn="certificateAuthorityArn",
             certificate_export="certificateExport",
             certificate_transparency_logging_preference="certificateTransparencyLoggingPreference",
+            certificate_usage="certificateUsage",
             domain_validation_options=[certificatemanager.CfnCertificate.DomainValidationOptionProperty(
                 domain_name="domainName",
                 hosted_zone_id="hostedZoneId",
                 validation_domain="validationDomain"
             )],
             key_algorithm="keyAlgorithm",
+            root_hierarchy_type="rootHierarchyType",
             subject_alternative_names=["subjectAlternativeNames"],
             tags=[CfnTag(
                 key="key",
@@ -2678,8 +2680,10 @@ class CfnCertificate(
         certificate_authority_arn: typing.Optional[builtins.str] = None,
         certificate_export: typing.Optional[builtins.str] = None,
         certificate_transparency_logging_preference: typing.Optional[builtins.str] = None,
+        certificate_usage: typing.Optional[builtins.str] = None,
         domain_validation_options: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCertificate.DomainValidationOptionProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         key_algorithm: typing.Optional[builtins.str] = None,
+        root_hierarchy_type: typing.Optional[builtins.str] = None,
         subject_alternative_names: typing.Optional[typing.Sequence[builtins.str]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         validation_method: typing.Optional[builtins.str] = None,
@@ -2692,8 +2696,10 @@ class CfnCertificate(
         :param certificate_authority_arn: The Amazon Resource Name (ARN) of the private certificate authority (CA) that will be used to issue the certificate. If you do not provide an ARN and you are trying to request a private certificate, ACM will attempt to issue a public certificate. For more information about private CAs, see the `AWS Private Certificate Authority <https://docs.aws.amazon.com/privateca/latest/userguide/PcaWelcome.html>`_ user guide. The ARN must have the following form: ``arn:aws:acm-pca:region:account:certificate-authority/12345678-1234-1234-1234-123456789012``
         :param certificate_export: You can opt out of allowing export of your certificate by specifying the ``DISABLED`` option. Allow export of your certificate by specifying the ``ENABLED`` option. If you do not specify an export preference in a new CloudFormation template, it is the same as explicitly denying export of your certificate.
         :param certificate_transparency_logging_preference: You can opt out of certificate transparency logging by specifying the ``DISABLED`` option. Opt in by specifying ``ENABLED`` . This setting doces not apply to private certificates. If you do not specify a certificate transparency logging preference on a new CloudFormation template, or if you remove the logging preference from an existing template, this is the same as explicitly enabling the preference. Changing the certificate transparency logging preference will update the existing resource by calling ``UpdateCertificateOptions`` on the certificate. This action will not create a new resource.
+        :param certificate_usage: The extended key usage of an Amazon N2 certificate. Valid only with RootHierarchyType. Defaults to CLIENT_AND_SERVER_AUTH. CLIENT_AUTH_ONLY requires N2_AMAZON_MANAGED.
         :param domain_validation_options: Domain information that domain name registrars use to verify your identity. .. epigraph:: In order for a AWS::CertificateManager::Certificate to be provisioned and validated in CloudFormation automatically, the ``DomainName`` property needs to be identical to one of the ``DomainName`` property supplied in DomainValidationOptions, if the ValidationMethod is **DNS**. Failing to keep them like-for-like will result in failure to create the domain validation records in Route53.
         :param key_algorithm: Specifies the algorithm of the public and private key pair that your certificate uses to encrypt data. RSA is the default key algorithm for ACM certificates. Elliptic Curve Digital Signature Algorithm (ECDSA) keys are smaller, offering security comparable to RSA keys but with greater computing efficiency. However, ECDSA is not supported by all network clients. Some AWS services may require RSA keys, or only support ECDSA keys of a particular size, while others allow the use of either RSA and ECDSA keys to ensure that compatibility is not broken. Check the requirements for the AWS service where you plan to deploy your certificate. For more information about selecting an algorithm, see `Key algorithms <https://docs.aws.amazon.com/acm/latest/userguide/acm-certificate-characteristics.html#algorithms-term>`_ . .. epigraph:: Algorithms supported for an ACM certificate request include: - ``RSA_2048`` - ``EC_prime256v1`` - ``EC_secp384r1`` Other listed algorithms are for imported certificates only. > When you request a private PKI certificate signed by a CA from AWS Private CA, the specified signing algorithm family (RSA or ECDSA) must match the algorithm family of the CA's secret key. Default: RSA_2048
+        :param root_hierarchy_type: The Amazon N2 root hierarchy that issues the certificate. Omit for a public TLS certificate. Amazon N2 roots are not trusted by browsers.
         :param subject_alternative_names: Additional FQDNs to be included in the Subject Alternative Name extension of the ACM certificate. For example, you can add www.example.net to a certificate for which the ``DomainName`` field is www.example.com if users can reach your site by using either name.
         :param tags: Key-value pairs that can identify the certificate.
         :param validation_method: The method you want to use to validate that you own or control the domain associated with a public certificate. You can `validate with DNS <https://docs.aws.amazon.com/acm/latest/userguide/gs-acm-validate-dns.html>`_ or `validate with email <https://docs.aws.amazon.com/acm/latest/userguide/gs-acm-validate-email.html>`_ . We recommend that you use DNS validation. If not specified, this property defaults to email validation.
@@ -2707,8 +2713,10 @@ class CfnCertificate(
             certificate_authority_arn=certificate_authority_arn,
             certificate_export=certificate_export,
             certificate_transparency_logging_preference=certificate_transparency_logging_preference,
+            certificate_usage=certificate_usage,
             domain_validation_options=domain_validation_options,
             key_algorithm=key_algorithm,
+            root_hierarchy_type=root_hierarchy_type,
             subject_alternative_names=subject_alternative_names,
             tags=tags,
             validation_method=validation_method,
@@ -2864,6 +2872,19 @@ class CfnCertificate(
         jsii.set(self, "certificateTransparencyLoggingPreference", value)
 
     @builtins.property
+    @jsii.member(jsii_name="certificateUsage")
+    def certificate_usage(self) -> typing.Optional[builtins.str]:
+        '''The extended key usage of an Amazon N2 certificate.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "certificateUsage"))
+
+    @certificate_usage.setter
+    def certificate_usage(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__fe70a0d915b8602ef02f30a425fca5e2f12ddc037110680bdbd928c92f2e7786)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "certificateUsage", value)
+
+    @builtins.property
     @jsii.member(jsii_name="domainValidationOptions")
     def domain_validation_options(
         self,
@@ -2893,6 +2914,19 @@ class CfnCertificate(
             type_hints = cached_type_hints(_typecheckingstub__7f976aa6e608ce4d5147cacebbe2f5d9a9585636c73462d403fcc81233f3bbd6)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "keyAlgorithm", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="rootHierarchyType")
+    def root_hierarchy_type(self) -> typing.Optional[builtins.str]:
+        '''The Amazon N2 root hierarchy that issues the certificate.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "rootHierarchyType"))
+
+    @root_hierarchy_type.setter
+    def root_hierarchy_type(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b650d98ac2415c77447b4b5ff52a9f74406822217a9114a28a39954c6031e341)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "rootHierarchyType", value)
 
     @builtins.property
     @jsii.member(jsii_name="subjectAlternativeNames")
@@ -3056,8 +3090,10 @@ class CfnCertificate(
         "certificate_authority_arn": "certificateAuthorityArn",
         "certificate_export": "certificateExport",
         "certificate_transparency_logging_preference": "certificateTransparencyLoggingPreference",
+        "certificate_usage": "certificateUsage",
         "domain_validation_options": "domainValidationOptions",
         "key_algorithm": "keyAlgorithm",
+        "root_hierarchy_type": "rootHierarchyType",
         "subject_alternative_names": "subjectAlternativeNames",
         "tags": "tags",
         "validation_method": "validationMethod",
@@ -3071,8 +3107,10 @@ class CfnCertificateProps:
         certificate_authority_arn: typing.Optional[builtins.str] = None,
         certificate_export: typing.Optional[builtins.str] = None,
         certificate_transparency_logging_preference: typing.Optional[builtins.str] = None,
+        certificate_usage: typing.Optional[builtins.str] = None,
         domain_validation_options: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCertificate.DomainValidationOptionProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         key_algorithm: typing.Optional[builtins.str] = None,
+        root_hierarchy_type: typing.Optional[builtins.str] = None,
         subject_alternative_names: typing.Optional[typing.Sequence[builtins.str]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         validation_method: typing.Optional[builtins.str] = None,
@@ -3083,8 +3121,10 @@ class CfnCertificateProps:
         :param certificate_authority_arn: The Amazon Resource Name (ARN) of the private certificate authority (CA) that will be used to issue the certificate. If you do not provide an ARN and you are trying to request a private certificate, ACM will attempt to issue a public certificate. For more information about private CAs, see the `AWS Private Certificate Authority <https://docs.aws.amazon.com/privateca/latest/userguide/PcaWelcome.html>`_ user guide. The ARN must have the following form: ``arn:aws:acm-pca:region:account:certificate-authority/12345678-1234-1234-1234-123456789012``
         :param certificate_export: You can opt out of allowing export of your certificate by specifying the ``DISABLED`` option. Allow export of your certificate by specifying the ``ENABLED`` option. If you do not specify an export preference in a new CloudFormation template, it is the same as explicitly denying export of your certificate.
         :param certificate_transparency_logging_preference: You can opt out of certificate transparency logging by specifying the ``DISABLED`` option. Opt in by specifying ``ENABLED`` . This setting doces not apply to private certificates. If you do not specify a certificate transparency logging preference on a new CloudFormation template, or if you remove the logging preference from an existing template, this is the same as explicitly enabling the preference. Changing the certificate transparency logging preference will update the existing resource by calling ``UpdateCertificateOptions`` on the certificate. This action will not create a new resource.
+        :param certificate_usage: The extended key usage of an Amazon N2 certificate. Valid only with RootHierarchyType. Defaults to CLIENT_AND_SERVER_AUTH. CLIENT_AUTH_ONLY requires N2_AMAZON_MANAGED.
         :param domain_validation_options: Domain information that domain name registrars use to verify your identity. .. epigraph:: In order for a AWS::CertificateManager::Certificate to be provisioned and validated in CloudFormation automatically, the ``DomainName`` property needs to be identical to one of the ``DomainName`` property supplied in DomainValidationOptions, if the ValidationMethod is **DNS**. Failing to keep them like-for-like will result in failure to create the domain validation records in Route53.
         :param key_algorithm: Specifies the algorithm of the public and private key pair that your certificate uses to encrypt data. RSA is the default key algorithm for ACM certificates. Elliptic Curve Digital Signature Algorithm (ECDSA) keys are smaller, offering security comparable to RSA keys but with greater computing efficiency. However, ECDSA is not supported by all network clients. Some AWS services may require RSA keys, or only support ECDSA keys of a particular size, while others allow the use of either RSA and ECDSA keys to ensure that compatibility is not broken. Check the requirements for the AWS service where you plan to deploy your certificate. For more information about selecting an algorithm, see `Key algorithms <https://docs.aws.amazon.com/acm/latest/userguide/acm-certificate-characteristics.html#algorithms-term>`_ . .. epigraph:: Algorithms supported for an ACM certificate request include: - ``RSA_2048`` - ``EC_prime256v1`` - ``EC_secp384r1`` Other listed algorithms are for imported certificates only. > When you request a private PKI certificate signed by a CA from AWS Private CA, the specified signing algorithm family (RSA or ECDSA) must match the algorithm family of the CA's secret key. Default: RSA_2048
+        :param root_hierarchy_type: The Amazon N2 root hierarchy that issues the certificate. Omit for a public TLS certificate. Amazon N2 roots are not trusted by browsers.
         :param subject_alternative_names: Additional FQDNs to be included in the Subject Alternative Name extension of the ACM certificate. For example, you can add www.example.net to a certificate for which the ``DomainName`` field is www.example.com if users can reach your site by using either name.
         :param tags: Key-value pairs that can identify the certificate.
         :param validation_method: The method you want to use to validate that you own or control the domain associated with a public certificate. You can `validate with DNS <https://docs.aws.amazon.com/acm/latest/userguide/gs-acm-validate-dns.html>`_ or `validate with email <https://docs.aws.amazon.com/acm/latest/userguide/gs-acm-validate-email.html>`_ . We recommend that you use DNS validation. If not specified, this property defaults to email validation.
@@ -3106,12 +3146,14 @@ class CfnCertificateProps:
                 certificate_authority_arn="certificateAuthorityArn",
                 certificate_export="certificateExport",
                 certificate_transparency_logging_preference="certificateTransparencyLoggingPreference",
+                certificate_usage="certificateUsage",
                 domain_validation_options=[certificatemanager.CfnCertificate.DomainValidationOptionProperty(
                     domain_name="domainName",
                     hosted_zone_id="hostedZoneId",
                     validation_domain="validationDomain"
                 )],
                 key_algorithm="keyAlgorithm",
+                root_hierarchy_type="rootHierarchyType",
                 subject_alternative_names=["subjectAlternativeNames"],
                 tags=[CfnTag(
                     key="key",
@@ -3126,8 +3168,10 @@ class CfnCertificateProps:
             check_type(argname="argument certificate_authority_arn", value=certificate_authority_arn, expected_type=type_hints["certificate_authority_arn"])
             check_type(argname="argument certificate_export", value=certificate_export, expected_type=type_hints["certificate_export"])
             check_type(argname="argument certificate_transparency_logging_preference", value=certificate_transparency_logging_preference, expected_type=type_hints["certificate_transparency_logging_preference"])
+            check_type(argname="argument certificate_usage", value=certificate_usage, expected_type=type_hints["certificate_usage"])
             check_type(argname="argument domain_validation_options", value=domain_validation_options, expected_type=type_hints["domain_validation_options"])
             check_type(argname="argument key_algorithm", value=key_algorithm, expected_type=type_hints["key_algorithm"])
+            check_type(argname="argument root_hierarchy_type", value=root_hierarchy_type, expected_type=type_hints["root_hierarchy_type"])
             check_type(argname="argument subject_alternative_names", value=subject_alternative_names, expected_type=type_hints["subject_alternative_names"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
             check_type(argname="argument validation_method", value=validation_method, expected_type=type_hints["validation_method"])
@@ -3140,10 +3184,14 @@ class CfnCertificateProps:
             self._values["certificate_export"] = certificate_export
         if certificate_transparency_logging_preference is not None:
             self._values["certificate_transparency_logging_preference"] = certificate_transparency_logging_preference
+        if certificate_usage is not None:
+            self._values["certificate_usage"] = certificate_usage
         if domain_validation_options is not None:
             self._values["domain_validation_options"] = domain_validation_options
         if key_algorithm is not None:
             self._values["key_algorithm"] = key_algorithm
+        if root_hierarchy_type is not None:
+            self._values["root_hierarchy_type"] = root_hierarchy_type
         if subject_alternative_names is not None:
             self._values["subject_alternative_names"] = subject_alternative_names
         if tags is not None:
@@ -3205,6 +3253,17 @@ class CfnCertificateProps:
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
+    def certificate_usage(self) -> typing.Optional[builtins.str]:
+        '''The extended key usage of an Amazon N2 certificate.
+
+        Valid only with RootHierarchyType. Defaults to CLIENT_AND_SERVER_AUTH. CLIENT_AUTH_ONLY requires N2_AMAZON_MANAGED.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-certificatemanager-certificate.html#cfn-certificatemanager-certificate-certificateusage
+        '''
+        result = self._values.get("certificate_usage")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
     def domain_validation_options(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCertificate.DomainValidationOptionProperty"]]]]:
@@ -3239,6 +3298,17 @@ class CfnCertificateProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-certificatemanager-certificate.html#cfn-certificatemanager-certificate-keyalgorithm
         '''
         result = self._values.get("key_algorithm")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def root_hierarchy_type(self) -> typing.Optional[builtins.str]:
+        '''The Amazon N2 root hierarchy that issues the certificate.
+
+        Omit for a public TLS certificate. Amazon N2 roots are not trusted by browsers.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-certificatemanager-certificate.html#cfn-certificatemanager-certificate-roothierarchytype
+        '''
+        result = self._values.get("root_hierarchy_type")
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
@@ -4708,7 +4778,7 @@ def _typecheckingstub__82a5dd6dbdd8bbb7d2bf315958f3dbeb29516abe76d55dce4c6898584
     *,
     authorization_behavior: builtins.str,
     certificate_authority: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAcmeEndpoint.CertificateAuthorityProperty, typing.Dict[builtins.str, typing.Any]]],
-    certificate_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    certificate_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
     contact: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[CfnAcmeEndpoint.TagsItemsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
@@ -4752,7 +4822,7 @@ def _typecheckingstub__6e5337ff75b5830d947a620a774c6f5dbeb0b6817c5f4aadb5b462b6e
     pass
 
 def _typecheckingstub__5e33b51187f8666a9dc02f74a731588740bb7e1d6f225ba656c245497d4e3bfe(
-    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, _aws_cdk_0cae9daa.CfnTag]]]],
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.CfnTag, _aws_cdk_0cae9daa.IResolvable]]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4795,7 +4865,7 @@ def _typecheckingstub__5cb353a4ed2a693b0f06dca019a6de99cc4ca6224f7d9d2bb05009375
     *,
     authorization_behavior: builtins.str,
     certificate_authority: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnAcmeEndpoint.CertificateAuthorityProperty, typing.Dict[builtins.str, typing.Any]]],
-    certificate_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    certificate_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
     contact: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[CfnAcmeEndpoint.TagsItemsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
@@ -4896,8 +4966,10 @@ def _typecheckingstub__6f094b3f6a318b9501162c46d45eaf42466c16a9c333dd4021dc90258
     certificate_authority_arn: typing.Optional[builtins.str] = None,
     certificate_export: typing.Optional[builtins.str] = None,
     certificate_transparency_logging_preference: typing.Optional[builtins.str] = None,
+    certificate_usage: typing.Optional[builtins.str] = None,
     domain_validation_options: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCertificate.DomainValidationOptionProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     key_algorithm: typing.Optional[builtins.str] = None,
+    root_hierarchy_type: typing.Optional[builtins.str] = None,
     subject_alternative_names: typing.Optional[typing.Sequence[builtins.str]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     validation_method: typing.Optional[builtins.str] = None,
@@ -4953,6 +5025,12 @@ def _typecheckingstub__f6946e1448636db36ed5e4ce9c801fc6db4c58d0f89d88789b24f93a2
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__fe70a0d915b8602ef02f30a425fca5e2f12ddc037110680bdbd928c92f2e7786(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__56d2ab51aeb5167d471668b88dc595eaa9bda575e9837a78ce2083f388a77963(
     value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnCertificate.DomainValidationOptionProperty]]]],
 ) -> None:
@@ -4960,6 +5038,12 @@ def _typecheckingstub__56d2ab51aeb5167d471668b88dc595eaa9bda575e9837a78ce2083f38
     pass
 
 def _typecheckingstub__7f976aa6e608ce4d5147cacebbe2f5d9a9585636c73462d403fcc81233f3bbd6(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b650d98ac2415c77447b4b5ff52a9f74406822217a9114a28a39954c6031e341(
     value: typing.Optional[builtins.str],
 ) -> None:
     """Type checking stubs"""
@@ -4998,8 +5082,10 @@ def _typecheckingstub__0e42a641d895acaee35ba9ec88335a357b8cbfb64b98867f1792ccd63
     certificate_authority_arn: typing.Optional[builtins.str] = None,
     certificate_export: typing.Optional[builtins.str] = None,
     certificate_transparency_logging_preference: typing.Optional[builtins.str] = None,
+    certificate_usage: typing.Optional[builtins.str] = None,
     domain_validation_options: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCertificate.DomainValidationOptionProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     key_algorithm: typing.Optional[builtins.str] = None,
+    root_hierarchy_type: typing.Optional[builtins.str] = None,
     subject_alternative_names: typing.Optional[typing.Sequence[builtins.str]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     validation_method: typing.Optional[builtins.str] = None,

@@ -142,18 +142,12 @@ class IApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mgn.IApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         return typing.cast("ApplicationReference", jsii.get(self, "applicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IConnectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connector.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectorRef")
     def connector_ref(self) -> "ConnectorReference":
-        '''(experimental) A reference to a Connector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connector resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IConnectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mgn.IConnectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectorRef")
     def connector_ref(self) -> "ConnectorReference":
-        '''(experimental) A reference to a Connector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connector resource.'''
         return typing.cast("ConnectorReference", jsii.get(self, "connectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -234,20 +210,14 @@ class ILaunchConfigurationTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchConfigurationTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchConfigurationTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="launchConfigurationTemplateRef")
     def launch_configuration_template_ref(
         self,
     ) -> "LaunchConfigurationTemplateReference":
-        '''(experimental) A reference to a LaunchConfigurationTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchConfigurationTemplate resource.'''
         ...
 
 
@@ -255,10 +225,7 @@ class _ILaunchConfigurationTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchConfigurationTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchConfigurationTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mgn.ILaunchConfigurationTemplateRef"
 
@@ -267,10 +234,7 @@ class _ILaunchConfigurationTemplateRefProxy(
     def launch_configuration_template_ref(
         self,
     ) -> "LaunchConfigurationTemplateReference":
-        '''(experimental) A reference to a LaunchConfigurationTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchConfigurationTemplate resource.'''
         return typing.cast("LaunchConfigurationTemplateReference", jsii.get(self, "launchConfigurationTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -285,18 +249,12 @@ class INetworkMigrationDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NetworkMigrationDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NetworkMigrationDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="networkMigrationDefinitionRef")
     def network_migration_definition_ref(self) -> "NetworkMigrationDefinitionReference":
-        '''(experimental) A reference to a NetworkMigrationDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NetworkMigrationDefinition resource.'''
         ...
 
 
@@ -304,20 +262,14 @@ class _INetworkMigrationDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NetworkMigrationDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NetworkMigrationDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mgn.INetworkMigrationDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="networkMigrationDefinitionRef")
     def network_migration_definition_ref(self) -> "NetworkMigrationDefinitionReference":
-        '''(experimental) A reference to a NetworkMigrationDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NetworkMigrationDefinition resource.'''
         return typing.cast("NetworkMigrationDefinitionReference", jsii.get(self, "networkMigrationDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -332,20 +284,14 @@ class IReplicationConfigurationTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReplicationConfigurationTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReplicationConfigurationTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="replicationConfigurationTemplateRef")
     def replication_configuration_template_ref(
         self,
     ) -> "ReplicationConfigurationTemplateReference":
-        '''(experimental) A reference to a ReplicationConfigurationTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReplicationConfigurationTemplate resource.'''
         ...
 
 
@@ -353,10 +299,7 @@ class _IReplicationConfigurationTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReplicationConfigurationTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReplicationConfigurationTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mgn.IReplicationConfigurationTemplateRef"
 
@@ -365,10 +308,7 @@ class _IReplicationConfigurationTemplateRefProxy(
     def replication_configuration_template_ref(
         self,
     ) -> "ReplicationConfigurationTemplateReference":
-        '''(experimental) A reference to a ReplicationConfigurationTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReplicationConfigurationTemplate resource.'''
         return typing.cast("ReplicationConfigurationTemplateReference", jsii.get(self, "replicationConfigurationTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -381,18 +321,12 @@ class IWaveRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Wave.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Wave.'''
 
     @builtins.property
     @jsii.member(jsii_name="waveRef")
     def wave_ref(self) -> "WaveReference":
-        '''(experimental) A reference to a Wave resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Wave resource.'''
         ...
 
 
@@ -400,20 +334,14 @@ class _IWaveRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Wave.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Wave.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mgn.IWaveRef"
 
     @builtins.property
     @jsii.member(jsii_name="waveRef")
     def wave_ref(self) -> "WaveReference":
-        '''(experimental) A reference to a Wave resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Wave resource.'''
         return typing.cast("WaveReference", jsii.get(self, "waveRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

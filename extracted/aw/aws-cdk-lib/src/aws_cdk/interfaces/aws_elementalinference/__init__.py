@@ -171,18 +171,12 @@ class IDictionaryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dictionary.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dictionary.'''
 
     @builtins.property
     @jsii.member(jsii_name="dictionaryRef")
     def dictionary_ref(self) -> "DictionaryReference":
-        '''(experimental) A reference to a Dictionary resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dictionary resource.'''
         ...
 
 
@@ -190,20 +184,14 @@ class _IDictionaryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dictionary.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dictionary.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elementalinference.IDictionaryRef"
 
     @builtins.property
     @jsii.member(jsii_name="dictionaryRef")
     def dictionary_ref(self) -> "DictionaryReference":
-        '''(experimental) A reference to a Dictionary resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dictionary resource.'''
         return typing.cast("DictionaryReference", jsii.get(self, "dictionaryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -216,18 +204,12 @@ class IFeedRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Feed.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Feed.'''
 
     @builtins.property
     @jsii.member(jsii_name="feedRef")
     def feed_ref(self) -> "FeedReference":
-        '''(experimental) A reference to a Feed resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Feed resource.'''
         ...
 
 
@@ -235,20 +217,14 @@ class _IFeedRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Feed.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Feed.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_elementalinference.IFeedRef"
 
     @builtins.property
     @jsii.member(jsii_name="feedRef")
     def feed_ref(self) -> "FeedReference":
-        '''(experimental) A reference to a Feed resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Feed resource.'''
         return typing.cast("FeedReference", jsii.get(self, "feedRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

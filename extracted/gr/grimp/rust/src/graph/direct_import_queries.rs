@@ -16,16 +16,14 @@ impl Graph {
         importer: ModuleToken,
         imported: ModuleToken,
         as_packages: bool,
+        ignore_overlap: bool,
     ) -> GrimpResult<bool> {
-        let mut importers: FxHashSet<_> = importer.into();
-        let mut importeds: FxHashSet<_> = imported.into();
-        if as_packages {
-            importers.extend_with_descendants(self);
-            importeds.extend_with_descendants(self);
-            if !(&importers & &importeds).is_empty() {
-                return Err(GrimpError::SharedDescendants);
-            }
-        }
+        let (importers, importeds) = self.get_importer_and_imported_modules(
+            importer,
+            imported,
+            as_packages,
+            ignore_overlap,
+        )?;
 
         let direct_imports = importers
             .iter()
@@ -43,15 +41,9 @@ impl Graph {
     ) -> GrimpResult<FxHashSet<(ModuleToken, ModuleToken)>> {
         let mut all_imports: FxHashSet<(ModuleToken, ModuleToken)> = FxHashSet::default();
 
-        let mut importers: FxHashSet<_> = importer.into();
-        let mut importeds: FxHashSet<_> = imported.into();
-        if as_packages {
-            importers.extend_with_descendants(self);
-            importeds.extend_with_descendants(self);
-            if !(&importers & &importeds).is_empty() {
-                return Err(GrimpError::SharedDescendants);
-            }
-        }
+        let (importers, importeds) = self
+            .get_importer_and_imported_modules(importer, imported, as_packages, false)
+            .map_err(GrimpError::without_ignore_overlap_suggestion)?;
 
         for importer_module in importers.iter() {
             if let Some(all_imports_imported_by_this_one) = self.imports.get(*importer_module) {

@@ -44,18 +44,12 @@ class IInvoiceUnitRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InvoiceUnit.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InvoiceUnit.'''
 
     @builtins.property
     @jsii.member(jsii_name="invoiceUnitRef")
     def invoice_unit_ref(self) -> "InvoiceUnitReference":
-        '''(experimental) A reference to a InvoiceUnit resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InvoiceUnit resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IInvoiceUnitRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InvoiceUnit.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InvoiceUnit.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_invoicing.IInvoiceUnitRef"
 
     @builtins.property
     @jsii.member(jsii_name="invoiceUnitRef")
     def invoice_unit_ref(self) -> "InvoiceUnitReference":
-        '''(experimental) A reference to a InvoiceUnit resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InvoiceUnit resource.'''
         return typing.cast("InvoiceUnitReference", jsii.get(self, "invoiceUnitRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -91,20 +79,14 @@ class IProcurementPortalPreferenceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProcurementPortalPreference.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProcurementPortalPreference.'''
 
     @builtins.property
     @jsii.member(jsii_name="procurementPortalPreferenceRef")
     def procurement_portal_preference_ref(
         self,
     ) -> "ProcurementPortalPreferenceReference":
-        '''(experimental) A reference to a ProcurementPortalPreference resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProcurementPortalPreference resource.'''
         ...
 
 
@@ -112,10 +94,7 @@ class _IProcurementPortalPreferenceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProcurementPortalPreference.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProcurementPortalPreference.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_invoicing.IProcurementPortalPreferenceRef"
 
@@ -124,10 +103,7 @@ class _IProcurementPortalPreferenceRefProxy(
     def procurement_portal_preference_ref(
         self,
     ) -> "ProcurementPortalPreferenceReference":
-        '''(experimental) A reference to a ProcurementPortalPreference resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProcurementPortalPreference resource.'''
         return typing.cast("ProcurementPortalPreferenceReference", jsii.get(self, "procurementPortalPreferenceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

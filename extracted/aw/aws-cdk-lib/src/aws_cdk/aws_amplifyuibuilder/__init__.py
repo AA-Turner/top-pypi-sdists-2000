@@ -532,7 +532,7 @@ class CfnComponent(
                         component_name="componentName",
                         concat=[component_property_property_],
                         condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                            else=component_property_property_,
+                            else_=component_property_property_,
                             field="field",
                             operand="operand",
                             operand_type="operandType",
@@ -573,7 +573,7 @@ class CfnComponent(
                             component_name="componentName",
                             concat=[component_property_property_],
                             condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                else=component_property_property_,
+                                else_=component_property_property_,
                                 field="field",
                                 operand="operand",
                                 operand_type="operandType",
@@ -592,7 +592,7 @@ class CfnComponent(
                             value="value"
                         )
                     },
-                    global=amplifyuibuilder.CfnComponent.ComponentPropertyProperty(
+                    global_=amplifyuibuilder.CfnComponent.ComponentPropertyProperty(
                         binding_properties=amplifyuibuilder.CfnComponent.ComponentPropertyBindingPropertiesProperty(
                             property="property",
                 
@@ -614,7 +614,7 @@ class CfnComponent(
                         component_name="componentName",
                         concat=[component_property_property_],
                         condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                            else=component_property_property_,
+                            else_=component_property_property_,
                             field="field",
                             operand="operand",
                             operand_type="operandType",
@@ -654,7 +654,7 @@ class CfnComponent(
                         component_name="componentName",
                         concat=[component_property_property_],
                         condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                            else=component_property_property_,
+                            else_=component_property_property_,
                             field="field",
                             operand="operand",
                             operand_type="operandType",
@@ -698,7 +698,7 @@ class CfnComponent(
                             component_name="componentName",
                             concat=[component_property_property_],
                             condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                else=component_property_property_,
+                                else_=component_property_property_,
                                 field="field",
                                 operand="operand",
                                 operand_type="operandType",
@@ -739,7 +739,7 @@ class CfnComponent(
                         component_name="componentName",
                         concat=[component_property_property_],
                         condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                            else=component_property_property_,
+                            else_=component_property_property_,
                             field="field",
                             operand="operand",
                             operand_type="operandType",
@@ -779,7 +779,7 @@ class CfnComponent(
                         component_name="componentName",
                         concat=[component_property_property_],
                         condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                            else=component_property_property_,
+                            else_=component_property_property_,
                             field="field",
                             operand="operand",
                             operand_type="operandType",
@@ -819,7 +819,7 @@ class CfnComponent(
                         component_name="componentName",
                         concat=[component_property_property_],
                         condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                            else=component_property_property_,
+                            else_=component_property_property_,
                             field="field",
                             operand="operand",
                             operand_type="operandType",
@@ -1048,12 +1048,12 @@ class CfnComponent(
                     key="key",
                     model="model",
                     predicates=[amplifyuibuilder.CfnComponent.PredicateProperty(
-                        and=[predicate_property_],
+                        and_=[predicate_property_],
                         field="field",
                         operand="operand",
                         operand_type="operandType",
                         operator="operator",
-                        or=[predicate_property_]
+                        or_=[predicate_property_]
                     )],
                     slot_name="slotName",
                     user_attribute="userAttribute"
@@ -1216,12 +1216,12 @@ class CfnComponent(
                         key="key",
                         model="model",
                         predicates=[amplifyuibuilder.CfnComponent.PredicateProperty(
-                            and=[predicate_property_],
+                            and_=[predicate_property_],
                             field="field",
                             operand="operand",
                             operand_type="operandType",
                             operator="operator",
-                            or=[predicate_property_]
+                            or_=[predicate_property_]
                         )],
                         slot_name="slotName",
                         user_attribute="userAttribute"
@@ -1353,7 +1353,7 @@ class CfnComponent(
                             component_name="componentName",
                             concat=[component_property_property_],
                             condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                else=component_property_property_,
+                                else_=component_property_property_,
                                 field="field",
                                 operand="operand",
                                 operand_type="operandType",
@@ -1402,7 +1402,7 @@ class CfnComponent(
                                     component_name="componentName",
                                     concat=[component_property_property_],
                                     condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                        else=component_property_property_,
+                                        else_=component_property_property_,
                                         field="field",
                                         operand="operand",
                                         operand_type="operandType",
@@ -1443,7 +1443,7 @@ class CfnComponent(
                                         component_name="componentName",
                                         concat=[component_property_property_],
                                         condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                            else=component_property_property_,
+                                            else_=component_property_property_,
                                             field="field",
                                             operand="operand",
                                             operand_type="operandType",
@@ -1462,7 +1462,7 @@ class CfnComponent(
                                         value="value"
                                     )
                                 },
-                                global=amplifyuibuilder.CfnComponent.ComponentPropertyProperty(
+                                global_=amplifyuibuilder.CfnComponent.ComponentPropertyProperty(
                                     binding_properties=amplifyuibuilder.CfnComponent.ComponentPropertyBindingPropertiesProperty(
                                         property="property",
                 
@@ -1484,7 +1484,7 @@ class CfnComponent(
                                     component_name="componentName",
                                     concat=[component_property_property_],
                                     condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                        else=component_property_property_,
+                                        else_=component_property_property_,
                                         field="field",
                                         operand="operand",
                                         operand_type="operandType",
@@ -1524,7 +1524,7 @@ class CfnComponent(
                                     component_name="componentName",
                                     concat=[component_property_property_],
                                     condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                        else=component_property_property_,
+                                        else_=component_property_property_,
                                         field="field",
                                         operand="operand",
                                         operand_type="operandType",
@@ -1568,7 +1568,7 @@ class CfnComponent(
                                         component_name="componentName",
                                         concat=[component_property_property_],
                                         condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                            else=component_property_property_,
+                                            else_=component_property_property_,
                                             field="field",
                                             operand="operand",
                                             operand_type="operandType",
@@ -1609,7 +1609,7 @@ class CfnComponent(
                                     component_name="componentName",
                                     concat=[component_property_property_],
                                     condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                        else=component_property_property_,
+                                        else_=component_property_property_,
                                         field="field",
                                         operand="operand",
                                         operand_type="operandType",
@@ -1649,7 +1649,7 @@ class CfnComponent(
                                     component_name="componentName",
                                     concat=[component_property_property_],
                                     condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                        else=component_property_property_,
+                                        else_=component_property_property_,
                                         field="field",
                                         operand="operand",
                                         operand_type="operandType",
@@ -1689,7 +1689,7 @@ class CfnComponent(
                                     component_name="componentName",
                                     concat=[component_property_property_],
                                     condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                        else=component_property_property_,
+                                        else_=component_property_property_,
                                         field="field",
                                         operand="operand",
                                         operand_type="operandType",
@@ -1861,7 +1861,7 @@ class CfnComponent(
                 # component_property_property_: amplifyuibuilder.CfnComponent.ComponentPropertyProperty
                 
                 component_condition_property_property = amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                    else=amplifyuibuilder.CfnComponent.ComponentPropertyProperty(
+                    else_=amplifyuibuilder.CfnComponent.ComponentPropertyProperty(
                         binding_properties=amplifyuibuilder.CfnComponent.ComponentPropertyBindingPropertiesProperty(
                             property="property",
                 
@@ -2080,12 +2080,12 @@ class CfnComponent(
                     # the properties below are optional
                     identifiers=["identifiers"],
                     predicate=amplifyuibuilder.CfnComponent.PredicateProperty(
-                        and=[predicate_property_],
+                        and_=[predicate_property_],
                         field="field",
                         operand="operand",
                         operand_type="operandType",
                         operator="operator",
-                        or=[predicate_property_]
+                        or_=[predicate_property_]
                     ),
                     sort=[amplifyuibuilder.CfnComponent.SortPropertyProperty(
                         direction="direction",
@@ -2227,7 +2227,7 @@ class CfnComponent(
                             component_name="componentName",
                             concat=[component_property_property_],
                             condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                else=component_property_property_,
+                                else_=component_property_property_,
                                 field="field",
                                 operand="operand",
                                 operand_type="operandType",
@@ -2268,7 +2268,7 @@ class CfnComponent(
                                 component_name="componentName",
                                 concat=[component_property_property_],
                                 condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                    else=component_property_property_,
+                                    else_=component_property_property_,
                                     field="field",
                                     operand="operand",
                                     operand_type="operandType",
@@ -2287,7 +2287,7 @@ class CfnComponent(
                                 value="value"
                             )
                         },
-                        global=amplifyuibuilder.CfnComponent.ComponentPropertyProperty(
+                        global_=amplifyuibuilder.CfnComponent.ComponentPropertyProperty(
                             binding_properties=amplifyuibuilder.CfnComponent.ComponentPropertyBindingPropertiesProperty(
                                 property="property",
                 
@@ -2309,7 +2309,7 @@ class CfnComponent(
                             component_name="componentName",
                             concat=[component_property_property_],
                             condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                else=component_property_property_,
+                                else_=component_property_property_,
                                 field="field",
                                 operand="operand",
                                 operand_type="operandType",
@@ -2349,7 +2349,7 @@ class CfnComponent(
                             component_name="componentName",
                             concat=[component_property_property_],
                             condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                else=component_property_property_,
+                                else_=component_property_property_,
                                 field="field",
                                 operand="operand",
                                 operand_type="operandType",
@@ -2393,7 +2393,7 @@ class CfnComponent(
                                 component_name="componentName",
                                 concat=[component_property_property_],
                                 condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                    else=component_property_property_,
+                                    else_=component_property_property_,
                                     field="field",
                                     operand="operand",
                                     operand_type="operandType",
@@ -2434,7 +2434,7 @@ class CfnComponent(
                             component_name="componentName",
                             concat=[component_property_property_],
                             condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                else=component_property_property_,
+                                else_=component_property_property_,
                                 field="field",
                                 operand="operand",
                                 operand_type="operandType",
@@ -2474,7 +2474,7 @@ class CfnComponent(
                             component_name="componentName",
                             concat=[component_property_property_],
                             condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                else=component_property_property_,
+                                else_=component_property_property_,
                                 field="field",
                                 operand="operand",
                                 operand_type="operandType",
@@ -2514,7 +2514,7 @@ class CfnComponent(
                             component_name="componentName",
                             concat=[component_property_property_],
                             condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                                else=component_property_property_,
+                                else_=component_property_property_,
                                 field="field",
                                 operand="operand",
                                 operand_type="operandType",
@@ -2759,7 +2759,7 @@ class CfnComponent(
                     component_name="componentName",
                     concat=[component_property_property_],
                     condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                        else=component_property_property_,
+                        else_=component_property_property_,
                         field="field",
                         operand="operand",
                         operand_type="operandType",
@@ -3192,7 +3192,7 @@ class CfnComponent(
                         component_name="componentName",
                         concat=[component_property_property_],
                         condition=amplifyuibuilder.CfnComponent.ComponentConditionPropertyProperty(
-                            else=component_property_property_,
+                            else_=component_property_property_,
                             field="field",
                             operand="operand",
                             operand_type="operandType",
@@ -3312,12 +3312,12 @@ class CfnComponent(
                 # predicate_property_: amplifyuibuilder.CfnComponent.PredicateProperty
                 
                 predicate_property = amplifyuibuilder.CfnComponent.PredicateProperty(
-                    and=[predicate_property_],
+                    and_=[predicate_property_],
                     field="field",
                     operand="operand",
                     operand_type="operandType",
                     operator="operator",
-                    or=[predicate_property_]
+                    or_=[predicate_property_]
                 )
             '''
             if __debug__:
@@ -4910,7 +4910,7 @@ class CfnForm(
             self,
             *,
             type: builtins.str,
-            num_values: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            num_values: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             str_values: typing.Optional[typing.Sequence[builtins.str]] = None,
             validation_message: typing.Optional[builtins.str] = None,
         ) -> None:
@@ -4970,13 +4970,13 @@ class CfnForm(
         @builtins.property
         def num_values(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''The validation to perform on a number value.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-amplifyuibuilder-form-fieldvalidationconfiguration.html#cfn-amplifyuibuilder-form-fieldvalidationconfiguration-numvalues
             '''
             result = self._values.get("num_values")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def str_values(self) -> typing.Optional[typing.List[builtins.str]]:
@@ -7750,7 +7750,7 @@ def _typecheckingstub__04a52fac39933b10d1cbbd03b00473e170b2984c315c7a3da3846dcc9
 def _typecheckingstub__34136205c95f2f635b9e01e36902998c37a6de39668801b785b9506c14054296(
     *,
     type: builtins.str,
-    num_values: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    num_values: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     str_values: typing.Optional[typing.Sequence[builtins.str]] = None,
     validation_message: typing.Optional[builtins.str] = None,
 ) -> None:

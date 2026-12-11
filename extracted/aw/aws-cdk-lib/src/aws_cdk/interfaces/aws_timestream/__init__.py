@@ -109,18 +109,12 @@ class IDatabaseRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Database.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Database.'''
 
     @builtins.property
     @jsii.member(jsii_name="databaseRef")
     def database_ref(self) -> "DatabaseReference":
-        '''(experimental) A reference to a Database resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Database resource.'''
         ...
 
 
@@ -128,20 +122,14 @@ class _IDatabaseRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Database.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Database.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_timestream.IDatabaseRef"
 
     @builtins.property
     @jsii.member(jsii_name="databaseRef")
     def database_ref(self) -> "DatabaseReference":
-        '''(experimental) A reference to a Database resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Database resource.'''
         return typing.cast("DatabaseReference", jsii.get(self, "databaseRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -154,18 +142,12 @@ class IInfluxDBBackupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InfluxDBBackup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InfluxDBBackup.'''
 
     @builtins.property
     @jsii.member(jsii_name="influxDbBackupRef")
     def influx_db_backup_ref(self) -> "InfluxDBBackupReference":
-        '''(experimental) A reference to a InfluxDBBackup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InfluxDBBackup resource.'''
         ...
 
 
@@ -173,20 +155,14 @@ class _IInfluxDBBackupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InfluxDBBackup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InfluxDBBackup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_timestream.IInfluxDBBackupRef"
 
     @builtins.property
     @jsii.member(jsii_name="influxDbBackupRef")
     def influx_db_backup_ref(self) -> "InfluxDBBackupReference":
-        '''(experimental) A reference to a InfluxDBBackup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InfluxDBBackup resource.'''
         return typing.cast("InfluxDBBackupReference", jsii.get(self, "influxDbBackupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -199,18 +175,12 @@ class IInfluxDBClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InfluxDBCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InfluxDBCluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="influxDbClusterRef")
     def influx_db_cluster_ref(self) -> "InfluxDBClusterReference":
-        '''(experimental) A reference to a InfluxDBCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InfluxDBCluster resource.'''
         ...
 
 
@@ -218,20 +188,14 @@ class _IInfluxDBClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InfluxDBCluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InfluxDBCluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_timestream.IInfluxDBClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="influxDbClusterRef")
     def influx_db_cluster_ref(self) -> "InfluxDBClusterReference":
-        '''(experimental) A reference to a InfluxDBCluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InfluxDBCluster resource.'''
         return typing.cast("InfluxDBClusterReference", jsii.get(self, "influxDbClusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -244,18 +208,12 @@ class IInfluxDBInstanceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InfluxDBInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InfluxDBInstance.'''
 
     @builtins.property
     @jsii.member(jsii_name="influxDbInstanceRef")
     def influx_db_instance_ref(self) -> "InfluxDBInstanceReference":
-        '''(experimental) A reference to a InfluxDBInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InfluxDBInstance resource.'''
         ...
 
 
@@ -263,20 +221,14 @@ class _IInfluxDBInstanceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InfluxDBInstance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InfluxDBInstance.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_timestream.IInfluxDBInstanceRef"
 
     @builtins.property
     @jsii.member(jsii_name="influxDbInstanceRef")
     def influx_db_instance_ref(self) -> "InfluxDBInstanceReference":
-        '''(experimental) A reference to a InfluxDBInstance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InfluxDBInstance resource.'''
         return typing.cast("InfluxDBInstanceReference", jsii.get(self, "influxDbInstanceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -289,18 +241,12 @@ class IScheduledQueryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScheduledQuery.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScheduledQuery.'''
 
     @builtins.property
     @jsii.member(jsii_name="scheduledQueryRef")
     def scheduled_query_ref(self) -> "ScheduledQueryReference":
-        '''(experimental) A reference to a ScheduledQuery resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScheduledQuery resource.'''
         ...
 
 
@@ -308,20 +254,14 @@ class _IScheduledQueryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ScheduledQuery.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ScheduledQuery.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_timestream.IScheduledQueryRef"
 
     @builtins.property
     @jsii.member(jsii_name="scheduledQueryRef")
     def scheduled_query_ref(self) -> "ScheduledQueryReference":
-        '''(experimental) A reference to a ScheduledQuery resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ScheduledQuery resource.'''
         return typing.cast("ScheduledQueryReference", jsii.get(self, "scheduledQueryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -334,18 +274,12 @@ class ITableRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Table.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Table.'''
 
     @builtins.property
     @jsii.member(jsii_name="tableRef")
     def table_ref(self) -> "TableReference":
-        '''(experimental) A reference to a Table resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Table resource.'''
         ...
 
 
@@ -353,20 +287,14 @@ class _ITableRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Table.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Table.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_timestream.ITableRef"
 
     @builtins.property
     @jsii.member(jsii_name="tableRef")
     def table_ref(self) -> "TableReference":
-        '''(experimental) A reference to a Table resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Table resource.'''
         return typing.cast("TableReference", jsii.get(self, "tableRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

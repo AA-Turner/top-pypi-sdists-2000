@@ -44,18 +44,12 @@ class IMonitorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Monitor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Monitor.'''
 
     @builtins.property
     @jsii.member(jsii_name="monitorRef")
     def monitor_ref(self) -> "MonitorReference":
-        '''(experimental) A reference to a Monitor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Monitor resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IMonitorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Monitor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Monitor.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkflowmonitor.IMonitorRef"
 
     @builtins.property
     @jsii.member(jsii_name="monitorRef")
     def monitor_ref(self) -> "MonitorReference":
-        '''(experimental) A reference to a Monitor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Monitor resource.'''
         return typing.cast("MonitorReference", jsii.get(self, "monitorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -91,18 +79,12 @@ class IPerformanceMonitorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PerformanceMonitor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PerformanceMonitor.'''
 
     @builtins.property
     @jsii.member(jsii_name="performanceMonitorRef")
     def performance_monitor_ref(self) -> "PerformanceMonitorReference":
-        '''(experimental) A reference to a PerformanceMonitor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PerformanceMonitor resource.'''
         ...
 
 
@@ -110,20 +92,14 @@ class _IPerformanceMonitorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PerformanceMonitor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PerformanceMonitor.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkflowmonitor.IPerformanceMonitorRef"
 
     @builtins.property
     @jsii.member(jsii_name="performanceMonitorRef")
     def performance_monitor_ref(self) -> "PerformanceMonitorReference":
-        '''(experimental) A reference to a PerformanceMonitor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PerformanceMonitor resource.'''
         return typing.cast("PerformanceMonitorReference", jsii.get(self, "performanceMonitorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -136,18 +112,12 @@ class IScopeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Scope.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Scope.'''
 
     @builtins.property
     @jsii.member(jsii_name="scopeRef")
     def scope_ref(self) -> "ScopeReference":
-        '''(experimental) A reference to a Scope resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Scope resource.'''
         ...
 
 
@@ -155,20 +125,14 @@ class _IScopeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Scope.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Scope.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_networkflowmonitor.IScopeRef"
 
     @builtins.property
     @jsii.member(jsii_name="scopeRef")
     def scope_ref(self) -> "ScopeReference":
-        '''(experimental) A reference to a Scope resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Scope resource.'''
         return typing.cast("ScopeReference", jsii.get(self, "scopeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -191,18 +191,12 @@ class IBudgetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Budget.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Budget.'''
 
     @builtins.property
     @jsii.member(jsii_name="budgetRef")
     def budget_ref(self) -> "BudgetReference":
-        '''(experimental) A reference to a Budget resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Budget resource.'''
         ...
 
 
@@ -210,20 +204,14 @@ class _IBudgetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Budget.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Budget.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.IBudgetRef"
 
     @builtins.property
     @jsii.member(jsii_name="budgetRef")
     def budget_ref(self) -> "BudgetReference":
-        '''(experimental) A reference to a Budget resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Budget resource.'''
         return typing.cast("BudgetReference", jsii.get(self, "budgetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -236,18 +224,12 @@ class IFarmRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Farm.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Farm.'''
 
     @builtins.property
     @jsii.member(jsii_name="farmRef")
     def farm_ref(self) -> "FarmReference":
-        '''(experimental) A reference to a Farm resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Farm resource.'''
         ...
 
 
@@ -255,20 +237,14 @@ class _IFarmRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Farm.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Farm.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.IFarmRef"
 
     @builtins.property
     @jsii.member(jsii_name="farmRef")
     def farm_ref(self) -> "FarmReference":
-        '''(experimental) A reference to a Farm resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Farm resource.'''
         return typing.cast("FarmReference", jsii.get(self, "farmRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -281,18 +257,12 @@ class IFleetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Fleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Fleet.'''
 
     @builtins.property
     @jsii.member(jsii_name="fleetRef")
     def fleet_ref(self) -> "FleetReference":
-        '''(experimental) A reference to a Fleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Fleet resource.'''
         ...
 
 
@@ -300,20 +270,14 @@ class _IFleetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Fleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Fleet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.IFleetRef"
 
     @builtins.property
     @jsii.member(jsii_name="fleetRef")
     def fleet_ref(self) -> "FleetReference":
-        '''(experimental) A reference to a Fleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Fleet resource.'''
         return typing.cast("FleetReference", jsii.get(self, "fleetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -326,18 +290,12 @@ class ILicenseEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LicenseEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LicenseEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="licenseEndpointRef")
     def license_endpoint_ref(self) -> "LicenseEndpointReference":
-        '''(experimental) A reference to a LicenseEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LicenseEndpoint resource.'''
         ...
 
 
@@ -345,20 +303,14 @@ class _ILicenseEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LicenseEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LicenseEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.ILicenseEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="licenseEndpointRef")
     def license_endpoint_ref(self) -> "LicenseEndpointReference":
-        '''(experimental) A reference to a LicenseEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LicenseEndpoint resource.'''
         return typing.cast("LicenseEndpointReference", jsii.get(self, "licenseEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -371,18 +323,12 @@ class ILimitRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Limit.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Limit.'''
 
     @builtins.property
     @jsii.member(jsii_name="limitRef")
     def limit_ref(self) -> "LimitReference":
-        '''(experimental) A reference to a Limit resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Limit resource.'''
         ...
 
 
@@ -390,20 +336,14 @@ class _ILimitRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Limit.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Limit.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.ILimitRef"
 
     @builtins.property
     @jsii.member(jsii_name="limitRef")
     def limit_ref(self) -> "LimitReference":
-        '''(experimental) A reference to a Limit resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Limit resource.'''
         return typing.cast("LimitReference", jsii.get(self, "limitRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -416,18 +356,12 @@ class IMeteredProductRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MeteredProduct.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MeteredProduct.'''
 
     @builtins.property
     @jsii.member(jsii_name="meteredProductRef")
     def metered_product_ref(self) -> "MeteredProductReference":
-        '''(experimental) A reference to a MeteredProduct resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MeteredProduct resource.'''
         ...
 
 
@@ -435,20 +369,14 @@ class _IMeteredProductRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MeteredProduct.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MeteredProduct.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.IMeteredProductRef"
 
     @builtins.property
     @jsii.member(jsii_name="meteredProductRef")
     def metered_product_ref(self) -> "MeteredProductReference":
-        '''(experimental) A reference to a MeteredProduct resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MeteredProduct resource.'''
         return typing.cast("MeteredProductReference", jsii.get(self, "meteredProductRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -461,18 +389,12 @@ class IMonitorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Monitor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Monitor.'''
 
     @builtins.property
     @jsii.member(jsii_name="monitorRef")
     def monitor_ref(self) -> "MonitorReference":
-        '''(experimental) A reference to a Monitor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Monitor resource.'''
         ...
 
 
@@ -480,20 +402,14 @@ class _IMonitorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Monitor.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Monitor.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.IMonitorRef"
 
     @builtins.property
     @jsii.member(jsii_name="monitorRef")
     def monitor_ref(self) -> "MonitorReference":
-        '''(experimental) A reference to a Monitor resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Monitor resource.'''
         return typing.cast("MonitorReference", jsii.get(self, "monitorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -506,18 +422,12 @@ class IQueueEnvironmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QueueEnvironment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QueueEnvironment.'''
 
     @builtins.property
     @jsii.member(jsii_name="queueEnvironmentRef")
     def queue_environment_ref(self) -> "QueueEnvironmentReference":
-        '''(experimental) A reference to a QueueEnvironment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QueueEnvironment resource.'''
         ...
 
 
@@ -525,20 +435,14 @@ class _IQueueEnvironmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QueueEnvironment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QueueEnvironment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.IQueueEnvironmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="queueEnvironmentRef")
     def queue_environment_ref(self) -> "QueueEnvironmentReference":
-        '''(experimental) A reference to a QueueEnvironment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QueueEnvironment resource.'''
         return typing.cast("QueueEnvironmentReference", jsii.get(self, "queueEnvironmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -553,18 +457,12 @@ class IQueueFleetAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QueueFleetAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QueueFleetAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="queueFleetAssociationRef")
     def queue_fleet_association_ref(self) -> "QueueFleetAssociationReference":
-        '''(experimental) A reference to a QueueFleetAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QueueFleetAssociation resource.'''
         ...
 
 
@@ -572,20 +470,14 @@ class _IQueueFleetAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QueueFleetAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QueueFleetAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.IQueueFleetAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="queueFleetAssociationRef")
     def queue_fleet_association_ref(self) -> "QueueFleetAssociationReference":
-        '''(experimental) A reference to a QueueFleetAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QueueFleetAssociation resource.'''
         return typing.cast("QueueFleetAssociationReference", jsii.get(self, "queueFleetAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -600,18 +492,12 @@ class IQueueLimitAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QueueLimitAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QueueLimitAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="queueLimitAssociationRef")
     def queue_limit_association_ref(self) -> "QueueLimitAssociationReference":
-        '''(experimental) A reference to a QueueLimitAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QueueLimitAssociation resource.'''
         ...
 
 
@@ -619,20 +505,14 @@ class _IQueueLimitAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QueueLimitAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QueueLimitAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.IQueueLimitAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="queueLimitAssociationRef")
     def queue_limit_association_ref(self) -> "QueueLimitAssociationReference":
-        '''(experimental) A reference to a QueueLimitAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QueueLimitAssociation resource.'''
         return typing.cast("QueueLimitAssociationReference", jsii.get(self, "queueLimitAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -645,18 +525,12 @@ class IQueueRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Queue.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Queue.'''
 
     @builtins.property
     @jsii.member(jsii_name="queueRef")
     def queue_ref(self) -> "QueueReference":
-        '''(experimental) A reference to a Queue resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Queue resource.'''
         ...
 
 
@@ -664,20 +538,14 @@ class _IQueueRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Queue.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Queue.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.IQueueRef"
 
     @builtins.property
     @jsii.member(jsii_name="queueRef")
     def queue_ref(self) -> "QueueReference":
-        '''(experimental) A reference to a Queue resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Queue resource.'''
         return typing.cast("QueueReference", jsii.get(self, "queueRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -690,18 +558,12 @@ class IStorageProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StorageProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StorageProfile.'''
 
     @builtins.property
     @jsii.member(jsii_name="storageProfileRef")
     def storage_profile_ref(self) -> "StorageProfileReference":
-        '''(experimental) A reference to a StorageProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StorageProfile resource.'''
         ...
 
 
@@ -709,20 +571,14 @@ class _IStorageProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StorageProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StorageProfile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.IStorageProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="storageProfileRef")
     def storage_profile_ref(self) -> "StorageProfileReference":
-        '''(experimental) A reference to a StorageProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StorageProfile resource.'''
         return typing.cast("StorageProfileReference", jsii.get(self, "storageProfileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -735,18 +591,12 @@ class IWorkerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Worker.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Worker.'''
 
     @builtins.property
     @jsii.member(jsii_name="workerRef")
     def worker_ref(self) -> "WorkerReference":
-        '''(experimental) A reference to a Worker resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Worker resource.'''
         ...
 
 
@@ -754,20 +604,14 @@ class _IWorkerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Worker.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Worker.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_deadline.IWorkerRef"
 
     @builtins.property
     @jsii.member(jsii_name="workerRef")
     def worker_ref(self) -> "WorkerReference":
-        '''(experimental) A reference to a Worker resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Worker resource.'''
         return typing.cast("WorkerReference", jsii.get(self, "workerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

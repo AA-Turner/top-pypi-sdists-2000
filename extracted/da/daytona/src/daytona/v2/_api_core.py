@@ -17,6 +17,7 @@ from ._core import (
     _expect_model_from_dict,
     expect_object,
     parse_image,
+    parse_image_build,
     parse_timestamp,
     path_segment,
 )
@@ -24,6 +25,7 @@ from ._events import region_of
 from ._gen.api import (
     AsyncOperation,
     ForkSandboxOperation,
+    ImageBuildPage,
     ImagePage,
     PreviewUrl,
     Sandbox,
@@ -42,6 +44,7 @@ from .types import (
     AuditActionGroup,
     AuditActionList,
     Image,
+    ImageBuild,
     ImageBuildLimits,
     JsonObject,
     ListResult,
@@ -246,6 +249,7 @@ def expect_mac_catalog(value: TransportPayload) -> MacCatalog:
             MacCatalogRegion(
                 id=region.id,
                 default_model=region.default_model,
+                max_reservation_periods=region.max_reservation_periods,
                 models=tuple(
                     MacCatalogModel(
                         model=mac_model_from_wire(entry.model),
@@ -456,6 +460,15 @@ def expect_image(value: TransportPayload) -> Image:
     return _with_source(parse_image(wire), unknown)
 
 
+def expect_image_builds_page(value: TransportPayload) -> ListResult[ImageBuild]:
+    page = _expect_model_from_dict(
+        value, ImageBuildPage, "image build list response", ImageBuildPage.from_dict
+    )
+    return ListResult(
+        items=[parse_image_build(item) for item in page.image_builds], next_cursor=page.next_cursor
+    )
+
+
 def expect_list_secrets_resp(value: TransportPayload) -> SecretPage:
     return _expect_model_from_dict(value, SecretPage, "secret list response", SecretPage.from_dict)
 
@@ -607,6 +620,18 @@ def expect_sandbox_detail(value: TransportPayload) -> Sandbox:
         if isinstance(port, int) and not isinstance(port, bool) and port > INT32_MAX:
             raise create_error(
                 "sandbox detail response has an ssh_gateway_port that is not a non-negative 32-bit integer",
+                400,
+                "BAD_REQUEST",
+                "SDK",
+            )
+        gpu_count = value.get("gpu_count")
+        if (
+            isinstance(gpu_count, int)
+            and not isinstance(gpu_count, bool)
+            and not -INT32_MAX - 1 <= gpu_count <= INT32_MAX
+        ):
+            raise create_error(
+                "sandbox detail response has a gpu_count that is not a 32-bit integer",
                 400,
                 "BAD_REQUEST",
                 "SDK",

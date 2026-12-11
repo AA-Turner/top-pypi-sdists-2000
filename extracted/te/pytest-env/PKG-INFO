@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: pytest-env
-Version: 1.9.1
+Version: 1.10.1
 Import-Name: pytest_env
 Summary: Set environment variables for pytest sessions.
 Project-URL: Changelog, https://github.com/pytest-dev/pytest-env/blob/main/CHANGELOG.md
@@ -114,7 +114,7 @@ Specify `.env` files in your configuration:
 env_files = [".env", ".env.test"]
 ```
 
-Create your `.env` file:
+Save your `.env` file as UTF-8:
 
 ```shell
 DATABASE_URL=postgres://localhost/mydb
@@ -327,7 +327,8 @@ References expand in file order. Given `BASE=first`, `DERIVED=${BASE}`, and then
 `DERIVED=first` and `BASE=last`. With `env_files_skip_if_set = true`, an existing `BASE` supplies the reference and
 keeps its value. In this mode, Windows matches names without regard to case.
 
-Malformed statements are skipped. pytest reports their file and line number in its warning summary.
+If a file contains invalid UTF-8, pytest stops before collection with a usage error that names the file. For malformed
+statements in a UTF-8 file, pytest skips the statement and reports its file and line number in the warning summary.
 
 Example `.env` file:
 
@@ -397,6 +398,11 @@ precedence over INI format. Among TOML files, the first file with a `pytest_env`
 is read like `pytest.toml`. If no TOML file contains `pytest_env`, the plugin falls back to INI-style `env`
 configuration.
 
+pytest's `-o`/`--override-ini`, given on the command line, in `addopts` or in `PYTEST_ADDOPTS`, replaces the configured
+`env_files` or `env_files_skip_if_set` in either format. For example, `-o env_files_skip_if_set=true` keeps exported
+variables even when the native table sets `env_files_skip_if_set = false`. `-o env=...` replaces the INI-style `env`
+lines, but has no effect when a native table is in use.
+
 When the operating system rejects an assignment, pytest stops before collection and names the variable and its source.
 
 ### File discovery
@@ -409,6 +415,11 @@ subdirectory configurations take precedence over parent configurations, allowing
 tests versus unit tests. A file on that path that is not valid TOML stops pytest with a usage error naming the file.
 With `merge_nested = true` in the file found this way, the plugin also reads the files below it, down to each tested
 path, and merges them into it.
+
+Set `pytest_env_limit_to_rootdir = true` in pytest's configuration or pass `-o pytest_env_limit_to_rootdir=true` to stop
+the walk after checking pytest's `rootdir`. If `-c` selects a file outside `rootdir`, the native TOML search starts at
+`rootdir` and pytest options such as `env` still come from the selected file. The default is `false`, so
+`pytest -c ci/pytest.ini` can find a `pytest_env` table above `ci/`.
 
 ### Choosing a configuration format
 

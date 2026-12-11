@@ -93,18 +93,12 @@ class IAccountAliasRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccountAlias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccountAlias.'''
 
     @builtins.property
     @jsii.member(jsii_name="accountAliasRef")
     def account_alias_ref(self) -> "AccountAliasReference":
-        '''(experimental) A reference to a AccountAlias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccountAlias resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IAccountAliasRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccountAlias.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccountAlias.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_supportapp.IAccountAliasRef"
 
     @builtins.property
     @jsii.member(jsii_name="accountAliasRef")
     def account_alias_ref(self) -> "AccountAliasReference":
-        '''(experimental) A reference to a AccountAlias resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccountAlias resource.'''
         return typing.cast("AccountAliasReference", jsii.get(self, "accountAliasRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -140,18 +128,12 @@ class ISlackChannelConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SlackChannelConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SlackChannelConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="slackChannelConfigurationRef")
     def slack_channel_configuration_ref(self) -> "SlackChannelConfigurationReference":
-        '''(experimental) A reference to a SlackChannelConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SlackChannelConfiguration resource.'''
         ...
 
 
@@ -159,20 +141,14 @@ class _ISlackChannelConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SlackChannelConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SlackChannelConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_supportapp.ISlackChannelConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="slackChannelConfigurationRef")
     def slack_channel_configuration_ref(self) -> "SlackChannelConfigurationReference":
-        '''(experimental) A reference to a SlackChannelConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SlackChannelConfiguration resource.'''
         return typing.cast("SlackChannelConfigurationReference", jsii.get(self, "slackChannelConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,20 +163,14 @@ class ISlackWorkspaceConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SlackWorkspaceConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SlackWorkspaceConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="slackWorkspaceConfigurationRef")
     def slack_workspace_configuration_ref(
         self,
     ) -> "SlackWorkspaceConfigurationReference":
-        '''(experimental) A reference to a SlackWorkspaceConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SlackWorkspaceConfiguration resource.'''
         ...
 
 
@@ -208,10 +178,7 @@ class _ISlackWorkspaceConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SlackWorkspaceConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SlackWorkspaceConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_supportapp.ISlackWorkspaceConfigurationRef"
 
@@ -220,10 +187,7 @@ class _ISlackWorkspaceConfigurationRefProxy(
     def slack_workspace_configuration_ref(
         self,
     ) -> "SlackWorkspaceConfigurationReference":
-        '''(experimental) A reference to a SlackWorkspaceConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SlackWorkspaceConfiguration resource.'''
         return typing.cast("SlackWorkspaceConfigurationReference", jsii.get(self, "slackWorkspaceConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -142,18 +142,12 @@ class IAlertRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Alert.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Alert.'''
 
     @builtins.property
     @jsii.member(jsii_name="alertRef")
     def alert_ref(self) -> "AlertReference":
-        '''(experimental) A reference to a Alert resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Alert resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IAlertRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Alert.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Alert.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lookoutmetrics.IAlertRef"
 
     @builtins.property
     @jsii.member(jsii_name="alertRef")
     def alert_ref(self) -> "AlertReference":
-        '''(experimental) A reference to a Alert resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Alert resource.'''
         return typing.cast("AlertReference", jsii.get(self, "alertRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -189,18 +177,12 @@ class IAnomalyDetectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnomalyDetector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnomalyDetector.'''
 
     @builtins.property
     @jsii.member(jsii_name="anomalyDetectorRef")
     def anomaly_detector_ref(self) -> "AnomalyDetectorReference":
-        '''(experimental) A reference to a AnomalyDetector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnomalyDetector resource.'''
         ...
 
 
@@ -208,20 +190,14 @@ class _IAnomalyDetectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnomalyDetector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnomalyDetector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lookoutmetrics.IAnomalyDetectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="anomalyDetectorRef")
     def anomaly_detector_ref(self) -> "AnomalyDetectorReference":
-        '''(experimental) A reference to a AnomalyDetector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnomalyDetector resource.'''
         return typing.cast("AnomalyDetectorReference", jsii.get(self, "anomalyDetectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -309,7 +309,7 @@ ECR provides [mixins](https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib-re
 Automatically deletes all images from a repository when it is removed from the stack or when the stack is deleted. Requires the repository's removal policy to be set to `DESTROY`:
 
 ```python
-ecr.CfnRepository(self, "Repo").with(ecr.mixins.RepositoryAutoDeleteImages())
+ecr.CfnRepository(self, "Repo").with_(ecr.mixins.RepositoryAutoDeleteImages())
 ```
 '''
 from __future__ import annotations
@@ -387,6 +387,620 @@ class AuthorizationToken(
             type_hints = cached_type_hints(_typecheckingstub__b189c1467d2bda9405aa4cabd8bab18d9bb346d049339366389c70f4216e7822)
             check_type(argname="argument grantee", value=grantee, expected_type=type_hints["grantee"])
         return typing.cast(None, jsii.sinvoke(cls, "grantRead", [grantee]))
+
+
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_ecr_984bcfb2.IPublicPremiumRepositoryRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnPublicPremiumRepository(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_ecr.CfnPublicPremiumRepository",
+):
+    '''Resource Type definition for AWS::ECR::PublicPremiumRepository, which specifies an Amazon ECR Public premium repository.
+
+    Premium repositories sell access to container images through AWS Marketplace products, and only buyers entitled to one of the repository's products can pull from it. For more information, see https://docs.aws.amazon.com/AmazonECR/latest/public/what-is-ecr.html in the Amazon ECR Public User Guide.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html
+    :cloudformationResource: AWS::ECR::PublicPremiumRepository
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_ecr as ecr
+        
+        # repository_policy_text: Any
+        
+        cfn_public_premium_repository = ecr.CfnPublicPremiumRepository(self, "MyCfnPublicPremiumRepository",
+            marketplace_products=["marketplaceProducts"],
+            repository_name="repositoryName",
+        
+            # the properties below are optional
+            repository_catalog_data=ecr.CfnPublicPremiumRepository.RepositoryCatalogDataProperty(
+                about_text="aboutText",
+                architectures=["architectures"],
+                categories=["categories"],
+                operating_systems=["operatingSystems"],
+                repository_description="repositoryDescription",
+                usage_text="usageText"
+            ),
+            repository_policy_text=repository_policy_text,
+            state="state",
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        marketplace_products: typing.Sequence[builtins.str],
+        repository_name: builtins.str,
+        repository_catalog_data: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnPublicPremiumRepository.RepositoryCatalogDataProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        repository_policy_text: typing.Any = None,
+        state: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::ECR::PublicPremiumRepository``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param marketplace_products: The IDs of the AWS Marketplace products that grant access to the premium repository. Buyers entitled to any of these products can pull from the repository. You must own each product as an AWS Marketplace seller.
+        :param repository_name: The name to use for the premium repository. The repository name may be specified on its own (such as nginx-web-app) or it can be prepended with a namespace to group the repository into a category (such as project-a/nginx-web-app). You can't change the name after the repository is created.
+        :param repository_catalog_data: The details about the premium repository that are displayed in the Amazon ECR Public Gallery.
+        :param repository_policy_text: 
+        :param state: The state of the premium repository. In DRAFT, only the publisher can access the repository. In AVAILABLE, entitled buyers can pull from the repository and it can appear in the Amazon ECR Public Gallery. In HIDDEN, entitled buyers can still pull but the repository doesn't appear in the Gallery. You can create a repository in DRAFT or AVAILABLE, but not HIDDEN. If you don't specify a state, the repository is created in DRAFT. You can change DRAFT to AVAILABLE, and AVAILABLE to or from HIDDEN. You can't change the state back to DRAFT.
+        :param tags: An array of key-value pairs to apply to this resource.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9a7352e015eeec3b98cecc23ae7dda185c94dee9ee3b12204d7b99b20c6e3cf0)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnPublicPremiumRepositoryProps(
+            marketplace_products=marketplace_products,
+            repository_name=repository_name,
+            repository_catalog_data=repository_catalog_data,
+            repository_policy_text=repository_policy_text,
+            state=state,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForPublicPremiumRepository")
+    @builtins.classmethod
+    def arn_for_public_premium_repository(
+        cls,
+        resource: "_aws_ecr_984bcfb2.IPublicPremiumRepositoryRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__021db76fdfd6a520e6526e5935f23a3475d462544aabb532658fa25ae9167ba7)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForPublicPremiumRepository", [resource]))
+
+    @jsii.member(jsii_name="fromPublicPremiumRepositoryArn")
+    @builtins.classmethod
+    def from_public_premium_repository_arn(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        arn: builtins.str,
+    ) -> "_aws_ecr_984bcfb2.IPublicPremiumRepositoryRef":
+        '''Creates a new IPublicPremiumRepositoryRef from an ARN.
+
+        :param scope: -
+        :param id: -
+        :param arn: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__df427a973e9198d5563da644a4f636d45f4e9493259ecc2008c6bd9dc639935e)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument arn", value=arn, expected_type=type_hints["arn"])
+        return typing.cast("_aws_ecr_984bcfb2.IPublicPremiumRepositoryRef", jsii.sinvoke(cls, "fromPublicPremiumRepositoryArn", [scope, id, arn]))
+
+    @jsii.member(jsii_name="fromRepositoryName")
+    @builtins.classmethod
+    def from_repository_name(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        repository_name: builtins.str,
+    ) -> "_aws_ecr_984bcfb2.IPublicPremiumRepositoryRef":
+        '''Creates a new IPublicPremiumRepositoryRef from a repositoryName.
+
+        :param scope: -
+        :param id: -
+        :param repository_name: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a71fe3d5a6cfd3d87ea1ec23d8efe937f721cc3e7032b4925d7e31cb94857a1d)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument repository_name", value=repository_name, expected_type=type_hints["repository_name"])
+        return typing.cast("_aws_ecr_984bcfb2.IPublicPremiumRepositoryRef", jsii.sinvoke(cls, "fromRepositoryName", [scope, id, repository_name]))
+
+    @jsii.member(jsii_name="isCfnPublicPremiumRepository")
+    @builtins.classmethod
+    def is_cfn_public_premium_repository(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnPublicPremiumRepository.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__762b86f24afb0312dbafd7bb8dee17b9d4acdcf13b5b5b45600ee2cd8202951b)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnPublicPremiumRepository", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__53cb85b88d0cc5ead782b5eb3facaea6bd47660ece4afcaa9663c7a5b22a6c34)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__64a30deb2307c04947136f824da8d1953428e0db5ff8b6b0e8669768df9a324c)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrArn")
+    def attr_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the premium repository.
+
+        :cloudformationAttribute: Arn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrRepositoryUri")
+    def attr_repository_uri(self) -> builtins.str:
+        '''The URI of the premium repository, which buyers use to pull images.
+
+        :cloudformationAttribute: RepositoryUri
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrRepositoryUri"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="publicPremiumRepositoryRef")
+    def public_premium_repository_ref(
+        self,
+    ) -> "_aws_ecr_984bcfb2.PublicPremiumRepositoryReference":
+        '''A reference to a PublicPremiumRepository resource.'''
+        return typing.cast("_aws_ecr_984bcfb2.PublicPremiumRepositoryReference", jsii.get(self, "publicPremiumRepositoryRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="marketplaceProducts")
+    def marketplace_products(self) -> typing.List[builtins.str]:
+        '''The IDs of the AWS Marketplace products that grant access to the premium repository.'''
+        return typing.cast(typing.List[builtins.str], jsii.get(self, "marketplaceProducts"))
+
+    @marketplace_products.setter
+    def marketplace_products(self, value: typing.List[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b8d832f1fd084e357287b6438879032c36cea0da2f2b2bc9cd5d64bd255d1c1a)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "marketplaceProducts", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="repositoryName")
+    def repository_name(self) -> builtins.str:
+        '''The name to use for the premium repository.'''
+        return typing.cast(builtins.str, jsii.get(self, "repositoryName"))
+
+    @repository_name.setter
+    def repository_name(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2b20e11443df111b958e08a56bcb659f717f69fd5c9f6f02437b1df2e3ff5a13)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "repositoryName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="repositoryPolicyText")
+    def repository_policy_text(self) -> typing.Any:
+        return typing.cast(typing.Any, jsii.get(self, "repositoryPolicyText"))
+
+    @repository_policy_text.setter
+    def repository_policy_text(self, value: typing.Any) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ae8c1773c1394218af7d50bead3b29e9462c0d4458e0dc449dc3dde2d276d43c)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "repositoryPolicyText", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="repositoryCatalogData")
+    def repository_catalog_data(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublicPremiumRepository.RepositoryCatalogDataProperty"]]:
+        '''The details about the premium repository that are displayed in the Amazon ECR Public Gallery.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublicPremiumRepository.RepositoryCatalogDataProperty"]], jsii.get(self, "repositoryCatalogData"))
+
+    @repository_catalog_data.setter
+    def repository_catalog_data(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublicPremiumRepository.RepositoryCatalogDataProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__df6750739becc00439c6b2b2e0edda14f8306427cdc5a0d7896aa5d5a351afca)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "repositoryCatalogData", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="state")
+    def state(self) -> typing.Optional[builtins.str]:
+        '''The state of the premium repository.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "state"))
+
+    @state.setter
+    def state(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7a160b9f9bca4496a1ae440a05922203b5888523c0bf438ab0aa6d43a03da947)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "state", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''An array of key-value pairs to apply to this resource.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__047bf7c4eac8f52557857eb6afdc1e5f0d6225b7253b04c0b2c4d9f9d65e88de)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_ecr.CfnPublicPremiumRepository.RepositoryCatalogDataProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "about_text": "aboutText",
+            "architectures": "architectures",
+            "categories": "categories",
+            "operating_systems": "operatingSystems",
+            "repository_description": "repositoryDescription",
+            "usage_text": "usageText",
+        },
+    )
+    class RepositoryCatalogDataProperty:
+        def __init__(
+            self,
+            *,
+            about_text: typing.Optional[builtins.str] = None,
+            architectures: typing.Optional[typing.Sequence[builtins.str]] = None,
+            categories: typing.Optional[typing.Sequence[builtins.str]] = None,
+            operating_systems: typing.Optional[typing.Sequence[builtins.str]] = None,
+            repository_description: typing.Optional[builtins.str] = None,
+            usage_text: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The details about the premium repository that are displayed in the Amazon ECR Public Gallery.
+
+            :param about_text: Provide a detailed description of the repository. Identify what is included in the repository, any licensing details, or other relevant information.
+            :param architectures: Select the system architectures that the images in your repository are compatible with.
+            :param categories: Select up to three categories that describe the images in your repository. Categories help buyers find the repository in the Amazon ECR Public Gallery.
+            :param operating_systems: Select the operating systems that the images in your repository are compatible with.
+            :param repository_description: The description of the premium repository.
+            :param usage_text: Provide detailed information about how to use the images in the repository. This provides context, support information, and additional usage details for users of the repository.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_ecr as ecr
+                
+                repository_catalog_data_property = ecr.CfnPublicPremiumRepository.RepositoryCatalogDataProperty(
+                    about_text="aboutText",
+                    architectures=["architectures"],
+                    categories=["categories"],
+                    operating_systems=["operatingSystems"],
+                    repository_description="repositoryDescription",
+                    usage_text="usageText"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__d56bf1c0d4bf9ea39ba805676788f75a0da37d32fc6e502151507c18588a8d28)
+                check_type(argname="argument about_text", value=about_text, expected_type=type_hints["about_text"])
+                check_type(argname="argument architectures", value=architectures, expected_type=type_hints["architectures"])
+                check_type(argname="argument categories", value=categories, expected_type=type_hints["categories"])
+                check_type(argname="argument operating_systems", value=operating_systems, expected_type=type_hints["operating_systems"])
+                check_type(argname="argument repository_description", value=repository_description, expected_type=type_hints["repository_description"])
+                check_type(argname="argument usage_text", value=usage_text, expected_type=type_hints["usage_text"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if about_text is not None:
+                self._values["about_text"] = about_text
+            if architectures is not None:
+                self._values["architectures"] = architectures
+            if categories is not None:
+                self._values["categories"] = categories
+            if operating_systems is not None:
+                self._values["operating_systems"] = operating_systems
+            if repository_description is not None:
+                self._values["repository_description"] = repository_description
+            if usage_text is not None:
+                self._values["usage_text"] = usage_text
+
+        @builtins.property
+        def about_text(self) -> typing.Optional[builtins.str]:
+            '''Provide a detailed description of the repository.
+
+            Identify what is included in the repository, any licensing details, or other relevant information.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata-abouttext
+            '''
+            result = self._values.get("about_text")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def architectures(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''Select the system architectures that the images in your repository are compatible with.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata-architectures
+            '''
+            result = self._values.get("architectures")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def categories(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''Select up to three categories that describe the images in your repository.
+
+            Categories help buyers find the repository in the Amazon ECR Public Gallery.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata-categories
+            '''
+            result = self._values.get("categories")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def operating_systems(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''Select the operating systems that the images in your repository are compatible with.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata-operatingsystems
+            '''
+            result = self._values.get("operating_systems")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def repository_description(self) -> typing.Optional[builtins.str]:
+            '''The description of the premium repository.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata-repositorydescription
+            '''
+            result = self._values.get("repository_description")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def usage_text(self) -> typing.Optional[builtins.str]:
+            '''Provide detailed information about how to use the images in the repository.
+
+            This provides context, support information, and additional usage details for users of the repository.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata-usagetext
+            '''
+            result = self._values.get("usage_text")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "RepositoryCatalogDataProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_ecr.CfnPublicPremiumRepositoryProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "marketplace_products": "marketplaceProducts",
+        "repository_name": "repositoryName",
+        "repository_catalog_data": "repositoryCatalogData",
+        "repository_policy_text": "repositoryPolicyText",
+        "state": "state",
+        "tags": "tags",
+    },
+)
+class CfnPublicPremiumRepositoryProps:
+    def __init__(
+        self,
+        *,
+        marketplace_products: typing.Sequence[builtins.str],
+        repository_name: builtins.str,
+        repository_catalog_data: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnPublicPremiumRepository.RepositoryCatalogDataProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        repository_policy_text: typing.Any = None,
+        state: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnPublicPremiumRepository``.
+
+        :param marketplace_products: The IDs of the AWS Marketplace products that grant access to the premium repository. Buyers entitled to any of these products can pull from the repository. You must own each product as an AWS Marketplace seller.
+        :param repository_name: The name to use for the premium repository. The repository name may be specified on its own (such as nginx-web-app) or it can be prepended with a namespace to group the repository into a category (such as project-a/nginx-web-app). You can't change the name after the repository is created.
+        :param repository_catalog_data: The details about the premium repository that are displayed in the Amazon ECR Public Gallery.
+        :param repository_policy_text: 
+        :param state: The state of the premium repository. In DRAFT, only the publisher can access the repository. In AVAILABLE, entitled buyers can pull from the repository and it can appear in the Amazon ECR Public Gallery. In HIDDEN, entitled buyers can still pull but the repository doesn't appear in the Gallery. You can create a repository in DRAFT or AVAILABLE, but not HIDDEN. If you don't specify a state, the repository is created in DRAFT. You can change DRAFT to AVAILABLE, and AVAILABLE to or from HIDDEN. You can't change the state back to DRAFT.
+        :param tags: An array of key-value pairs to apply to this resource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_ecr as ecr
+            
+            # repository_policy_text: Any
+            
+            cfn_public_premium_repository_props = ecr.CfnPublicPremiumRepositoryProps(
+                marketplace_products=["marketplaceProducts"],
+                repository_name="repositoryName",
+            
+                # the properties below are optional
+                repository_catalog_data=ecr.CfnPublicPremiumRepository.RepositoryCatalogDataProperty(
+                    about_text="aboutText",
+                    architectures=["architectures"],
+                    categories=["categories"],
+                    operating_systems=["operatingSystems"],
+                    repository_description="repositoryDescription",
+                    usage_text="usageText"
+                ),
+                repository_policy_text=repository_policy_text,
+                state="state",
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__64f1377ea0bb6a16b3db438950e9f1d4355cb9c21c6983d7c23b577d77639c78)
+            check_type(argname="argument marketplace_products", value=marketplace_products, expected_type=type_hints["marketplace_products"])
+            check_type(argname="argument repository_name", value=repository_name, expected_type=type_hints["repository_name"])
+            check_type(argname="argument repository_catalog_data", value=repository_catalog_data, expected_type=type_hints["repository_catalog_data"])
+            check_type(argname="argument repository_policy_text", value=repository_policy_text, expected_type=type_hints["repository_policy_text"])
+            check_type(argname="argument state", value=state, expected_type=type_hints["state"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "marketplace_products": marketplace_products,
+            "repository_name": repository_name,
+        }
+        if repository_catalog_data is not None:
+            self._values["repository_catalog_data"] = repository_catalog_data
+        if repository_policy_text is not None:
+            self._values["repository_policy_text"] = repository_policy_text
+        if state is not None:
+            self._values["state"] = state
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def marketplace_products(self) -> typing.List[builtins.str]:
+        '''The IDs of the AWS Marketplace products that grant access to the premium repository.
+
+        Buyers entitled to any of these products can pull from the repository. You must own each product as an AWS Marketplace seller.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html#cfn-ecr-publicpremiumrepository-marketplaceproducts
+        '''
+        result = self._values.get("marketplace_products")
+        assert result is not None, "Required property 'marketplace_products' is missing"
+        return typing.cast(typing.List[builtins.str], result)
+
+    @builtins.property
+    def repository_name(self) -> builtins.str:
+        '''The name to use for the premium repository.
+
+        The repository name may be specified on its own (such as nginx-web-app) or it can be prepended with a namespace to group the repository into a category (such as project-a/nginx-web-app). You can't change the name after the repository is created.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html#cfn-ecr-publicpremiumrepository-repositoryname
+        '''
+        result = self._values.get("repository_name")
+        assert result is not None, "Required property 'repository_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def repository_catalog_data(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublicPremiumRepository.RepositoryCatalogDataProperty"]]:
+        '''The details about the premium repository that are displayed in the Amazon ECR Public Gallery.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata
+        '''
+        result = self._values.get("repository_catalog_data")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublicPremiumRepository.RepositoryCatalogDataProperty"]], result)
+
+    @builtins.property
+    def repository_policy_text(self) -> typing.Any:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html#cfn-ecr-publicpremiumrepository-repositorypolicytext
+        '''
+        result = self._values.get("repository_policy_text")
+        return typing.cast(typing.Any, result)
+
+    @builtins.property
+    def state(self) -> typing.Optional[builtins.str]:
+        '''The state of the premium repository.
+
+        In DRAFT, only the publisher can access the repository. In AVAILABLE, entitled buyers can pull from the repository and it can appear in the Amazon ECR Public Gallery. In HIDDEN, entitled buyers can still pull but the repository doesn't appear in the Gallery. You can create a repository in DRAFT or AVAILABLE, but not HIDDEN. If you don't specify a state, the repository is created in DRAFT. You can change DRAFT to AVAILABLE, and AVAILABLE to or from HIDDEN. You can't change the state back to DRAFT.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html#cfn-ecr-publicpremiumrepository-state
+        '''
+        result = self._values.get("state")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''An array of key-value pairs to apply to this resource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html#cfn-ecr-publicpremiumrepository-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnPublicPremiumRepositoryProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
 
 
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_ecr_984bcfb2.IPublicRepositoryRef, _aws_cdk_0cae9daa.ITaggable)
@@ -919,7 +1533,8 @@ class CfnPullThroughCacheRule(
             ecr_repository_prefix="ecrRepositoryPrefix",
             upstream_registry="upstreamRegistry",
             upstream_registry_url="upstreamRegistryUrl",
-            upstream_repository_prefix="upstreamRepositoryPrefix"
+            upstream_repository_prefix="upstreamRepositoryPrefix",
+            upstream_role_arn="upstreamRoleArn"
         )
     '''
 
@@ -934,6 +1549,7 @@ class CfnPullThroughCacheRule(
         upstream_registry: typing.Optional[builtins.str] = None,
         upstream_registry_url: typing.Optional[builtins.str] = None,
         upstream_repository_prefix: typing.Optional[builtins.str] = None,
+        upstream_role_arn: typing.Optional[builtins.str] = None,
     ) -> None:
         '''Create a new ``AWS::ECR::PullThroughCacheRule``.
 
@@ -945,6 +1561,7 @@ class CfnPullThroughCacheRule(
         :param upstream_registry: The name of the upstream source registry associated with the pull through cache rule.
         :param upstream_registry_url: The upstream registry URL associated with the pull through cache rule.
         :param upstream_repository_prefix: The upstream repository prefix associated with the pull through cache rule.
+        :param upstream_role_arn: The ARN of the IAM role that Amazon ECR assumes through the CustomRoleArn to authenticate to the ECR Public Premium upstream registry. This role can be in a different account from the registry that you are configuring.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__d43871e7810dc89346a08c3c9c24a04a2b82bf02da0d8fa05ef0df564aea4986)
@@ -957,6 +1574,7 @@ class CfnPullThroughCacheRule(
             upstream_registry=upstream_registry,
             upstream_registry_url=upstream_registry_url,
             upstream_repository_prefix=upstream_repository_prefix,
+            upstream_role_arn=upstream_role_arn,
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
@@ -1100,6 +1718,19 @@ class CfnPullThroughCacheRule(
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "upstreamRepositoryPrefix", value)
 
+    @builtins.property
+    @jsii.member(jsii_name="upstreamRoleArn")
+    def upstream_role_arn(self) -> typing.Optional[builtins.str]:
+        '''The ARN of the IAM role that Amazon ECR assumes through the CustomRoleArn to authenticate to the ECR Public Premium upstream registry.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "upstreamRoleArn"))
+
+    @upstream_role_arn.setter
+    def upstream_role_arn(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__3e4fd4646791df7e1cd07b24c4c9a1c441b9bd739f874da17ff5e2181bc81ea4)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "upstreamRoleArn", value)
+
 
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_ecr.CfnPullThroughCacheRuleProps",
@@ -1111,6 +1742,7 @@ class CfnPullThroughCacheRule(
         "upstream_registry": "upstreamRegistry",
         "upstream_registry_url": "upstreamRegistryUrl",
         "upstream_repository_prefix": "upstreamRepositoryPrefix",
+        "upstream_role_arn": "upstreamRoleArn",
     },
 )
 class CfnPullThroughCacheRuleProps:
@@ -1123,6 +1755,7 @@ class CfnPullThroughCacheRuleProps:
         upstream_registry: typing.Optional[builtins.str] = None,
         upstream_registry_url: typing.Optional[builtins.str] = None,
         upstream_repository_prefix: typing.Optional[builtins.str] = None,
+        upstream_role_arn: typing.Optional[builtins.str] = None,
     ) -> None:
         '''Properties for defining a ``CfnPullThroughCacheRule``.
 
@@ -1132,6 +1765,7 @@ class CfnPullThroughCacheRuleProps:
         :param upstream_registry: The name of the upstream source registry associated with the pull through cache rule.
         :param upstream_registry_url: The upstream registry URL associated with the pull through cache rule.
         :param upstream_repository_prefix: The upstream repository prefix associated with the pull through cache rule.
+        :param upstream_role_arn: The ARN of the IAM role that Amazon ECR assumes through the CustomRoleArn to authenticate to the ECR Public Premium upstream registry. This role can be in a different account from the registry that you are configuring.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-pullthroughcacherule.html
         :exampleMetadata: fixture=_generated
@@ -1148,7 +1782,8 @@ class CfnPullThroughCacheRuleProps:
                 ecr_repository_prefix="ecrRepositoryPrefix",
                 upstream_registry="upstreamRegistry",
                 upstream_registry_url="upstreamRegistryUrl",
-                upstream_repository_prefix="upstreamRepositoryPrefix"
+                upstream_repository_prefix="upstreamRepositoryPrefix",
+                upstream_role_arn="upstreamRoleArn"
             )
         '''
         if __debug__:
@@ -1159,6 +1794,7 @@ class CfnPullThroughCacheRuleProps:
             check_type(argname="argument upstream_registry", value=upstream_registry, expected_type=type_hints["upstream_registry"])
             check_type(argname="argument upstream_registry_url", value=upstream_registry_url, expected_type=type_hints["upstream_registry_url"])
             check_type(argname="argument upstream_repository_prefix", value=upstream_repository_prefix, expected_type=type_hints["upstream_repository_prefix"])
+            check_type(argname="argument upstream_role_arn", value=upstream_role_arn, expected_type=type_hints["upstream_role_arn"])
         self._values: typing.Dict[builtins.str, typing.Any] = {}
         if credential_arn is not None:
             self._values["credential_arn"] = credential_arn
@@ -1172,6 +1808,8 @@ class CfnPullThroughCacheRuleProps:
             self._values["upstream_registry_url"] = upstream_registry_url
         if upstream_repository_prefix is not None:
             self._values["upstream_repository_prefix"] = upstream_repository_prefix
+        if upstream_role_arn is not None:
+            self._values["upstream_role_arn"] = upstream_role_arn
 
     @builtins.property
     def credential_arn(self) -> typing.Optional[builtins.str]:
@@ -1225,6 +1863,17 @@ class CfnPullThroughCacheRuleProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-pullthroughcacherule.html#cfn-ecr-pullthroughcacherule-upstreamrepositoryprefix
         '''
         result = self._values.get("upstream_repository_prefix")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def upstream_role_arn(self) -> typing.Optional[builtins.str]:
+        '''The ARN of the IAM role that Amazon ECR assumes through the CustomRoleArn to authenticate to the ECR Public Premium upstream registry.
+
+        This role can be in a different account from the registry that you are configuring.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-pullthroughcacherule.html#cfn-ecr-pullthroughcacherule-upstreamrolearn
+        '''
+        result = self._values.get("upstream_role_arn")
         return typing.cast(typing.Optional[builtins.str], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
@@ -2605,7 +3254,7 @@ class CfnRepository(
 
     Example::
 
-        ecr.CfnRepository(self, "Repo").with(ecr.mixins.RepositoryAutoDeleteImages())
+        ecr.CfnRepository(self, "Repo").with_(ecr.mixins.RepositoryAutoDeleteImages())
     '''
 
     def __init__(
@@ -3303,7 +3952,7 @@ class CfnRepositoryCreationTemplate(
         image_tag_mutability_exclusion_filters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRepositoryCreationTemplate.ImageTagMutabilityExclusionFilterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         lifecycle_policy: typing.Optional[builtins.str] = None,
         repository_policy: typing.Optional[builtins.str] = None,
-        resource_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        resource_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
     ) -> None:
         '''Create a new ``AWS::ECR::RepositoryCreationTemplate``.
 
@@ -3549,14 +4198,14 @@ class CfnRepositoryCreationTemplate(
     @jsii.member(jsii_name="resourceTags")
     def resource_tags(
         self,
-    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
         '''The metadata to apply to the repository to help you categorize and organize.'''
-        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], jsii.get(self, "resourceTags"))
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], jsii.get(self, "resourceTags"))
 
     @resource_tags.setter
     def resource_tags(
         self,
-        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]],
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__c2fb99e1f96881ee2eeb1081388dcf7c16b80d047a366d3bbc0d4a883ac0e52b)
@@ -3752,7 +4401,7 @@ class CfnRepositoryCreationTemplateProps:
         image_tag_mutability_exclusion_filters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRepositoryCreationTemplate.ImageTagMutabilityExclusionFilterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         lifecycle_policy: typing.Optional[builtins.str] = None,
         repository_policy: typing.Optional[builtins.str] = None,
-        resource_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        resource_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
     ) -> None:
         '''Properties for defining a ``CfnRepositoryCreationTemplate``.
 
@@ -3934,7 +4583,7 @@ class CfnRepositoryCreationTemplateProps:
     @builtins.property
     def resource_tags(
         self,
-    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
         '''The metadata to apply to the repository to help you categorize and organize.
 
         Each tag consists of a key and an optional value, both of which you define. Tag keys can have a maximum character length of 128 characters, and tag values can have a maximum length of 256 characters.
@@ -3942,7 +4591,7 @@ class CfnRepositoryCreationTemplateProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-repositorycreationtemplate.html#cfn-ecr-repositorycreationtemplate-resourcetags
         '''
         result = self._values.get("resource_tags")
-        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], result)
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -6873,6 +7522,8 @@ class Repository(
 
 __all__ = [
     "AuthorizationToken",
+    "CfnPublicPremiumRepository",
+    "CfnPublicPremiumRepositoryProps",
     "CfnPublicRepository",
     "CfnPublicRepositoryProps",
     "CfnPullThroughCacheRule",
@@ -6936,6 +7587,120 @@ setattr(_sys.modules[__name__], "__dir__", __dir__)
 
 def _typecheckingstub__b189c1467d2bda9405aa4cabd8bab18d9bb346d049339366389c70f4216e7822(
     grantee: _aws_iam_1f54b5e8.IGrantable,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9a7352e015eeec3b98cecc23ae7dda185c94dee9ee3b12204d7b99b20c6e3cf0(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    marketplace_products: typing.Sequence[builtins.str],
+    repository_name: builtins.str,
+    repository_catalog_data: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnPublicPremiumRepository.RepositoryCatalogDataProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    repository_policy_text: typing.Any = None,
+    state: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__021db76fdfd6a520e6526e5935f23a3475d462544aabb532658fa25ae9167ba7(
+    resource: _aws_ecr_984bcfb2.IPublicPremiumRepositoryRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__df427a973e9198d5563da644a4f636d45f4e9493259ecc2008c6bd9dc639935e(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a71fe3d5a6cfd3d87ea1ec23d8efe937f721cc3e7032b4925d7e31cb94857a1d(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    repository_name: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__762b86f24afb0312dbafd7bb8dee17b9d4acdcf13b5b5b45600ee2cd8202951b(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__53cb85b88d0cc5ead782b5eb3facaea6bd47660ece4afcaa9663c7a5b22a6c34(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__64a30deb2307c04947136f824da8d1953428e0db5ff8b6b0e8669768df9a324c(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b8d832f1fd084e357287b6438879032c36cea0da2f2b2bc9cd5d64bd255d1c1a(
+    value: typing.List[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2b20e11443df111b958e08a56bcb659f717f69fd5c9f6f02437b1df2e3ff5a13(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ae8c1773c1394218af7d50bead3b29e9462c0d4458e0dc449dc3dde2d276d43c(
+    value: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__df6750739becc00439c6b2b2e0edda14f8306427cdc5a0d7896aa5d5a351afca(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnPublicPremiumRepository.RepositoryCatalogDataProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7a160b9f9bca4496a1ae440a05922203b5888523c0bf438ab0aa6d43a03da947(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__047bf7c4eac8f52557857eb6afdc1e5f0d6225b7253b04c0b2c4d9f9d65e88de(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d56bf1c0d4bf9ea39ba805676788f75a0da37d32fc6e502151507c18588a8d28(
+    *,
+    about_text: typing.Optional[builtins.str] = None,
+    architectures: typing.Optional[typing.Sequence[builtins.str]] = None,
+    categories: typing.Optional[typing.Sequence[builtins.str]] = None,
+    operating_systems: typing.Optional[typing.Sequence[builtins.str]] = None,
+    repository_description: typing.Optional[builtins.str] = None,
+    usage_text: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__64f1377ea0bb6a16b3db438950e9f1d4355cb9c21c6983d7c23b577d77639c78(
+    *,
+    marketplace_products: typing.Sequence[builtins.str],
+    repository_name: builtins.str,
+    repository_catalog_data: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnPublicPremiumRepository.RepositoryCatalogDataProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    repository_policy_text: typing.Any = None,
+    state: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -7047,6 +7812,7 @@ def _typecheckingstub__d43871e7810dc89346a08c3c9c24a04a2b82bf02da0d8fa05ef0df564
     upstream_registry: typing.Optional[builtins.str] = None,
     upstream_registry_url: typing.Optional[builtins.str] = None,
     upstream_repository_prefix: typing.Optional[builtins.str] = None,
+    upstream_role_arn: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -7105,6 +7871,12 @@ def _typecheckingstub__5acaf55fdc7a202ee1e0b91a061ceea344f717ca76a78fbb62ae05bdb
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__3e4fd4646791df7e1cd07b24c4c9a1c441b9bd739f874da17ff5e2181bc81ea4(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__e53d5495feeae3bec08dd309eceed79d390d73c31e234c306abd812ec670db16(
     *,
     credential_arn: typing.Optional[builtins.str] = None,
@@ -7113,6 +7885,7 @@ def _typecheckingstub__e53d5495feeae3bec08dd309eceed79d390d73c31e234c306abd812ec
     upstream_registry: typing.Optional[builtins.str] = None,
     upstream_registry_url: typing.Optional[builtins.str] = None,
     upstream_repository_prefix: typing.Optional[builtins.str] = None,
+    upstream_role_arn: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -7495,7 +8268,7 @@ def _typecheckingstub__494445c3594e6c48becf87b896b56289e6923275ed1be048e55a955aa
     image_tag_mutability_exclusion_filters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRepositoryCreationTemplate.ImageTagMutabilityExclusionFilterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     lifecycle_policy: typing.Optional[builtins.str] = None,
     repository_policy: typing.Optional[builtins.str] = None,
-    resource_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    resource_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -7573,7 +8346,7 @@ def _typecheckingstub__6133d22d20cb78fbb430ebd26935743e57cfc66d8da0d8b426c625527
     pass
 
 def _typecheckingstub__c2fb99e1f96881ee2eeb1081388dcf7c16b80d047a366d3bbc0d4a883ac0e52b(
-    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, _aws_cdk_0cae9daa.CfnTag]]]],
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.CfnTag, _aws_cdk_0cae9daa.IResolvable]]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -7605,7 +8378,7 @@ def _typecheckingstub__623a27e5bf9e58dfa2c0c25d5b312731cce32386963e30de33e3bd636
     image_tag_mutability_exclusion_filters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRepositoryCreationTemplate.ImageTagMutabilityExclusionFilterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     lifecycle_policy: typing.Optional[builtins.str] = None,
     repository_policy: typing.Optional[builtins.str] = None,
-    resource_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    resource_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

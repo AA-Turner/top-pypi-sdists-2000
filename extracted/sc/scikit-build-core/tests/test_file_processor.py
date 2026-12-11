@@ -607,6 +607,56 @@ def test_build_dir_exclusion(
     assert result == expected | {Path("build/output.so")}
 
 
+@pytest.mark.parametrize(
+    ("build_dir", "output", "source"),
+    [
+        ("build[win]", "build[win]/output.so", "buildw/source.py"),
+        (
+            "build[win]/{build_type}",
+            "build[win]/Release/output.so",
+            "buildw/Release/source.py",
+        ),
+        ("!build", "!build/output.so", "build/source.py"),
+        ("#build", "#build/output.so", "build/source.py"),
+    ],
+)
+def test_build_dir_exclusion_treats_directory_name_as_literal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    build_dir: str,
+    output: str,
+    source: str,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    list(_mk_files(tmp_path, f"{output}\n{source}"))
+
+    assert set(each_unignored_file(Path(), build_dir=build_dir, mode="default")) == {
+        Path(source)
+    }
+
+
+@pytest.mark.parametrize(
+    "build_dir",
+    [
+        "{wheel_tag}",
+        "{wheel_tag}{build_type}",
+        "{wheel_tag}/{build_type}",
+        "/{cache_tag}",
+    ],
+)
+def test_build_dir_only_placeholders_excludes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, build_dir: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    _setup_test_filesystem(tmp_path)
+
+    expected = set(each_unignored_file(Path(), mode="default"))
+    assert Path("src/main.py") in expected
+
+    result = set(each_unignored_file(Path(), build_dir=build_dir, mode="default"))
+    assert result == expected
+
+
 def test_complex_combinations(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1049,3 +1099,14 @@ def test_gitmodules_value_syntax(
 )
 def test_git_config_value(value: str, expected: str) -> None:
     assert _git_config_value(value) == expected
+
+
+def test_build_dir_bad_template(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit):
+        list(each_unignored_file(Path(), build_dir="build/{unclosed", mode="default"))
+    assert "build-dir: expected '}'" in capsys.readouterr().err

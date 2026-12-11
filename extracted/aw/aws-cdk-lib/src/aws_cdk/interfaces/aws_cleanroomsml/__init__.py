@@ -150,20 +150,14 @@ class IConfiguredModelAlgorithmAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfiguredModelAlgorithmAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfiguredModelAlgorithmAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="configuredModelAlgorithmAssociationRef")
     def configured_model_algorithm_association_ref(
         self,
     ) -> "ConfiguredModelAlgorithmAssociationReference":
-        '''(experimental) A reference to a ConfiguredModelAlgorithmAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfiguredModelAlgorithmAssociation resource.'''
         ...
 
 
@@ -171,10 +165,7 @@ class _IConfiguredModelAlgorithmAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfiguredModelAlgorithmAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfiguredModelAlgorithmAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cleanroomsml.IConfiguredModelAlgorithmAssociationRef"
 
@@ -183,10 +174,7 @@ class _IConfiguredModelAlgorithmAssociationRefProxy(
     def configured_model_algorithm_association_ref(
         self,
     ) -> "ConfiguredModelAlgorithmAssociationReference":
-        '''(experimental) A reference to a ConfiguredModelAlgorithmAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfiguredModelAlgorithmAssociation resource.'''
         return typing.cast("ConfiguredModelAlgorithmAssociationReference", jsii.get(self, "configuredModelAlgorithmAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -201,18 +189,12 @@ class IConfiguredModelAlgorithmRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfiguredModelAlgorithm.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfiguredModelAlgorithm.'''
 
     @builtins.property
     @jsii.member(jsii_name="configuredModelAlgorithmRef")
     def configured_model_algorithm_ref(self) -> "ConfiguredModelAlgorithmReference":
-        '''(experimental) A reference to a ConfiguredModelAlgorithm resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfiguredModelAlgorithm resource.'''
         ...
 
 
@@ -220,20 +202,14 @@ class _IConfiguredModelAlgorithmRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ConfiguredModelAlgorithm.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ConfiguredModelAlgorithm.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cleanroomsml.IConfiguredModelAlgorithmRef"
 
     @builtins.property
     @jsii.member(jsii_name="configuredModelAlgorithmRef")
     def configured_model_algorithm_ref(self) -> "ConfiguredModelAlgorithmReference":
-        '''(experimental) A reference to a ConfiguredModelAlgorithm resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ConfiguredModelAlgorithm resource.'''
         return typing.cast("ConfiguredModelAlgorithmReference", jsii.get(self, "configuredModelAlgorithmRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -248,18 +224,12 @@ class ITrainingDatasetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrainingDataset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrainingDataset.'''
 
     @builtins.property
     @jsii.member(jsii_name="trainingDatasetRef")
     def training_dataset_ref(self) -> "TrainingDatasetReference":
-        '''(experimental) A reference to a TrainingDataset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrainingDataset resource.'''
         ...
 
 
@@ -267,20 +237,14 @@ class _ITrainingDatasetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TrainingDataset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TrainingDataset.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cleanroomsml.ITrainingDatasetRef"
 
     @builtins.property
     @jsii.member(jsii_name="trainingDatasetRef")
     def training_dataset_ref(self) -> "TrainingDatasetReference":
-        '''(experimental) A reference to a TrainingDataset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TrainingDataset resource.'''
         return typing.cast("TrainingDatasetReference", jsii.get(self, "trainingDatasetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

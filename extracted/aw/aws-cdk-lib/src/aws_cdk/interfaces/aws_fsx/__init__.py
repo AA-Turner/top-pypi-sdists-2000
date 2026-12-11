@@ -99,6 +99,55 @@ class BackupReference:
 
 
 @jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_fsx.ClusterPeerReference",
+    jsii_struct_bases=[],
+    name_mapping={"resource_arn": "resourceArn"},
+)
+class ClusterPeerReference:
+    def __init__(self, *, resource_arn: builtins.str) -> None:
+        '''A reference to a ClusterPeer resource.
+
+        :param resource_arn: The ResourceARN of the ClusterPeer resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_fsx as interfaces_fsx
+            
+            cluster_peer_reference = interfaces_fsx.ClusterPeerReference(
+                resource_arn="resourceArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__405c4bbc922c4801bfa13f4abade402a6af595fc4ef02fdb17e07b582c6c4a04)
+            check_type(argname="argument resource_arn", value=resource_arn, expected_type=type_hints["resource_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "resource_arn": resource_arn,
+        }
+
+    @builtins.property
+    def resource_arn(self) -> builtins.str:
+        '''The ResourceARN of the ClusterPeer resource.'''
+        result = self._values.get("resource_arn")
+        assert result is not None, "Required property 'resource_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "ClusterPeerReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
     jsii_type="aws-cdk-lib.interfaces.aws_fsx.DataRepositoryAssociationReference",
     jsii_struct_bases=[],
     name_mapping={"association_id": "associationId"},
@@ -267,18 +316,12 @@ class IBackupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Backup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Backup.'''
 
     @builtins.property
     @jsii.member(jsii_name="backupRef")
     def backup_ref(self) -> "BackupReference":
-        '''(experimental) A reference to a Backup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Backup resource.'''
         ...
 
 
@@ -286,24 +329,51 @@ class _IBackupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Backup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Backup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.IBackupRef"
 
     @builtins.property
     @jsii.member(jsii_name="backupRef")
     def backup_ref(self) -> "BackupReference":
-        '''(experimental) A reference to a Backup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Backup resource.'''
         return typing.cast("BackupReference", jsii.get(self, "backupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, IBackupRef).__jsii_proxy_class__ = lambda : _IBackupRefProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_fsx.IClusterPeerRef")
+class IClusterPeerRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a ClusterPeer.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="clusterPeerRef")
+    def cluster_peer_ref(self) -> "ClusterPeerReference":
+        '''A reference to a ClusterPeer resource.'''
+        ...
+
+
+class _IClusterPeerRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a ClusterPeer.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.IClusterPeerRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="clusterPeerRef")
+    def cluster_peer_ref(self) -> "ClusterPeerReference":
+        '''A reference to a ClusterPeer resource.'''
+        return typing.cast("ClusterPeerReference", jsii.get(self, "clusterPeerRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IClusterPeerRef).__jsii_proxy_class__ = lambda : _IClusterPeerRefProxy
 
 
 @jsii.interface(
@@ -314,18 +384,12 @@ class IDataRepositoryAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataRepositoryAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataRepositoryAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataRepositoryAssociationRef")
     def data_repository_association_ref(self) -> "DataRepositoryAssociationReference":
-        '''(experimental) A reference to a DataRepositoryAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataRepositoryAssociation resource.'''
         ...
 
 
@@ -333,20 +397,14 @@ class _IDataRepositoryAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataRepositoryAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataRepositoryAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.IDataRepositoryAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="dataRepositoryAssociationRef")
     def data_repository_association_ref(self) -> "DataRepositoryAssociationReference":
-        '''(experimental) A reference to a DataRepositoryAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataRepositoryAssociation resource.'''
         return typing.cast("DataRepositoryAssociationReference", jsii.get(self, "dataRepositoryAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -359,18 +417,12 @@ class IFileCacheRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FileCache.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FileCache.'''
 
     @builtins.property
     @jsii.member(jsii_name="fileCacheRef")
     def file_cache_ref(self) -> "FileCacheReference":
-        '''(experimental) A reference to a FileCache resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FileCache resource.'''
         ...
 
 
@@ -378,20 +430,14 @@ class _IFileCacheRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FileCache.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FileCache.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.IFileCacheRef"
 
     @builtins.property
     @jsii.member(jsii_name="fileCacheRef")
     def file_cache_ref(self) -> "FileCacheReference":
-        '''(experimental) A reference to a FileCache resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FileCache resource.'''
         return typing.cast("FileCacheReference", jsii.get(self, "fileCacheRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -404,18 +450,12 @@ class IFileSystemRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FileSystem.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FileSystem.'''
 
     @builtins.property
     @jsii.member(jsii_name="fileSystemRef")
     def file_system_ref(self) -> "FileSystemReference":
-        '''(experimental) A reference to a FileSystem resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FileSystem resource.'''
         ...
 
 
@@ -423,20 +463,14 @@ class _IFileSystemRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FileSystem.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FileSystem.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.IFileSystemRef"
 
     @builtins.property
     @jsii.member(jsii_name="fileSystemRef")
     def file_system_ref(self) -> "FileSystemReference":
-        '''(experimental) A reference to a FileSystem resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FileSystem resource.'''
         return typing.cast("FileSystemReference", jsii.get(self, "fileSystemRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -449,18 +483,12 @@ class IS3AccessPointAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a S3AccessPointAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a S3AccessPointAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="s3AccessPointAttachmentRef")
     def s3_access_point_attachment_ref(self) -> "S3AccessPointAttachmentReference":
-        '''(experimental) A reference to a S3AccessPointAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a S3AccessPointAttachment resource.'''
         ...
 
 
@@ -468,24 +496,117 @@ class _IS3AccessPointAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a S3AccessPointAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a S3AccessPointAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.IS3AccessPointAttachmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="s3AccessPointAttachmentRef")
     def s3_access_point_attachment_ref(self) -> "S3AccessPointAttachmentReference":
-        '''(experimental) A reference to a S3AccessPointAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a S3AccessPointAttachment resource.'''
         return typing.cast("S3AccessPointAttachmentReference", jsii.get(self, "s3AccessPointAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, IS3AccessPointAttachmentRef).__jsii_proxy_class__ = lambda : _IS3AccessPointAttachmentRefProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_fsx.ISnapmirrorPolicyRef")
+class ISnapmirrorPolicyRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a SnapmirrorPolicy.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="snapmirrorPolicyRef")
+    def snapmirror_policy_ref(self) -> "SnapmirrorPolicyReference":
+        '''A reference to a SnapmirrorPolicy resource.'''
+        ...
+
+
+class _ISnapmirrorPolicyRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a SnapmirrorPolicy.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.ISnapmirrorPolicyRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="snapmirrorPolicyRef")
+    def snapmirror_policy_ref(self) -> "SnapmirrorPolicyReference":
+        '''A reference to a SnapmirrorPolicy resource.'''
+        return typing.cast("SnapmirrorPolicyReference", jsii.get(self, "snapmirrorPolicyRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, ISnapmirrorPolicyRef).__jsii_proxy_class__ = lambda : _ISnapmirrorPolicyRefProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_fsx.ISnapmirrorRelationshipRef")
+class ISnapmirrorRelationshipRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a SnapmirrorRelationship.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="snapmirrorRelationshipRef")
+    def snapmirror_relationship_ref(self) -> "SnapmirrorRelationshipReference":
+        '''A reference to a SnapmirrorRelationship resource.'''
+        ...
+
+
+class _ISnapmirrorRelationshipRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a SnapmirrorRelationship.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.ISnapmirrorRelationshipRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="snapmirrorRelationshipRef")
+    def snapmirror_relationship_ref(self) -> "SnapmirrorRelationshipReference":
+        '''A reference to a SnapmirrorRelationship resource.'''
+        return typing.cast("SnapmirrorRelationshipReference", jsii.get(self, "snapmirrorRelationshipRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, ISnapmirrorRelationshipRef).__jsii_proxy_class__ = lambda : _ISnapmirrorRelationshipRefProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_fsx.ISnapshotPolicyRef")
+class ISnapshotPolicyRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a SnapshotPolicy.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="snapshotPolicyRef")
+    def snapshot_policy_ref(self) -> "SnapshotPolicyReference":
+        '''A reference to a SnapshotPolicy resource.'''
+        ...
+
+
+class _ISnapshotPolicyRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a SnapshotPolicy.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.ISnapshotPolicyRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="snapshotPolicyRef")
+    def snapshot_policy_ref(self) -> "SnapshotPolicyReference":
+        '''A reference to a SnapshotPolicy resource.'''
+        return typing.cast("SnapshotPolicyReference", jsii.get(self, "snapshotPolicyRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, ISnapshotPolicyRef).__jsii_proxy_class__ = lambda : _ISnapshotPolicyRefProxy
 
 
 @jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_fsx.ISnapshotRef")
@@ -494,18 +615,12 @@ class ISnapshotRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Snapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Snapshot.'''
 
     @builtins.property
     @jsii.member(jsii_name="snapshotRef")
     def snapshot_ref(self) -> "SnapshotReference":
-        '''(experimental) A reference to a Snapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Snapshot resource.'''
         ...
 
 
@@ -513,24 +628,53 @@ class _ISnapshotRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Snapshot.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Snapshot.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.ISnapshotRef"
 
     @builtins.property
     @jsii.member(jsii_name="snapshotRef")
     def snapshot_ref(self) -> "SnapshotReference":
-        '''(experimental) A reference to a Snapshot resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Snapshot resource.'''
         return typing.cast("SnapshotReference", jsii.get(self, "snapshotRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, ISnapshotRef).__jsii_proxy_class__ = lambda : _ISnapshotRefProxy
+
+
+@jsii.interface(
+    jsii_type="aws-cdk-lib.interfaces.aws_fsx.IStorageVirtualMachinePeerRef"
+)
+class IStorageVirtualMachinePeerRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a StorageVirtualMachinePeer.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="storageVirtualMachinePeerRef")
+    def storage_virtual_machine_peer_ref(self) -> "StorageVirtualMachinePeerReference":
+        '''A reference to a StorageVirtualMachinePeer resource.'''
+        ...
+
+
+class _IStorageVirtualMachinePeerRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a StorageVirtualMachinePeer.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.IStorageVirtualMachinePeerRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="storageVirtualMachinePeerRef")
+    def storage_virtual_machine_peer_ref(self) -> "StorageVirtualMachinePeerReference":
+        '''A reference to a StorageVirtualMachinePeer resource.'''
+        return typing.cast("StorageVirtualMachinePeerReference", jsii.get(self, "storageVirtualMachinePeerRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IStorageVirtualMachinePeerRef).__jsii_proxy_class__ = lambda : _IStorageVirtualMachinePeerRefProxy
 
 
 @jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_fsx.IStorageVirtualMachineRef")
@@ -539,18 +683,12 @@ class IStorageVirtualMachineRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StorageVirtualMachine.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StorageVirtualMachine.'''
 
     @builtins.property
     @jsii.member(jsii_name="storageVirtualMachineRef")
     def storage_virtual_machine_ref(self) -> "StorageVirtualMachineReference":
-        '''(experimental) A reference to a StorageVirtualMachine resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StorageVirtualMachine resource.'''
         ...
 
 
@@ -558,20 +696,14 @@ class _IStorageVirtualMachineRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StorageVirtualMachine.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StorageVirtualMachine.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.IStorageVirtualMachineRef"
 
     @builtins.property
     @jsii.member(jsii_name="storageVirtualMachineRef")
     def storage_virtual_machine_ref(self) -> "StorageVirtualMachineReference":
-        '''(experimental) A reference to a StorageVirtualMachine resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StorageVirtualMachine resource.'''
         return typing.cast("StorageVirtualMachineReference", jsii.get(self, "storageVirtualMachineRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -584,18 +716,12 @@ class IVolumeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Volume.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Volume.'''
 
     @builtins.property
     @jsii.member(jsii_name="volumeRef")
     def volume_ref(self) -> "VolumeReference":
-        '''(experimental) A reference to a Volume resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Volume resource.'''
         ...
 
 
@@ -603,20 +729,14 @@ class _IVolumeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Volume.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Volume.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fsx.IVolumeRef"
 
     @builtins.property
     @jsii.member(jsii_name="volumeRef")
     def volume_ref(self) -> "VolumeReference":
-        '''(experimental) A reference to a Volume resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Volume resource.'''
         return typing.cast("VolumeReference", jsii.get(self, "volumeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -673,6 +793,153 @@ class S3AccessPointAttachmentReference:
 
 
 @jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_fsx.SnapmirrorPolicyReference",
+    jsii_struct_bases=[],
+    name_mapping={"resource_arn": "resourceArn"},
+)
+class SnapmirrorPolicyReference:
+    def __init__(self, *, resource_arn: builtins.str) -> None:
+        '''A reference to a SnapmirrorPolicy resource.
+
+        :param resource_arn: The ResourceARN of the SnapmirrorPolicy resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_fsx as interfaces_fsx
+            
+            snapmirror_policy_reference = interfaces_fsx.SnapmirrorPolicyReference(
+                resource_arn="resourceArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f923f4c96a1389c2a6ec12d1c0ae03db9120556c8dd459e0fe0248cf2fca9cb7)
+            check_type(argname="argument resource_arn", value=resource_arn, expected_type=type_hints["resource_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "resource_arn": resource_arn,
+        }
+
+    @builtins.property
+    def resource_arn(self) -> builtins.str:
+        '''The ResourceARN of the SnapmirrorPolicy resource.'''
+        result = self._values.get("resource_arn")
+        assert result is not None, "Required property 'resource_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "SnapmirrorPolicyReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_fsx.SnapmirrorRelationshipReference",
+    jsii_struct_bases=[],
+    name_mapping={"resource_arn": "resourceArn"},
+)
+class SnapmirrorRelationshipReference:
+    def __init__(self, *, resource_arn: builtins.str) -> None:
+        '''A reference to a SnapmirrorRelationship resource.
+
+        :param resource_arn: The ResourceARN of the SnapmirrorRelationship resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_fsx as interfaces_fsx
+            
+            snapmirror_relationship_reference = interfaces_fsx.SnapmirrorRelationshipReference(
+                resource_arn="resourceArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c289db772c3a921d79cc5936869bd92f6293950b74765d0e7bfdc9df4f22d8a7)
+            check_type(argname="argument resource_arn", value=resource_arn, expected_type=type_hints["resource_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "resource_arn": resource_arn,
+        }
+
+    @builtins.property
+    def resource_arn(self) -> builtins.str:
+        '''The ResourceARN of the SnapmirrorRelationship resource.'''
+        result = self._values.get("resource_arn")
+        assert result is not None, "Required property 'resource_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "SnapmirrorRelationshipReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_fsx.SnapshotPolicyReference",
+    jsii_struct_bases=[],
+    name_mapping={"resource_arn": "resourceArn"},
+)
+class SnapshotPolicyReference:
+    def __init__(self, *, resource_arn: builtins.str) -> None:
+        '''A reference to a SnapshotPolicy resource.
+
+        :param resource_arn: The ResourceARN of the SnapshotPolicy resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_fsx as interfaces_fsx
+            
+            snapshot_policy_reference = interfaces_fsx.SnapshotPolicyReference(
+                resource_arn="resourceArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2f32d6ed66c421f5141f7f91b3cb85fe84ec2da3671c5cff02272a1802140f8f)
+            check_type(argname="argument resource_arn", value=resource_arn, expected_type=type_hints["resource_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "resource_arn": resource_arn,
+        }
+
+    @builtins.property
+    def resource_arn(self) -> builtins.str:
+        '''The ResourceARN of the SnapshotPolicy resource.'''
+        result = self._values.get("resource_arn")
+        assert result is not None, "Required property 'resource_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "SnapshotPolicyReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
     jsii_type="aws-cdk-lib.interfaces.aws_fsx.SnapshotReference",
     jsii_struct_bases=[],
     name_mapping={"snapshot_id": "snapshotId"},
@@ -717,6 +984,55 @@ class SnapshotReference:
 
     def __repr__(self) -> str:
         return "SnapshotReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_fsx.StorageVirtualMachinePeerReference",
+    jsii_struct_bases=[],
+    name_mapping={"resource_arn": "resourceArn"},
+)
+class StorageVirtualMachinePeerReference:
+    def __init__(self, *, resource_arn: builtins.str) -> None:
+        '''A reference to a StorageVirtualMachinePeer resource.
+
+        :param resource_arn: The ResourceARN of the StorageVirtualMachinePeer resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_fsx as interfaces_fsx
+            
+            storage_virtual_machine_peer_reference = interfaces_fsx.StorageVirtualMachinePeerReference(
+                resource_arn="resourceArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ac7321e7286aa21057c62192fd95b834d18265627d2d168850b412d803257b9c)
+            check_type(argname="argument resource_arn", value=resource_arn, expected_type=type_hints["resource_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "resource_arn": resource_arn,
+        }
+
+    @builtins.property
+    def resource_arn(self) -> builtins.str:
+        '''The ResourceARN of the StorageVirtualMachinePeer resource.'''
+        result = self._values.get("resource_arn")
+        assert result is not None, "Required property 'resource_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "StorageVirtualMachinePeerReference(%s)" % ", ".join(
             k + "=" + repr(v) for k, v in self._values.items()
         )
 
@@ -821,19 +1137,29 @@ class VolumeReference:
 
 __all__ = [
     "BackupReference",
+    "ClusterPeerReference",
     "DataRepositoryAssociationReference",
     "FileCacheReference",
     "FileSystemReference",
     "IBackupRef",
+    "IClusterPeerRef",
     "IDataRepositoryAssociationRef",
     "IFileCacheRef",
     "IFileSystemRef",
     "IS3AccessPointAttachmentRef",
+    "ISnapmirrorPolicyRef",
+    "ISnapmirrorRelationshipRef",
+    "ISnapshotPolicyRef",
     "ISnapshotRef",
+    "IStorageVirtualMachinePeerRef",
     "IStorageVirtualMachineRef",
     "IVolumeRef",
     "S3AccessPointAttachmentReference",
+    "SnapmirrorPolicyReference",
+    "SnapmirrorRelationshipReference",
+    "SnapshotPolicyReference",
     "SnapshotReference",
+    "StorageVirtualMachinePeerReference",
     "StorageVirtualMachineReference",
     "VolumeReference",
 ]
@@ -843,6 +1169,13 @@ publication.publish()
 def _typecheckingstub__428cd57a1881032d6c1c3a479146a90a990148935af981efafe77a557f9ca598(
     *,
     backup_id: builtins.str,
+    resource_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__405c4bbc922c4801bfa13f4abade402a6af595fc4ef02fdb17e07b582c6c4a04(
+    *,
     resource_arn: builtins.str,
 ) -> None:
     """Type checking stubs"""
@@ -877,9 +1210,37 @@ def _typecheckingstub__e7b69ad480bd3986298df21c8960981ce7acf3e4e3a690a221cb9fa21
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__f923f4c96a1389c2a6ec12d1c0ae03db9120556c8dd459e0fe0248cf2fca9cb7(
+    *,
+    resource_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c289db772c3a921d79cc5936869bd92f6293950b74765d0e7bfdc9df4f22d8a7(
+    *,
+    resource_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2f32d6ed66c421f5141f7f91b3cb85fe84ec2da3671c5cff02272a1802140f8f(
+    *,
+    resource_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__050d9d405c475bcb5f2999f68089075cc8c795ac3b96823f7b5a6af5812769c9(
     *,
     snapshot_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ac7321e7286aa21057c62192fd95b834d18265627d2d168850b412d803257b9c(
+    *,
+    resource_arn: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -898,5 +1259,5 @@ def _typecheckingstub__61f38b8d84730ff5f4ebf7e7fea2aba7014e031fcdb9669434a022fba
     """Type checking stubs"""
     pass
 
-for cls in [IBackupRef, IDataRepositoryAssociationRef, IFileCacheRef, IFileSystemRef, IS3AccessPointAttachmentRef, ISnapshotRef, IStorageVirtualMachineRef, IVolumeRef]:
+for cls in [IBackupRef, IClusterPeerRef, IDataRepositoryAssociationRef, IFileCacheRef, IFileSystemRef, IS3AccessPointAttachmentRef, ISnapmirrorPolicyRef, ISnapmirrorRelationshipRef, ISnapshotPolicyRef, ISnapshotRef, IStorageVirtualMachinePeerRef, IStorageVirtualMachineRef, IVolumeRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

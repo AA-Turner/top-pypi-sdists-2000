@@ -2748,7 +2748,7 @@ class Repository(
         enabled: typing.Optional[builtins.bool] = None,
         notification_rule_name: typing.Optional[builtins.str] = None,
     ) -> "_aws_codestarnotifications_de9a7862.INotificationRule":
-        '''Defines a CodeStar Notification rule which triggers when a pull request is merged.
+        '''(deprecated) Defines a CodeStar Notification rule which triggers when a pull request is merged.
 
         :param id: -
         :param target: -
@@ -2756,6 +2756,10 @@ class Repository(
         :param detail_type: The level of detail to include in the notifications for this resource. BASIC will include only the contents of the event as it would appear in AWS CloudWatch. FULL will include any supplemental information provided by AWS CodeStar Notifications and/or the service for the resource for which the notification is created. Default: DetailType.FULL
         :param enabled: The status of the notification rule. If the enabled is set to DISABLED, notifications aren't sent for the notification rule. Default: true
         :param notification_rule_name: The name for the notification rule. Notification rule names must be unique in your AWS account. Default: - generated from the ``id``
+
+        :deprecated: this method has a typo in its name, use notifyOnPullRequestMerged instead
+
+        :stability: deprecated
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__e51541fedf5c8bb4467983a2551ed5f9efa788750c8ebec9fbcf9aaeeb197dca)

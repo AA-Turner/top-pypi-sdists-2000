@@ -2843,7 +2843,7 @@ class CfnDecoderManifest(
                     # the properties below are optional
                     bit_mask_length="bitMaskLength",
                     bit_right_shift="bitRightShift",
-                    is_signed="isSigned",
+                    is_signed=False,
                     signal_value_type="signalValueType"
                 )
             )],
@@ -4071,7 +4071,7 @@ class CfnDecoderManifest(
                         # the properties below are optional
                         bit_mask_length="bitMaskLength",
                         bit_right_shift="bitRightShift",
-                        is_signed="isSigned",
+                        is_signed=False,
                         signal_value_type="signalValueType"
                     ),
                     type="type"
@@ -4175,7 +4175,7 @@ class CfnDecoderManifest(
             start_byte: builtins.str,
             bit_mask_length: typing.Optional[builtins.str] = None,
             bit_right_shift: typing.Optional[builtins.str] = None,
-            is_signed: typing.Optional[typing.Union[builtins.str, builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            is_signed: typing.Optional[typing.Union[builtins.bool, builtins.str, "_aws_cdk_0cae9daa.IResolvable"]] = None,
             signal_value_type: typing.Optional[builtins.str] = None,
         ) -> None:
             '''Information about signal messages using the on-board diagnostics (OBD) II protocol in a vehicle.
@@ -4213,7 +4213,7 @@ class CfnDecoderManifest(
                     # the properties below are optional
                     bit_mask_length="bitMaskLength",
                     bit_right_shift="bitRightShift",
-                    is_signed="isSigned",
+                    is_signed=False,
                     signal_value_type="signalValueType"
                 )
             '''
@@ -4341,7 +4341,7 @@ class CfnDecoderManifest(
         @builtins.property
         def is_signed(
             self,
-        ) -> typing.Optional[typing.Union[builtins.str, builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union[builtins.bool, builtins.str, "_aws_cdk_0cae9daa.IResolvable"]]:
             '''Determines whether the message is signed ( ``true`` ) or not ( ``false`` ).
 
             If it's signed, the message can represent both positive and negative numbers. The ``isSigned`` parameter only applies to the ``INTEGER`` raw signal type, and it doesn't affect the ``FLOATING_POINT`` raw signal type. The default value is ``false`` .
@@ -4349,7 +4349,7 @@ class CfnDecoderManifest(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iotfleetwise-decodermanifest-obdsignal.html#cfn-iotfleetwise-decodermanifest-obdsignal-issigned
             '''
             result = self._values.get("is_signed")
-            return typing.cast(typing.Optional[typing.Union[builtins.str, builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, builtins.str, "_aws_cdk_0cae9daa.IResolvable"]], result)
 
         @builtins.property
         def signal_value_type(self) -> typing.Optional[builtins.str]:
@@ -4442,7 +4442,7 @@ class CfnDecoderManifest(
                         # the properties below are optional
                         bit_mask_length="bitMaskLength",
                         bit_right_shift="bitRightShift",
-                        is_signed="isSigned",
+                        is_signed=False,
                         signal_value_type="signalValueType"
                     )
                 )
@@ -4633,7 +4633,7 @@ class CfnDecoderManifestProps:
                         # the properties below are optional
                         bit_mask_length="bitMaskLength",
                         bit_right_shift="bitRightShift",
-                        is_signed="isSigned",
+                        is_signed=False,
                         signal_value_type="signalValueType"
                     )
                 )],
@@ -8799,7 +8799,7 @@ def _typecheckingstub__ccb776ce607aa563ef4bc105956ab186267e45066ee492c162a455570
     start_byte: builtins.str,
     bit_mask_length: typing.Optional[builtins.str] = None,
     bit_right_shift: typing.Optional[builtins.str] = None,
-    is_signed: typing.Optional[typing.Union[builtins.str, builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    is_signed: typing.Optional[typing.Union[builtins.bool, builtins.str, _aws_cdk_0cae9daa.IResolvable]] = None,
     signal_value_type: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""

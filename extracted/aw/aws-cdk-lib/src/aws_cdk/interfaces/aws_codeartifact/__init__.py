@@ -93,18 +93,12 @@ class IDomainRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Domain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Domain.'''
 
     @builtins.property
     @jsii.member(jsii_name="domainRef")
     def domain_ref(self) -> "DomainReference":
-        '''(experimental) A reference to a Domain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Domain resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IDomainRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Domain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Domain.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codeartifact.IDomainRef"
 
     @builtins.property
     @jsii.member(jsii_name="domainRef")
     def domain_ref(self) -> "DomainReference":
-        '''(experimental) A reference to a Domain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Domain resource.'''
         return typing.cast("DomainReference", jsii.get(self, "domainRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IPackageGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PackageGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PackageGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="packageGroupRef")
     def package_group_ref(self) -> "PackageGroupReference":
-        '''(experimental) A reference to a PackageGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PackageGroup resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IPackageGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PackageGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PackageGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codeartifact.IPackageGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="packageGroupRef")
     def package_group_ref(self) -> "PackageGroupReference":
-        '''(experimental) A reference to a PackageGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PackageGroup resource.'''
         return typing.cast("PackageGroupReference", jsii.get(self, "packageGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class IRepositoryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Repository.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Repository.'''
 
     @builtins.property
     @jsii.member(jsii_name="repositoryRef")
     def repository_ref(self) -> "RepositoryReference":
-        '''(experimental) A reference to a Repository resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Repository resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _IRepositoryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Repository.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Repository.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_codeartifact.IRepositoryRef"
 
     @builtins.property
     @jsii.member(jsii_name="repositoryRef")
     def repository_ref(self) -> "RepositoryReference":
-        '''(experimental) A reference to a Repository resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Repository resource.'''
         return typing.cast("RepositoryReference", jsii.get(self, "repositoryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -191,18 +191,12 @@ class IChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         ...
 
 
@@ -210,20 +204,14 @@ class _IChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudtrail.IChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         return typing.cast("ChannelReference", jsii.get(self, "channelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -236,18 +224,12 @@ class IDashboardRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dashboard.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dashboard.'''
 
     @builtins.property
     @jsii.member(jsii_name="dashboardRef")
     def dashboard_ref(self) -> "DashboardReference":
-        '''(experimental) A reference to a Dashboard resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dashboard resource.'''
         ...
 
 
@@ -255,20 +237,14 @@ class _IDashboardRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dashboard.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dashboard.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudtrail.IDashboardRef"
 
     @builtins.property
     @jsii.member(jsii_name="dashboardRef")
     def dashboard_ref(self) -> "DashboardReference":
-        '''(experimental) A reference to a Dashboard resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dashboard resource.'''
         return typing.cast("DashboardReference", jsii.get(self, "dashboardRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -281,18 +257,12 @@ class IEventDataStoreRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventDataStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventDataStore.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventDataStoreRef")
     def event_data_store_ref(self) -> "EventDataStoreReference":
-        '''(experimental) A reference to a EventDataStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventDataStore resource.'''
         ...
 
 
@@ -300,20 +270,14 @@ class _IEventDataStoreRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventDataStore.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventDataStore.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudtrail.IEventDataStoreRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventDataStoreRef")
     def event_data_store_ref(self) -> "EventDataStoreReference":
-        '''(experimental) A reference to a EventDataStore resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventDataStore resource.'''
         return typing.cast("EventDataStoreReference", jsii.get(self, "eventDataStoreRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -326,18 +290,12 @@ class IResourcePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         ...
 
 
@@ -345,20 +303,14 @@ class _IResourcePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudtrail.IResourcePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         return typing.cast("ResourcePolicyReference", jsii.get(self, "resourcePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -371,18 +323,12 @@ class ITrailRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Trail.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Trail.'''
 
     @builtins.property
     @jsii.member(jsii_name="trailRef")
     def trail_ref(self) -> "TrailReference":
-        '''(experimental) A reference to a Trail resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Trail resource.'''
         ...
 
 
@@ -390,20 +336,14 @@ class _ITrailRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Trail.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Trail.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudtrail.ITrailRef"
 
     @builtins.property
     @jsii.member(jsii_name="trailRef")
     def trail_ref(self) -> "TrailReference":
-        '''(experimental) A reference to a Trail resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Trail resource.'''
         return typing.cast("TrailReference", jsii.get(self, "trailRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

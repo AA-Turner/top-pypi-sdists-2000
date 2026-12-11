@@ -46,18 +46,12 @@ class IIdMappingWorkflowRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdMappingWorkflow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdMappingWorkflow.'''
 
     @builtins.property
     @jsii.member(jsii_name="idMappingWorkflowRef")
     def id_mapping_workflow_ref(self) -> "IdMappingWorkflowReference":
-        '''(experimental) A reference to a IdMappingWorkflow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdMappingWorkflow resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _IIdMappingWorkflowRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdMappingWorkflow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdMappingWorkflow.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_entityresolution.IIdMappingWorkflowRef"
 
     @builtins.property
     @jsii.member(jsii_name="idMappingWorkflowRef")
     def id_mapping_workflow_ref(self) -> "IdMappingWorkflowReference":
-        '''(experimental) A reference to a IdMappingWorkflow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdMappingWorkflow resource.'''
         return typing.cast("IdMappingWorkflowReference", jsii.get(self, "idMappingWorkflowRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -93,18 +81,12 @@ class IIdNamespaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdNamespace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdNamespace.'''
 
     @builtins.property
     @jsii.member(jsii_name="idNamespaceRef")
     def id_namespace_ref(self) -> "IdNamespaceReference":
-        '''(experimental) A reference to a IdNamespace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdNamespace resource.'''
         ...
 
 
@@ -112,20 +94,14 @@ class _IIdNamespaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IdNamespace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IdNamespace.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_entityresolution.IIdNamespaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="idNamespaceRef")
     def id_namespace_ref(self) -> "IdNamespaceReference":
-        '''(experimental) A reference to a IdNamespace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IdNamespace resource.'''
         return typing.cast("IdNamespaceReference", jsii.get(self, "idNamespaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -140,18 +116,12 @@ class IMatchingWorkflowRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MatchingWorkflow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MatchingWorkflow.'''
 
     @builtins.property
     @jsii.member(jsii_name="matchingWorkflowRef")
     def matching_workflow_ref(self) -> "MatchingWorkflowReference":
-        '''(experimental) A reference to a MatchingWorkflow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MatchingWorkflow resource.'''
         ...
 
 
@@ -159,20 +129,14 @@ class _IMatchingWorkflowRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MatchingWorkflow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MatchingWorkflow.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_entityresolution.IMatchingWorkflowRef"
 
     @builtins.property
     @jsii.member(jsii_name="matchingWorkflowRef")
     def matching_workflow_ref(self) -> "MatchingWorkflowReference":
-        '''(experimental) A reference to a MatchingWorkflow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MatchingWorkflow resource.'''
         return typing.cast("MatchingWorkflowReference", jsii.get(self, "matchingWorkflowRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +151,12 @@ class IPolicyStatementRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PolicyStatement.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PolicyStatement.'''
 
     @builtins.property
     @jsii.member(jsii_name="policyStatementRef")
     def policy_statement_ref(self) -> "PolicyStatementReference":
-        '''(experimental) A reference to a PolicyStatement resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PolicyStatement resource.'''
         ...
 
 
@@ -206,20 +164,14 @@ class _IPolicyStatementRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PolicyStatement.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PolicyStatement.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_entityresolution.IPolicyStatementRef"
 
     @builtins.property
     @jsii.member(jsii_name="policyStatementRef")
     def policy_statement_ref(self) -> "PolicyStatementReference":
-        '''(experimental) A reference to a PolicyStatement resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PolicyStatement resource.'''
         return typing.cast("PolicyStatementReference", jsii.get(self, "policyStatementRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -234,18 +186,12 @@ class ISchemaMappingRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SchemaMapping.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SchemaMapping.'''
 
     @builtins.property
     @jsii.member(jsii_name="schemaMappingRef")
     def schema_mapping_ref(self) -> "SchemaMappingReference":
-        '''(experimental) A reference to a SchemaMapping resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SchemaMapping resource.'''
         ...
 
 
@@ -253,20 +199,14 @@ class _ISchemaMappingRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SchemaMapping.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SchemaMapping.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_entityresolution.ISchemaMappingRef"
 
     @builtins.property
     @jsii.member(jsii_name="schemaMappingRef")
     def schema_mapping_ref(self) -> "SchemaMappingReference":
-        '''(experimental) A reference to a SchemaMapping resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SchemaMapping resource.'''
         return typing.cast("SchemaMappingReference", jsii.get(self, "schemaMappingRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

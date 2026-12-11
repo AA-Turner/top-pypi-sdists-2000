@@ -374,7 +374,7 @@ import importlib as _bundle_importlib
 import sys as _bundle_sys
 from typing import TYPE_CHECKING as _BUNDLE_TYPE_CHECKING
 
-_BUNDLE_ALIASES = {'AsyncSandboxV0': 'AsyncSandbox', 'DaytonaErrorV0': 'DaytonaError', 'ImageV0': 'Image', 'ResourcesV0': 'Resources', 'SandboxV0': 'Sandbox', 'SandboxClassV0': 'SandboxClass', 'SandboxStateV0': 'SandboxState', 'SecretV0': 'Secret', 'VolumeMountV0': 'VolumeMount'}
+_BUNDLE_ALIASES = {'AsyncSandboxV0': 'AsyncSandbox', 'DaytonaErrorV0': 'DaytonaError', 'GpuTypeV0': 'GpuType', 'ImageV0': 'Image', 'ResourcesV0': 'Resources', 'SandboxV0': 'Sandbox', 'SandboxClassV0': 'SandboxClass', 'SandboxStateV0': 'SandboxState', 'SecretV0': 'Secret', 'VolumeMountV0': 'VolumeMount'}
 _BUNDLE_HIDDEN = {'_AsyncDaytona': ('_async.daytona', 'AsyncDaytona'), '_Daytona': ('_sync.daytona', 'Daytona'), '_DaytonaConfig': ('common.daytona', 'DaytonaConfig')}
 _BUNDLE_HIDDEN_PUBLIC = frozenset(['AsyncDaytona', 'AsyncDaytonaV0', 'Daytona', 'DaytonaConfig', 'DaytonaConfigV0', 'DaytonaV0'])
 _bundle_previous_getattr = globals().get("__getattr__")
@@ -416,6 +416,7 @@ def __getattr__(attr_name: str) -> object:
 if _BUNDLE_TYPE_CHECKING:
     AsyncSandboxV0 = AsyncSandbox
     DaytonaErrorV0 = DaytonaError
+    GpuTypeV0 = GpuType
     ImageV0 = Image
     ResourcesV0 = Resources
     SandboxV0 = Sandbox
@@ -424,4 +425,4 @@ if _BUNDLE_TYPE_CHECKING:
     SecretV0 = Secret
     VolumeMountV0 = VolumeMount
 
-__all__ += ['AsyncSandboxV0', 'DaytonaErrorV0', 'ImageV0', 'ResourcesV0', 'SandboxV0', 'SandboxClassV0', 'SandboxStateV0', 'SecretV0', 'VolumeMountV0']
+__all__ += ['AsyncSandboxV0', 'DaytonaErrorV0', 'GpuTypeV0', 'ImageV0', 'ResourcesV0', 'SandboxV0', 'SandboxClassV0', 'SandboxStateV0', 'SecretV0', 'VolumeMountV0']

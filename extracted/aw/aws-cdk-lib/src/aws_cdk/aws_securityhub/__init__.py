@@ -5967,7 +5967,7 @@ class CfnConfigurationPolicy(
             enum: typing.Optional[builtins.str] = None,
             enum_list: typing.Optional[typing.Sequence[builtins.str]] = None,
             integer: typing.Optional[jsii.Number] = None,
-            integer_list: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            integer_list: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             string: typing.Optional[builtins.str] = None,
             string_list: typing.Optional[typing.Sequence[builtins.str]] = None,
         ) -> None:
@@ -6080,13 +6080,13 @@ class CfnConfigurationPolicy(
         @builtins.property
         def integer_list(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''A control parameter that is a list of integers.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-configurationpolicy-parametervalue.html#cfn-securityhub-configurationpolicy-parametervalue-integerlist
             '''
             result = self._values.get("integer_list")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def string(self) -> typing.Optional[builtins.str]:
@@ -6727,6 +6727,16 @@ class CfnConnector(
                         # the properties below are optional
                         scope_values=["scopeValues"]
                     )
+                ),
+                gcp=securityhub.CfnConnector.GcpProviderConfigurationProperty(
+                    aws_config_connector_arn="awsConfigConnectorArn",
+                    gcp_regions=["gcpRegions"],
+                    scope_configuration=securityhub.CfnConnector.GcpScopeConfigurationProperty(
+                        scope_type="scopeType",
+        
+                        # the properties below are optional
+                        scope_values=["scopeValues"]
+                    )
                 )
             ),
         
@@ -6753,7 +6763,7 @@ class CfnConnector(
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
         :param name: The name of the connector.
-        :param provider: 
+        :param provider: The CSPM provider configuration for the connector.
         :param description: The description of the connector.
         :param tags: A key-value pair to associate with a resource.
         '''
@@ -6949,6 +6959,7 @@ class CfnConnector(
     def provider(
         self,
     ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ProviderProperty"]:
+        '''The CSPM provider configuration for the connector.'''
         return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ProviderProperty"], jsii.get(self, "provider"))
 
     @provider.setter
@@ -7163,6 +7174,173 @@ class CfnConnector(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_securityhub.CfnConnector.GcpProviderConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "aws_config_connector_arn": "awsConfigConnectorArn",
+            "gcp_regions": "gcpRegions",
+            "scope_configuration": "scopeConfiguration",
+        },
+    )
+    class GcpProviderConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            aws_config_connector_arn: builtins.str,
+            gcp_regions: typing.Sequence[builtins.str],
+            scope_configuration: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.GcpScopeConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+        ) -> None:
+            '''
+            :param aws_config_connector_arn: The ARN of the AWS Config connector used for the GCP integration.
+            :param gcp_regions: The list of GCP regions to include in the connector scope.
+            :param scope_configuration: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpproviderconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_securityhub as securityhub
+                
+                gcp_provider_configuration_property = securityhub.CfnConnector.GcpProviderConfigurationProperty(
+                    aws_config_connector_arn="awsConfigConnectorArn",
+                    gcp_regions=["gcpRegions"],
+                    scope_configuration=securityhub.CfnConnector.GcpScopeConfigurationProperty(
+                        scope_type="scopeType",
+                
+                        # the properties below are optional
+                        scope_values=["scopeValues"]
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__6fb3734c2164f77b21c633a3f3c6440446f2fc342e87e709f2b45b5bc7c551b1)
+                check_type(argname="argument aws_config_connector_arn", value=aws_config_connector_arn, expected_type=type_hints["aws_config_connector_arn"])
+                check_type(argname="argument gcp_regions", value=gcp_regions, expected_type=type_hints["gcp_regions"])
+                check_type(argname="argument scope_configuration", value=scope_configuration, expected_type=type_hints["scope_configuration"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "aws_config_connector_arn": aws_config_connector_arn,
+                "gcp_regions": gcp_regions,
+                "scope_configuration": scope_configuration,
+            }
+
+        @builtins.property
+        def aws_config_connector_arn(self) -> builtins.str:
+            '''The ARN of the AWS Config connector used for the GCP integration.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpproviderconfiguration.html#cfn-securityhub-connector-gcpproviderconfiguration-awsconfigconnectorarn
+            '''
+            result = self._values.get("aws_config_connector_arn")
+            assert result is not None, "Required property 'aws_config_connector_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def gcp_regions(self) -> typing.List[builtins.str]:
+            '''The list of GCP regions to include in the connector scope.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpproviderconfiguration.html#cfn-securityhub-connector-gcpproviderconfiguration-gcpregions
+            '''
+            result = self._values.get("gcp_regions")
+            assert result is not None, "Required property 'gcp_regions' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        @builtins.property
+        def scope_configuration(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.GcpScopeConfigurationProperty"]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpproviderconfiguration.html#cfn-securityhub-connector-gcpproviderconfiguration-scopeconfiguration
+            '''
+            result = self._values.get("scope_configuration")
+            assert result is not None, "Required property 'scope_configuration' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.GcpScopeConfigurationProperty"], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "GcpProviderConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_securityhub.CfnConnector.GcpScopeConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"scope_type": "scopeType", "scope_values": "scopeValues"},
+    )
+    class GcpScopeConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            scope_type: builtins.str,
+            scope_values: typing.Optional[typing.Sequence[builtins.str]] = None,
+        ) -> None:
+            '''
+            :param scope_type: The scope type for the GCP connector.
+            :param scope_values: The list of scope values for the GCP connector.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpscopeconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_securityhub as securityhub
+                
+                gcp_scope_configuration_property = securityhub.CfnConnector.GcpScopeConfigurationProperty(
+                    scope_type="scopeType",
+                
+                    # the properties below are optional
+                    scope_values=["scopeValues"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__e4d802463c01d2043aaa842d7de0eb4ace3e89fa3e98121102cda6025e5ea3c6)
+                check_type(argname="argument scope_type", value=scope_type, expected_type=type_hints["scope_type"])
+                check_type(argname="argument scope_values", value=scope_values, expected_type=type_hints["scope_values"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "scope_type": scope_type,
+            }
+            if scope_values is not None:
+                self._values["scope_values"] = scope_values
+
+        @builtins.property
+        def scope_type(self) -> builtins.str:
+            '''The scope type for the GCP connector.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpscopeconfiguration.html#cfn-securityhub-connector-gcpscopeconfiguration-scopetype
+            '''
+            result = self._values.get("scope_type")
+            assert result is not None, "Required property 'scope_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def scope_values(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The list of scope values for the GCP connector.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpscopeconfiguration.html#cfn-securityhub-connector-gcpscopeconfiguration-scopevalues
+            '''
+            result = self._values.get("scope_values")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "GcpScopeConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_securityhub.CfnConnector.HealthIssueProperty",
         jsii_struct_bases=[],
         name_mapping={"code": "code", "message": "message"},
@@ -7231,16 +7409,18 @@ class CfnConnector(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_securityhub.CfnConnector.ProviderProperty",
         jsii_struct_bases=[],
-        name_mapping={"azure": "azure"},
+        name_mapping={"azure": "azure", "gcp": "gcp"},
     )
     class ProviderProperty:
         def __init__(
             self,
             *,
-            azure: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureProviderConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+            azure: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureProviderConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            gcp: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.GcpProviderConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''
             :param azure: The configuration for connecting to an Azure environment.
+            :param gcp: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-provider.html
             :exampleMetadata: fixture=_generated
@@ -7261,27 +7441,49 @@ class CfnConnector(
                             # the properties below are optional
                             scope_values=["scopeValues"]
                         )
+                    ),
+                    gcp=securityhub.CfnConnector.GcpProviderConfigurationProperty(
+                        aws_config_connector_arn="awsConfigConnectorArn",
+                        gcp_regions=["gcpRegions"],
+                        scope_configuration=securityhub.CfnConnector.GcpScopeConfigurationProperty(
+                            scope_type="scopeType",
+                
+                            # the properties below are optional
+                            scope_values=["scopeValues"]
+                        )
                     )
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__3a601f77414e9fd920d4efa40895ec8960b5ccb3315d5ab44da873a3aea6e854)
                 check_type(argname="argument azure", value=azure, expected_type=type_hints["azure"])
-            self._values: typing.Dict[builtins.str, typing.Any] = {
-                "azure": azure,
-            }
+                check_type(argname="argument gcp", value=gcp, expected_type=type_hints["gcp"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if azure is not None:
+                self._values["azure"] = azure
+            if gcp is not None:
+                self._values["gcp"] = gcp
 
         @builtins.property
         def azure(
             self,
-        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureProviderConfigurationProperty"]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureProviderConfigurationProperty"]]:
             '''The configuration for connecting to an Azure environment.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-provider.html#cfn-securityhub-connector-provider-azure
             '''
             result = self._values.get("azure")
-            assert result is not None, "Required property 'azure' is missing"
-            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureProviderConfigurationProperty"], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureProviderConfigurationProperty"]], result)
+
+        @builtins.property
+        def gcp(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.GcpProviderConfigurationProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-provider.html#cfn-securityhub-connector-provider-gcp
+            '''
+            result = self._values.get("gcp")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.GcpProviderConfigurationProperty"]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -7317,7 +7519,7 @@ class CfnConnectorProps:
         '''Properties for defining a ``CfnConnector``.
 
         :param name: The name of the connector.
-        :param provider: 
+        :param provider: The CSPM provider configuration for the connector.
         :param description: The description of the connector.
         :param tags: A key-value pair to associate with a resource.
 
@@ -7337,6 +7539,16 @@ class CfnConnectorProps:
                         aws_config_connector_arn="awsConfigConnectorArn",
                         azure_regions=["azureRegions"],
                         scope_configuration=securityhub.CfnConnector.AzureScopeConfigurationProperty(
+                            scope_type="scopeType",
+            
+                            # the properties below are optional
+                            scope_values=["scopeValues"]
+                        )
+                    ),
+                    gcp=securityhub.CfnConnector.GcpProviderConfigurationProperty(
+                        aws_config_connector_arn="awsConfigConnectorArn",
+                        gcp_regions=["gcpRegions"],
+                        scope_configuration=securityhub.CfnConnector.GcpScopeConfigurationProperty(
                             scope_type="scopeType",
             
                             # the properties below are optional
@@ -7381,7 +7593,8 @@ class CfnConnectorProps:
     def provider(
         self,
     ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ProviderProperty"]:
-        '''
+        '''The CSPM provider configuration for the connector.
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-securityhub-connector.html#cfn-securityhub-connector-provider
         '''
         result = self._values.get("provider")
@@ -7443,6 +7656,16 @@ class CfnConnectorV2(
                     aws_config_connector_arn="awsConfigConnectorArn",
                     azure_regions=["azureRegions"],
                     scope_configuration=securityhub.CfnConnectorV2.AzureScopeConfigurationProperty(
+                        scope_type="scopeType",
+        
+                        # the properties below are optional
+                        scope_values=["scopeValues"]
+                    )
+                ),
+                gcp=securityhub.CfnConnectorV2.GcpProviderConfigurationProperty(
+                    aws_config_connector_arn="awsConfigConnectorArn",
+                    gcp_regions=["gcpRegions"],
+                    scope_configuration=securityhub.CfnConnectorV2.GcpScopeConfigurationProperty(
                         scope_type="scopeType",
         
                         # the properties below are optional
@@ -7901,6 +8124,176 @@ class CfnConnectorV2(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_securityhub.CfnConnectorV2.GcpProviderConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "aws_config_connector_arn": "awsConfigConnectorArn",
+            "gcp_regions": "gcpRegions",
+            "scope_configuration": "scopeConfiguration",
+        },
+    )
+    class GcpProviderConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            aws_config_connector_arn: builtins.str,
+            gcp_regions: typing.Sequence[builtins.str],
+            scope_configuration: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnectorV2.GcpScopeConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+        ) -> None:
+            '''The configuration settings required to establish an integration between AWS Security Hub and GCP.
+
+            :param aws_config_connector_arn: The ARN of the AWS Config connector used for the GCP integration.
+            :param gcp_regions: The list of GCP regions to include in the connector scope.
+            :param scope_configuration: The scope configuration for a GCP connector.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connectorv2-gcpproviderconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_securityhub as securityhub
+                
+                gcp_provider_configuration_property = securityhub.CfnConnectorV2.GcpProviderConfigurationProperty(
+                    aws_config_connector_arn="awsConfigConnectorArn",
+                    gcp_regions=["gcpRegions"],
+                    scope_configuration=securityhub.CfnConnectorV2.GcpScopeConfigurationProperty(
+                        scope_type="scopeType",
+                
+                        # the properties below are optional
+                        scope_values=["scopeValues"]
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__7bb548895f297683f761e85ed91141f63ef440abc0ccae4c36b8274bead3d0d8)
+                check_type(argname="argument aws_config_connector_arn", value=aws_config_connector_arn, expected_type=type_hints["aws_config_connector_arn"])
+                check_type(argname="argument gcp_regions", value=gcp_regions, expected_type=type_hints["gcp_regions"])
+                check_type(argname="argument scope_configuration", value=scope_configuration, expected_type=type_hints["scope_configuration"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "aws_config_connector_arn": aws_config_connector_arn,
+                "gcp_regions": gcp_regions,
+                "scope_configuration": scope_configuration,
+            }
+
+        @builtins.property
+        def aws_config_connector_arn(self) -> builtins.str:
+            '''The ARN of the AWS Config connector used for the GCP integration.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connectorv2-gcpproviderconfiguration.html#cfn-securityhub-connectorv2-gcpproviderconfiguration-awsconfigconnectorarn
+            '''
+            result = self._values.get("aws_config_connector_arn")
+            assert result is not None, "Required property 'aws_config_connector_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def gcp_regions(self) -> typing.List[builtins.str]:
+            '''The list of GCP regions to include in the connector scope.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connectorv2-gcpproviderconfiguration.html#cfn-securityhub-connectorv2-gcpproviderconfiguration-gcpregions
+            '''
+            result = self._values.get("gcp_regions")
+            assert result is not None, "Required property 'gcp_regions' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        @builtins.property
+        def scope_configuration(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnectorV2.GcpScopeConfigurationProperty"]:
+            '''The scope configuration for a GCP connector.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connectorv2-gcpproviderconfiguration.html#cfn-securityhub-connectorv2-gcpproviderconfiguration-scopeconfiguration
+            '''
+            result = self._values.get("scope_configuration")
+            assert result is not None, "Required property 'scope_configuration' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnectorV2.GcpScopeConfigurationProperty"], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "GcpProviderConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_securityhub.CfnConnectorV2.GcpScopeConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"scope_type": "scopeType", "scope_values": "scopeValues"},
+    )
+    class GcpScopeConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            scope_type: builtins.str,
+            scope_values: typing.Optional[typing.Sequence[builtins.str]] = None,
+        ) -> None:
+            '''The scope configuration for a GCP connector.
+
+            :param scope_type: The scope type for the GCP connector.
+            :param scope_values: The list of scope values for the GCP connector.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connectorv2-gcpscopeconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_securityhub as securityhub
+                
+                gcp_scope_configuration_property = securityhub.CfnConnectorV2.GcpScopeConfigurationProperty(
+                    scope_type="scopeType",
+                
+                    # the properties below are optional
+                    scope_values=["scopeValues"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__e6528e861c2b919ab60bee11f5ae86aa8a91c7fca075f8fc9a01d153197739b4)
+                check_type(argname="argument scope_type", value=scope_type, expected_type=type_hints["scope_type"])
+                check_type(argname="argument scope_values", value=scope_values, expected_type=type_hints["scope_values"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "scope_type": scope_type,
+            }
+            if scope_values is not None:
+                self._values["scope_values"] = scope_values
+
+        @builtins.property
+        def scope_type(self) -> builtins.str:
+            '''The scope type for the GCP connector.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connectorv2-gcpscopeconfiguration.html#cfn-securityhub-connectorv2-gcpscopeconfiguration-scopetype
+            '''
+            result = self._values.get("scope_type")
+            assert result is not None, "Required property 'scope_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def scope_values(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The list of scope values for the GCP connector.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connectorv2-gcpscopeconfiguration.html#cfn-securityhub-connectorv2-gcpscopeconfiguration-scopevalues
+            '''
+            result = self._values.get("scope_values")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "GcpScopeConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_securityhub.CfnConnectorV2.HealthIssueProperty",
         jsii_struct_bases=[],
         name_mapping={"code": "code", "message": "message"},
@@ -8023,6 +8416,7 @@ class CfnConnectorV2(
         jsii_struct_bases=[],
         name_mapping={
             "azure": "azure",
+            "gcp": "gcp",
             "jira_cloud": "jiraCloud",
             "service_now": "serviceNow",
         },
@@ -8032,12 +8426,14 @@ class CfnConnectorV2(
             self,
             *,
             azure: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnectorV2.AzureProviderConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            gcp: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnectorV2.GcpProviderConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             jira_cloud: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnectorV2.JiraCloudProviderConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             service_now: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnectorV2.ServiceNowProviderConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''The third-party provider detail for a service configuration.
 
             :param azure: The configuration settings required to establish an integration between AWS Security Hub and Azure.
+            :param gcp: The configuration settings required to establish an integration between AWS Security Hub and GCP.
             :param jira_cloud: Details about a Jira Cloud integration.
             :param service_now: Details about a ServiceNow ITSM integration.
 
@@ -8061,6 +8457,16 @@ class CfnConnectorV2(
                             scope_values=["scopeValues"]
                         )
                     ),
+                    gcp=securityhub.CfnConnectorV2.GcpProviderConfigurationProperty(
+                        aws_config_connector_arn="awsConfigConnectorArn",
+                        gcp_regions=["gcpRegions"],
+                        scope_configuration=securityhub.CfnConnectorV2.GcpScopeConfigurationProperty(
+                            scope_type="scopeType",
+                
+                            # the properties below are optional
+                            scope_values=["scopeValues"]
+                        )
+                    ),
                     jira_cloud=securityhub.CfnConnectorV2.JiraCloudProviderConfigurationProperty(
                         project_key="projectKey"
                     ),
@@ -8073,11 +8479,14 @@ class CfnConnectorV2(
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__385615b63cd2c77c5b846bc27e032e61da566cc349ee44e0c13fe7ff15cebefb)
                 check_type(argname="argument azure", value=azure, expected_type=type_hints["azure"])
+                check_type(argname="argument gcp", value=gcp, expected_type=type_hints["gcp"])
                 check_type(argname="argument jira_cloud", value=jira_cloud, expected_type=type_hints["jira_cloud"])
                 check_type(argname="argument service_now", value=service_now, expected_type=type_hints["service_now"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
             if azure is not None:
                 self._values["azure"] = azure
+            if gcp is not None:
+                self._values["gcp"] = gcp
             if jira_cloud is not None:
                 self._values["jira_cloud"] = jira_cloud
             if service_now is not None:
@@ -8093,6 +8502,17 @@ class CfnConnectorV2(
             '''
             result = self._values.get("azure")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnectorV2.AzureProviderConfigurationProperty"]], result)
+
+        @builtins.property
+        def gcp(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnectorV2.GcpProviderConfigurationProperty"]]:
+            '''The configuration settings required to establish an integration between AWS Security Hub and GCP.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connectorv2-provider.html#cfn-securityhub-connectorv2-provider-gcp
+            '''
+            result = self._values.get("gcp")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnectorV2.GcpProviderConfigurationProperty"]], result)
 
         @builtins.property
         def jira_cloud(
@@ -8244,6 +8664,16 @@ class CfnConnectorV2Props:
                         aws_config_connector_arn="awsConfigConnectorArn",
                         azure_regions=["azureRegions"],
                         scope_configuration=securityhub.CfnConnectorV2.AzureScopeConfigurationProperty(
+                            scope_type="scopeType",
+            
+                            # the properties below are optional
+                            scope_values=["scopeValues"]
+                        )
+                    ),
+                    gcp=securityhub.CfnConnectorV2.GcpProviderConfigurationProperty(
+                        aws_config_connector_arn="awsConfigConnectorArn",
+                        gcp_regions=["gcpRegions"],
+                        scope_configuration=securityhub.CfnConnectorV2.GcpScopeConfigurationProperty(
                             scope_type="scopeType",
             
                             # the properties below are optional
@@ -9204,7 +9634,7 @@ class CfnHubV2(
 
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
-        :param network_scanning: Configuration for the Network Scanning opt-in feature of Security Hub V2. Network Scanning is available in the AWS commercial and AWS GovCloud (US) partitions only; specifying this property in another partition, such as China, fails. This property is desired state: if you remove it from a stack that previously set it, the feature is disabled. If a stack has never set it, the feature is left as-is, so a stack that does not manage Network Scanning will not disable it. Network Scanning requires Security Hub V2 to be enabled in the same account and Region.
+        :param network_scanning: Configuration for the Network Scanning opt-in feature of Security Hub V2. Network Scanning is available in the AWS commercial and AWS GovCloud (US) partitions only; specifying this property in another partition, such as China, fails. This property is desired state: if you remove it from a stack that previously set it, the feature is disabled. If a stack has never set it, the feature is left as-is. A rollback enables it again when the restored template declares it ENABLED, unless an organization policy or the account's current Security Hub configuration prevents it, and leaves it as-is when no template declared it. Network Scanning requires Security Hub V2 to be enabled in the same account and Region.
         :param tags: The tags to add to the hub V2 resource when you enable Security Hub CSPM.
         '''
         if __debug__:
@@ -9355,7 +9785,7 @@ class CfnHubV2(
         def __init__(self, *, status: builtins.str) -> None:
             '''Configuration for the Network Scanning opt-in feature of Security Hub V2.
 
-            Network Scanning is available in the AWS commercial and AWS GovCloud (US) partitions only; specifying this property in another partition, such as China, fails. This property is desired state: if you remove it from a stack that previously set it, the feature is disabled. If a stack has never set it, the feature is left as-is, so a stack that does not manage Network Scanning will not disable it. Network Scanning requires Security Hub V2 to be enabled in the same account and Region.
+            Network Scanning is available in the AWS commercial and AWS GovCloud (US) partitions only; specifying this property in another partition, such as China, fails. This property is desired state: if you remove it from a stack that previously set it, the feature is disabled. If a stack has never set it, the feature is left as-is. A rollback enables it again when the restored template declares it ENABLED, unless an organization policy or the account's current Security Hub configuration prevents it, and leaves it as-is when no template declared it. Network Scanning requires Security Hub V2 to be enabled in the same account and Region.
 
             :param status: Whether the Network Scanning feature is enabled for this account and Region.
 
@@ -9415,7 +9845,7 @@ class CfnHubV2Props:
     ) -> None:
         '''Properties for defining a ``CfnHubV2``.
 
-        :param network_scanning: Configuration for the Network Scanning opt-in feature of Security Hub V2. Network Scanning is available in the AWS commercial and AWS GovCloud (US) partitions only; specifying this property in another partition, such as China, fails. This property is desired state: if you remove it from a stack that previously set it, the feature is disabled. If a stack has never set it, the feature is left as-is, so a stack that does not manage Network Scanning will not disable it. Network Scanning requires Security Hub V2 to be enabled in the same account and Region.
+        :param network_scanning: Configuration for the Network Scanning opt-in feature of Security Hub V2. Network Scanning is available in the AWS commercial and AWS GovCloud (US) partitions only; specifying this property in another partition, such as China, fails. This property is desired state: if you remove it from a stack that previously set it, the feature is disabled. If a stack has never set it, the feature is left as-is. A rollback enables it again when the restored template declares it ENABLED, unless an organization policy or the account's current Security Hub configuration prevents it, and leaves it as-is when no template declared it. Network Scanning requires Security Hub V2 to be enabled in the same account and Region.
         :param tags: The tags to add to the hub V2 resource when you enable Security Hub CSPM.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-securityhub-hubv2.html
@@ -9452,7 +9882,7 @@ class CfnHubV2Props:
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnHubV2.NetworkScanningProperty"]]:
         '''Configuration for the Network Scanning opt-in feature of Security Hub V2.
 
-        Network Scanning is available in the AWS commercial and AWS GovCloud (US) partitions only; specifying this property in another partition, such as China, fails. This property is desired state: if you remove it from a stack that previously set it, the feature is disabled. If a stack has never set it, the feature is left as-is, so a stack that does not manage Network Scanning will not disable it. Network Scanning requires Security Hub V2 to be enabled in the same account and Region.
+        Network Scanning is available in the AWS commercial and AWS GovCloud (US) partitions only; specifying this property in another partition, such as China, fails. This property is desired state: if you remove it from a stack that previously set it, the feature is disabled. If a stack has never set it, the feature is left as-is. A rollback enables it again when the restored template declares it ENABLED, unless an organization policy or the account's current Security Hub configuration prevents it, and leaves it as-is when no template declared it. Network Scanning requires Security Hub V2 to be enabled in the same account and Region.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-securityhub-hubv2.html#cfn-securityhub-hubv2-networkscanning
         '''
@@ -14798,7 +15228,7 @@ class CfnSecurityControl(
             enum: typing.Optional[builtins.str] = None,
             enum_list: typing.Optional[typing.Sequence[builtins.str]] = None,
             integer: typing.Optional[jsii.Number] = None,
-            integer_list: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            integer_list: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             string: typing.Optional[builtins.str] = None,
             string_list: typing.Optional[typing.Sequence[builtins.str]] = None,
         ) -> None:
@@ -14911,13 +15341,13 @@ class CfnSecurityControl(
         @builtins.property
         def integer_list(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''A control parameter that is a list of integers.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-securitycontrol-parametervalue.html#cfn-securityhub-securitycontrol-parametervalue-integerlist
             '''
             result = self._values.get("integer_list")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def string(self) -> typing.Optional[builtins.str]:
@@ -16114,7 +16544,7 @@ def _typecheckingstub__969ca8061fcd5bd0e97fbdd1aa2f0797cdbe22b447375480430ca26de
     enum: typing.Optional[builtins.str] = None,
     enum_list: typing.Optional[typing.Sequence[builtins.str]] = None,
     integer: typing.Optional[jsii.Number] = None,
-    integer_list: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    integer_list: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     string: typing.Optional[builtins.str] = None,
     string_list: typing.Optional[typing.Sequence[builtins.str]] = None,
 ) -> None:
@@ -16241,6 +16671,23 @@ def _typecheckingstub__3aea7bbc36e51418cfb16bf4df4e4ce5c72caf9360d2fd71faec255a8
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__6fb3734c2164f77b21c633a3f3c6440446f2fc342e87e709f2b45b5bc7c551b1(
+    *,
+    aws_config_connector_arn: builtins.str,
+    gcp_regions: typing.Sequence[builtins.str],
+    scope_configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.GcpScopeConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e4d802463c01d2043aaa842d7de0eb4ace3e89fa3e98121102cda6025e5ea3c6(
+    *,
+    scope_type: builtins.str,
+    scope_values: typing.Optional[typing.Sequence[builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__4a96d0fadb0043f004fa1944253bb3995c5d347c39c005f210adea0302fa7764(
     *,
     code: builtins.str,
@@ -16251,7 +16698,8 @@ def _typecheckingstub__4a96d0fadb0043f004fa1944253bb3995c5d347c39c005f210adea030
 
 def _typecheckingstub__3a601f77414e9fd920d4efa40895ec8960b5ccb3315d5ab44da873a3aea6e854(
     *,
-    azure: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureProviderConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+    azure: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureProviderConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    gcp: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.GcpProviderConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -16344,6 +16792,23 @@ def _typecheckingstub__930d39e44802fda6bae322ccb97bb23a2a9b58b8ba2f42c27313c7f24
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__7bb548895f297683f761e85ed91141f63ef440abc0ccae4c36b8274bead3d0d8(
+    *,
+    aws_config_connector_arn: builtins.str,
+    gcp_regions: typing.Sequence[builtins.str],
+    scope_configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnectorV2.GcpScopeConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e6528e861c2b919ab60bee11f5ae86aa8a91c7fca075f8fc9a01d153197739b4(
+    *,
+    scope_type: builtins.str,
+    scope_values: typing.Optional[typing.Sequence[builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__31f819e10a5ce746a2e1a5bc13fbc7a0c72b798461e7373f55da15eee1650782(
     *,
     code: builtins.str,
@@ -16362,6 +16827,7 @@ def _typecheckingstub__5c22a7c2425e51cb0fed34a463120885679d014c72c667f1b8f72cc47
 def _typecheckingstub__385615b63cd2c77c5b846bc27e032e61da566cc349ee44e0c13fe7ff15cebefb(
     *,
     azure: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnectorV2.AzureProviderConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    gcp: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnectorV2.GcpProviderConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     jira_cloud: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnectorV2.JiraCloudProviderConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     service_now: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnectorV2.ServiceNowProviderConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
@@ -17075,7 +17541,7 @@ def _typecheckingstub__0cc6352822613fffa320be35bf75f34228be34d529ce2169c19a447dc
     enum: typing.Optional[builtins.str] = None,
     enum_list: typing.Optional[typing.Sequence[builtins.str]] = None,
     integer: typing.Optional[jsii.Number] = None,
-    integer_list: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    integer_list: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     string: typing.Optional[builtins.str] = None,
     string_list: typing.Optional[typing.Sequence[builtins.str]] = None,
 ) -> None:

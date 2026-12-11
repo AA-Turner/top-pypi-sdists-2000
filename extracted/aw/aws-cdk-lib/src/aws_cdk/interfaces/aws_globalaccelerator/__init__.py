@@ -193,18 +193,12 @@ class IAcceleratorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Accelerator.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Accelerator.'''
 
     @builtins.property
     @jsii.member(jsii_name="acceleratorRef")
     def accelerator_ref(self) -> "AcceleratorReference":
-        '''(experimental) A reference to a Accelerator resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Accelerator resource.'''
         ...
 
 
@@ -212,20 +206,14 @@ class _IAcceleratorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Accelerator.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Accelerator.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_globalaccelerator.IAcceleratorRef"
 
     @builtins.property
     @jsii.member(jsii_name="acceleratorRef")
     def accelerator_ref(self) -> "AcceleratorReference":
-        '''(experimental) A reference to a Accelerator resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Accelerator resource.'''
         return typing.cast("AcceleratorReference", jsii.get(self, "acceleratorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -240,18 +228,12 @@ class ICrossAccountAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CrossAccountAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CrossAccountAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="crossAccountAttachmentRef")
     def cross_account_attachment_ref(self) -> "CrossAccountAttachmentReference":
-        '''(experimental) A reference to a CrossAccountAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CrossAccountAttachment resource.'''
         ...
 
 
@@ -259,20 +241,14 @@ class _ICrossAccountAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CrossAccountAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CrossAccountAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_globalaccelerator.ICrossAccountAttachmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="crossAccountAttachmentRef")
     def cross_account_attachment_ref(self) -> "CrossAccountAttachmentReference":
-        '''(experimental) A reference to a CrossAccountAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CrossAccountAttachment resource.'''
         return typing.cast("CrossAccountAttachmentReference", jsii.get(self, "crossAccountAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -287,18 +263,12 @@ class IEndpointGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EndpointGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EndpointGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="endpointGroupRef")
     def endpoint_group_ref(self) -> "EndpointGroupReference":
-        '''(experimental) A reference to a EndpointGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EndpointGroup resource.'''
         ...
 
 
@@ -306,20 +276,14 @@ class _IEndpointGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EndpointGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EndpointGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_globalaccelerator.IEndpointGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="endpointGroupRef")
     def endpoint_group_ref(self) -> "EndpointGroupReference":
-        '''(experimental) A reference to a EndpointGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EndpointGroup resource.'''
         return typing.cast("EndpointGroupReference", jsii.get(self, "endpointGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -332,18 +296,12 @@ class IListenerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Listener.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Listener.'''
 
     @builtins.property
     @jsii.member(jsii_name="listenerRef")
     def listener_ref(self) -> "ListenerReference":
-        '''(experimental) A reference to a Listener resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Listener resource.'''
         ...
 
 
@@ -351,20 +309,14 @@ class _IListenerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Listener.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Listener.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_globalaccelerator.IListenerRef"
 
     @builtins.property
     @jsii.member(jsii_name="listenerRef")
     def listener_ref(self) -> "ListenerReference":
-        '''(experimental) A reference to a Listener resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Listener resource.'''
         return typing.cast("ListenerReference", jsii.get(self, "listenerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

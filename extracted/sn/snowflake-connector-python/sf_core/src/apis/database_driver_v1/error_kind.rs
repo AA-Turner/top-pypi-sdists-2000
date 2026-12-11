@@ -295,7 +295,6 @@ fn terminates_session(error: &ApiError) -> bool {
                 || snowflake::reports_session_gone(source)
         }
         ApiError::SessionRefresh { source, .. } => match source.as_ref() {
-            RestError::MasterTokenTerminal { .. } => true,
             RestError::SessionRefreshFailed { code, .. } => {
                 snowflake::is_unrecoverable_session(*code)
             }
@@ -527,6 +526,21 @@ mod tests {
     }
 
     #[test]
+    fn rejected_login_names_no_parameter() {
+        let rejected = ApiError::Login {
+            location: loc(),
+            source: Box::new(RestError::LoginError {
+                message: "bad password".to_owned(),
+                code: 390100,
+                reauthentication_required: false,
+                location: loc(),
+            }),
+        };
+
+        assert_eq!(rejected.parameter(), None);
+    }
+
+    #[test]
     fn login_with_reauth_projects_authentication_kind() {
         let err = ApiError::Login {
             location: loc(),
@@ -539,6 +553,19 @@ mod tests {
         };
         assert_eq!(err.kind(), ErrorKind::AuthenticationError);
         assert!(err.reauthentication_required());
+    }
+
+    #[test]
+    fn session_refresh_failed_does_not_require_reauthentication() {
+        let err = ApiError::SessionRefresh {
+            source: Box::new(RestError::SessionRefreshFailed {
+                message: "Session no longer exists.".to_owned(),
+                code: snowflake::SESSION_GONE,
+                location: loc(),
+            }),
+            location: loc(),
+        };
+        assert!(!err.reauthentication_required());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: playwright
-Version: 1.65.3
+Version: 1.66.0
 Summary: A high-level API to automate web browsers
 Author: Microsoft Corporation
 License-Expression: Apache-2.0
@@ -28,9 +28,9 @@ Playwright is a Python library to automate [Chromium](https://www.chromium.org/H
 
 |          | Linux | macOS | Windows |
 |   :---   | :---: | :---: | :---:   |
-| Chromium <!-- GEN:chromium-version -->159.0.8154.6<!-- GEN:stop --> | ✅ | ✅ | ✅ |
+| Chromium <!-- GEN:chromium-version -->160.0.8195.19<!-- GEN:stop --> | ✅ | ✅ | ✅ |
 | WebKit <!-- GEN:webkit-version -->27.2<!-- GEN:stop --> | ✅ | ✅ | ✅ |
-| Firefox <!-- GEN:firefox-version -->159.0<!-- GEN:stop --> | ✅ | ✅ | ✅ |
+| Firefox <!-- GEN:firefox-version -->162.0<!-- GEN:stop --> | ✅ | ✅ | ✅ |
 
 ## Documentation
 
@@ -39,6 +39,17 @@ Playwright is a Python library to automate [Chromium](https://www.chromium.org/H
 ## API Reference
 
 [https://playwright.dev/python/docs/api/class-playwright](https://playwright.dev/python/docs/api/class-playwright)
+
+### Regular expressions
+
+Regular expressions sent to the driver or browser use JavaScript syntax, even
+when passed as Python `re.Pattern` objects. For these arguments, use syntax that
+works in both Python and JavaScript. Python-only syntax such as `\A`, `\Z`,
+`{,n}`, `(?P<name>...)`, global inline flags like `(?i)`, and `(?#comment)`
+is not supported and raises an error. Use `{0,n}` instead of `{,n}` and pass
+flags to `re.compile`, for example `re.compile("submit", re.IGNORECASE)`.
+The supported flags are
+`re.IGNORECASE`, `re.MULTILINE`, and `re.DOTALL`.
 
 ## Example
 

@@ -142,18 +142,12 @@ class IAssessmentTargetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AssessmentTarget.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AssessmentTarget.'''
 
     @builtins.property
     @jsii.member(jsii_name="assessmentTargetRef")
     def assessment_target_ref(self) -> "AssessmentTargetReference":
-        '''(experimental) A reference to a AssessmentTarget resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AssessmentTarget resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IAssessmentTargetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AssessmentTarget.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AssessmentTarget.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_inspector.IAssessmentTargetRef"
 
     @builtins.property
     @jsii.member(jsii_name="assessmentTargetRef")
     def assessment_target_ref(self) -> "AssessmentTargetReference":
-        '''(experimental) A reference to a AssessmentTarget resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AssessmentTarget resource.'''
         return typing.cast("AssessmentTargetReference", jsii.get(self, "assessmentTargetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -189,18 +177,12 @@ class IAssessmentTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AssessmentTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AssessmentTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="assessmentTemplateRef")
     def assessment_template_ref(self) -> "AssessmentTemplateReference":
-        '''(experimental) A reference to a AssessmentTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AssessmentTemplate resource.'''
         ...
 
 
@@ -208,20 +190,14 @@ class _IAssessmentTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AssessmentTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AssessmentTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_inspector.IAssessmentTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="assessmentTemplateRef")
     def assessment_template_ref(self) -> "AssessmentTemplateReference":
-        '''(experimental) A reference to a AssessmentTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AssessmentTemplate resource.'''
         return typing.cast("AssessmentTemplateReference", jsii.get(self, "assessmentTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -234,18 +210,12 @@ class IResourceGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourceGroupRef")
     def resource_group_ref(self) -> "ResourceGroupReference":
-        '''(experimental) A reference to a ResourceGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceGroup resource.'''
         ...
 
 
@@ -253,20 +223,14 @@ class _IResourceGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_inspector.IResourceGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourceGroupRef")
     def resource_group_ref(self) -> "ResourceGroupReference":
-        '''(experimental) A reference to a ResourceGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceGroup resource.'''
         return typing.cast("ResourceGroupReference", jsii.get(self, "resourceGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

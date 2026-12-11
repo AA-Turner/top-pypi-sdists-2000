@@ -207,7 +207,7 @@ def test_FE_092_should_throw_on_network_error(
     server.set_route("/test", destroy_socket)
     with pytest.raises(Error) as exc_info:
         context.request.get(server.PREFIX + "/test")
-    assert "APIRequestContext.get: socket hang up" in exc_info.value.message
+    assert "socket hang up" in exc_info.value.message
 
 
 def test_FE_093_should_throw_on_network_error_after_redirect(
@@ -217,7 +217,7 @@ def test_FE_093_should_throw_on_network_error_after_redirect(
     server.set_route("/test", destroy_socket)
     with pytest.raises(Error) as exc_info:
         context.request.get(server.PREFIX + "/redirect")
-    assert "APIRequestContext.get: socket hang up" in exc_info.value.message
+    assert "socket hang up" in exc_info.value.message
 
 
 def test_FE_094_should_throw_on_network_error_when_sending_body(
@@ -226,7 +226,7 @@ def test_FE_094_should_throw_on_network_error_when_sending_body(
     server.set_route("/test", send_partial_body_and_destroy_socket)
     with pytest.raises(Error) as exc_info:
         context.request.get(server.PREFIX + "/test")
-    assert "APIRequestContext.get: aborted" in exc_info.value.message
+    assert "aborted" in exc_info.value.message
 
 
 def test_FE_095_should_throw_on_network_error_when_sending_body_after_redirect(
@@ -236,7 +236,7 @@ def test_FE_095_should_throw_on_network_error_when_sending_body_after_redirect(
     server.set_route("/test", send_partial_body_and_destroy_socket)
     with pytest.raises(Error) as exc_info:
         context.request.get(server.PREFIX + "/redirect")
-    assert "APIRequestContext.get: aborted" in exc_info.value.message
+    assert "aborted" in exc_info.value.message
 
 
 def test_FE_096_should_add_session_cookies_to_request(
@@ -645,9 +645,6 @@ def test_FE_115_should_remove_cookie_with_expires_far_in_the_past(
 def test_FE_116_should_handle_cookies_on_redirects(
     context: BrowserContext,
     server: Server,
-    browser_name: str,
-    is_win: bool,
-    browser_channel: Optional[str],
 ) -> None:
     def redirect1(request: TestServerRequest) -> None:
         request.setHeader("Set-Cookie", "r1=v1;SameSite=Lax")
@@ -686,15 +683,10 @@ def test_FE_116_should_handle_cookies_on_redirects(
     ]
     assert req3_info.value.getHeader("cookie") == "r1=v1"
 
-    same_site = (
-        "None"
-        if browser_name == "webkit" and is_win and browser_channel != "webkit-wsl"
-        else "Lax"
-    )
     cookies = context.cookies()
     assert sorted(cookies, key=lambda c: c["name"]) == [
         {
-            "sameSite": same_site,
+            "sameSite": "Lax",
             "name": "r1",
             "value": "v1",
             "domain": server.HOSTNAME,
@@ -704,7 +696,7 @@ def test_FE_116_should_handle_cookies_on_redirects(
             "secure": False,
         },
         {
-            "sameSite": same_site,
+            "sameSite": "Lax",
             "name": "r2",
             "value": "v2",
             "domain": server.HOSTNAME,
@@ -759,6 +751,26 @@ def test_FE_118_should_work_with_http_credentials(
         )
     assert response.status == 200
     assert request_info.value.uri == b"/empty.html"
+
+
+def test_FE_119_should_work_with_set_http_credentials(
+    context: BrowserContext, server: Server
+) -> None:
+    server.set_auth("/empty.html", "user", "pass")
+    response1 = context.request.get(server.EMPTY_PAGE)
+    assert response1.status == 401
+    context.set_http_credentials({"username": "user", "password": "pass"})
+    response2 = context.request.get(server.EMPTY_PAGE)
+    assert response2.status == 200
+
+
+def test_FE_120_should_return_error_with_wrong_credentials(
+    context: BrowserContext, server: Server
+) -> None:
+    server.set_auth("/empty.html", "user", "pass")
+    context.set_http_credentials({"username": "user", "password": "wrong"})
+    response2 = context.request.get(server.EMPTY_PAGE)
+    assert response2.status == 401
 
 
 def test_FE_121_should_support_multiple_http_credentials(
@@ -1162,7 +1174,7 @@ def test_FE_148_should_support_timeout_option(
 
     with pytest.raises(Error) as exc_info:
         context.request.get(server.PREFIX + "/slow", timeout=10)
-    assert "APIRequestContext.get: Timeout 10ms exceeded" in exc_info.value.message
+    assert "Timeout 10ms exceeded" in exc_info.value.message
 
 
 def test_FE_149_should_support_a_timeout_of_0(
@@ -1188,7 +1200,7 @@ def test_FE_150_should_respect_timeout_after_redirects(
     context.set_default_timeout(100)
     with pytest.raises(Error) as exc_info:
         context.request.get(server.PREFIX + "/redirect")
-    assert "APIRequestContext.get: Timeout 100ms exceeded" in exc_info.value.message
+    assert "Timeout 100ms exceeded" in exc_info.value.message
 
 
 def test_FE_151_should_not_hang_on_a_brotli_encoded_range_request(
@@ -1664,9 +1676,6 @@ def test_FE_169_should_work_with_connect_over_cdp(
 def test_FE_170_should_support_same_site_cookie_attribute_over_https(
     context_factory: ContextFactory,
     https_server: Server,
-    browser_name: str,
-    is_win: bool,
-    browser_channel: Optional[str],
 ) -> None:
     # Cookies with SameSite=None must also specify the Secure attribute. WebKit navigation
     # to HTTP url will fail if the response contains a cookie with Secure attribute, so
@@ -1681,10 +1690,7 @@ def test_FE_170_should_support_same_site_cookie_attribute_over_https(
         )
         page.request.get(https_server.EMPTY_PAGE)
         [cookie] = page.context.cookies()
-        if browser_name == "webkit" and is_win and browser_channel != "webkit-wsl":
-            assert cookie["sameSite"] == "None"
-        else:
-            assert cookie["sameSite"] == value
+        assert cookie["sameSite"] == value
 
 
 def test_FE_171_should_set_domain_localhost_cookie(
@@ -1714,7 +1720,6 @@ def test_FE_173_should_support_set_cookie_with_same_site_and_without_secure_attr
     page: Page,
     server: Server,
     browser_name: str,
-    is_win: bool,
     is_linux: bool,
     browser_channel: Optional[str],
 ) -> None:
@@ -1730,8 +1735,6 @@ def test_FE_173_should_support_set_cookie_with_same_site_and_without_secure_attr
             and value == "None"
         ):
             assert not cookies
-        elif browser_name == "webkit" and is_win and browser_channel != "webkit-wsl":
-            assert cookies[0]["sameSite"] == "None"
         else:
             assert cookies[0]["sameSite"] == value
 

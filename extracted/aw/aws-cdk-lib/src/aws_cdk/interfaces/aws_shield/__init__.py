@@ -93,18 +93,12 @@ class IDRTAccessRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DRTAccess.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DRTAccess.'''
 
     @builtins.property
     @jsii.member(jsii_name="drtAccessRef")
     def drt_access_ref(self) -> "DRTAccessReference":
-        '''(experimental) A reference to a DRTAccess resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DRTAccess resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IDRTAccessRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DRTAccess.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DRTAccess.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_shield.IDRTAccessRef"
 
     @builtins.property
     @jsii.member(jsii_name="drtAccessRef")
     def drt_access_ref(self) -> "DRTAccessReference":
-        '''(experimental) A reference to a DRTAccess resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DRTAccess resource.'''
         return typing.cast("DRTAccessReference", jsii.get(self, "drtAccessRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IProactiveEngagementRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProactiveEngagement.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProactiveEngagement.'''
 
     @builtins.property
     @jsii.member(jsii_name="proactiveEngagementRef")
     def proactive_engagement_ref(self) -> "ProactiveEngagementReference":
-        '''(experimental) A reference to a ProactiveEngagement resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProactiveEngagement resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IProactiveEngagementRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProactiveEngagement.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProactiveEngagement.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_shield.IProactiveEngagementRef"
 
     @builtins.property
     @jsii.member(jsii_name="proactiveEngagementRef")
     def proactive_engagement_ref(self) -> "ProactiveEngagementReference":
-        '''(experimental) A reference to a ProactiveEngagement resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProactiveEngagement resource.'''
         return typing.cast("ProactiveEngagementReference", jsii.get(self, "proactiveEngagementRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class IProtectionGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProtectionGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProtectionGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="protectionGroupRef")
     def protection_group_ref(self) -> "ProtectionGroupReference":
-        '''(experimental) A reference to a ProtectionGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProtectionGroup resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _IProtectionGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProtectionGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProtectionGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_shield.IProtectionGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="protectionGroupRef")
     def protection_group_ref(self) -> "ProtectionGroupReference":
-        '''(experimental) A reference to a ProtectionGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProtectionGroup resource.'''
         return typing.cast("ProtectionGroupReference", jsii.get(self, "protectionGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -228,18 +192,12 @@ class IProtectionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Protection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Protection.'''
 
     @builtins.property
     @jsii.member(jsii_name="protectionRef")
     def protection_ref(self) -> "ProtectionReference":
-        '''(experimental) A reference to a Protection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Protection resource.'''
         ...
 
 
@@ -247,20 +205,14 @@ class _IProtectionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Protection.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Protection.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_shield.IProtectionRef"
 
     @builtins.property
     @jsii.member(jsii_name="protectionRef")
     def protection_ref(self) -> "ProtectionReference":
-        '''(experimental) A reference to a Protection resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Protection resource.'''
         return typing.cast("ProtectionReference", jsii.get(self, "protectionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -93,18 +93,12 @@ class IGrantRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Grant.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Grant.'''
 
     @builtins.property
     @jsii.member(jsii_name="grantRef")
     def grant_ref(self) -> "GrantReference":
-        '''(experimental) A reference to a Grant resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Grant resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IGrantRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Grant.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Grant.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_licensemanager.IGrantRef"
 
     @builtins.property
     @jsii.member(jsii_name="grantRef")
     def grant_ref(self) -> "GrantReference":
-        '''(experimental) A reference to a Grant resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Grant resource.'''
         return typing.cast("GrantReference", jsii.get(self, "grantRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -140,18 +128,12 @@ class ILicenseAssetGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LicenseAssetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LicenseAssetGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="licenseAssetGroupRef")
     def license_asset_group_ref(self) -> "LicenseAssetGroupReference":
-        '''(experimental) A reference to a LicenseAssetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LicenseAssetGroup resource.'''
         ...
 
 
@@ -159,20 +141,14 @@ class _ILicenseAssetGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LicenseAssetGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LicenseAssetGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_licensemanager.ILicenseAssetGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="licenseAssetGroupRef")
     def license_asset_group_ref(self) -> "LicenseAssetGroupReference":
-        '''(experimental) A reference to a LicenseAssetGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LicenseAssetGroup resource.'''
         return typing.cast("LicenseAssetGroupReference", jsii.get(self, "licenseAssetGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +163,12 @@ class ILicenseAssetRuleSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LicenseAssetRuleSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LicenseAssetRuleSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="licenseAssetRuleSetRef")
     def license_asset_rule_set_ref(self) -> "LicenseAssetRuleSetReference":
-        '''(experimental) A reference to a LicenseAssetRuleSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LicenseAssetRuleSet resource.'''
         ...
 
 
@@ -206,20 +176,14 @@ class _ILicenseAssetRuleSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LicenseAssetRuleSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LicenseAssetRuleSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_licensemanager.ILicenseAssetRuleSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="licenseAssetRuleSetRef")
     def license_asset_rule_set_ref(self) -> "LicenseAssetRuleSetReference":
-        '''(experimental) A reference to a LicenseAssetRuleSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LicenseAssetRuleSet resource.'''
         return typing.cast("LicenseAssetRuleSetReference", jsii.get(self, "licenseAssetRuleSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -234,18 +198,12 @@ class ILicenseConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LicenseConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LicenseConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="licenseConfigurationRef")
     def license_configuration_ref(self) -> "LicenseConfigurationReference":
-        '''(experimental) A reference to a LicenseConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LicenseConfiguration resource.'''
         ...
 
 
@@ -253,20 +211,14 @@ class _ILicenseConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LicenseConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LicenseConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_licensemanager.ILicenseConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="licenseConfigurationRef")
     def license_configuration_ref(self) -> "LicenseConfigurationReference":
-        '''(experimental) A reference to a LicenseConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LicenseConfiguration resource.'''
         return typing.cast("LicenseConfigurationReference", jsii.get(self, "licenseConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -279,18 +231,12 @@ class ILicenseRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a License.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a License.'''
 
     @builtins.property
     @jsii.member(jsii_name="licenseRef")
     def license_ref(self) -> "LicenseReference":
-        '''(experimental) A reference to a License resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a License resource.'''
         ...
 
 
@@ -298,20 +244,14 @@ class _ILicenseRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a License.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a License.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_licensemanager.ILicenseRef"
 
     @builtins.property
     @jsii.member(jsii_name="licenseRef")
     def license_ref(self) -> "LicenseReference":
-        '''(experimental) A reference to a License resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a License resource.'''
         return typing.cast("LicenseReference", jsii.get(self, "licenseRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -326,18 +266,12 @@ class IReportGeneratorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReportGenerator.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReportGenerator.'''
 
     @builtins.property
     @jsii.member(jsii_name="reportGeneratorRef")
     def report_generator_ref(self) -> "ReportGeneratorReference":
-        '''(experimental) A reference to a ReportGenerator resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReportGenerator resource.'''
         ...
 
 
@@ -345,20 +279,14 @@ class _IReportGeneratorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReportGenerator.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReportGenerator.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_licensemanager.IReportGeneratorRef"
 
     @builtins.property
     @jsii.member(jsii_name="reportGeneratorRef")
     def report_generator_ref(self) -> "ReportGeneratorReference":
-        '''(experimental) A reference to a ReportGenerator resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReportGenerator resource.'''
         return typing.cast("ReportGeneratorReference", jsii.get(self, "reportGeneratorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

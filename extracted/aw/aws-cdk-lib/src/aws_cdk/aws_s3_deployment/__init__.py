@@ -820,9 +820,9 @@ class BucketDeployment(
         :param access_control: System-defined x-amz-acl metadata to be set on all objects in the deployment. Default: - Not set.
         :param cache_control: System-defined cache-control metadata to be set on all objects in the deployment. Default: - Not set.
         :param content_disposition: System-defined cache-disposition metadata to be set on all objects in the deployment. Default: - Not set.
-        :param content_encoding: System-defined content-encoding metadata to be set on all objects in the deployment. Default: - Not set.
+        :param content_encoding: System-defined content-encoding metadata to be set on all objects in the deployment. This constrols the HTTP ``Content-Encoding`` header when S3 serves the file. The only correct use is on a deployment where all the files are already compressed with the indicated encoding (``gzip``, ``br``, ``deflate``, ``zstd``). If unset, ``Content-Type`` will be guessed from the second extension, so files uploaded as ``app.js.gz`` will be served with:: Content-Type: text/javascript Content-Encoding: gzip Default: - Not set.
         :param content_language: System-defined content-language metadata to be set on all objects in the deployment. Default: - Not set.
-        :param content_type: System-defined content-type metadata to be set on all objects in the deployment. Default: - Not set.
+        :param content_type: System-defined content-type metadata to be set on all objects in the deployment. If not set, ``Content-Type`` will be guessed from the file extension. Default: - Guessed from the file extension.
         :param destination_key_prefix: Key prefix in the destination bucket. Must be <=104 characters. If it's set with prune: true, it will only prune files with the prefix. We recommend to always configure the ``destinationKeyPrefix`` property. This will prevent the deployment from accidentally deleting data that wasn't uploaded by it. Default: "/" (unzip to root of the destination bucket)
         :param distribution: The CloudFront distribution using the destination bucket as an origin. Files in the distribution's edge caches will be invalidated after files are uploaded to the destination bucket. Default: - No invalidation occurs
         :param distribution_paths: The file paths to invalidate in the CloudFront distribution. Default: - All files under the destination bucket key prefix will be invalidated.
@@ -843,7 +843,7 @@ class BucketDeployment(
         :param server_side_encryption: System-defined x-amz-server-side-encryption metadata to be set on all objects in the deployment. Default: - Server side encryption is not used.
         :param server_side_encryption_aws_kms_key_id: System-defined x-amz-server-side-encryption-aws-kms-key-id metadata to be set on all objects in the deployment. Default: - Not set.
         :param server_side_encryption_customer_algorithm: System-defined x-amz-server-side-encryption-customer-algorithm metadata to be set on all objects in the deployment. Warning: This is not a useful parameter until this bug is fixed: https://github.com/aws/aws-cdk/issues/6080 Default: - Not set.
-        :param sign_content: If set to true, uploads will precompute the value of ``x-amz-content-sha256`` and include it in the signed S3 request headers. Default: - ``x-amz-content-sha256`` will not be computed
+        :param sign_content: If set to true, uploads will precompute the value of ``x-amz-content-sha256`` and include it in the signed S3 request headers. Use this if the bucket has been configured to require file content to be part of the SigV4 signature. ``BucketDeployment`` does not currently support signed streaming (``STREAMING-AWS4-HMAC-SHA256-PAYLOAD``), so switching this on requires in-memory buffering of every file that is being copied, which increases memory usage and upload latency. Default: - ``x-amz-content-sha256`` will not be computed
         :param storage_class: System-defined x-amz-storage-class metadata to be set on all objects in the deployment. Default: - Default storage-class for the bucket is used.
         :param use_efs: Mount an EFS file system. Enable this if your assets are large and you encounter disk space errors. Enabling this option will require a VPC to be specified. Default: - No EFS. Lambda has access only to 512MB of disk space.
         :param vpc: The VPC network to place the deployment lambda handler in. This is required if ``useEfs`` is set. Default: None
@@ -1080,9 +1080,9 @@ class BucketDeploymentProps:
         :param access_control: System-defined x-amz-acl metadata to be set on all objects in the deployment. Default: - Not set.
         :param cache_control: System-defined cache-control metadata to be set on all objects in the deployment. Default: - Not set.
         :param content_disposition: System-defined cache-disposition metadata to be set on all objects in the deployment. Default: - Not set.
-        :param content_encoding: System-defined content-encoding metadata to be set on all objects in the deployment. Default: - Not set.
+        :param content_encoding: System-defined content-encoding metadata to be set on all objects in the deployment. This constrols the HTTP ``Content-Encoding`` header when S3 serves the file. The only correct use is on a deployment where all the files are already compressed with the indicated encoding (``gzip``, ``br``, ``deflate``, ``zstd``). If unset, ``Content-Type`` will be guessed from the second extension, so files uploaded as ``app.js.gz`` will be served with:: Content-Type: text/javascript Content-Encoding: gzip Default: - Not set.
         :param content_language: System-defined content-language metadata to be set on all objects in the deployment. Default: - Not set.
-        :param content_type: System-defined content-type metadata to be set on all objects in the deployment. Default: - Not set.
+        :param content_type: System-defined content-type metadata to be set on all objects in the deployment. If not set, ``Content-Type`` will be guessed from the file extension. Default: - Guessed from the file extension.
         :param destination_key_prefix: Key prefix in the destination bucket. Must be <=104 characters. If it's set with prune: true, it will only prune files with the prefix. We recommend to always configure the ``destinationKeyPrefix`` property. This will prevent the deployment from accidentally deleting data that wasn't uploaded by it. Default: "/" (unzip to root of the destination bucket)
         :param distribution: The CloudFront distribution using the destination bucket as an origin. Files in the distribution's edge caches will be invalidated after files are uploaded to the destination bucket. Default: - No invalidation occurs
         :param distribution_paths: The file paths to invalidate in the CloudFront distribution. Default: - All files under the destination bucket key prefix will be invalidated.
@@ -1103,7 +1103,7 @@ class BucketDeploymentProps:
         :param server_side_encryption: System-defined x-amz-server-side-encryption metadata to be set on all objects in the deployment. Default: - Server side encryption is not used.
         :param server_side_encryption_aws_kms_key_id: System-defined x-amz-server-side-encryption-aws-kms-key-id metadata to be set on all objects in the deployment. Default: - Not set.
         :param server_side_encryption_customer_algorithm: System-defined x-amz-server-side-encryption-customer-algorithm metadata to be set on all objects in the deployment. Warning: This is not a useful parameter until this bug is fixed: https://github.com/aws/aws-cdk/issues/6080 Default: - Not set.
-        :param sign_content: If set to true, uploads will precompute the value of ``x-amz-content-sha256`` and include it in the signed S3 request headers. Default: - ``x-amz-content-sha256`` will not be computed
+        :param sign_content: If set to true, uploads will precompute the value of ``x-amz-content-sha256`` and include it in the signed S3 request headers. Use this if the bucket has been configured to require file content to be part of the SigV4 signature. ``BucketDeployment`` does not currently support signed streaming (``STREAMING-AWS4-HMAC-SHA256-PAYLOAD``), so switching this on requires in-memory buffering of every file that is being copied, which increases memory usage and upload latency. Default: - ``x-amz-content-sha256`` will not be computed
         :param storage_class: System-defined x-amz-storage-class metadata to be set on all objects in the deployment. Default: - Default storage-class for the bucket is used.
         :param use_efs: Mount an EFS file system. Enable this if your assets are large and you encounter disk space errors. Enabling this option will require a VPC to be specified. Default: - No EFS. Lambda has access only to 512MB of disk space.
         :param vpc: The VPC network to place the deployment lambda handler in. This is required if ``useEfs`` is set. Default: None
@@ -1291,6 +1291,17 @@ class BucketDeploymentProps:
     def content_encoding(self) -> typing.Optional[builtins.str]:
         '''System-defined content-encoding metadata to be set on all objects in the deployment.
 
+        This constrols the HTTP ``Content-Encoding`` header when S3 serves the file.
+
+        The only correct use is on a deployment where all the files are already
+        compressed with the indicated encoding (``gzip``, ``br``, ``deflate``, ``zstd``).
+
+        If unset, ``Content-Type`` will be guessed from the second extension, so
+        files uploaded as ``app.js.gz`` will be served with::
+
+           Content-Type: text/javascript
+           Content-Encoding: gzip
+
         :default: - Not set.
 
         :see: https://docs.aws.amazon.com/AmazonS3/latest/dev/UsingMetadata.html#SysMetadata
@@ -1313,7 +1324,9 @@ class BucketDeploymentProps:
     def content_type(self) -> typing.Optional[builtins.str]:
         '''System-defined content-type metadata to be set on all objects in the deployment.
 
-        :default: - Not set.
+        If not set, ``Content-Type`` will be guessed from the file extension.
+
+        :default: - Guessed from the file extension.
 
         :see: https://docs.aws.amazon.com/AmazonS3/latest/dev/UsingMetadata.html#SysMetadata
         '''
@@ -1572,6 +1585,14 @@ class BucketDeploymentProps:
     @builtins.property
     def sign_content(self) -> typing.Optional[builtins.bool]:
         '''If set to true, uploads will precompute the value of ``x-amz-content-sha256`` and include it in the signed S3 request headers.
+
+        Use this if the bucket has been configured to require file content
+        to be part of the SigV4 signature.
+
+        ``BucketDeployment`` does not currently support signed streaming
+        (``STREAMING-AWS4-HMAC-SHA256-PAYLOAD``), so switching this on requires
+        in-memory buffering of every file that is being copied, which increases
+        memory usage and upload latency.
 
         :default: - ``x-amz-content-sha256`` will not be computed
         '''

@@ -86,6 +86,7 @@ Integers/floats would be easy to add, but haven't been needed yet.
 from __future__ import annotations
 
 __lazy_modules__ = {
+    "collections.abc",
     "dataclasses",
     f"{(__spec__.parent or '').rsplit('.', 1)[0]}._compat.builtins",
     f"{(__spec__.parent or '').rsplit('.', 1)[0]}.utils.typing",
@@ -93,6 +94,7 @@ __lazy_modules__ = {
 
 import dataclasses
 import os
+from collections.abc import Mapping
 from typing import Any, Literal, Protocol, TypeVar, get_args
 
 from .._compat.builtins import ExceptionGroup, add_note
@@ -107,7 +109,7 @@ from ..utils.typing import (
 TYPE_CHECKING = False
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterator, Mapping, Sequence
+    from collections.abc import Generator, Iterator, Sequence
 
 
 T = TypeVar("T")
@@ -133,7 +135,11 @@ def _dig_strict(_dict: Mapping[str, Any], /, *names: str) -> Any:
 
     :raises KeyError: when ``names`` is missing
     """
-    for name in names:
+    for index, name in enumerate(names):
+        if not isinstance(_dict, Mapping):
+            path = ".".join(names[:index]) or "<root>"
+            msg = f"Expected a table at {path!r}, got {type(_dict).__name__}"
+            raise TypeError(msg)
         _dict = _dict[name]
     return _dict
 
@@ -308,8 +314,7 @@ class Source(Protocol):
         """
         ...
 
-    @classmethod
-    def convert(cls, item: Any, target: type[Any] | Any) -> object:
+    def convert(self, item: Any, target: type[Any] | Any) -> object:
         """
         Convert a source-native ``item`` into the requested ``target`` type.
 
@@ -381,7 +386,7 @@ class EnvSource(Source):
         raise KeyError(msg)
 
     @classmethod
-    def convert(cls, item: str, target: type[Any] | Any) -> object:
+    def convert(cls, item: str, target: type[Any] | Any) -> object:  # pylint: disable=arguments-differ
         """
         Convert an item from the environment (always a string) into a target type.
         """
@@ -569,7 +574,7 @@ class ConfSource(Source):
         raise KeyError(msg)
 
     @classmethod
-    def convert(
+    def convert(  # pylint: disable=arguments-differ
         cls, item: str | list[str] | dict[str, str] | bool, target: type[Any] | Any
     ) -> object:
         target, _ = process_annotated(target)
@@ -744,7 +749,7 @@ class TOMLSource(Source):
             raise KeyError(msg) from None
 
     @classmethod
-    def convert(cls, item: Any, target: type[Any] | Any) -> object:
+    def convert(cls, item: Any, target: type[Any] | Any) -> object:  # pylint: disable=arguments-differ
         """
         Convert an ``item`` from TOML into a ``target`` type.
         """

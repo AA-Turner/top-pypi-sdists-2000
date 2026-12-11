@@ -189,18 +189,12 @@ class IDataCellsFilterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataCellsFilter.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataCellsFilter.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataCellsFilterRef")
     def data_cells_filter_ref(self) -> "DataCellsFilterReference":
-        '''(experimental) A reference to a DataCellsFilter resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataCellsFilter resource.'''
         ...
 
 
@@ -208,20 +202,14 @@ class _IDataCellsFilterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataCellsFilter.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataCellsFilter.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lakeformation.IDataCellsFilterRef"
 
     @builtins.property
     @jsii.member(jsii_name="dataCellsFilterRef")
     def data_cells_filter_ref(self) -> "DataCellsFilterReference":
-        '''(experimental) A reference to a DataCellsFilter resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataCellsFilter resource.'''
         return typing.cast("DataCellsFilterReference", jsii.get(self, "dataCellsFilterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -236,18 +224,12 @@ class IDataLakeSettingsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataLakeSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataLakeSettings.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataLakeSettingsRef")
     def data_lake_settings_ref(self) -> "DataLakeSettingsReference":
-        '''(experimental) A reference to a DataLakeSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataLakeSettings resource.'''
         ...
 
 
@@ -255,20 +237,14 @@ class _IDataLakeSettingsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataLakeSettings.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataLakeSettings.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lakeformation.IDataLakeSettingsRef"
 
     @builtins.property
     @jsii.member(jsii_name="dataLakeSettingsRef")
     def data_lake_settings_ref(self) -> "DataLakeSettingsReference":
-        '''(experimental) A reference to a DataLakeSettings resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataLakeSettings resource.'''
         return typing.cast("DataLakeSettingsReference", jsii.get(self, "dataLakeSettingsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -281,18 +257,12 @@ class IPermissionsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Permissions.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Permissions.'''
 
     @builtins.property
     @jsii.member(jsii_name="permissionsRef")
     def permissions_ref(self) -> "PermissionsReference":
-        '''(experimental) A reference to a Permissions resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Permissions resource.'''
         ...
 
 
@@ -300,20 +270,14 @@ class _IPermissionsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Permissions.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Permissions.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lakeformation.IPermissionsRef"
 
     @builtins.property
     @jsii.member(jsii_name="permissionsRef")
     def permissions_ref(self) -> "PermissionsReference":
-        '''(experimental) A reference to a Permissions resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Permissions resource.'''
         return typing.cast("PermissionsReference", jsii.get(self, "permissionsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -328,18 +292,12 @@ class IPrincipalPermissionsRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrincipalPermissions.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrincipalPermissions.'''
 
     @builtins.property
     @jsii.member(jsii_name="principalPermissionsRef")
     def principal_permissions_ref(self) -> "PrincipalPermissionsReference":
-        '''(experimental) A reference to a PrincipalPermissions resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrincipalPermissions resource.'''
         ...
 
 
@@ -347,20 +305,14 @@ class _IPrincipalPermissionsRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrincipalPermissions.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrincipalPermissions.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lakeformation.IPrincipalPermissionsRef"
 
     @builtins.property
     @jsii.member(jsii_name="principalPermissionsRef")
     def principal_permissions_ref(self) -> "PrincipalPermissionsReference":
-        '''(experimental) A reference to a PrincipalPermissions resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrincipalPermissions resource.'''
         return typing.cast("PrincipalPermissionsReference", jsii.get(self, "principalPermissionsRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -373,18 +325,12 @@ class IResourceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Resource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Resource.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourceRef")
     def resource_ref(self) -> "ResourceReference":
-        '''(experimental) A reference to a Resource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Resource resource.'''
         ...
 
 
@@ -392,20 +338,14 @@ class _IResourceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Resource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Resource.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lakeformation.IResourceRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourceRef")
     def resource_ref(self) -> "ResourceReference":
-        '''(experimental) A reference to a Resource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Resource resource.'''
         return typing.cast("ResourceReference", jsii.get(self, "resourceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -420,18 +360,12 @@ class ITagAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TagAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TagAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="tagAssociationRef")
     def tag_association_ref(self) -> "TagAssociationReference":
-        '''(experimental) A reference to a TagAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TagAssociation resource.'''
         ...
 
 
@@ -439,20 +373,14 @@ class _ITagAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TagAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TagAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lakeformation.ITagAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="tagAssociationRef")
     def tag_association_ref(self) -> "TagAssociationReference":
-        '''(experimental) A reference to a TagAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TagAssociation resource.'''
         return typing.cast("TagAssociationReference", jsii.get(self, "tagAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -465,18 +393,12 @@ class ITagRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Tag.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Tag.'''
 
     @builtins.property
     @jsii.member(jsii_name="tagRef")
     def tag_ref(self) -> "TagReference":
-        '''(experimental) A reference to a Tag resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Tag resource.'''
         ...
 
 
@@ -484,20 +406,14 @@ class _ITagRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Tag.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Tag.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lakeformation.ITagRef"
 
     @builtins.property
     @jsii.member(jsii_name="tagRef")
     def tag_ref(self) -> "TagReference":
-        '''(experimental) A reference to a Tag resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Tag resource.'''
         return typing.cast("TagReference", jsii.get(self, "tagRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

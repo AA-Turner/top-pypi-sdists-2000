@@ -46,20 +46,14 @@ class ILaunchConfigurationTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchConfigurationTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchConfigurationTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="launchConfigurationTemplateRef")
     def launch_configuration_template_ref(
         self,
     ) -> "LaunchConfigurationTemplateReference":
-        '''(experimental) A reference to a LaunchConfigurationTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchConfigurationTemplate resource.'''
         ...
 
 
@@ -67,10 +61,7 @@ class _ILaunchConfigurationTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LaunchConfigurationTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LaunchConfigurationTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_drs.ILaunchConfigurationTemplateRef"
 
@@ -79,10 +70,7 @@ class _ILaunchConfigurationTemplateRefProxy(
     def launch_configuration_template_ref(
         self,
     ) -> "LaunchConfigurationTemplateReference":
-        '''(experimental) A reference to a LaunchConfigurationTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LaunchConfigurationTemplate resource.'''
         return typing.cast("LaunchConfigurationTemplateReference", jsii.get(self, "launchConfigurationTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -95,18 +83,12 @@ class IRecoveryPlanRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RecoveryPlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RecoveryPlan.'''
 
     @builtins.property
     @jsii.member(jsii_name="recoveryPlanRef")
     def recovery_plan_ref(self) -> "RecoveryPlanReference":
-        '''(experimental) A reference to a RecoveryPlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RecoveryPlan resource.'''
         ...
 
 
@@ -114,20 +96,14 @@ class _IRecoveryPlanRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RecoveryPlan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RecoveryPlan.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_drs.IRecoveryPlanRef"
 
     @builtins.property
     @jsii.member(jsii_name="recoveryPlanRef")
     def recovery_plan_ref(self) -> "RecoveryPlanReference":
-        '''(experimental) A reference to a RecoveryPlan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RecoveryPlan resource.'''
         return typing.cast("RecoveryPlanReference", jsii.get(self, "recoveryPlanRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -142,20 +118,14 @@ class IReplicationConfigurationTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReplicationConfigurationTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReplicationConfigurationTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="replicationConfigurationTemplateRef")
     def replication_configuration_template_ref(
         self,
     ) -> "ReplicationConfigurationTemplateReference":
-        '''(experimental) A reference to a ReplicationConfigurationTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReplicationConfigurationTemplate resource.'''
         ...
 
 
@@ -163,10 +133,7 @@ class _IReplicationConfigurationTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReplicationConfigurationTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReplicationConfigurationTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_drs.IReplicationConfigurationTemplateRef"
 
@@ -175,10 +142,7 @@ class _IReplicationConfigurationTemplateRefProxy(
     def replication_configuration_template_ref(
         self,
     ) -> "ReplicationConfigurationTemplateReference":
-        '''(experimental) A reference to a ReplicationConfigurationTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReplicationConfigurationTemplate resource.'''
         return typing.cast("ReplicationConfigurationTemplateReference", jsii.get(self, "replicationConfigurationTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -191,18 +155,12 @@ class ISourceNetworkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SourceNetwork.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SourceNetwork.'''
 
     @builtins.property
     @jsii.member(jsii_name="sourceNetworkRef")
     def source_network_ref(self) -> "SourceNetworkReference":
-        '''(experimental) A reference to a SourceNetwork resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SourceNetwork resource.'''
         ...
 
 
@@ -210,20 +168,14 @@ class _ISourceNetworkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SourceNetwork.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SourceNetwork.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_drs.ISourceNetworkRef"
 
     @builtins.property
     @jsii.member(jsii_name="sourceNetworkRef")
     def source_network_ref(self) -> "SourceNetworkReference":
-        '''(experimental) A reference to a SourceNetwork resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SourceNetwork resource.'''
         return typing.cast("SourceNetworkReference", jsii.get(self, "sourceNetworkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

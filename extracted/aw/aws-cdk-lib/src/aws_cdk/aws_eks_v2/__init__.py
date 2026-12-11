@@ -19788,7 +19788,7 @@ class KubectlProvider(
         :param cluster: The cluster to control.
         :param kubectl_layer: An AWS Lambda layer that includes ``kubectl`` and ``helm``.
         :param awscli_layer: An AWS Lambda layer that contains the ``aws`` CLI. Default: - If not defined, a default layer will be used containing the AWS CLI 2.x.
-        :param environment: Custom environment variables when running ``kubectl`` against this cluster. Default: - No custom environment variables
+        :param environment: Custom environment variables when running ``kubectl`` against this cluster. ``AWS_URL_SUFFIX`` is reserved: the provider always sets it to the stack's URL suffix and ignores any value given here. Default: - No custom environment variables
         :param memory: The amount of memory allocated to the kubectl provider's lambda function. Default: - 1024
         :param private_subnets: Subnets to host the ``kubectl`` compute resources. If not specified, the k8s endpoint is expected to be accessible publicly. Default: - the k8s is accessible publicly
         :param removal_policy: The removal policy applied to the custom resource that provides kubectl. The removal policy controls what happens to the resource if it stops being managed by CloudFormation. This can happen in one of three situations: - The resource is removed from the template, so CloudFormation stops managing it - A change to the resource is made that requires it to be replaced, so CloudFormation stops managing it - The stack is deleted, so CloudFormation stops managing all resources in it Default: RemovalPolicy.DESTROY
@@ -19978,7 +19978,7 @@ class KubectlProviderOptions:
 
         :param kubectl_layer: An AWS Lambda layer that includes ``kubectl`` and ``helm``.
         :param awscli_layer: An AWS Lambda layer that contains the ``aws`` CLI. Default: - If not defined, a default layer will be used containing the AWS CLI 2.x.
-        :param environment: Custom environment variables when running ``kubectl`` against this cluster. Default: - No custom environment variables
+        :param environment: Custom environment variables when running ``kubectl`` against this cluster. ``AWS_URL_SUFFIX`` is reserved: the provider always sets it to the stack's URL suffix and ignores any value given here. Default: - No custom environment variables
         :param memory: The amount of memory allocated to the kubectl provider's lambda function. Default: - 1024
         :param private_subnets: Subnets to host the ``kubectl`` compute resources. If not specified, the k8s endpoint is expected to be accessible publicly. Default: - the k8s is accessible publicly
         :param removal_policy: The removal policy applied to the custom resource that provides kubectl. The removal policy controls what happens to the resource if it stops being managed by CloudFormation. This can happen in one of three situations: - The resource is removed from the template, so CloudFormation stops managing it - A change to the resource is made that requires it to be replaced, so CloudFormation stops managing it - The stack is deleted, so CloudFormation stops managing all resources in it Default: RemovalPolicy.DESTROY
@@ -20055,6 +20055,9 @@ class KubectlProviderOptions:
         self,
     ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
         '''Custom environment variables when running ``kubectl`` against this cluster.
+
+        ``AWS_URL_SUFFIX`` is reserved: the provider always sets it to the stack's URL suffix
+        and ignores any value given here.
 
         :default: - No custom environment variables
         '''
@@ -20193,7 +20196,7 @@ class KubectlProviderProps(KubectlProviderOptions):
 
         :param kubectl_layer: An AWS Lambda layer that includes ``kubectl`` and ``helm``.
         :param awscli_layer: An AWS Lambda layer that contains the ``aws`` CLI. Default: - If not defined, a default layer will be used containing the AWS CLI 2.x.
-        :param environment: Custom environment variables when running ``kubectl`` against this cluster. Default: - No custom environment variables
+        :param environment: Custom environment variables when running ``kubectl`` against this cluster. ``AWS_URL_SUFFIX`` is reserved: the provider always sets it to the stack's URL suffix and ignores any value given here. Default: - No custom environment variables
         :param memory: The amount of memory allocated to the kubectl provider's lambda function. Default: - 1024
         :param private_subnets: Subnets to host the ``kubectl`` compute resources. If not specified, the k8s endpoint is expected to be accessible publicly. Default: - the k8s is accessible publicly
         :param removal_policy: The removal policy applied to the custom resource that provides kubectl. The removal policy controls what happens to the resource if it stops being managed by CloudFormation. This can happen in one of three situations: - The resource is removed from the template, so CloudFormation stops managing it - A change to the resource is made that requires it to be replaced, so CloudFormation stops managing it - The stack is deleted, so CloudFormation stops managing all resources in it Default: RemovalPolicy.DESTROY
@@ -20292,6 +20295,9 @@ class KubectlProviderProps(KubectlProviderOptions):
         self,
     ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
         '''Custom environment variables when running ``kubectl`` against this cluster.
+
+        ``AWS_URL_SUFFIX`` is reserved: the provider always sets it to the stack's URL suffix
+        and ignores any value given here.
 
         :default: - No custom environment variables
         '''

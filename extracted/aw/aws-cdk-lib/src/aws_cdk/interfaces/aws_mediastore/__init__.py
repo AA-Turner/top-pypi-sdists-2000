@@ -109,18 +109,12 @@ class IContainerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Container.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Container.'''
 
     @builtins.property
     @jsii.member(jsii_name="containerRef")
     def container_ref(self) -> "ContainerReference":
-        '''(experimental) A reference to a Container resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Container resource.'''
         ...
 
 
@@ -128,20 +122,14 @@ class _IContainerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Container.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Container.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediastore.IContainerRef"
 
     @builtins.property
     @jsii.member(jsii_name="containerRef")
     def container_ref(self) -> "ContainerReference":
-        '''(experimental) A reference to a Container resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Container resource.'''
         return typing.cast("ContainerReference", jsii.get(self, "containerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

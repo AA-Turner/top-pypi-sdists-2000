@@ -44,18 +44,12 @@ class IPermissionAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PermissionAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PermissionAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="permissionAssociationRef")
     def permission_association_ref(self) -> "PermissionAssociationReference":
-        '''(experimental) A reference to a PermissionAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PermissionAssociation resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IPermissionAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PermissionAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PermissionAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ram.IPermissionAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="permissionAssociationRef")
     def permission_association_ref(self) -> "PermissionAssociationReference":
-        '''(experimental) A reference to a PermissionAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PermissionAssociation resource.'''
         return typing.cast("PermissionAssociationReference", jsii.get(self, "permissionAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class IPermissionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Permission.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Permission.'''
 
     @builtins.property
     @jsii.member(jsii_name="permissionRef")
     def permission_ref(self) -> "PermissionReference":
-        '''(experimental) A reference to a Permission resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Permission resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _IPermissionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Permission.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Permission.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ram.IPermissionRef"
 
     @builtins.property
     @jsii.member(jsii_name="permissionRef")
     def permission_ref(self) -> "PermissionReference":
-        '''(experimental) A reference to a Permission resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Permission resource.'''
         return typing.cast("PermissionReference", jsii.get(self, "permissionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -134,18 +110,12 @@ class IPrincipalAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrincipalAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrincipalAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="principalAssociationRef")
     def principal_association_ref(self) -> "PrincipalAssociationReference":
-        '''(experimental) A reference to a PrincipalAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrincipalAssociation resource.'''
         ...
 
 
@@ -153,20 +123,14 @@ class _IPrincipalAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PrincipalAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PrincipalAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ram.IPrincipalAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="principalAssociationRef")
     def principal_association_ref(self) -> "PrincipalAssociationReference":
-        '''(experimental) A reference to a PrincipalAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PrincipalAssociation resource.'''
         return typing.cast("PrincipalAssociationReference", jsii.get(self, "principalAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -179,18 +143,12 @@ class IResourceAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourceAssociationRef")
     def resource_association_ref(self) -> "ResourceAssociationReference":
-        '''(experimental) A reference to a ResourceAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceAssociation resource.'''
         ...
 
 
@@ -198,20 +156,14 @@ class _IResourceAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ram.IResourceAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourceAssociationRef")
     def resource_association_ref(self) -> "ResourceAssociationReference":
-        '''(experimental) A reference to a ResourceAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceAssociation resource.'''
         return typing.cast("ResourceAssociationReference", jsii.get(self, "resourceAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -224,18 +176,12 @@ class IResourceShareRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceShare.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceShare.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourceShareRef")
     def resource_share_ref(self) -> "ResourceShareReference":
-        '''(experimental) A reference to a ResourceShare resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceShare resource.'''
         ...
 
 
@@ -243,20 +189,14 @@ class _IResourceShareRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceShare.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceShare.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ram.IResourceShareRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourceShareRef")
     def resource_share_ref(self) -> "ResourceShareReference":
-        '''(experimental) A reference to a ResourceShare resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceShare resource.'''
         return typing.cast("ResourceShareReference", jsii.get(self, "resourceShareRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -269,18 +209,12 @@ class ISourceAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SourceAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SourceAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="sourceAssociationRef")
     def source_association_ref(self) -> "SourceAssociationReference":
-        '''(experimental) A reference to a SourceAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SourceAssociation resource.'''
         ...
 
 
@@ -288,20 +222,14 @@ class _ISourceAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SourceAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SourceAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ram.ISourceAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="sourceAssociationRef")
     def source_association_ref(self) -> "SourceAssociationReference":
-        '''(experimental) A reference to a SourceAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SourceAssociation resource.'''
         return typing.cast("SourceAssociationReference", jsii.get(self, "sourceAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

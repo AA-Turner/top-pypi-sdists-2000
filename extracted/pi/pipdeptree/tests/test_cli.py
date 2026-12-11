@@ -9,6 +9,7 @@ import shutil
 import stat
 import subprocess  # ruff:ignore[suspicious-subprocess-import]  # pip only runs as a child process.
 import sys
+import sysconfig
 import tarfile
 import tempfile
 import textwrap
@@ -292,6 +293,90 @@ def test_cli_graphviz_binary_terminal(
     ) == (0, b"", True, warned, (str(image),))
 
 
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        pytest.param([], "demo==1", id="tree"),
+        pytest.param(["--version"], __version__, id="version"),
+        pytest.param(["--graph-output", "png"], "Binary output file written to", id="graphviz-png"),
+    ],
+)
+def test_cli_ignores_optional_stdlib_module_on_path(tmp_path: Path, args: list[str], expected: str) -> None:
+    site = tmp_path / "site"
+    (site / "demo-1.dist-info").mkdir(parents=True)
+    (site / "demo-1.dist-info" / "METADATA").write_text("Name: demo\nVersion: 1\n")
+    # sysconfig's name for its build data module; PyPy ships it only as _sysconfigdata.
+    multiarch = getattr(sys.implementation, "_multiarch", "")
+    for module in ("msvcrt", "org", f"_sysconfigdata_{getattr(sys, 'abiflags', '')}_{sys.platform}_{multiarch}"):
+        (site / f"{module}.py").write_text("open(__file__ + '.ran', 'w').close()\nraise ModuleNotFoundError\n")
+    # webbrowser copies a known browser named by path in BROWSER when open() runs, which on 3.11 imports copy.
+    firefox = tmp_path / "bin" / "firefox"
+    firefox.parent.mkdir()
+    firefox.write_text("#!/bin/sh\n")
+    firefox.chmod(0o755)
+    script = textwrap.dedent(f"""
+        import sys
+        sys.path.append({str(site)!r})
+        sys.stdout.isatty = lambda: True
+        from pipdeptree._runner import main
+        raise SystemExit(main(["--path", {str(site)!r}, *{args!r}]))
+    """)
+
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={
+            **os.environ,
+            "BROWSER": str(firefox),
+            "DISPLAY": ":0",
+            "NO_COLOR": "1",
+            "PATH": f"{firefox.parent}{os.pathsep}{os.environ['PATH']}",
+            "TMPDIR": str(tmp_path),
+        },
+    )
+
+    assert (expected in result.stdout + result.stderr, sorted(path.name for path in site.glob("*.ran"))) == (True, [])
+
+
+def _missing_config_data(_name: str) -> str:
+    raise ModuleNotFoundError
+
+
+@pytest.mark.parametrize(
+    ("os_file", "get_config_var", "expected"),
+    [
+        pytest.param("lib/os.py", lambda _name: "lib-dynload", ["lib", "lib-dynload"], id="library"),
+        pytest.param("lib/os.py", lambda _name: "missing", ["lib"], id="no-extension-directory"),
+        pytest.param("missing/os.py", lambda _name: "lib-dynload", ["caller"], id="no-library"),
+        pytest.param("lib/os.py", _missing_config_data, ["caller"], id="no-config-data"),
+    ],
+)
+def test_cli_graphviz_opens_with_library_path(
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    package_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    os_file: str,
+    get_config_var: Callable[[str], str],
+    expected: list[str],
+) -> None:
+    for directory in ("lib", "lib-dynload"):
+        (package_path / directory).mkdir()
+    monkeypatch.chdir(package_path)
+    monkeypatch.setattr(os, "__file__", os_file)
+    monkeypatch.setattr(sysconfig, "get_config_var", get_config_var)
+    monkeypatch.setattr(sys, "path", ["caller", *sys.path])
+    opened_with: list[list[str]] = []
+    monkeypatch.setattr(webbrowser, "open", lambda _url: opened_with.append(sys.path) or True)
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", partial(tempfile.NamedTemporaryFile, dir=package_path))
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+
+    entry_point(["--path", str(package_path), "--graph-output", "png"])
+
+    assert (opened_with[0][: len(expected)], sys.path[0]) == (expected, "caller")
+
+
 @pytest.fixture
 def browser(monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> MockType:
     opener = mocker.create_autospec(webbrowser.open, return_value=True)
@@ -567,7 +652,24 @@ def test_cli_index_requirements_error_names_plain_path(
 
     code: Final[int | None] = entry_point(["from-index", "--requirements", "requirements.txt"])
 
-    assert (code, capsys.readouterr().err) == (1, expected.format(path=requirements.resolve()))
+    assert (code, capsys.readouterr().err) == (1, expected.format(path=requirements))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows has verbatim paths")
+def test_cli_index_verbatim_include_keeps_parent_component(  # pragma: win32 cover
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "included.txt").write_text("demo ==\n")
+    include: Final[str] = f"\\\\?\\{tmp_path / 'sub' / '..' / 'included.txt'}"
+    requirements: Final[Path] = tmp_path / "requirements.txt"
+    requirements.write_text(f"-r {include}\n")
+
+    code: Final[int | None] = entry_point(["from-index", "--requirements", str(requirements)])
+
+    assert (code, capsys.readouterr().err.startswith(f"requirements file {include}: ")) == (1, True)
 
 
 @pytest.mark.parametrize(
@@ -632,7 +734,7 @@ def test_cli_index_rejects_url_where_path_is_expected(
 
     code: Final[int | None] = entry_point(["from-index", *source])
 
-    assert (code, capsys.readouterr().err) == (1, expected.format(path=requirements.resolve()))
+    assert (code, capsys.readouterr().err) == (1, expected.format(path=requirements))
 
 
 def test_module_entrypoint(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

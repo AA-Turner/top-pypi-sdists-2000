@@ -46,18 +46,12 @@ class IResourcePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _IResourcePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_secretsmanager.IResourcePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         return typing.cast("ResourcePolicyReference", jsii.get(self, "resourcePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -93,18 +81,12 @@ class IRotationScheduleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RotationSchedule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RotationSchedule.'''
 
     @builtins.property
     @jsii.member(jsii_name="rotationScheduleRef")
     def rotation_schedule_ref(self) -> "RotationScheduleReference":
-        '''(experimental) A reference to a RotationSchedule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RotationSchedule resource.'''
         ...
 
 
@@ -112,20 +94,14 @@ class _IRotationScheduleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RotationSchedule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RotationSchedule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_secretsmanager.IRotationScheduleRef"
 
     @builtins.property
     @jsii.member(jsii_name="rotationScheduleRef")
     def rotation_schedule_ref(self) -> "RotationScheduleReference":
-        '''(experimental) A reference to a RotationSchedule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RotationSchedule resource.'''
         return typing.cast("RotationScheduleReference", jsii.get(self, "rotationScheduleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +114,12 @@ class ISecretRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Secret.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Secret.'''
 
     @builtins.property
     @jsii.member(jsii_name="secretRef")
     def secret_ref(self) -> "SecretReference":
-        '''(experimental) A reference to a Secret resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Secret resource.'''
         ...
 
 
@@ -157,20 +127,14 @@ class _ISecretRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Secret.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Secret.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_secretsmanager.ISecretRef"
 
     @builtins.property
     @jsii.member(jsii_name="secretRef")
     def secret_ref(self) -> "SecretReference":
-        '''(experimental) A reference to a Secret resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Secret resource.'''
         return typing.cast("SecretReference", jsii.get(self, "secretRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -185,18 +149,12 @@ class ISecretTargetAttachmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SecretTargetAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SecretTargetAttachment.'''
 
     @builtins.property
     @jsii.member(jsii_name="secretTargetAttachmentRef")
     def secret_target_attachment_ref(self) -> "SecretTargetAttachmentReference":
-        '''(experimental) A reference to a SecretTargetAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SecretTargetAttachment resource.'''
         ...
 
 
@@ -204,20 +162,14 @@ class _ISecretTargetAttachmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SecretTargetAttachment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SecretTargetAttachment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_secretsmanager.ISecretTargetAttachmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="secretTargetAttachmentRef")
     def secret_target_attachment_ref(self) -> "SecretTargetAttachmentReference":
-        '''(experimental) A reference to a SecretTargetAttachment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SecretTargetAttachment resource.'''
         return typing.cast("SecretTargetAttachmentReference", jsii.get(self, "secretTargetAttachmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

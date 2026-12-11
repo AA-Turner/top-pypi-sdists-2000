@@ -46,18 +46,12 @@ class IInferenceSchedulerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InferenceScheduler.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InferenceScheduler.'''
 
     @builtins.property
     @jsii.member(jsii_name="inferenceSchedulerRef")
     def inference_scheduler_ref(self) -> "InferenceSchedulerReference":
-        '''(experimental) A reference to a InferenceScheduler resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InferenceScheduler resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _IInferenceSchedulerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InferenceScheduler.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InferenceScheduler.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lookoutequipment.IInferenceSchedulerRef"
 
     @builtins.property
     @jsii.member(jsii_name="inferenceSchedulerRef")
     def inference_scheduler_ref(self) -> "InferenceSchedulerReference":
-        '''(experimental) A reference to a InferenceScheduler resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InferenceScheduler resource.'''
         return typing.cast("InferenceSchedulerReference", jsii.get(self, "inferenceSchedulerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

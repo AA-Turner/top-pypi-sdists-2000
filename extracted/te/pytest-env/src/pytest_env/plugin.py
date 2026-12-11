@@ -41,6 +41,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="only set .env file variables when not already defined",
         default=False,
     )
+    parser.addini(
+        "pytest_env_limit_to_rootdir",
+        type="bool",
+        help="limit pytest-env TOML discovery to pytest's rootdir and its subdirectories",
+        default=False,
+    )
     parser.addoption(
         "--envfile",
         action="store",
@@ -70,7 +76,10 @@ def pytest_load_initial_conftests(
     env_files_list: list[str] | None = None
     env_files_skip_if_set: bool | None = None
     if (toml := _toml_config(early_config)) is not None:
-        env_files_list, env_files_skip_if_set = toml.env_files, toml.env_files_skip_if_set
+        # pytest applies -o values through getini, so an overridden key must not come from the table.
+        overridden = _overridden_options(early_config)
+        env_files_list = None if "env_files" in overridden else toml.env_files
+        env_files_skip_if_set = None if "env_files_skip_if_set" in overridden else toml.env_files_skip_if_set
 
     if env_files_skip_if_set is None:
         env_files_skip_if_set = _get_option(early_config, "env_files_skip_if_set", bool)
@@ -104,12 +113,27 @@ def _toml_config(early_config: pytest.Config) -> _TomlConfig | None:
 
 
 def _find_toml_config(early_config: pytest.Config) -> Path | None:
-    # Find TOML config file by checking inipath first, then walking up the tree.
-    if early_config.inipath and early_config.inipath.suffix == ".toml" and _has_env_section(early_config.inipath):
-        return early_config.inipath
+    config_path = early_config.inipath
+    start_path = config_path.parent if config_path is not None else early_config.rootpath
+    boundary = early_config.rootpath if _get_option(early_config, "pytest_env_limit_to_rootdir", bool) else None
+    if boundary is not None and not start_path.is_relative_to(boundary):
+        return _env_table_file(boundary)
+    if config_path is not None and config_path.suffix == ".toml" and _has_env_section(config_path):
+        return config_path
 
-    start_path = early_config.inipath.parent if early_config.inipath is not None else early_config.rootpath
-    return next(filter(None, map(_env_table_file, [start_path, *start_path.parents])), None)
+    for directory in (start_path, *start_path.parents):
+        if env_table := _env_table_file(directory):
+            return env_table
+        if directory == boundary:
+            break
+    return None
+
+
+def _env_table_file(directory: Path) -> Path | None:
+    for toml_name in ("pytest.toml", ".pytest.toml", "pyproject.toml"):
+        if (toml_file := directory / toml_name).is_file() and _has_env_section(toml_file):
+            return toml_file
+    return None
 
 
 def _has_env_section(config_path: Path) -> bool:
@@ -124,13 +148,6 @@ def _has_env_section(config_path: Path) -> bool:
         tool = config.get("tool", {})
         return isinstance(tool, dict) and isinstance(tool.get("pytest_env"), dict)
     return isinstance(config.get("pytest_env"), dict)
-
-
-def _env_table_file(directory: Path) -> Path | None:
-    for toml_name in ("pytest.toml", ".pytest.toml", "pyproject.toml"):
-        if (toml_file := directory / toml_name).is_file() and _has_env_section(toml_file):
-            return toml_file
-    return None
 
 
 def _load_toml_config(config_path: Path) -> _TomlConfig:
@@ -284,6 +301,10 @@ def _template_names(entry: Entry) -> set[str]:
     return {_env_key(field.partition(".")[0].partition("[")[0]) for field in fields}
 
 
+def _overridden_options(early_config: pytest.Config) -> set[str]:
+    return {item.partition("=")[0] for item in early_config.known_args_namespace.override_ini or ()}
+
+
 def _get_option(config: pytest.Config, name: str, kind: type[_Option]) -> _Option:
     try:
         return config.getini(name)
@@ -340,9 +361,16 @@ def _apply_env_file(
     from dotenv.main import resolve_variables  # ruff: ignore[import-outside-top-level]  # only needed for env files
 
     entries = _read_env_file(config, env_file)
-    for key, value in (
-        _resolve_env_file(entries, preexisting) if skip_if_set else resolve_variables(entries, override=True).items()
-    ):
+    try:
+        resolved = (
+            _resolve_env_file(entries, preexisting)
+            if skip_if_set
+            else resolve_variables(entries, override=True).items()
+        )
+    except UnicodeDecodeError as error:
+        msg = f"{env_file}: could not decode as UTF-8: {error}"
+        raise pytest.UsageError(msg) from error
+    for key, value in resolved:
         if value is None:
             continue
         if skip_if_set and (env_key := _env_key(key)) in preexisting:
@@ -426,7 +454,7 @@ def _apply_entries(
 
 
 def _ini_entries(early_config: pytest.Config) -> Iterator[Entry]:
-    if any(item.startswith("env=") for item in early_config.known_args_namespace.override_ini or ()):
+    if "env" in _overridden_options(early_config):
         source = "-o env"
     else:
         source = str(early_config.inipath) if early_config.inipath else "config"

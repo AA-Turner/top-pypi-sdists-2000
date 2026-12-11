@@ -2335,6 +2335,10 @@ class CfnNetworkMigrationDefinition(
             ),
         
             # the properties below are optional
+            cidr_mappings=[mgn.CfnNetworkMigrationDefinition.CidrMappingProperty(
+                original_cidr="originalCidr",
+                updated_cidr="updatedCidr"
+            )],
             description="description",
             scope_tags={
                 "scope_tags_key": "scopeTags"
@@ -2343,7 +2347,8 @@ class CfnNetworkMigrationDefinition(
                 key="key",
                 value="value"
             )],
-            target_deployment="targetDeployment"
+            target_deployment="targetDeployment",
+            vpc_provisioning_strategy="vpcProvisioningStrategy"
         )
     '''
 
@@ -2356,10 +2361,12 @@ class CfnNetworkMigrationDefinition(
         source_configurations: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnNetworkMigrationDefinition.SourceConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]],
         target_network: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnNetworkMigrationDefinition.TargetNetworkProperty", typing.Dict[builtins.str, typing.Any]]],
         target_s3_configuration: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnNetworkMigrationDefinition.TargetS3ConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+        cidr_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnNetworkMigrationDefinition.CidrMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         description: typing.Optional[builtins.str] = None,
         scope_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         target_deployment: typing.Optional[builtins.str] = None,
+        vpc_provisioning_strategy: typing.Optional[builtins.str] = None,
     ) -> None:
         '''Create a new ``AWS::MGN::NetworkMigrationDefinition``.
 
@@ -2369,10 +2376,12 @@ class CfnNetworkMigrationDefinition(
         :param source_configurations: A list of source configurations for the network migration.
         :param target_network: Configuration for the target network topology and addressing.
         :param target_s3_configuration: S3 configuration for storing target network artifacts.
+        :param cidr_mappings: A list of CIDR mappings that map original source CIDR ranges to updated target CIDR ranges. CIDR mappings can be provided only when VpcProvisioningStrategy is USE_EXISTING.
         :param description: A description of the network migration definition.
         :param scope_tags: Scope tags map for the network migration definition.
         :param tags: Tags to assign to the network migration definition.
         :param target_deployment: The target deployment configuration for the migrated network.
+        :param vpc_provisioning_strategy: Specifies whether to create new target VPCs or use existing ones. CREATE_NEW provisions new target VPCs as part of the migration; USE_EXISTING migrates into existing VPCs in the target account.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__d0281edcee00498148c7ba7f314fa799a30c9cdc3b6426d2f772de0035e619f1)
@@ -2383,10 +2392,12 @@ class CfnNetworkMigrationDefinition(
             source_configurations=source_configurations,
             target_network=target_network,
             target_s3_configuration=target_s3_configuration,
+            cidr_mappings=cidr_mappings,
             description=description,
             scope_tags=scope_tags,
             tags=tags,
             target_deployment=target_deployment,
+            vpc_provisioning_strategy=vpc_provisioning_strategy,
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
@@ -2576,6 +2587,24 @@ class CfnNetworkMigrationDefinition(
         jsii.set(self, "targetS3Configuration", value)
 
     @builtins.property
+    @jsii.member(jsii_name="cidrMappings")
+    def cidr_mappings(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnNetworkMigrationDefinition.CidrMappingProperty"]]]]:
+        '''A list of CIDR mappings that map original source CIDR ranges to updated target CIDR ranges.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnNetworkMigrationDefinition.CidrMappingProperty"]]]], jsii.get(self, "cidrMappings"))
+
+    @cidr_mappings.setter
+    def cidr_mappings(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnNetworkMigrationDefinition.CidrMappingProperty"]]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__93e094ac785de9ec56ef61b25f9ce64200f7839554edc2ddc0827a1312f1ac2a)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "cidrMappings", value)
+
+    @builtins.property
     @jsii.member(jsii_name="description")
     def description(self) -> typing.Optional[builtins.str]:
         '''A description of the network migration definition.'''
@@ -2634,6 +2663,90 @@ class CfnNetworkMigrationDefinition(
             type_hints = cached_type_hints(_typecheckingstub__7d1ea8c1d9f889b5c5f0d0f564932da09f5aa885de39152f07e4b3f2ca32fc61)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "targetDeployment", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="vpcProvisioningStrategy")
+    def vpc_provisioning_strategy(self) -> typing.Optional[builtins.str]:
+        '''Specifies whether to create new target VPCs or use existing ones.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "vpcProvisioningStrategy"))
+
+    @vpc_provisioning_strategy.setter
+    def vpc_provisioning_strategy(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__5eeb7e76dde7b7320091003f7da3f89b9a78450755c78976782151fd0113c35a)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "vpcProvisioningStrategy", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_mgn.CfnNetworkMigrationDefinition.CidrMappingProperty",
+        jsii_struct_bases=[],
+        name_mapping={"original_cidr": "originalCidr", "updated_cidr": "updatedCidr"},
+    )
+    class CidrMappingProperty:
+        def __init__(
+            self,
+            *,
+            original_cidr: builtins.str,
+            updated_cidr: builtins.str,
+        ) -> None:
+            '''Maps a source CIDR range to the corresponding target CIDR range to use in the target network.
+
+            :param original_cidr: The original CIDR range in the source network.
+            :param updated_cidr: The updated CIDR range to use in the target network.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mgn-networkmigrationdefinition-cidrmapping.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_mgn as mgn
+                
+                cidr_mapping_property = mgn.CfnNetworkMigrationDefinition.CidrMappingProperty(
+                    original_cidr="originalCidr",
+                    updated_cidr="updatedCidr"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__7749fcd0b1a5e54488879577db1a707b584d1a852dbef9327e9b658a0ba3cdd0)
+                check_type(argname="argument original_cidr", value=original_cidr, expected_type=type_hints["original_cidr"])
+                check_type(argname="argument updated_cidr", value=updated_cidr, expected_type=type_hints["updated_cidr"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "original_cidr": original_cidr,
+                "updated_cidr": updated_cidr,
+            }
+
+        @builtins.property
+        def original_cidr(self) -> builtins.str:
+            '''The original CIDR range in the source network.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mgn-networkmigrationdefinition-cidrmapping.html#cfn-mgn-networkmigrationdefinition-cidrmapping-originalcidr
+            '''
+            result = self._values.get("original_cidr")
+            assert result is not None, "Required property 'original_cidr' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def updated_cidr(self) -> builtins.str:
+            '''The updated CIDR range to use in the target network.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mgn-networkmigrationdefinition-cidrmapping.html#cfn-mgn-networkmigrationdefinition-cidrmapping-updatedcidr
+            '''
+            result = self._values.get("updated_cidr")
+            assert result is not None, "Required property 'updated_cidr' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CidrMappingProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
 
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_mgn.CfnNetworkMigrationDefinition.SourceConfigurationProperty",
@@ -2993,10 +3106,12 @@ class CfnNetworkMigrationDefinition(
         "source_configurations": "sourceConfigurations",
         "target_network": "targetNetwork",
         "target_s3_configuration": "targetS3Configuration",
+        "cidr_mappings": "cidrMappings",
         "description": "description",
         "scope_tags": "scopeTags",
         "tags": "tags",
         "target_deployment": "targetDeployment",
+        "vpc_provisioning_strategy": "vpcProvisioningStrategy",
     },
 )
 class CfnNetworkMigrationDefinitionProps:
@@ -3007,10 +3122,12 @@ class CfnNetworkMigrationDefinitionProps:
         source_configurations: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnNetworkMigrationDefinition.SourceConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]],
         target_network: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnNetworkMigrationDefinition.TargetNetworkProperty", typing.Dict[builtins.str, typing.Any]]],
         target_s3_configuration: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnNetworkMigrationDefinition.TargetS3ConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+        cidr_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnNetworkMigrationDefinition.CidrMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         description: typing.Optional[builtins.str] = None,
         scope_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         target_deployment: typing.Optional[builtins.str] = None,
+        vpc_provisioning_strategy: typing.Optional[builtins.str] = None,
     ) -> None:
         '''Properties for defining a ``CfnNetworkMigrationDefinition``.
 
@@ -3018,10 +3135,12 @@ class CfnNetworkMigrationDefinitionProps:
         :param source_configurations: A list of source configurations for the network migration.
         :param target_network: Configuration for the target network topology and addressing.
         :param target_s3_configuration: S3 configuration for storing target network artifacts.
+        :param cidr_mappings: A list of CIDR mappings that map original source CIDR ranges to updated target CIDR ranges. CIDR mappings can be provided only when VpcProvisioningStrategy is USE_EXISTING.
         :param description: A description of the network migration definition.
         :param scope_tags: Scope tags map for the network migration definition.
         :param tags: Tags to assign to the network migration definition.
         :param target_deployment: The target deployment configuration for the migrated network.
+        :param vpc_provisioning_strategy: Specifies whether to create new target VPCs or use existing ones. CREATE_NEW provisions new target VPCs as part of the migration; USE_EXISTING migrates into existing VPCs in the target account.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mgn-networkmigrationdefinition.html
         :exampleMetadata: fixture=_generated
@@ -3057,6 +3176,10 @@ class CfnNetworkMigrationDefinitionProps:
                 ),
             
                 # the properties below are optional
+                cidr_mappings=[mgn.CfnNetworkMigrationDefinition.CidrMappingProperty(
+                    original_cidr="originalCidr",
+                    updated_cidr="updatedCidr"
+                )],
                 description="description",
                 scope_tags={
                     "scope_tags_key": "scopeTags"
@@ -3065,7 +3188,8 @@ class CfnNetworkMigrationDefinitionProps:
                     key="key",
                     value="value"
                 )],
-                target_deployment="targetDeployment"
+                target_deployment="targetDeployment",
+                vpc_provisioning_strategy="vpcProvisioningStrategy"
             )
         '''
         if __debug__:
@@ -3074,16 +3198,20 @@ class CfnNetworkMigrationDefinitionProps:
             check_type(argname="argument source_configurations", value=source_configurations, expected_type=type_hints["source_configurations"])
             check_type(argname="argument target_network", value=target_network, expected_type=type_hints["target_network"])
             check_type(argname="argument target_s3_configuration", value=target_s3_configuration, expected_type=type_hints["target_s3_configuration"])
+            check_type(argname="argument cidr_mappings", value=cidr_mappings, expected_type=type_hints["cidr_mappings"])
             check_type(argname="argument description", value=description, expected_type=type_hints["description"])
             check_type(argname="argument scope_tags", value=scope_tags, expected_type=type_hints["scope_tags"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
             check_type(argname="argument target_deployment", value=target_deployment, expected_type=type_hints["target_deployment"])
+            check_type(argname="argument vpc_provisioning_strategy", value=vpc_provisioning_strategy, expected_type=type_hints["vpc_provisioning_strategy"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "name": name,
             "source_configurations": source_configurations,
             "target_network": target_network,
             "target_s3_configuration": target_s3_configuration,
         }
+        if cidr_mappings is not None:
+            self._values["cidr_mappings"] = cidr_mappings
         if description is not None:
             self._values["description"] = description
         if scope_tags is not None:
@@ -3092,6 +3220,8 @@ class CfnNetworkMigrationDefinitionProps:
             self._values["tags"] = tags
         if target_deployment is not None:
             self._values["target_deployment"] = target_deployment
+        if vpc_provisioning_strategy is not None:
+            self._values["vpc_provisioning_strategy"] = vpc_provisioning_strategy
 
     @builtins.property
     def name(self) -> builtins.str:
@@ -3140,6 +3270,19 @@ class CfnNetworkMigrationDefinitionProps:
         return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnNetworkMigrationDefinition.TargetS3ConfigurationProperty"], result)
 
     @builtins.property
+    def cidr_mappings(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnNetworkMigrationDefinition.CidrMappingProperty"]]]]:
+        '''A list of CIDR mappings that map original source CIDR ranges to updated target CIDR ranges.
+
+        CIDR mappings can be provided only when VpcProvisioningStrategy is USE_EXISTING.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mgn-networkmigrationdefinition.html#cfn-mgn-networkmigrationdefinition-cidrmappings
+        '''
+        result = self._values.get("cidr_mappings")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnNetworkMigrationDefinition.CidrMappingProperty"]]]], result)
+
+    @builtins.property
     def description(self) -> typing.Optional[builtins.str]:
         '''A description of the network migration definition.
 
@@ -3175,6 +3318,17 @@ class CfnNetworkMigrationDefinitionProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mgn-networkmigrationdefinition.html#cfn-mgn-networkmigrationdefinition-targetdeployment
         '''
         result = self._values.get("target_deployment")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def vpc_provisioning_strategy(self) -> typing.Optional[builtins.str]:
+        '''Specifies whether to create new target VPCs or use existing ones.
+
+        CREATE_NEW provisions new target VPCs as part of the migration; USE_EXISTING migrates into existing VPCs in the target account.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mgn-networkmigrationdefinition.html#cfn-mgn-networkmigrationdefinition-vpcprovisioningstrategy
+        '''
+        result = self._values.get("vpc_provisioning_strategy")
         return typing.cast(typing.Optional[builtins.str], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
@@ -4766,10 +4920,12 @@ def _typecheckingstub__d0281edcee00498148c7ba7f314fa799a30c9cdc3b6426d2f772de003
     source_configurations: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnNetworkMigrationDefinition.SourceConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]],
     target_network: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnNetworkMigrationDefinition.TargetNetworkProperty, typing.Dict[builtins.str, typing.Any]]],
     target_s3_configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnNetworkMigrationDefinition.TargetS3ConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+    cidr_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnNetworkMigrationDefinition.CidrMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     description: typing.Optional[builtins.str] = None,
     scope_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, builtins.str]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     target_deployment: typing.Optional[builtins.str] = None,
+    vpc_provisioning_strategy: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4822,6 +4978,12 @@ def _typecheckingstub__33aaf0e4432fb060b80bb283536a477edb3c1abe8dd20da2fd8bb7f9f
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__93e094ac785de9ec56ef61b25f9ce64200f7839554edc2ddc0827a1312f1ac2a(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnNetworkMigrationDefinition.CidrMappingProperty]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__be6550bf9f89012ac37c95d11e738384a548b37599732330f4724f5f30291703(
     value: typing.Optional[builtins.str],
 ) -> None:
@@ -4842,6 +5004,20 @@ def _typecheckingstub__1d5cbcf1364554341e91a14e2f83599f70dc4d6829c2b9d5f539517e7
 
 def _typecheckingstub__7d1ea8c1d9f889b5c5f0d0f564932da09f5aa885de39152f07e4b3f2ca32fc61(
     value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5eeb7e76dde7b7320091003f7da3f89b9a78450755c78976782151fd0113c35a(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7749fcd0b1a5e54488879577db1a707b584d1a852dbef9327e9b658a0ba3cdd0(
+    *,
+    original_cidr: builtins.str,
+    updated_cidr: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4887,10 +5063,12 @@ def _typecheckingstub__e818ac919a41cc3b4e605f6633f673a768f2462b9a4b3d1966d51ea45
     source_configurations: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnNetworkMigrationDefinition.SourceConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]],
     target_network: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnNetworkMigrationDefinition.TargetNetworkProperty, typing.Dict[builtins.str, typing.Any]]],
     target_s3_configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnNetworkMigrationDefinition.TargetS3ConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+    cidr_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnNetworkMigrationDefinition.CidrMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     description: typing.Optional[builtins.str] = None,
     scope_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, builtins.str]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     target_deployment: typing.Optional[builtins.str] = None,
+    vpc_provisioning_strategy: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass

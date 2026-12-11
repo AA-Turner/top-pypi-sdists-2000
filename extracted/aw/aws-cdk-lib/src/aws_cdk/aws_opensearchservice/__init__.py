@@ -6451,6 +6451,261 @@ class CfnDomainProps:
         )
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_opensearchservice_70ff3770.IReplicationPeerRef)
+class CfnReplicationPeer(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_opensearchservice.CfnReplicationPeer",
+):
+    '''Resource Type definition for AWS::OpenSearchService::ReplicationPeer.
+
+    Replicates an Amazon OpenSearch Service domain to a peer domain, in the same or another Region. The domain named in DomainName becomes the primary when the resource is created; switchover and failover are performed outside CloudFormation and do not affect this resource. Creating and deleting the resource requires es:AddReplicationPeer and es:RemoveReplicationPeer on both the domain and the peer domain. After a failover the relationship is EJECTED on both domains (on the former primary once its Region is reachable again) and cannot be resumed. To replicate again, delete this resource, which removes the ejected relationship from both domains, then create a new ReplicationPeer with the new primary as DomainName, in a stack in that domain's Region; the new relationship is set up from scratch. Changing DomainName or PeerDomainArn in a single update fails while either domain is still in the existing relationship, because the replacement is added before the existing relationship is removed.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-opensearchservice-replicationpeer.html
+    :cloudformationResource: AWS::OpenSearchService::ReplicationPeer
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_opensearchservice as opensearchservice
+        
+        cfn_replication_peer = opensearchservice.CfnReplicationPeer(self, "MyCfnReplicationPeer",
+            domain_name="domainName",
+            peer_domain_arn="peerDomainArn"
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        domain_name: builtins.str,
+        peer_domain_arn: builtins.str,
+    ) -> None:
+        '''Create a new ``AWS::OpenSearchService::ReplicationPeer``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param domain_name: The name of the domain to replicate, which becomes the primary. The domain must be in the same account and Region as the stack. After a switchover or failover this domain may no longer be the primary.
+        :param peer_domain_arn: The ARN of the domain to replicate with, which becomes the secondary. The peer domain must be in the same account and can be in the same or another Region.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b97ab67fa4f99d2d108fe582f9a59425ac26fef9a3e7202e853e92b177e0d0bf)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnReplicationPeerProps(
+            domain_name=domain_name, peer_domain_arn=peer_domain_arn
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="isCfnReplicationPeer")
+    @builtins.classmethod
+    def is_cfn_replication_peer(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnReplicationPeer.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__44efe77e8391564c4ac502ed3580353e202c77fe5786f8c0b4c15c5512210e4f)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnReplicationPeer", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f216fb419c4d341e6b887f7eb41d35efb20b3905f7a7d9172fa5e20ea0f29148)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__732ae3d4a02975dc54847a9e45014486928b3f6af0b05aba94f94decb73324d5)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrDomainArn")
+    def attr_domain_arn(self) -> builtins.str:
+        '''The ARN of the domain being replicated.
+
+        :cloudformationAttribute: DomainArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrDomainArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrPeerRole")
+    def attr_peer_role(self) -> builtins.str:
+        '''The replication role of the peer domain (PRIMARY or SECONDARY), as of the last time CloudFormation read the resource.
+
+        Switchover and failover change it outside CloudFormation; call DescribeDomainReplication for the current role.
+
+        :cloudformationAttribute: PeerRole
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrPeerRole"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrRole")
+    def attr_role(self) -> builtins.str:
+        '''The replication role of the domain (PRIMARY or SECONDARY), as of the last time CloudFormation read the resource.
+
+        Switchover and failover change it outside CloudFormation; call DescribeDomainReplication for the current role.
+
+        :cloudformationAttribute: Role
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrRole"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStatus")
+    def attr_status(self) -> builtins.str:
+        '''The state of the replication relationship, as of the last time CloudFormation read it.
+
+        :cloudformationAttribute: Status
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="replicationPeerRef")
+    def replication_peer_ref(
+        self,
+    ) -> "_aws_opensearchservice_70ff3770.ReplicationPeerReference":
+        '''A reference to a ReplicationPeer resource.'''
+        return typing.cast("_aws_opensearchservice_70ff3770.ReplicationPeerReference", jsii.get(self, "replicationPeerRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainName")
+    def domain_name(self) -> builtins.str:
+        '''The name of the domain to replicate, which becomes the primary.'''
+        return typing.cast(builtins.str, jsii.get(self, "domainName"))
+
+    @domain_name.setter
+    def domain_name(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f2575351d64f2b25328ee19e6189179bfe1442782df1f9f9fdcc2418a87e49d0)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "domainName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="peerDomainArn")
+    def peer_domain_arn(self) -> builtins.str:
+        '''The ARN of the domain to replicate with, which becomes the secondary.'''
+        return typing.cast(builtins.str, jsii.get(self, "peerDomainArn"))
+
+    @peer_domain_arn.setter
+    def peer_domain_arn(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e5c7e2b26177e6860c30429f48368a86772b3f4803e620e17e5b9b8a16b208b9)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "peerDomainArn", value)
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_opensearchservice.CfnReplicationPeerProps",
+    jsii_struct_bases=[],
+    name_mapping={"domain_name": "domainName", "peer_domain_arn": "peerDomainArn"},
+)
+class CfnReplicationPeerProps:
+    def __init__(
+        self,
+        *,
+        domain_name: builtins.str,
+        peer_domain_arn: builtins.str,
+    ) -> None:
+        '''Properties for defining a ``CfnReplicationPeer``.
+
+        :param domain_name: The name of the domain to replicate, which becomes the primary. The domain must be in the same account and Region as the stack. After a switchover or failover this domain may no longer be the primary.
+        :param peer_domain_arn: The ARN of the domain to replicate with, which becomes the secondary. The peer domain must be in the same account and can be in the same or another Region.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-opensearchservice-replicationpeer.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_opensearchservice as opensearchservice
+            
+            cfn_replication_peer_props = opensearchservice.CfnReplicationPeerProps(
+                domain_name="domainName",
+                peer_domain_arn="peerDomainArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a534eb8521ed86b00a0a1e89cbfb739ad566b9b1a74213baff9c4b55b9415485)
+            check_type(argname="argument domain_name", value=domain_name, expected_type=type_hints["domain_name"])
+            check_type(argname="argument peer_domain_arn", value=peer_domain_arn, expected_type=type_hints["peer_domain_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "domain_name": domain_name,
+            "peer_domain_arn": peer_domain_arn,
+        }
+
+    @builtins.property
+    def domain_name(self) -> builtins.str:
+        '''The name of the domain to replicate, which becomes the primary.
+
+        The domain must be in the same account and Region as the stack. After a switchover or failover this domain may no longer be the primary.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-opensearchservice-replicationpeer.html#cfn-opensearchservice-replicationpeer-domainname
+        '''
+        result = self._values.get("domain_name")
+        assert result is not None, "Required property 'domain_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def peer_domain_arn(self) -> builtins.str:
+        '''The ARN of the domain to replicate with, which becomes the secondary.
+
+        The peer domain must be in the same account and can be in the same or another Region.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-opensearchservice-replicationpeer.html#cfn-opensearchservice-replicationpeer-peerdomainarn
+        '''
+        result = self._values.get("peer_domain_arn")
+        assert result is not None, "Required property 'peer_domain_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnReplicationPeerProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_opensearchservice.CognitoOptions",
     jsii_struct_bases=[],
@@ -11707,6 +11962,8 @@ __all__ = [
     "CfnApplicationProps",
     "CfnDomain",
     "CfnDomainProps",
+    "CfnReplicationPeer",
+    "CfnReplicationPeerProps",
     "CognitoOptions",
     "CustomEndpointOptions",
     "Domain",
@@ -12420,6 +12677,54 @@ def _typecheckingstub__4a3bbf8db74762f8d49d2ee572e0b31eef8650964dd0e8a168a5fe2d6
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     use_case: typing.Optional[builtins.str] = None,
     vpc_options: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnDomain.VPCOptionsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b97ab67fa4f99d2d108fe582f9a59425ac26fef9a3e7202e853e92b177e0d0bf(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    domain_name: builtins.str,
+    peer_domain_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__44efe77e8391564c4ac502ed3580353e202c77fe5786f8c0b4c15c5512210e4f(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f216fb419c4d341e6b887f7eb41d35efb20b3905f7a7d9172fa5e20ea0f29148(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__732ae3d4a02975dc54847a9e45014486928b3f6af0b05aba94f94decb73324d5(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f2575351d64f2b25328ee19e6189179bfe1442782df1f9f9fdcc2418a87e49d0(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e5c7e2b26177e6860c30429f48368a86772b3f4803e620e17e5b9b8a16b208b9(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a534eb8521ed86b00a0a1e89cbfb739ad566b9b1a74213baff9c4b55b9415485(
+    *,
+    domain_name: builtins.str,
+    peer_domain_arn: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass

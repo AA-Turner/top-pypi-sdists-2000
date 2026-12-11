@@ -95,18 +95,12 @@ class IDatasetIntegrationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DatasetIntegration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DatasetIntegration.'''
 
     @builtins.property
     @jsii.member(jsii_name="datasetIntegrationRef")
     def dataset_integration_ref(self) -> "DatasetIntegrationReference":
-        '''(experimental) A reference to a DatasetIntegration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DatasetIntegration resource.'''
         ...
 
 
@@ -114,20 +108,14 @@ class _IDatasetIntegrationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DatasetIntegration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DatasetIntegration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_observabilityadmin.IDatasetIntegrationRef"
 
     @builtins.property
     @jsii.member(jsii_name="datasetIntegrationRef")
     def dataset_integration_ref(self) -> "DatasetIntegrationReference":
-        '''(experimental) A reference to a DatasetIntegration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DatasetIntegration resource.'''
         return typing.cast("DatasetIntegrationReference", jsii.get(self, "datasetIntegrationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -142,20 +130,14 @@ class IOrganizationCentralizationRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OrganizationCentralizationRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OrganizationCentralizationRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="organizationCentralizationRuleRef")
     def organization_centralization_rule_ref(
         self,
     ) -> "OrganizationCentralizationRuleReference":
-        '''(experimental) A reference to a OrganizationCentralizationRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OrganizationCentralizationRule resource.'''
         ...
 
 
@@ -163,10 +145,7 @@ class _IOrganizationCentralizationRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OrganizationCentralizationRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OrganizationCentralizationRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_observabilityadmin.IOrganizationCentralizationRuleRef"
 
@@ -175,10 +154,7 @@ class _IOrganizationCentralizationRuleRefProxy(
     def organization_centralization_rule_ref(
         self,
     ) -> "OrganizationCentralizationRuleReference":
-        '''(experimental) A reference to a OrganizationCentralizationRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OrganizationCentralizationRule resource.'''
         return typing.cast("OrganizationCentralizationRuleReference", jsii.get(self, "organizationCentralizationRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -193,18 +169,12 @@ class IOrganizationTelemetryRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OrganizationTelemetryRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OrganizationTelemetryRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="organizationTelemetryRuleRef")
     def organization_telemetry_rule_ref(self) -> "OrganizationTelemetryRuleReference":
-        '''(experimental) A reference to a OrganizationTelemetryRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OrganizationTelemetryRule resource.'''
         ...
 
 
@@ -212,20 +182,14 @@ class _IOrganizationTelemetryRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OrganizationTelemetryRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OrganizationTelemetryRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_observabilityadmin.IOrganizationTelemetryRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="organizationTelemetryRuleRef")
     def organization_telemetry_rule_ref(self) -> "OrganizationTelemetryRuleReference":
-        '''(experimental) A reference to a OrganizationTelemetryRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OrganizationTelemetryRule resource.'''
         return typing.cast("OrganizationTelemetryRuleReference", jsii.get(self, "organizationTelemetryRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -240,18 +204,12 @@ class IS3TableIntegrationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a S3TableIntegration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a S3TableIntegration.'''
 
     @builtins.property
     @jsii.member(jsii_name="s3TableIntegrationRef")
     def s3_table_integration_ref(self) -> "S3TableIntegrationReference":
-        '''(experimental) A reference to a S3TableIntegration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a S3TableIntegration resource.'''
         ...
 
 
@@ -259,20 +217,14 @@ class _IS3TableIntegrationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a S3TableIntegration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a S3TableIntegration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_observabilityadmin.IS3TableIntegrationRef"
 
     @builtins.property
     @jsii.member(jsii_name="s3TableIntegrationRef")
     def s3_table_integration_ref(self) -> "S3TableIntegrationReference":
-        '''(experimental) A reference to a S3TableIntegration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a S3TableIntegration resource.'''
         return typing.cast("S3TableIntegrationReference", jsii.get(self, "s3TableIntegrationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -287,18 +239,12 @@ class ITelemetryEnrichmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TelemetryEnrichment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TelemetryEnrichment.'''
 
     @builtins.property
     @jsii.member(jsii_name="telemetryEnrichmentRef")
     def telemetry_enrichment_ref(self) -> "TelemetryEnrichmentReference":
-        '''(experimental) A reference to a TelemetryEnrichment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TelemetryEnrichment resource.'''
         ...
 
 
@@ -306,20 +252,14 @@ class _ITelemetryEnrichmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TelemetryEnrichment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TelemetryEnrichment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_observabilityadmin.ITelemetryEnrichmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="telemetryEnrichmentRef")
     def telemetry_enrichment_ref(self) -> "TelemetryEnrichmentReference":
-        '''(experimental) A reference to a TelemetryEnrichment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TelemetryEnrichment resource.'''
         return typing.cast("TelemetryEnrichmentReference", jsii.get(self, "telemetryEnrichmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -334,18 +274,12 @@ class ITelemetryPipelinesRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TelemetryPipelines.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TelemetryPipelines.'''
 
     @builtins.property
     @jsii.member(jsii_name="telemetryPipelinesRef")
     def telemetry_pipelines_ref(self) -> "TelemetryPipelinesReference":
-        '''(experimental) A reference to a TelemetryPipelines resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TelemetryPipelines resource.'''
         ...
 
 
@@ -353,20 +287,14 @@ class _ITelemetryPipelinesRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TelemetryPipelines.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TelemetryPipelines.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_observabilityadmin.ITelemetryPipelinesRef"
 
     @builtins.property
     @jsii.member(jsii_name="telemetryPipelinesRef")
     def telemetry_pipelines_ref(self) -> "TelemetryPipelinesReference":
-        '''(experimental) A reference to a TelemetryPipelines resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TelemetryPipelines resource.'''
         return typing.cast("TelemetryPipelinesReference", jsii.get(self, "telemetryPipelinesRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -381,18 +309,12 @@ class ITelemetryRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TelemetryRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TelemetryRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="telemetryRuleRef")
     def telemetry_rule_ref(self) -> "TelemetryRuleReference":
-        '''(experimental) A reference to a TelemetryRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TelemetryRule resource.'''
         ...
 
 
@@ -400,20 +322,14 @@ class _ITelemetryRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TelemetryRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TelemetryRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_observabilityadmin.ITelemetryRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="telemetryRuleRef")
     def telemetry_rule_ref(self) -> "TelemetryRuleReference":
-        '''(experimental) A reference to a TelemetryRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TelemetryRule resource.'''
         return typing.cast("TelemetryRuleReference", jsii.get(self, "telemetryRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -104,18 +104,12 @@ class IAccountRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Account.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Account.'''
 
     @builtins.property
     @jsii.member(jsii_name="accountRef")
     def account_ref(self) -> "AccountReference":
-        '''(experimental) A reference to a Account resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Account resource.'''
         ...
 
 
@@ -123,20 +117,14 @@ class _IAccountRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Account.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Account.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_organizations.IAccountRef"
 
     @builtins.property
     @jsii.member(jsii_name="accountRef")
     def account_ref(self) -> "AccountReference":
-        '''(experimental) A reference to a Account resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Account resource.'''
         return typing.cast("AccountReference", jsii.get(self, "accountRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -149,18 +137,12 @@ class IOrganizationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Organization.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Organization.'''
 
     @builtins.property
     @jsii.member(jsii_name="organizationRef")
     def organization_ref(self) -> "OrganizationReference":
-        '''(experimental) A reference to a Organization resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Organization resource.'''
         ...
 
 
@@ -168,20 +150,14 @@ class _IOrganizationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Organization.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Organization.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_organizations.IOrganizationRef"
 
     @builtins.property
     @jsii.member(jsii_name="organizationRef")
     def organization_ref(self) -> "OrganizationReference":
-        '''(experimental) A reference to a Organization resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Organization resource.'''
         return typing.cast("OrganizationReference", jsii.get(self, "organizationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -196,18 +172,12 @@ class IOrganizationalUnitRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OrganizationalUnit.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OrganizationalUnit.'''
 
     @builtins.property
     @jsii.member(jsii_name="organizationalUnitRef")
     def organizational_unit_ref(self) -> "OrganizationalUnitReference":
-        '''(experimental) A reference to a OrganizationalUnit resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OrganizationalUnit resource.'''
         ...
 
 
@@ -215,20 +185,14 @@ class _IOrganizationalUnitRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OrganizationalUnit.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OrganizationalUnit.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_organizations.IOrganizationalUnitRef"
 
     @builtins.property
     @jsii.member(jsii_name="organizationalUnitRef")
     def organizational_unit_ref(self) -> "OrganizationalUnitReference":
-        '''(experimental) A reference to a OrganizationalUnit resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OrganizationalUnit resource.'''
         return typing.cast("OrganizationalUnitReference", jsii.get(self, "organizationalUnitRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -241,18 +205,12 @@ class IPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Policy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Policy.'''
 
     @builtins.property
     @jsii.member(jsii_name="policyRef")
     def policy_ref(self) -> "PolicyReference":
-        '''(experimental) A reference to a Policy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Policy resource.'''
         ...
 
 
@@ -260,20 +218,14 @@ class _IPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Policy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Policy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_organizations.IPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="policyRef")
     def policy_ref(self) -> "PolicyReference":
-        '''(experimental) A reference to a Policy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Policy resource.'''
         return typing.cast("PolicyReference", jsii.get(self, "policyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -288,18 +240,12 @@ class IResourcePolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         ...
 
 
@@ -307,20 +253,14 @@ class _IResourcePolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourcePolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourcePolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_organizations.IResourcePolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourcePolicyRef")
     def resource_policy_ref(self) -> "ResourcePolicyReference":
-        '''(experimental) A reference to a ResourcePolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourcePolicy resource.'''
         return typing.cast("ResourcePolicyReference", jsii.get(self, "resourcePolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

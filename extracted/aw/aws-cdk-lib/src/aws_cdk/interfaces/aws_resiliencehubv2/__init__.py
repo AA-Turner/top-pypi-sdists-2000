@@ -44,18 +44,12 @@ class IPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Policy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Policy.'''
 
     @builtins.property
     @jsii.member(jsii_name="policyRef")
     def policy_ref(self) -> "PolicyReference":
-        '''(experimental) A reference to a Policy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Policy resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Policy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Policy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_resiliencehubv2.IPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="policyRef")
     def policy_ref(self) -> "PolicyReference":
-        '''(experimental) A reference to a Policy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Policy resource.'''
         return typing.cast("PolicyReference", jsii.get(self, "policyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -91,18 +79,12 @@ class IServiceFunctionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceFunction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceFunction.'''
 
     @builtins.property
     @jsii.member(jsii_name="serviceFunctionRef")
     def service_function_ref(self) -> "ServiceFunctionReference":
-        '''(experimental) A reference to a ServiceFunction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceFunction resource.'''
         ...
 
 
@@ -110,20 +92,14 @@ class _IServiceFunctionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ServiceFunction.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ServiceFunction.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_resiliencehubv2.IServiceFunctionRef"
 
     @builtins.property
     @jsii.member(jsii_name="serviceFunctionRef")
     def service_function_ref(self) -> "ServiceFunctionReference":
-        '''(experimental) A reference to a ServiceFunction resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ServiceFunction resource.'''
         return typing.cast("ServiceFunctionReference", jsii.get(self, "serviceFunctionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -136,18 +112,12 @@ class IServiceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Service.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Service.'''
 
     @builtins.property
     @jsii.member(jsii_name="serviceRef")
     def service_ref(self) -> "ServiceReference":
-        '''(experimental) A reference to a Service resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Service resource.'''
         ...
 
 
@@ -155,20 +125,14 @@ class _IServiceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Service.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Service.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_resiliencehubv2.IServiceRef"
 
     @builtins.property
     @jsii.member(jsii_name="serviceRef")
     def service_ref(self) -> "ServiceReference":
-        '''(experimental) A reference to a Service resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Service resource.'''
         return typing.cast("ServiceReference", jsii.get(self, "serviceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -181,18 +145,12 @@ class ISystemRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a System.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a System.'''
 
     @builtins.property
     @jsii.member(jsii_name="systemRef")
     def system_ref(self) -> "SystemReference":
-        '''(experimental) A reference to a System resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a System resource.'''
         ...
 
 
@@ -200,20 +158,14 @@ class _ISystemRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a System.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a System.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_resiliencehubv2.ISystemRef"
 
     @builtins.property
     @jsii.member(jsii_name="systemRef")
     def system_ref(self) -> "SystemReference":
-        '''(experimental) A reference to a System resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a System resource.'''
         return typing.cast("SystemReference", jsii.get(self, "systemRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -226,18 +178,12 @@ class IUserJourneyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserJourney.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserJourney.'''
 
     @builtins.property
     @jsii.member(jsii_name="userJourneyRef")
     def user_journey_ref(self) -> "UserJourneyReference":
-        '''(experimental) A reference to a UserJourney resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserJourney resource.'''
         ...
 
 
@@ -245,20 +191,14 @@ class _IUserJourneyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a UserJourney.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a UserJourney.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_resiliencehubv2.IUserJourneyRef"
 
     @builtins.property
     @jsii.member(jsii_name="userJourneyRef")
     def user_journey_ref(self) -> "UserJourneyReference":
-        '''(experimental) A reference to a UserJourney resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a UserJourney resource.'''
         return typing.cast("UserJourneyReference", jsii.get(self, "userJourneyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

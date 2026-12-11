@@ -44,18 +44,12 @@ class ISupportPermitRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SupportPermit.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SupportPermit.'''
 
     @builtins.property
     @jsii.member(jsii_name="supportPermitRef")
     def support_permit_ref(self) -> "SupportPermitReference":
-        '''(experimental) A reference to a SupportPermit resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SupportPermit resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _ISupportPermitRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SupportPermit.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SupportPermit.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_supportauthz.ISupportPermitRef"
 
     @builtins.property
     @jsii.member(jsii_name="supportPermitRef")
     def support_permit_ref(self) -> "SupportPermitReference":
-        '''(experimental) A reference to a SupportPermit resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SupportPermit resource.'''
         return typing.cast("SupportPermitReference", jsii.get(self, "supportPermitRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

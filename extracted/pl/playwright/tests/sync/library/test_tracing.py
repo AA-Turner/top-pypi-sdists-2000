@@ -152,6 +152,8 @@ def test_TR_001_should_collect_trace_with_resources_but_no_js(
     assetdir: Path,
     tmp_path: Path,
 ) -> None:
+    # Python: the driver is out of process, so the in-process internalBody hook
+    # and its fetchedBodies checks do not apply (mode !== 'default' upstream).
     context.tracing.start(screenshots=True, snapshots=True)
     page.goto(server.PREFIX + "/frames/frame.html")
     page.set_content("<button>Click</button>")
@@ -161,6 +163,12 @@ def test_TR_001_should_collect_trace_with_resources_but_no_js(
     page.keyboard.insert_text("abc")
     page.goto(server.PREFIX + "/input/fileupload.html")
     page.locator('input[type="file"]').set_input_files(assetdir / "file-to-upload.txt")
+    input = page.query_selector('input[type="file"]')
+    assert input
+    input.set_input_files(assetdir / "file-to-upload.txt")
+    page.add_locator_handler(page.locator("dialog"), lambda: None)
+    page.add_locator_handler(page.locator("dialog"), lambda: None)
+    page.remove_locator_handler(page.locator("dialog"))
     page.wait_for_timeout(2000)  # Give it some time to produce screenshots.
     page.close()
     context.tracing.stop(path=tmp_path / "trace.zip")
@@ -177,6 +185,11 @@ def test_TR_001_should_collect_trace_with_resources_but_no_js(
         'Insert "abc"',
         f"Navigate {server.HOST}/input/fileupload.html",
         """Set input files locator('input[type="file"]')""",
+        """Query selector locator('input[type="file"]')""",
+        "Set input files",
+        """Register locator handler locator('dialog')""",
+        """Register locator handler locator('dialog')""",
+        "Unregister locator handler",
         "Wait for timeout",
         "Close page",
     ]
@@ -189,6 +202,8 @@ def test_TR_001_should_collect_trace_with_resources_but_no_js(
     script = resource_snapshot(events, "script.js")
     assert script
     assert "_file" not in script["snapshot"]["response"]["content"]
+    assert script["snapshot"]["response"]["bodySize"] > 0
+    assert script["snapshot"]["response"]["headersSize"] > 0
 
 
 def test_TR_002_should_use_the_correct_title_for_event_driven_callbacks(
@@ -524,7 +539,10 @@ def test_TR_013_should_respect_traces_dir_and_name(
     browser_type: BrowserType, launch_arguments: Dict, server: Server, tmp_path: Path
 ) -> None:
     traces_dir = tmp_path / "traces"
-    browser = browser_type.launch(**launch_arguments, traces_dir=traces_dir)
+    # A relative path resolves against the current directory.
+    browser = browser_type.launch(
+        **launch_arguments, traces_dir=os.path.relpath(traces_dir)
+    )
     context = browser.new_context()
     page = context.new_page()
 
@@ -539,6 +557,67 @@ def test_TR_013_should_respect_traces_dir_and_name(
     context.tracing.stop(path=tmp_path / "trace2.zip")
     assert (traces_dir / "name2.trace").exists() is True
     assert (traces_dir / "name2.network").exists() is True
+
+    context.tracing.start(
+        name="discarded",
+        screenshots=True,
+        snapshots=True,
+        screen_snapshots=True,
+        aria_snapshots=True,
+    )
+    page.goto(server.PREFIX + "/har.html")
+    # A stylesheet changed through CSSOM is saved as a snapshot resource.
+    page.evaluate(
+        "() => document.styleSheets[0].insertRule('.discarded-rule { color: red }')"
+    )
+    page.click("body")
+
+    def snapshot_resources() -> List[str]:
+        return sorted(
+            file.name
+            for file in (traces_dir / "resources").iterdir()
+            if ".discarded-rule" in file.read_text(errors="replace")
+        )
+
+    for directory in ["screencast", "screenshots", "aria"]:
+
+        def has_files() -> None:
+            assert len(list((traces_dir / directory).iterdir())) > 0
+
+        to_pass(page, has_files)
+
+    def has_snapshot_resource() -> None:
+        assert len(snapshot_resources()) == 1
+
+    to_pass(page, has_snapshot_resource)
+    network_resources = sorted(
+        file.name
+        for file in (traces_dir / "resources").iterdir()
+        if file.name not in snapshot_resources()
+    )
+    context.tracing.stop_chunk()
+
+    # Discarded files are removed in the background.
+    def trace_removed() -> None:
+        assert not (traces_dir / "discarded.trace").exists()
+
+    to_pass(page, trace_removed)
+    for directory in ["screencast", "screenshots", "aria"]:
+
+        def is_empty() -> None:
+            assert list((traces_dir / directory).iterdir()) == []
+
+        to_pass(page, is_empty)
+
+    def only_network_resources() -> None:
+        assert (
+            sorted(file.name for file in (traces_dir / "resources").iterdir())
+            == network_resources
+        )
+
+    to_pass(page, only_network_resources)
+    assert (traces_dir / "discarded.network").exists() is True
+    context.tracing.stop()
 
     browser.close()
 
@@ -622,15 +701,16 @@ def test_TR_015_should_overwrite_existing_file(
     page.goto(server.EMPTY_PAGE)
     page.set_content("<button>Click</button>")
     page.click('"Click"')
-    path = tmp_path / "trace1.zip"
-    context.tracing.stop(path=path)
-    names = list(parse_trace_raw(path).resources)
+    trace_path = tmp_path / "trace1.zip"
+    context.tracing.stop(path=trace_path)
+    names = list(parse_trace_raw(trace_path).resources)
     assert len([n for n in names if n.endswith(".html")]) == 1
 
     context.tracing.start(screenshots=True, snapshots=True, sources=True)
-    context.tracing.stop(path=path)
+    # A relative path resolves against the current directory.
+    context.tracing.stop(path=os.path.relpath(trace_path))
 
-    names = list(parse_trace_raw(path).resources)
+    names = list(parse_trace_raw(trace_path).resources)
     assert len([n for n in names if n.endswith(".html")]) == 0
 
 

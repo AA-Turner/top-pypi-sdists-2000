@@ -61,7 +61,6 @@ class StorageTests(object):
 
     def setUp(self):
         super(StorageTests, self).setUp()
-        self.s = self.huey.storage
         self.s.flush_all()
 
     def test_peek_many(self):
@@ -505,6 +504,7 @@ class TestSqliteStorage(StorageTests, BaseTestCase):
 
     def tearDown(self):
         super(TestSqliteStorage, self).tearDown()
+        self.huey.storage.conn.close()
         if os.path.exists('huey_storage.db'):
             os.unlink('huey_storage.db')
 
@@ -824,3 +824,114 @@ class TestValkeyGlideStorage(StorageTests, BaseTestCase):
 
     def get_huey(self):
         return ValkeyGlideHuey(utc=False)
+
+
+from huey.contrib.hueystore import HueyStoreHuey
+from huey.contrib.hueystore import HueyStoreStorage
+
+def hueystore_running():
+    try:
+        return HueyStoreHuey().storage.conn.ping()
+    except Exception:
+        return False
+
+@unittest.skipIf(not hueystore_running(), 'hueystore server not running')
+class TestHueyStoreStorage(StorageTests, BaseTestCase):
+    supports_ttl = True
+
+    def get_huey(self):
+        return HueyStoreHuey(utc=False)
+
+@unittest.skipIf(not hueystore_running(), 'hueystore server not running')
+class TestHueyStoreStorageAcks(BaseTestCase):
+    def setUp(self):
+        super(TestHueyStoreStorageAcks, self).setUp()
+        self.s.flush_all()
+
+    def get_huey(self):
+        return HueyStoreHuey(utc=False, acks=True)
+
+    def short_lease(self):
+        return HueyStoreStorage(name=self.s.name, acks=True,
+                                lease_timeout=0.05)
+
+    def test_reserve_ack(self):
+        self.s.enqueue(b't1')
+        data, receipt = self.s.reserve()
+        self.assertEqual(data, b't1')
+        self.assertTrue(receipt is not None)
+        self.assertEqual(self.s.queue_size(), 0)
+        self.assertTrue(self.s.ack(receipt))
+        self.assertFalse(self.s.ack(receipt))
+
+    def test_reserve_empty(self):
+        self.s.read_timeout = 0.01
+        self.assertEqual(self.s.reserve(), (None, None))
+
+    def test_acks_off(self):
+        self.s.acks = False
+        self.s.enqueue(b't1')
+        self.assertEqual(self.s.reserve(), (b't1', None))
+
+    @slow_test()
+    def test_expired_lease_dlq(self):
+        s = self.short_lease()
+        s.enqueue(b't1')
+        data, receipt = s.reserve()
+        time.sleep(1.2)  # Sweep runs 1/s.
+        self.assertEqual(self.s.dlq_size(), 1)
+        self.assertTrue(s.ack(receipt))
+        self.assertEqual(self.s.dlq_size(), 0)
+
+    def test_interrupted_task_no_ack(self):
+        @self.huey.task()
+        def fails():
+            raise KeyboardInterrupt
+        fails()
+        task = self.huey.dequeue()
+        self.assertTrue(task.receipt is not None)
+        self.huey.execute(task)
+        self.assertIsNone(task.receipt)
+
+    @slow_test()
+    def test_dlq(self):
+        s = self.short_lease()
+        s.enqueue(b't1')
+        s.enqueue(b't2', 10)
+        s.enqueue(b't3', 10)
+        d1, r1 = s.reserve()
+        d2, r2 = s.reserve()
+        d3, r3 = s.reserve()
+
+        time.sleep(1.2)
+        self.assertEqual(self.s.dlq_size(), 3)
+        items = self.s.dlq_items()
+        self.assertEqual(items, [b't2', b't3', b't1'])
+
+        self.assertEqual(self.s.dlq_requeue(2), 2)
+        self.assertEqual(self.s.queue_size(), 2)
+        d1, r1 = s.reserve()
+        self.assertEqual(d1, b't2')
+        self.assertTrue(self.s.ack(r1))
+        d2, r2 = s.reserve()
+        self.assertEqual(d2, b't3')
+        self.assertTrue(self.s.ack(r2))
+        self.assertFalse(self.s.ack(r2))  # 2nd ack reports False.
+
+        self.assertTrue(self.s.ack(r3))
+        self.assertEqual(self.s.dlq_items(), [])
+        self.assertEqual(self.s.queue_size(), 0)
+
+    @slow_test()
+    def test_touch(self):
+        s = self.short_lease()
+        s.enqueue(b't1')
+        d, r = s.reserve()
+        self.assertTrue(s.touch(r, 60))
+
+        time.sleep(1.2)
+        self.assertEqual(s.dlq_size(), 0)
+        self.assertTrue(s.touch(r))
+        self.assertTrue(s.ack(r))
+
+        self.assertFalse(s.touch(9999))

@@ -677,24 +677,67 @@ class DomainReference:
         )
 
 
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_cloudwatch.ExperimentReference",
+    jsii_struct_bases=[],
+    name_mapping={"experiment_arn": "experimentArn"},
+)
+class ExperimentReference:
+    def __init__(self, *, experiment_arn: builtins.str) -> None:
+        '''A reference to a Experiment resource.
+
+        :param experiment_arn: The Arn of the Experiment resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_cloudwatch as interfaces_cloudwatch
+            
+            experiment_reference = interfaces_cloudwatch.ExperimentReference(
+                experiment_arn="experimentArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__fe3834d40c1f3acdc672bcc7c86164ba34b313bbacf04b896d548c764b1ea879)
+            check_type(argname="argument experiment_arn", value=experiment_arn, expected_type=type_hints["experiment_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "experiment_arn": experiment_arn,
+        }
+
+    @builtins.property
+    def experiment_arn(self) -> builtins.str:
+        '''The Arn of the Experiment resource.'''
+        result = self._values.get("experiment_arn")
+        assert result is not None, "Required property 'experiment_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "ExperimentReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_cloudwatch.IAccessGrantRef")
 class IAccessGrantRef(
     _constructs_77d1e7e8.IConstruct,
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessGrant.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessGrant.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessGrantRef")
     def access_grant_ref(self) -> "AccessGrantReference":
-        '''(experimental) A reference to a AccessGrant resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessGrant resource.'''
         ...
 
 
@@ -702,20 +745,14 @@ class _IAccessGrantRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessGrant.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessGrant.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IAccessGrantRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessGrantRef")
     def access_grant_ref(self) -> "AccessGrantReference":
-        '''(experimental) A reference to a AccessGrant resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessGrant resource.'''
         return typing.cast("AccessGrantReference", jsii.get(self, "accessGrantRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -728,18 +765,12 @@ class IAccessProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessProfile.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessProfileRef")
     def access_profile_ref(self) -> "AccessProfileReference":
-        '''(experimental) A reference to a AccessProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessProfile resource.'''
         ...
 
 
@@ -747,20 +778,14 @@ class _IAccessProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessProfile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IAccessProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessProfileRef")
     def access_profile_ref(self) -> "AccessProfileReference":
-        '''(experimental) A reference to a AccessProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessProfile resource.'''
         return typing.cast("AccessProfileReference", jsii.get(self, "accessProfileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -773,18 +798,12 @@ class IAlarmMuteRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AlarmMuteRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AlarmMuteRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="alarmMuteRuleRef")
     def alarm_mute_rule_ref(self) -> "AlarmMuteRuleReference":
-        '''(experimental) A reference to a AlarmMuteRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AlarmMuteRule resource.'''
         ...
 
 
@@ -792,20 +811,14 @@ class _IAlarmMuteRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AlarmMuteRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AlarmMuteRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IAlarmMuteRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="alarmMuteRuleRef")
     def alarm_mute_rule_ref(self) -> "AlarmMuteRuleReference":
-        '''(experimental) A reference to a AlarmMuteRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AlarmMuteRule resource.'''
         return typing.cast("AlarmMuteRuleReference", jsii.get(self, "alarmMuteRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -818,18 +831,12 @@ class IAlarmRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Alarm.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Alarm.'''
 
     @builtins.property
     @jsii.member(jsii_name="alarmRef")
     def alarm_ref(self) -> "AlarmReference":
-        '''(experimental) A reference to a Alarm resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Alarm resource.'''
         ...
 
 
@@ -837,20 +844,14 @@ class _IAlarmRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Alarm.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Alarm.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IAlarmRef"
 
     @builtins.property
     @jsii.member(jsii_name="alarmRef")
     def alarm_ref(self) -> "AlarmReference":
-        '''(experimental) A reference to a Alarm resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Alarm resource.'''
         return typing.cast("AlarmReference", jsii.get(self, "alarmRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -863,18 +864,12 @@ class IAlertRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Alert.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Alert.'''
 
     @builtins.property
     @jsii.member(jsii_name="alertRef")
     def alert_ref(self) -> "AlertReference":
-        '''(experimental) A reference to a Alert resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Alert resource.'''
         ...
 
 
@@ -882,20 +877,14 @@ class _IAlertRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Alert.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Alert.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IAlertRef"
 
     @builtins.property
     @jsii.member(jsii_name="alertRef")
     def alert_ref(self) -> "AlertReference":
-        '''(experimental) A reference to a Alert resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Alert resource.'''
         return typing.cast("AlertReference", jsii.get(self, "alertRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -908,18 +897,12 @@ class IAnomalyDetectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnomalyDetector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnomalyDetector.'''
 
     @builtins.property
     @jsii.member(jsii_name="anomalyDetectorRef")
     def anomaly_detector_ref(self) -> "AnomalyDetectorReference":
-        '''(experimental) A reference to a AnomalyDetector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnomalyDetector resource.'''
         ...
 
 
@@ -927,20 +910,14 @@ class _IAnomalyDetectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AnomalyDetector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AnomalyDetector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IAnomalyDetectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="anomalyDetectorRef")
     def anomaly_detector_ref(self) -> "AnomalyDetectorReference":
-        '''(experimental) A reference to a AnomalyDetector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AnomalyDetector resource.'''
         return typing.cast("AnomalyDetectorReference", jsii.get(self, "anomalyDetectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -953,18 +930,12 @@ class ICompositeAlarmRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CompositeAlarm.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CompositeAlarm.'''
 
     @builtins.property
     @jsii.member(jsii_name="compositeAlarmRef")
     def composite_alarm_ref(self) -> "CompositeAlarmReference":
-        '''(experimental) A reference to a CompositeAlarm resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CompositeAlarm resource.'''
         ...
 
 
@@ -972,20 +943,14 @@ class _ICompositeAlarmRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CompositeAlarm.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CompositeAlarm.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.ICompositeAlarmRef"
 
     @builtins.property
     @jsii.member(jsii_name="compositeAlarmRef")
     def composite_alarm_ref(self) -> "CompositeAlarmReference":
-        '''(experimental) A reference to a CompositeAlarm resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CompositeAlarm resource.'''
         return typing.cast("CompositeAlarmReference", jsii.get(self, "compositeAlarmRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -998,18 +963,12 @@ class IDashboardRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dashboard.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dashboard.'''
 
     @builtins.property
     @jsii.member(jsii_name="dashboardRef")
     def dashboard_ref(self) -> "DashboardReference":
-        '''(experimental) A reference to a Dashboard resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dashboard resource.'''
         ...
 
 
@@ -1017,20 +976,14 @@ class _IDashboardRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dashboard.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dashboard.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IDashboardRef"
 
     @builtins.property
     @jsii.member(jsii_name="dashboardRef")
     def dashboard_ref(self) -> "DashboardReference":
-        '''(experimental) A reference to a Dashboard resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dashboard resource.'''
         return typing.cast("DashboardReference", jsii.get(self, "dashboardRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1045,20 +998,14 @@ class IDomainAccessGrantForOrganizationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DomainAccessGrantForOrganization.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DomainAccessGrantForOrganization.'''
 
     @builtins.property
     @jsii.member(jsii_name="domainAccessGrantForOrganizationRef")
     def domain_access_grant_for_organization_ref(
         self,
     ) -> "DomainAccessGrantForOrganizationReference":
-        '''(experimental) A reference to a DomainAccessGrantForOrganization resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DomainAccessGrantForOrganization resource.'''
         ...
 
 
@@ -1066,10 +1013,7 @@ class _IDomainAccessGrantForOrganizationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DomainAccessGrantForOrganization.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DomainAccessGrantForOrganization.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IDomainAccessGrantForOrganizationRef"
 
@@ -1078,10 +1022,7 @@ class _IDomainAccessGrantForOrganizationRefProxy(
     def domain_access_grant_for_organization_ref(
         self,
     ) -> "DomainAccessGrantForOrganizationReference":
-        '''(experimental) A reference to a DomainAccessGrantForOrganization resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DomainAccessGrantForOrganization resource.'''
         return typing.cast("DomainAccessGrantForOrganizationReference", jsii.get(self, "domainAccessGrantForOrganizationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1096,18 +1037,12 @@ class IDomainForOrganizationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DomainForOrganization.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DomainForOrganization.'''
 
     @builtins.property
     @jsii.member(jsii_name="domainForOrganizationRef")
     def domain_for_organization_ref(self) -> "DomainForOrganizationReference":
-        '''(experimental) A reference to a DomainForOrganization resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DomainForOrganization resource.'''
         ...
 
 
@@ -1115,20 +1050,14 @@ class _IDomainForOrganizationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DomainForOrganization.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DomainForOrganization.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IDomainForOrganizationRef"
 
     @builtins.property
     @jsii.member(jsii_name="domainForOrganizationRef")
     def domain_for_organization_ref(self) -> "DomainForOrganizationReference":
-        '''(experimental) A reference to a DomainForOrganization resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DomainForOrganization resource.'''
         return typing.cast("DomainForOrganizationReference", jsii.get(self, "domainForOrganizationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1141,18 +1070,12 @@ class IDomainRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Domain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Domain.'''
 
     @builtins.property
     @jsii.member(jsii_name="domainRef")
     def domain_ref(self) -> "DomainReference":
-        '''(experimental) A reference to a Domain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Domain resource.'''
         ...
 
 
@@ -1160,24 +1083,51 @@ class _IDomainRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Domain.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Domain.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IDomainRef"
 
     @builtins.property
     @jsii.member(jsii_name="domainRef")
     def domain_ref(self) -> "DomainReference":
-        '''(experimental) A reference to a Domain resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Domain resource.'''
         return typing.cast("DomainReference", jsii.get(self, "domainRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, IDomainRef).__jsii_proxy_class__ = lambda : _IDomainRefProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_cloudwatch.IExperimentRef")
+class IExperimentRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a Experiment.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="experimentRef")
+    def experiment_ref(self) -> "ExperimentReference":
+        '''A reference to a Experiment resource.'''
+        ...
+
+
+class _IExperimentRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a Experiment.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IExperimentRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="experimentRef")
+    def experiment_ref(self) -> "ExperimentReference":
+        '''A reference to a Experiment resource.'''
+        return typing.cast("ExperimentReference", jsii.get(self, "experimentRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IExperimentRef).__jsii_proxy_class__ = lambda : _IExperimentRefProxy
 
 
 @jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_cloudwatch.IInsightRuleRef")
@@ -1186,18 +1136,12 @@ class IInsightRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InsightRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InsightRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="insightRuleRef")
     def insight_rule_ref(self) -> "InsightRuleReference":
-        '''(experimental) A reference to a InsightRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InsightRule resource.'''
         ...
 
 
@@ -1205,20 +1149,14 @@ class _IInsightRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InsightRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InsightRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IInsightRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="insightRuleRef")
     def insight_rule_ref(self) -> "InsightRuleReference":
-        '''(experimental) A reference to a InsightRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InsightRule resource.'''
         return typing.cast("InsightRuleReference", jsii.get(self, "insightRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1231,18 +1169,12 @@ class IIntegrationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Integration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Integration.'''
 
     @builtins.property
     @jsii.member(jsii_name="integrationRef")
     def integration_ref(self) -> "IntegrationReference":
-        '''(experimental) A reference to a Integration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Integration resource.'''
         ...
 
 
@@ -1250,20 +1182,14 @@ class _IIntegrationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Integration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Integration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IIntegrationRef"
 
     @builtins.property
     @jsii.member(jsii_name="integrationRef")
     def integration_ref(self) -> "IntegrationReference":
-        '''(experimental) A reference to a Integration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Integration resource.'''
         return typing.cast("IntegrationReference", jsii.get(self, "integrationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1276,18 +1202,12 @@ class ILogAlarmRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LogAlarm.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LogAlarm.'''
 
     @builtins.property
     @jsii.member(jsii_name="logAlarmRef")
     def log_alarm_ref(self) -> "LogAlarmReference":
-        '''(experimental) A reference to a LogAlarm resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LogAlarm resource.'''
         ...
 
 
@@ -1295,20 +1215,14 @@ class _ILogAlarmRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a LogAlarm.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a LogAlarm.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.ILogAlarmRef"
 
     @builtins.property
     @jsii.member(jsii_name="logAlarmRef")
     def log_alarm_ref(self) -> "LogAlarmReference":
-        '''(experimental) A reference to a LogAlarm resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a LogAlarm resource.'''
         return typing.cast("LogAlarmReference", jsii.get(self, "logAlarmRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1323,18 +1237,12 @@ class IMetricDataQueryDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MetricDataQueryDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MetricDataQueryDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="metricDataQueryDefinitionRef")
     def metric_data_query_definition_ref(self) -> "MetricDataQueryDefinitionReference":
-        '''(experimental) A reference to a MetricDataQueryDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MetricDataQueryDefinition resource.'''
         ...
 
 
@@ -1342,20 +1250,14 @@ class _IMetricDataQueryDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MetricDataQueryDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MetricDataQueryDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IMetricDataQueryDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="metricDataQueryDefinitionRef")
     def metric_data_query_definition_ref(self) -> "MetricDataQueryDefinitionReference":
-        '''(experimental) A reference to a MetricDataQueryDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MetricDataQueryDefinition resource.'''
         return typing.cast("MetricDataQueryDefinitionReference", jsii.get(self, "metricDataQueryDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1368,18 +1270,12 @@ class IMetricStreamRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MetricStream.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MetricStream.'''
 
     @builtins.property
     @jsii.member(jsii_name="metricStreamRef")
     def metric_stream_ref(self) -> "MetricStreamReference":
-        '''(experimental) A reference to a MetricStream resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MetricStream resource.'''
         ...
 
 
@@ -1387,20 +1283,14 @@ class _IMetricStreamRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MetricStream.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MetricStream.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IMetricStreamRef"
 
     @builtins.property
     @jsii.member(jsii_name="metricStreamRef")
     def metric_stream_ref(self) -> "MetricStreamReference":
-        '''(experimental) A reference to a MetricStream resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MetricStream resource.'''
         return typing.cast("MetricStreamReference", jsii.get(self, "metricStreamRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1413,18 +1303,12 @@ class IOTelEnrichmentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OTelEnrichment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OTelEnrichment.'''
 
     @builtins.property
     @jsii.member(jsii_name="oTelEnrichmentRef")
     def o_tel_enrichment_ref(self) -> "OTelEnrichmentReference":
-        '''(experimental) A reference to a OTelEnrichment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OTelEnrichment resource.'''
         ...
 
 
@@ -1432,20 +1316,14 @@ class _IOTelEnrichmentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OTelEnrichment.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OTelEnrichment.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IOTelEnrichmentRef"
 
     @builtins.property
     @jsii.member(jsii_name="oTelEnrichmentRef")
     def o_tel_enrichment_ref(self) -> "OTelEnrichmentReference":
-        '''(experimental) A reference to a OTelEnrichment resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OTelEnrichment resource.'''
         return typing.cast("OTelEnrichmentReference", jsii.get(self, "oTelEnrichmentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1458,18 +1336,12 @@ class IOmniDashboardRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OmniDashboard.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OmniDashboard.'''
 
     @builtins.property
     @jsii.member(jsii_name="omniDashboardRef")
     def omni_dashboard_ref(self) -> "OmniDashboardReference":
-        '''(experimental) A reference to a OmniDashboard resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OmniDashboard resource.'''
         ...
 
 
@@ -1477,20 +1349,14 @@ class _IOmniDashboardRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a OmniDashboard.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a OmniDashboard.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IOmniDashboardRef"
 
     @builtins.property
     @jsii.member(jsii_name="omniDashboardRef")
     def omni_dashboard_ref(self) -> "OmniDashboardReference":
-        '''(experimental) A reference to a OmniDashboard resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a OmniDashboard resource.'''
         return typing.cast("OmniDashboardReference", jsii.get(self, "omniDashboardRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1505,20 +1371,14 @@ class IResourceMetricsConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceMetricsConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceMetricsConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourceMetricsConfigurationRef")
     def resource_metrics_configuration_ref(
         self,
     ) -> "ResourceMetricsConfigurationReference":
-        '''(experimental) A reference to a ResourceMetricsConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceMetricsConfiguration resource.'''
         ...
 
 
@@ -1526,10 +1386,7 @@ class _IResourceMetricsConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceMetricsConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceMetricsConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IResourceMetricsConfigurationRef"
 
@@ -1538,10 +1395,7 @@ class _IResourceMetricsConfigurationRefProxy(
     def resource_metrics_configuration_ref(
         self,
     ) -> "ResourceMetricsConfigurationReference":
-        '''(experimental) A reference to a ResourceMetricsConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceMetricsConfiguration resource.'''
         return typing.cast("ResourceMetricsConfigurationReference", jsii.get(self, "resourceMetricsConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1554,18 +1408,12 @@ class ISpaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Space.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Space.'''
 
     @builtins.property
     @jsii.member(jsii_name="spaceRef")
     def space_ref(self) -> "SpaceReference":
-        '''(experimental) A reference to a Space resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Space resource.'''
         ...
 
 
@@ -1573,20 +1421,14 @@ class _ISpaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Space.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Space.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.ISpaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="spaceRef")
     def space_ref(self) -> "SpaceReference":
-        '''(experimental) A reference to a Space resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Space resource.'''
         return typing.cast("SpaceReference", jsii.get(self, "spaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1599,18 +1441,12 @@ class IViewRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a View.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a View.'''
 
     @builtins.property
     @jsii.member(jsii_name="viewRef")
     def view_ref(self) -> "ViewReference":
-        '''(experimental) A reference to a View resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a View resource.'''
         ...
 
 
@@ -1618,20 +1454,14 @@ class _IViewRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a View.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a View.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudwatch.IViewRef"
 
     @builtins.property
     @jsii.member(jsii_name="viewRef")
     def view_ref(self) -> "ViewReference":
-        '''(experimental) A reference to a View resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a View resource.'''
         return typing.cast("ViewReference", jsii.get(self, "viewRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -2218,6 +2048,7 @@ __all__ = [
     "DomainAccessGrantForOrganizationReference",
     "DomainForOrganizationReference",
     "DomainReference",
+    "ExperimentReference",
     "IAccessGrantRef",
     "IAccessProfileRef",
     "IAlarmMuteRuleRef",
@@ -2229,6 +2060,7 @@ __all__ = [
     "IDomainAccessGrantForOrganizationRef",
     "IDomainForOrganizationRef",
     "IDomainRef",
+    "IExperimentRef",
     "IInsightRuleRef",
     "IIntegrationRef",
     "ILogAlarmRef",
@@ -2336,6 +2168,13 @@ def _typecheckingstub__c04c0929436cc503237c8d05d4bedb07bdcd958c1e0510fcc0a89b97a
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__fe3834d40c1f3acdc672bcc7c86164ba34b313bbacf04b896d548c764b1ea879(
+    *,
+    experiment_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__5c9eaae14b7b5fd4caa9ee9685f1e4ff2ed87f7d35cc2260e8e46c3852afb6be(
     *,
     insight_rule_arn: builtins.str,
@@ -2411,5 +2250,5 @@ def _typecheckingstub__05ebab8b587ee4cf5b5a00c1b85685b2fcfa1e308f34bc1df1b2dece2
     """Type checking stubs"""
     pass
 
-for cls in [IAccessGrantRef, IAccessProfileRef, IAlarmMuteRuleRef, IAlarmRef, IAlertRef, IAnomalyDetectorRef, ICompositeAlarmRef, IDashboardRef, IDomainAccessGrantForOrganizationRef, IDomainForOrganizationRef, IDomainRef, IInsightRuleRef, IIntegrationRef, ILogAlarmRef, IMetricDataQueryDefinitionRef, IMetricStreamRef, IOTelEnrichmentRef, IOmniDashboardRef, IResourceMetricsConfigurationRef, ISpaceRef, IViewRef]:
+for cls in [IAccessGrantRef, IAccessProfileRef, IAlarmMuteRuleRef, IAlarmRef, IAlertRef, IAnomalyDetectorRef, ICompositeAlarmRef, IDashboardRef, IDomainAccessGrantForOrganizationRef, IDomainForOrganizationRef, IDomainRef, IExperimentRef, IInsightRuleRef, IIntegrationRef, ILogAlarmRef, IMetricDataQueryDefinitionRef, IMetricStreamRef, IOTelEnrichmentRef, IOmniDashboardRef, IResourceMetricsConfigurationRef, ISpaceRef, IViewRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

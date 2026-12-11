@@ -7016,59 +7016,6 @@ class CfnChannel(
             )
 
     @jsii.data_type(
-        jsii_type="aws-cdk-lib.aws_medialive.CfnChannel.CmafIngestFrameCaptureOutputSettingsProperty",
-        jsii_struct_bases=[],
-        name_mapping={"name_modifier": "nameModifier"},
-    )
-    class CmafIngestFrameCaptureOutputSettingsProperty:
-        def __init__(
-            self,
-            *,
-            name_modifier: typing.Optional[builtins.str] = None,
-        ) -> None:
-            '''
-            :param name_modifier: 
-
-            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-channel-cmafingestframecaptureoutputsettings.html
-            :exampleMetadata: fixture=_generated
-
-            Example::
-
-                # The code below shows an example of how to instantiate this type.
-                # The values are placeholders you should change.
-                from aws_cdk import aws_medialive as medialive
-                
-                cmaf_ingest_frame_capture_output_settings_property = medialive.CfnChannel.CmafIngestFrameCaptureOutputSettingsProperty(
-                    name_modifier="nameModifier"
-                )
-            '''
-            if __debug__:
-                type_hints = cached_type_hints(_typecheckingstub__2ffb796356c07ca1d6575215f69aae2f88b52abbc2350f4fc50507ea2dcce9c1)
-                check_type(argname="argument name_modifier", value=name_modifier, expected_type=type_hints["name_modifier"])
-            self._values: typing.Dict[builtins.str, typing.Any] = {}
-            if name_modifier is not None:
-                self._values["name_modifier"] = name_modifier
-
-        @builtins.property
-        def name_modifier(self) -> typing.Optional[builtins.str]:
-            '''
-            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-channel-cmafingestframecaptureoutputsettings.html#cfn-medialive-channel-cmafingestframecaptureoutputsettings-namemodifier
-            '''
-            result = self._values.get("name_modifier")
-            return typing.cast(typing.Optional[builtins.str], result)
-
-        def __eq__(self, rhs: typing.Any) -> builtins.bool:
-            return isinstance(rhs, self.__class__) and rhs._values == self._values
-
-        def __ne__(self, rhs: typing.Any) -> builtins.bool:
-            return not (rhs == self)
-
-        def __repr__(self) -> str:
-            return "CmafIngestFrameCaptureOutputSettingsProperty(%s)" % ", ".join(
-                k + "=" + repr(v) for k, v in self._values.items()
-            )
-
-    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_medialive.CfnChannel.CmafIngestGroupSettingsProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -7585,6 +7532,59 @@ class CfnChannel(
 
         def __repr__(self) -> str:
             return "CmafIngestMediaPackageV2AbWatermarkerIrdetoSettingsProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_medialive.CfnChannel.CmafIngestOutputSettingsProperty",
+        jsii_struct_bases=[],
+        name_mapping={"name_modifier": "nameModifier"},
+    )
+    class CmafIngestOutputSettingsProperty:
+        def __init__(
+            self,
+            *,
+            name_modifier: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''
+            :param name_modifier: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-channel-cmafingestoutputsettings.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_medialive as medialive
+                
+                cmaf_ingest_output_settings_property = medialive.CfnChannel.CmafIngestOutputSettingsProperty(
+                    name_modifier="nameModifier"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__6876fb9c63945be0983729df7880b4775c3a167e3cdfb8a192a9f461fe10138e)
+                check_type(argname="argument name_modifier", value=name_modifier, expected_type=type_hints["name_modifier"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if name_modifier is not None:
+                self._values["name_modifier"] = name_modifier
+
+        @builtins.property
+        def name_modifier(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-channel-cmafingestoutputsettings.html#cfn-medialive-channel-cmafingestoutputsettings-namemodifier
+            '''
+            result = self._values.get("name_modifier")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CmafIngestOutputSettingsProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -18558,6 +18558,7 @@ class CfnChannel(
                             language_code="languageCode",
                             language_description="languageDescription"
                         )],
+                        caption_language_setting="captionLanguageSetting",
                         id3_behavior="id3Behavior",
                         klv_behavior="klvBehavior",
                         nielsen_id3_behavior="nielsenId3Behavior",
@@ -18940,6 +18941,7 @@ class CfnChannel(
         name_mapping={
             "additional_destinations": "additionalDestinations",
             "caption_language_mappings": "captionLanguageMappings",
+            "caption_language_setting": "captionLanguageSetting",
             "id3_behavior": "id3Behavior",
             "klv_behavior": "klvBehavior",
             "nielsen_id3_behavior": "nielsenId3Behavior",
@@ -18958,6 +18960,7 @@ class CfnChannel(
             *,
             additional_destinations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnChannel.AdditionalDestinationsProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             caption_language_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnChannel.CaptionLanguageMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            caption_language_setting: typing.Optional[builtins.str] = None,
             id3_behavior: typing.Optional[builtins.str] = None,
             klv_behavior: typing.Optional[builtins.str] = None,
             nielsen_id3_behavior: typing.Optional[builtins.str] = None,
@@ -18972,6 +18975,7 @@ class CfnChannel(
             '''
             :param additional_destinations: 
             :param caption_language_mappings: 
+            :param caption_language_setting: 
             :param id3_behavior: 
             :param klv_behavior: 
             :param nielsen_id3_behavior: 
@@ -19003,6 +19007,7 @@ class CfnChannel(
                         language_code="languageCode",
                         language_description="languageDescription"
                     )],
+                    caption_language_setting="captionLanguageSetting",
                     id3_behavior="id3Behavior",
                     klv_behavior="klvBehavior",
                     nielsen_id3_behavior="nielsenId3Behavior",
@@ -19038,6 +19043,7 @@ class CfnChannel(
                 type_hints = cached_type_hints(_typecheckingstub__8189ecb41c1c07836a410e8f437062328cb6483c38d02ea4abcb3be57ed148e4)
                 check_type(argname="argument additional_destinations", value=additional_destinations, expected_type=type_hints["additional_destinations"])
                 check_type(argname="argument caption_language_mappings", value=caption_language_mappings, expected_type=type_hints["caption_language_mappings"])
+                check_type(argname="argument caption_language_setting", value=caption_language_setting, expected_type=type_hints["caption_language_setting"])
                 check_type(argname="argument id3_behavior", value=id3_behavior, expected_type=type_hints["id3_behavior"])
                 check_type(argname="argument klv_behavior", value=klv_behavior, expected_type=type_hints["klv_behavior"])
                 check_type(argname="argument nielsen_id3_behavior", value=nielsen_id3_behavior, expected_type=type_hints["nielsen_id3_behavior"])
@@ -19053,6 +19059,8 @@ class CfnChannel(
                 self._values["additional_destinations"] = additional_destinations
             if caption_language_mappings is not None:
                 self._values["caption_language_mappings"] = caption_language_mappings
+            if caption_language_setting is not None:
+                self._values["caption_language_setting"] = caption_language_setting
             if id3_behavior is not None:
                 self._values["id3_behavior"] = id3_behavior
             if klv_behavior is not None:
@@ -19093,6 +19101,14 @@ class CfnChannel(
             '''
             result = self._values.get("caption_language_mappings")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnChannel.CaptionLanguageMappingProperty"]]]], result)
+
+        @builtins.property
+        def caption_language_setting(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-channel-mediapackagev2groupsettings.html#cfn-medialive-channel-mediapackagev2groupsettings-captionlanguagesetting
+            '''
+            result = self._values.get("caption_language_setting")
+            return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
         def id3_behavior(self) -> typing.Optional[builtins.str]:
@@ -22160,6 +22176,7 @@ class CfnChannel(
                                 language_code="languageCode",
                                 language_description="languageDescription"
                             )],
+                            caption_language_setting="captionLanguageSetting",
                             id3_behavior="id3Behavior",
                             klv_behavior="klvBehavior",
                             nielsen_id3_behavior="nielsenId3Behavior",
@@ -22672,7 +22689,7 @@ class CfnChannel(
                             extension="extension",
                             name_modifier="nameModifier"
                         ),
-                        cmaf_ingest_output_settings=medialive.CfnChannel.CmafIngestFrameCaptureOutputSettingsProperty(
+                        cmaf_ingest_output_settings=medialive.CfnChannel.CmafIngestOutputSettingsProperty(
                             name_modifier="nameModifier"
                         ),
                         frame_capture_output_settings=medialive.CfnChannel.FrameCaptureOutputSettingsProperty(
@@ -23091,7 +23108,7 @@ class CfnChannel(
             self,
             *,
             archive_output_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnChannel.ArchiveOutputSettingsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
-            cmaf_ingest_output_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnChannel.CmafIngestFrameCaptureOutputSettingsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            cmaf_ingest_output_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnChannel.CmafIngestOutputSettingsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             frame_capture_output_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnChannel.FrameCaptureOutputSettingsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             hls_output_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnChannel.HlsOutputSettingsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             media_connect_router_output_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnChannel.MediaConnectRouterOutputSettingsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -23196,7 +23213,7 @@ class CfnChannel(
                         extension="extension",
                         name_modifier="nameModifier"
                     ),
-                    cmaf_ingest_output_settings=medialive.CfnChannel.CmafIngestFrameCaptureOutputSettingsProperty(
+                    cmaf_ingest_output_settings=medialive.CfnChannel.CmafIngestOutputSettingsProperty(
                         name_modifier="nameModifier"
                     ),
                     frame_capture_output_settings=medialive.CfnChannel.FrameCaptureOutputSettingsProperty(
@@ -23563,12 +23580,12 @@ class CfnChannel(
         @builtins.property
         def cmaf_ingest_output_settings(
             self,
-        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnChannel.CmafIngestFrameCaptureOutputSettingsProperty"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnChannel.CmafIngestOutputSettingsProperty"]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-channel-outputsettings.html#cfn-medialive-channel-outputsettings-cmafingestoutputsettings
             '''
             result = self._values.get("cmaf_ingest_output_settings")
-            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnChannel.CmafIngestFrameCaptureOutputSettingsProperty"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnChannel.CmafIngestOutputSettingsProperty"]], result)
 
         @builtins.property
         def frame_capture_output_settings(
@@ -36336,16 +36353,16 @@ class CfnMultiplexprogram(
         def __init__(
             self,
             *,
-            audio_pids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
-            dvb_sub_pids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            audio_pids: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
+            dvb_sub_pids: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             dvb_teletext_pid: typing.Optional[jsii.Number] = None,
             etv_platform_pid: typing.Optional[jsii.Number] = None,
             etv_signal_pid: typing.Optional[jsii.Number] = None,
-            klv_data_pids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            klv_data_pids: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             pcr_pid: typing.Optional[jsii.Number] = None,
             pmt_pid: typing.Optional[jsii.Number] = None,
             private_metadata_pid: typing.Optional[jsii.Number] = None,
-            scte27_pids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            scte27_pids: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             scte35_pid: typing.Optional[jsii.Number] = None,
             timed_metadata_pid: typing.Optional[jsii.Number] = None,
             video_pid: typing.Optional[jsii.Number] = None,
@@ -36437,22 +36454,22 @@ class CfnMultiplexprogram(
         @builtins.property
         def audio_pids(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-multiplexprogram-multiplexprogrampacketidentifiersmap.html#cfn-medialive-multiplexprogram-multiplexprogrampacketidentifiersmap-audiopids
             '''
             result = self._values.get("audio_pids")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def dvb_sub_pids(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-multiplexprogram-multiplexprogrampacketidentifiersmap.html#cfn-medialive-multiplexprogram-multiplexprogrampacketidentifiersmap-dvbsubpids
             '''
             result = self._values.get("dvb_sub_pids")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def dvb_teletext_pid(self) -> typing.Optional[jsii.Number]:
@@ -36481,12 +36498,12 @@ class CfnMultiplexprogram(
         @builtins.property
         def klv_data_pids(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-multiplexprogram-multiplexprogrampacketidentifiersmap.html#cfn-medialive-multiplexprogram-multiplexprogrampacketidentifiersmap-klvdatapids
             '''
             result = self._values.get("klv_data_pids")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def pcr_pid(self) -> typing.Optional[jsii.Number]:
@@ -36515,12 +36532,12 @@ class CfnMultiplexprogram(
         @builtins.property
         def scte27_pids(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-multiplexprogram-multiplexprogrampacketidentifiersmap.html#cfn-medialive-multiplexprogram-multiplexprogrampacketidentifiersmap-scte27pids
             '''
             result = self._values.get("scte27_pids")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def scte35_pid(self) -> typing.Optional[jsii.Number]:
@@ -40346,13 +40363,6 @@ def _typecheckingstub__a833a02632a589afb5026143cbf8803b2228e0f422ab4c5a2dbf59314
     """Type checking stubs"""
     pass
 
-def _typecheckingstub__2ffb796356c07ca1d6575215f69aae2f88b52abbc2350f4fc50507ea2dcce9c1(
-    *,
-    name_modifier: typing.Optional[builtins.str] = None,
-) -> None:
-    """Type checking stubs"""
-    pass
-
 def _typecheckingstub__6fe9142b6885e8776c3e51af0733250a73fcd8e45bb4ec5f866206680352c7eb(
     *,
     additional_destinations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnChannel.AdditionalDestinationsProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -40387,6 +40397,13 @@ def _typecheckingstub__579ed7fd3826de04807e028b5a1d1d333dc380262880b7d997a9aa302
     poly_period: typing.Optional[jsii.Number] = None,
     profile: typing.Optional[builtins.str] = None,
     watermark_id_length: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6876fb9c63945be0983729df7880b4775c3a167e3cdfb8a192a9f461fe10138e(
+    *,
+    name_modifier: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -41254,6 +41271,7 @@ def _typecheckingstub__8189ecb41c1c07836a410e8f437062328cb6483c38d02ea4abcb3be57
     *,
     additional_destinations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnChannel.AdditionalDestinationsProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     caption_language_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnChannel.CaptionLanguageMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    caption_language_setting: typing.Optional[builtins.str] = None,
     id3_behavior: typing.Optional[builtins.str] = None,
     klv_behavior: typing.Optional[builtins.str] = None,
     nielsen_id3_behavior: typing.Optional[builtins.str] = None,
@@ -41546,7 +41564,7 @@ def _typecheckingstub__a33aaebc955d92537d615c92d210337ac828a0647a81c8d2761ba79e3
 def _typecheckingstub__f51710b013df89803afb3f2517730a72a64c710d2e8f52fa7b934290b9b4fd24(
     *,
     archive_output_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnChannel.ArchiveOutputSettingsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
-    cmaf_ingest_output_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnChannel.CmafIngestFrameCaptureOutputSettingsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    cmaf_ingest_output_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnChannel.CmafIngestOutputSettingsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     frame_capture_output_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnChannel.FrameCaptureOutputSettingsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     hls_output_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnChannel.HlsOutputSettingsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     media_connect_router_output_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnChannel.MediaConnectRouterOutputSettingsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -43185,16 +43203,16 @@ def _typecheckingstub__494cf8db89ceebb7c04e5a7903b723f6c172d029740810db9999f7e33
 
 def _typecheckingstub__1444ea33b07320ffcd0e7d87d5d7f9d473808b2bfd35a789a0ec3a335fd69557(
     *,
-    audio_pids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
-    dvb_sub_pids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    audio_pids: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
+    dvb_sub_pids: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     dvb_teletext_pid: typing.Optional[jsii.Number] = None,
     etv_platform_pid: typing.Optional[jsii.Number] = None,
     etv_signal_pid: typing.Optional[jsii.Number] = None,
-    klv_data_pids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    klv_data_pids: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     pcr_pid: typing.Optional[jsii.Number] = None,
     pmt_pid: typing.Optional[jsii.Number] = None,
     private_metadata_pid: typing.Optional[jsii.Number] = None,
-    scte27_pids: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    scte27_pids: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     scte35_pid: typing.Optional[jsii.Number] = None,
     timed_metadata_pid: typing.Optional[jsii.Number] = None,
     video_pid: typing.Optional[jsii.Number] = None,

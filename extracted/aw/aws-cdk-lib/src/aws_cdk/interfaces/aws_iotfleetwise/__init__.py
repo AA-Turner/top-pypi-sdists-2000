@@ -237,18 +237,12 @@ class ICampaignRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Campaign.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Campaign.'''
 
     @builtins.property
     @jsii.member(jsii_name="campaignRef")
     def campaign_ref(self) -> "CampaignReference":
-        '''(experimental) A reference to a Campaign resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Campaign resource.'''
         ...
 
 
@@ -256,20 +250,14 @@ class _ICampaignRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Campaign.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Campaign.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotfleetwise.ICampaignRef"
 
     @builtins.property
     @jsii.member(jsii_name="campaignRef")
     def campaign_ref(self) -> "CampaignReference":
-        '''(experimental) A reference to a Campaign resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Campaign resource.'''
         return typing.cast("CampaignReference", jsii.get(self, "campaignRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -284,18 +272,12 @@ class IDecoderManifestRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DecoderManifest.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DecoderManifest.'''
 
     @builtins.property
     @jsii.member(jsii_name="decoderManifestRef")
     def decoder_manifest_ref(self) -> "DecoderManifestReference":
-        '''(experimental) A reference to a DecoderManifest resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DecoderManifest resource.'''
         ...
 
 
@@ -303,20 +285,14 @@ class _IDecoderManifestRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DecoderManifest.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DecoderManifest.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotfleetwise.IDecoderManifestRef"
 
     @builtins.property
     @jsii.member(jsii_name="decoderManifestRef")
     def decoder_manifest_ref(self) -> "DecoderManifestReference":
-        '''(experimental) A reference to a DecoderManifest resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DecoderManifest resource.'''
         return typing.cast("DecoderManifestReference", jsii.get(self, "decoderManifestRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -329,18 +305,12 @@ class IFleetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Fleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Fleet.'''
 
     @builtins.property
     @jsii.member(jsii_name="fleetRef")
     def fleet_ref(self) -> "FleetReference":
-        '''(experimental) A reference to a Fleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Fleet resource.'''
         ...
 
 
@@ -348,20 +318,14 @@ class _IFleetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Fleet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Fleet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotfleetwise.IFleetRef"
 
     @builtins.property
     @jsii.member(jsii_name="fleetRef")
     def fleet_ref(self) -> "FleetReference":
-        '''(experimental) A reference to a Fleet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Fleet resource.'''
         return typing.cast("FleetReference", jsii.get(self, "fleetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -374,18 +338,12 @@ class IModelManifestRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelManifest.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelManifest.'''
 
     @builtins.property
     @jsii.member(jsii_name="modelManifestRef")
     def model_manifest_ref(self) -> "ModelManifestReference":
-        '''(experimental) A reference to a ModelManifest resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelManifest resource.'''
         ...
 
 
@@ -393,20 +351,14 @@ class _IModelManifestRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ModelManifest.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ModelManifest.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotfleetwise.IModelManifestRef"
 
     @builtins.property
     @jsii.member(jsii_name="modelManifestRef")
     def model_manifest_ref(self) -> "ModelManifestReference":
-        '''(experimental) A reference to a ModelManifest resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ModelManifest resource.'''
         return typing.cast("ModelManifestReference", jsii.get(self, "modelManifestRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -419,18 +371,12 @@ class ISignalCatalogRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SignalCatalog.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SignalCatalog.'''
 
     @builtins.property
     @jsii.member(jsii_name="signalCatalogRef")
     def signal_catalog_ref(self) -> "SignalCatalogReference":
-        '''(experimental) A reference to a SignalCatalog resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SignalCatalog resource.'''
         ...
 
 
@@ -438,20 +384,14 @@ class _ISignalCatalogRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SignalCatalog.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SignalCatalog.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotfleetwise.ISignalCatalogRef"
 
     @builtins.property
     @jsii.member(jsii_name="signalCatalogRef")
     def signal_catalog_ref(self) -> "SignalCatalogReference":
-        '''(experimental) A reference to a SignalCatalog resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SignalCatalog resource.'''
         return typing.cast("SignalCatalogReference", jsii.get(self, "signalCatalogRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -464,18 +404,12 @@ class IStateTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StateTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StateTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="stateTemplateRef")
     def state_template_ref(self) -> "StateTemplateReference":
-        '''(experimental) A reference to a StateTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StateTemplate resource.'''
         ...
 
 
@@ -483,20 +417,14 @@ class _IStateTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StateTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StateTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotfleetwise.IStateTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="stateTemplateRef")
     def state_template_ref(self) -> "StateTemplateReference":
-        '''(experimental) A reference to a StateTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StateTemplate resource.'''
         return typing.cast("StateTemplateReference", jsii.get(self, "stateTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -509,18 +437,12 @@ class IVehicleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Vehicle.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Vehicle.'''
 
     @builtins.property
     @jsii.member(jsii_name="vehicleRef")
     def vehicle_ref(self) -> "VehicleReference":
-        '''(experimental) A reference to a Vehicle resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Vehicle resource.'''
         ...
 
 
@@ -528,20 +450,14 @@ class _IVehicleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Vehicle.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Vehicle.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_iotfleetwise.IVehicleRef"
 
     @builtins.property
     @jsii.member(jsii_name="vehicleRef")
     def vehicle_ref(self) -> "VehicleReference":
-        '''(experimental) A reference to a Vehicle resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Vehicle resource.'''
         return typing.cast("VehicleReference", jsii.get(self, "vehicleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -606,7 +606,7 @@ class CfnEventSource(
 ):
     '''Resource schema for AWS::EventsV2::EventSource.
 
-    A managed event source that forwards AWS service events or partner events onto a custom event bus.
+    A managed event source that forwards AWS service events, partner events, or events a third-party provider sends to an inbound webhook URL, onto a custom event bus.
 
     :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-eventsv2-eventsource.html
     :cloudformationResource: AWS::EventsV2::EventSource
@@ -639,6 +639,48 @@ class CfnEventSource(
                     ),
                     partner_bus_kms_key_identifier="partnerBusKmsKeyIdentifier",
                     pattern="pattern"
+                ),
+                webhook_events_configuration=eventsv2.CfnEventSource.WebhookEventsConfigurationProperty(
+                    auth_configuration=eventsv2.CfnEventSource.WebhookAuthConfigurationProperty(
+                        basic_http_auth_configuration=eventsv2.CfnEventSource.WebhookBasicHttpAuthConfigurationProperty(
+                            password="password",
+                            username="username"
+                        ),
+                        hmac_auth_configuration=eventsv2.CfnEventSource.WebhookHmacAuthConfigurationProperty(
+                            algorithm="algorithm",
+                            encoding="encoding",
+                            signature_http_header="signatureHttpHeader",
+                            signed_message_composition="signedMessageComposition",
+        
+                            # the properties below are optional
+                            delimiter="delimiter",
+                            message_id_http_header="messageIdHttpHeader",
+                            secret_encoding="secretEncoding",
+                            secret_value="secretValue",
+                            signature_prefix="signaturePrefix",
+                            timestamp_http_header="timestampHttpHeader",
+                            timestamp_prefix="timestampPrefix",
+                            timestamp_tolerance_in_seconds=123
+                        ),
+                        static_token_auth_configuration=eventsv2.CfnEventSource.WebhookStaticTokenAuthConfigurationProperty(
+                            token_http_header="tokenHttpHeader",
+        
+                            # the properties below are optional
+                            secret_value="secretValue"
+                        )
+                    ),
+                    role_arn="roleArn",
+        
+                    # the properties below are optional
+                    deduplication_configuration=eventsv2.CfnEventSource.WebhookDeduplicationConfigurationProperty(
+                        deduplication_type="deduplicationType"
+                    ),
+                    kms_key_identifier="kmsKeyIdentifier",
+                    log_configuration=eventsv2.CfnEventSource.LogConfigurationProperty(
+                        include_payload="includePayload",
+                        level="level"
+                    ),
+                    metadata_http_headers=["metadataHttpHeaders"]
                 )
             ),
             event_bus_arn="eventBusArn",
@@ -646,6 +688,12 @@ class CfnEventSource(
         
             # the properties below are optional
             description="description",
+            details=eventsv2.CfnEventSource.EventSourceDetailsProperty(
+                webhook_details=eventsv2.CfnEventSource.WebhookDetailsProperty(
+                    secret_arn="secretArn",
+                    webhook_url="webhookUrl"
+                )
+            ),
             tags=[CfnTag(
                 key="key",
                 value="value"
@@ -662,16 +710,18 @@ class CfnEventSource(
         event_bus_arn: builtins.str,
         name: builtins.str,
         description: typing.Optional[builtins.str] = None,
+        details: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEventSource.EventSourceDetailsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Create a new ``AWS::EventsV2::EventSource``.
 
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
-        :param configuration: Event source configuration. Exactly one of the two variants must be set.
+        :param configuration: Event source configuration. Exactly one of the three variants must be set.
         :param event_bus_arn: The ARN of the custom event bus the event source forwards onto.
         :param name: The name of the event source. The first character must be alphanumeric; the remaining characters may also include '.', '-', and '_'. Names cannot begin with the reserved aws. prefix.
         :param description: A description of the event source. Control characters and Unicode line separators are not allowed.
+        :param details: Values Amazon EventBridge generated for the event source that depend on its type. Only the member for the event source's type is set.
         :param tags: The tags assigned to the event source.
         '''
         if __debug__:
@@ -683,6 +733,7 @@ class CfnEventSource(
             event_bus_arn=event_bus_arn,
             name=name,
             description=description,
+            details=details,
             tags=tags,
         )
 
@@ -755,11 +806,37 @@ class CfnEventSource(
         return typing.cast(builtins.str, jsii.get(self, "attrCreationTime"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrDetailsWebhookDetailsSecretArn")
+    def attr_details_webhook_details_secret_arn(self) -> builtins.str:
+        '''The ARN of the AWS Secrets Manager secret, in your account, that holds the webhook credential.
+
+        :cloudformationAttribute: Details.WebhookDetails.SecretArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrDetailsWebhookDetailsSecretArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrDetailsWebhookDetailsWebhookUrl")
+    def attr_details_webhook_details_webhook_url(self) -> builtins.str:
+        '''The HTTPS URL to configure at the event provider.
+
+        The URL does not change for the life of the event source. Treat the URL as a credential. The URL appears in stack describe output and in drift detection results.
+
+        :cloudformationAttribute: Details.WebhookDetails.WebhookUrl
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrDetailsWebhookDetailsWebhookUrl"))
+
+    @builtins.property
     @jsii.member(jsii_name="attrEventSourceArn")
     def attr_event_source_arn(self) -> builtins.str:
         '''The Amazon Resource Name (ARN) of the event source.
 
-        Its resource segment has the form event-sourcev2///. The type segment is set by the service (aws.service for AWS service events, aws.partner for partner events) and is not part of the event source name. The id segment is a 25-character identifier generated by the service.
+        Its resource segment has the form event-sourcev2///. Amazon EventBridge sets the type segment, which is not part of the event source name. The id segment is a 25-character identifier that EventBridge generates.
+
+        Valid values for the type segment:
+
+        - aws.service - AWS service events.
+        - aws.partner - Partner events.
+        - webhook - Webhook events.
 
         :cloudformationAttribute: EventSourceArn
         '''
@@ -874,6 +951,24 @@ class CfnEventSource(
             type_hints = cached_type_hints(_typecheckingstub__7bfe70eadeea68822e462ab5cf2a07af053d7db9970b9f203fd623a1d7ab9124)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "description", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="details")
+    def details(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.EventSourceDetailsProperty"]]:
+        '''Values Amazon EventBridge generated for the event source that depend on its type.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.EventSourceDetailsProperty"]], jsii.get(self, "details"))
+
+    @details.setter
+    def details(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.EventSourceDetailsProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__217c3665467ebb205bc837973312f25cef45ea7067fdc8f8eabae86f512091c3)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "details", value)
 
     @builtins.property
     @jsii.member(jsii_name="tags")
@@ -997,6 +1092,7 @@ class CfnEventSource(
         name_mapping={
             "aws_service_events_configuration": "awsServiceEventsConfiguration",
             "partner_events_configuration": "partnerEventsConfiguration",
+            "webhook_events_configuration": "webhookEventsConfiguration",
         },
     )
     class EventSourceConfigurationProperty:
@@ -1005,13 +1101,15 @@ class CfnEventSource(
             *,
             aws_service_events_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEventSource.AwsServiceEventsConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             partner_events_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEventSource.PartnerEventsConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            webhook_events_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEventSource.WebhookEventsConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''Event source configuration.
 
-            Exactly one of the two variants must be set.
+            Exactly one of the three variants must be set.
 
             :param aws_service_events_configuration: Forward a single AWS service's events from the account's default event bus.
             :param partner_events_configuration: Forward a partner event source's events through a managed partner event bus.
+            :param webhook_events_configuration: Receive events from an external provider, such as a SaaS application, that sends them as HTTPS POST requests to a webhook URL. The provider authenticates with an HTTP scheme instead of AWS credentials.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-eventsourceconfiguration.html
             :exampleMetadata: fixture=_generated
@@ -1041,6 +1139,48 @@ class CfnEventSource(
                         ),
                         partner_bus_kms_key_identifier="partnerBusKmsKeyIdentifier",
                         pattern="pattern"
+                    ),
+                    webhook_events_configuration=eventsv2.CfnEventSource.WebhookEventsConfigurationProperty(
+                        auth_configuration=eventsv2.CfnEventSource.WebhookAuthConfigurationProperty(
+                            basic_http_auth_configuration=eventsv2.CfnEventSource.WebhookBasicHttpAuthConfigurationProperty(
+                                password="password",
+                                username="username"
+                            ),
+                            hmac_auth_configuration=eventsv2.CfnEventSource.WebhookHmacAuthConfigurationProperty(
+                                algorithm="algorithm",
+                                encoding="encoding",
+                                signature_http_header="signatureHttpHeader",
+                                signed_message_composition="signedMessageComposition",
+                
+                                # the properties below are optional
+                                delimiter="delimiter",
+                                message_id_http_header="messageIdHttpHeader",
+                                secret_encoding="secretEncoding",
+                                secret_value="secretValue",
+                                signature_prefix="signaturePrefix",
+                                timestamp_http_header="timestampHttpHeader",
+                                timestamp_prefix="timestampPrefix",
+                                timestamp_tolerance_in_seconds=123
+                            ),
+                            static_token_auth_configuration=eventsv2.CfnEventSource.WebhookStaticTokenAuthConfigurationProperty(
+                                token_http_header="tokenHttpHeader",
+                
+                                # the properties below are optional
+                                secret_value="secretValue"
+                            )
+                        ),
+                        role_arn="roleArn",
+                
+                        # the properties below are optional
+                        deduplication_configuration=eventsv2.CfnEventSource.WebhookDeduplicationConfigurationProperty(
+                            deduplication_type="deduplicationType"
+                        ),
+                        kms_key_identifier="kmsKeyIdentifier",
+                        log_configuration=eventsv2.CfnEventSource.LogConfigurationProperty(
+                            include_payload="includePayload",
+                            level="level"
+                        ),
+                        metadata_http_headers=["metadataHttpHeaders"]
                     )
                 )
             '''
@@ -1048,11 +1188,14 @@ class CfnEventSource(
                 type_hints = cached_type_hints(_typecheckingstub__db65cd2375229e5c755606bdc958c9a287941eba06fcaa2eaa39188dbbef67dc)
                 check_type(argname="argument aws_service_events_configuration", value=aws_service_events_configuration, expected_type=type_hints["aws_service_events_configuration"])
                 check_type(argname="argument partner_events_configuration", value=partner_events_configuration, expected_type=type_hints["partner_events_configuration"])
+                check_type(argname="argument webhook_events_configuration", value=webhook_events_configuration, expected_type=type_hints["webhook_events_configuration"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
             if aws_service_events_configuration is not None:
                 self._values["aws_service_events_configuration"] = aws_service_events_configuration
             if partner_events_configuration is not None:
                 self._values["partner_events_configuration"] = partner_events_configuration
+            if webhook_events_configuration is not None:
+                self._values["webhook_events_configuration"] = webhook_events_configuration
 
         @builtins.property
         def aws_service_events_configuration(
@@ -1076,6 +1219,19 @@ class CfnEventSource(
             result = self._values.get("partner_events_configuration")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.PartnerEventsConfigurationProperty"]], result)
 
+        @builtins.property
+        def webhook_events_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookEventsConfigurationProperty"]]:
+            '''Receive events from an external provider, such as a SaaS application, that sends them as HTTPS POST requests to a webhook URL.
+
+            The provider authenticates with an HTTP scheme instead of AWS credentials.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-eventsourceconfiguration.html#cfn-eventsv2-eventsource-eventsourceconfiguration-webhookeventsconfiguration
+            '''
+            result = self._values.get("webhook_events_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookEventsConfigurationProperty"]], result)
+
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
 
@@ -1084,6 +1240,142 @@ class CfnEventSource(
 
         def __repr__(self) -> str:
             return "EventSourceConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_eventsv2.CfnEventSource.EventSourceDetailsProperty",
+        jsii_struct_bases=[],
+        name_mapping={"webhook_details": "webhookDetails"},
+    )
+    class EventSourceDetailsProperty:
+        def __init__(
+            self,
+            *,
+            webhook_details: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEventSource.WebhookDetailsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''Values Amazon EventBridge generated for the event source that depend on its type.
+
+            Only the member for the event source's type is set.
+
+            :param webhook_details: Values Amazon EventBridge generated for a webhook event source.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-eventsourcedetails.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_eventsv2 as eventsv2
+                
+                event_source_details_property = eventsv2.CfnEventSource.EventSourceDetailsProperty(
+                    webhook_details=eventsv2.CfnEventSource.WebhookDetailsProperty(
+                        secret_arn="secretArn",
+                        webhook_url="webhookUrl"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__e5d7404b51c11d6cfeb141130709c231998b3c3cd8bfc52059db409e9e541df2)
+                check_type(argname="argument webhook_details", value=webhook_details, expected_type=type_hints["webhook_details"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if webhook_details is not None:
+                self._values["webhook_details"] = webhook_details
+
+        @builtins.property
+        def webhook_details(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookDetailsProperty"]]:
+            '''Values Amazon EventBridge generated for a webhook event source.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-eventsourcedetails.html#cfn-eventsv2-eventsource-eventsourcedetails-webhookdetails
+            '''
+            result = self._values.get("webhook_details")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookDetailsProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "EventSourceDetailsProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_eventsv2.CfnEventSource.LogConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"include_payload": "includePayload", "level": "level"},
+    )
+    class LogConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            include_payload: typing.Optional[builtins.str] = None,
+            level: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Log settings for the webhook requests an event source receives.
+
+            :param include_payload: Whether the event payload is included in emitted log records: FULL includes it in every emitted record, and ON_ERROR_ONLY includes it only in error records. The default is ON_ERROR_ONLY.
+            :param level: The minimum log level: OFF (no logging), ERROR, or INFO. Records below this level are not emitted. The default is OFF.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-logconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_eventsv2 as eventsv2
+                
+                log_configuration_property = eventsv2.CfnEventSource.LogConfigurationProperty(
+                    include_payload="includePayload",
+                    level="level"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__b630d2f548d75aca298a2ebb67c052bf053145527903c0c9dfcb410388a4cd78)
+                check_type(argname="argument include_payload", value=include_payload, expected_type=type_hints["include_payload"])
+                check_type(argname="argument level", value=level, expected_type=type_hints["level"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if include_payload is not None:
+                self._values["include_payload"] = include_payload
+            if level is not None:
+                self._values["level"] = level
+
+        @builtins.property
+        def include_payload(self) -> typing.Optional[builtins.str]:
+            '''Whether the event payload is included in emitted log records: FULL includes it in every emitted record, and ON_ERROR_ONLY includes it only in error records.
+
+            The default is ON_ERROR_ONLY.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-logconfiguration.html#cfn-eventsv2-eventsource-logconfiguration-includepayload
+            '''
+            result = self._values.get("include_payload")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def level(self) -> typing.Optional[builtins.str]:
+            '''The minimum log level: OFF (no logging), ERROR, or INFO.
+
+            Records below this level are not emitted. The default is OFF.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-logconfiguration.html#cfn-eventsv2-eventsource-logconfiguration-level
+            '''
+            result = self._values.get("level")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "LogConfigurationProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -1262,6 +1554,874 @@ class CfnEventSource(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_eventsv2.CfnEventSource.WebhookAuthConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "basic_http_auth_configuration": "basicHttpAuthConfiguration",
+            "hmac_auth_configuration": "hmacAuthConfiguration",
+            "static_token_auth_configuration": "staticTokenAuthConfiguration",
+        },
+    )
+    class WebhookAuthConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            basic_http_auth_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEventSource.WebhookBasicHttpAuthConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            hmac_auth_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEventSource.WebhookHmacAuthConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            static_token_auth_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEventSource.WebhookStaticTokenAuthConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''How the provider authenticates its webhook requests.
+
+            Exactly one of the three variants must be set.
+
+            :param basic_http_auth_configuration: The provider sends HTTP Basic authentication credentials: an Authorization header with the value "Basic " followed by the Base64 encoding of username:password. Specify both Username and Password, or omit both and Amazon EventBridge generates the pair. Specifying only one fails the request. EventBridge stores both only in AWS Secrets Manager and never returns them.
+            :param hmac_auth_configuration: The provider signs each request with a hash-based message authentication code (HMAC) of the secret. Amazon EventBridge accepts the request if any signature in SignatureHttpHeader matches.
+            :param static_token_auth_configuration: The provider sends the secret as the value of an HTTP header.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookauthconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_eventsv2 as eventsv2
+                
+                webhook_auth_configuration_property = eventsv2.CfnEventSource.WebhookAuthConfigurationProperty(
+                    basic_http_auth_configuration=eventsv2.CfnEventSource.WebhookBasicHttpAuthConfigurationProperty(
+                        password="password",
+                        username="username"
+                    ),
+                    hmac_auth_configuration=eventsv2.CfnEventSource.WebhookHmacAuthConfigurationProperty(
+                        algorithm="algorithm",
+                        encoding="encoding",
+                        signature_http_header="signatureHttpHeader",
+                        signed_message_composition="signedMessageComposition",
+                
+                        # the properties below are optional
+                        delimiter="delimiter",
+                        message_id_http_header="messageIdHttpHeader",
+                        secret_encoding="secretEncoding",
+                        secret_value="secretValue",
+                        signature_prefix="signaturePrefix",
+                        timestamp_http_header="timestampHttpHeader",
+                        timestamp_prefix="timestampPrefix",
+                        timestamp_tolerance_in_seconds=123
+                    ),
+                    static_token_auth_configuration=eventsv2.CfnEventSource.WebhookStaticTokenAuthConfigurationProperty(
+                        token_http_header="tokenHttpHeader",
+                
+                        # the properties below are optional
+                        secret_value="secretValue"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__b0a9f2e4342b2cfa175130f2f17519f00825d67b2f9e4c88a39c905fcc91f878)
+                check_type(argname="argument basic_http_auth_configuration", value=basic_http_auth_configuration, expected_type=type_hints["basic_http_auth_configuration"])
+                check_type(argname="argument hmac_auth_configuration", value=hmac_auth_configuration, expected_type=type_hints["hmac_auth_configuration"])
+                check_type(argname="argument static_token_auth_configuration", value=static_token_auth_configuration, expected_type=type_hints["static_token_auth_configuration"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if basic_http_auth_configuration is not None:
+                self._values["basic_http_auth_configuration"] = basic_http_auth_configuration
+            if hmac_auth_configuration is not None:
+                self._values["hmac_auth_configuration"] = hmac_auth_configuration
+            if static_token_auth_configuration is not None:
+                self._values["static_token_auth_configuration"] = static_token_auth_configuration
+
+        @builtins.property
+        def basic_http_auth_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookBasicHttpAuthConfigurationProperty"]]:
+            '''The provider sends HTTP Basic authentication credentials: an Authorization header with the value "Basic " followed by the Base64 encoding of username:password.
+
+            Specify both Username and Password, or omit both and Amazon EventBridge generates the pair. Specifying only one fails the request. EventBridge stores both only in AWS Secrets Manager and never returns them.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookauthconfiguration.html#cfn-eventsv2-eventsource-webhookauthconfiguration-basichttpauthconfiguration
+            '''
+            result = self._values.get("basic_http_auth_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookBasicHttpAuthConfigurationProperty"]], result)
+
+        @builtins.property
+        def hmac_auth_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookHmacAuthConfigurationProperty"]]:
+            '''The provider signs each request with a hash-based message authentication code (HMAC) of the secret.
+
+            Amazon EventBridge accepts the request if any signature in SignatureHttpHeader matches.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookauthconfiguration.html#cfn-eventsv2-eventsource-webhookauthconfiguration-hmacauthconfiguration
+            '''
+            result = self._values.get("hmac_auth_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookHmacAuthConfigurationProperty"]], result)
+
+        @builtins.property
+        def static_token_auth_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookStaticTokenAuthConfigurationProperty"]]:
+            '''The provider sends the secret as the value of an HTTP header.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookauthconfiguration.html#cfn-eventsv2-eventsource-webhookauthconfiguration-statictokenauthconfiguration
+            '''
+            result = self._values.get("static_token_auth_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookStaticTokenAuthConfigurationProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "WebhookAuthConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_eventsv2.CfnEventSource.WebhookBasicHttpAuthConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"password": "password", "username": "username"},
+    )
+    class WebhookBasicHttpAuthConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            password: typing.Optional[builtins.str] = None,
+            username: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The provider sends HTTP Basic authentication credentials: an Authorization header with the value "Basic " followed by the Base64 encoding of username:password.
+
+            Specify both Username and Password, or omit both and Amazon EventBridge generates the pair. Specifying only one fails the request. EventBridge stores both only in AWS Secrets Manager and never returns them.
+
+            :param password: The password. Set on create only: changing this value in a template has no effect. To change the password, call RotateWebhookCredentials. The username and the webhook URL do not change.
+            :param username: The username. Cannot contain a colon or whitespace. Changing the username requires replacing the event source, which also requires a new Name and gives the event source a new webhook URL. RotateWebhookCredentials cannot change the username.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookbasichttpauthconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_eventsv2 as eventsv2
+                
+                webhook_basic_http_auth_configuration_property = eventsv2.CfnEventSource.WebhookBasicHttpAuthConfigurationProperty(
+                    password="password",
+                    username="username"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__d1fdcef58793f88781b977342da33024c7576dbcbaa6678892e4b020b1700238)
+                check_type(argname="argument password", value=password, expected_type=type_hints["password"])
+                check_type(argname="argument username", value=username, expected_type=type_hints["username"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if password is not None:
+                self._values["password"] = password
+            if username is not None:
+                self._values["username"] = username
+
+        @builtins.property
+        def password(self) -> typing.Optional[builtins.str]:
+            '''The password.
+
+            Set on create only: changing this value in a template has no effect. To change the password, call RotateWebhookCredentials. The username and the webhook URL do not change.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookbasichttpauthconfiguration.html#cfn-eventsv2-eventsource-webhookbasichttpauthconfiguration-password
+            '''
+            result = self._values.get("password")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def username(self) -> typing.Optional[builtins.str]:
+            '''The username.
+
+            Cannot contain a colon or whitespace. Changing the username requires replacing the event source, which also requires a new Name and gives the event source a new webhook URL. RotateWebhookCredentials cannot change the username.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookbasichttpauthconfiguration.html#cfn-eventsv2-eventsource-webhookbasichttpauthconfiguration-username
+            '''
+            result = self._values.get("username")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "WebhookBasicHttpAuthConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_eventsv2.CfnEventSource.WebhookDeduplicationConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"deduplication_type": "deduplicationType"},
+    )
+    class WebhookDeduplicationConfigurationProperty:
+        def __init__(self, *, deduplication_type: builtins.str) -> None:
+            '''Deduplication settings for a webhook event source's events.
+
+            :param deduplication_type: How EventBridge detects duplicate events. Valid values: - CONTENT_BASED - Detects duplicates by a hash of the event content.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookdeduplicationconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_eventsv2 as eventsv2
+                
+                webhook_deduplication_configuration_property = eventsv2.CfnEventSource.WebhookDeduplicationConfigurationProperty(
+                    deduplication_type="deduplicationType"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__b2d613659de3063248c4581c978844333615cb69a6471ec3387a07ffab9b0b3a)
+                check_type(argname="argument deduplication_type", value=deduplication_type, expected_type=type_hints["deduplication_type"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "deduplication_type": deduplication_type,
+            }
+
+        @builtins.property
+        def deduplication_type(self) -> builtins.str:
+            '''How EventBridge detects duplicate events.
+
+            Valid values:
+
+            - CONTENT_BASED - Detects duplicates by a hash of the event content.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookdeduplicationconfiguration.html#cfn-eventsv2-eventsource-webhookdeduplicationconfiguration-deduplicationtype
+            '''
+            result = self._values.get("deduplication_type")
+            assert result is not None, "Required property 'deduplication_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "WebhookDeduplicationConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_eventsv2.CfnEventSource.WebhookDetailsProperty",
+        jsii_struct_bases=[],
+        name_mapping={"secret_arn": "secretArn", "webhook_url": "webhookUrl"},
+    )
+    class WebhookDetailsProperty:
+        def __init__(
+            self,
+            *,
+            secret_arn: typing.Optional[builtins.str] = None,
+            webhook_url: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Values Amazon EventBridge generated for a webhook event source.
+
+            :param secret_arn: The ARN of the AWS Secrets Manager secret, in your account, that holds the webhook credential.
+            :param webhook_url: The HTTPS URL to configure at the event provider. The URL does not change for the life of the event source. Treat the URL as a credential. The URL appears in stack describe output and in drift detection results.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookdetails.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_eventsv2 as eventsv2
+                
+                webhook_details_property = eventsv2.CfnEventSource.WebhookDetailsProperty(
+                    secret_arn="secretArn",
+                    webhook_url="webhookUrl"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__b7356d150e50f83f70d046f044d8e07b61254107d7e30d38a836cb85069b97c0)
+                check_type(argname="argument secret_arn", value=secret_arn, expected_type=type_hints["secret_arn"])
+                check_type(argname="argument webhook_url", value=webhook_url, expected_type=type_hints["webhook_url"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if secret_arn is not None:
+                self._values["secret_arn"] = secret_arn
+            if webhook_url is not None:
+                self._values["webhook_url"] = webhook_url
+
+        @builtins.property
+        def secret_arn(self) -> typing.Optional[builtins.str]:
+            '''The ARN of the AWS Secrets Manager secret, in your account, that holds the webhook credential.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookdetails.html#cfn-eventsv2-eventsource-webhookdetails-secretarn
+            '''
+            result = self._values.get("secret_arn")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def webhook_url(self) -> typing.Optional[builtins.str]:
+            '''The HTTPS URL to configure at the event provider.
+
+            The URL does not change for the life of the event source. Treat the URL as a credential. The URL appears in stack describe output and in drift detection results.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookdetails.html#cfn-eventsv2-eventsource-webhookdetails-webhookurl
+            '''
+            result = self._values.get("webhook_url")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "WebhookDetailsProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_eventsv2.CfnEventSource.WebhookEventsConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "auth_configuration": "authConfiguration",
+            "role_arn": "roleArn",
+            "deduplication_configuration": "deduplicationConfiguration",
+            "kms_key_identifier": "kmsKeyIdentifier",
+            "log_configuration": "logConfiguration",
+            "metadata_http_headers": "metadataHttpHeaders",
+        },
+    )
+    class WebhookEventsConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            auth_configuration: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEventSource.WebhookAuthConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+            role_arn: builtins.str,
+            deduplication_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEventSource.WebhookDeduplicationConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            kms_key_identifier: typing.Optional[builtins.str] = None,
+            log_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEventSource.LogConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            metadata_http_headers: typing.Optional[typing.Sequence[builtins.str]] = None,
+        ) -> None:
+            '''Receive events from an external provider, such as a SaaS application, that sends them as HTTPS POST requests to a webhook URL.
+
+            The provider authenticates with an HTTP scheme instead of AWS credentials.
+
+            :param auth_configuration: How the provider authenticates its webhook requests. Exactly one of the three variants must be set.
+            :param role_arn: The ARN of the IAM role that Amazon EventBridge assumes to put the webhook's events on the event bus. The role must belong to the calling account.
+            :param deduplication_configuration: Deduplication settings for a webhook event source's events.
+            :param kms_key_identifier: The AWS KMS key that encrypts the event source's secret in AWS Secrets Manager. If you do not specify a key, the secret is encrypted with the AWS managed key aws/secretsmanager. A key you specify must be an enabled customer managed key in your account and Region. Changing the key re-encrypts the secret under the new key. The previous key can still decrypt the stored versions until the credential is next rotated.
+            :param log_configuration: Log settings for the webhook requests an event source receives.
+            :param metadata_http_headers: The HTTP request headers to add to each event's metadata, up to 20. Header names are case-insensitive and cannot repeat. Amazon EventBridge adds each header under its lowercase name. If you do not specify headers, EventBridge adds none. You cannot list headers that carry credentials or describe the network path, or the header that carries the static token.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookeventsconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_eventsv2 as eventsv2
+                
+                webhook_events_configuration_property = eventsv2.CfnEventSource.WebhookEventsConfigurationProperty(
+                    auth_configuration=eventsv2.CfnEventSource.WebhookAuthConfigurationProperty(
+                        basic_http_auth_configuration=eventsv2.CfnEventSource.WebhookBasicHttpAuthConfigurationProperty(
+                            password="password",
+                            username="username"
+                        ),
+                        hmac_auth_configuration=eventsv2.CfnEventSource.WebhookHmacAuthConfigurationProperty(
+                            algorithm="algorithm",
+                            encoding="encoding",
+                            signature_http_header="signatureHttpHeader",
+                            signed_message_composition="signedMessageComposition",
+                
+                            # the properties below are optional
+                            delimiter="delimiter",
+                            message_id_http_header="messageIdHttpHeader",
+                            secret_encoding="secretEncoding",
+                            secret_value="secretValue",
+                            signature_prefix="signaturePrefix",
+                            timestamp_http_header="timestampHttpHeader",
+                            timestamp_prefix="timestampPrefix",
+                            timestamp_tolerance_in_seconds=123
+                        ),
+                        static_token_auth_configuration=eventsv2.CfnEventSource.WebhookStaticTokenAuthConfigurationProperty(
+                            token_http_header="tokenHttpHeader",
+                
+                            # the properties below are optional
+                            secret_value="secretValue"
+                        )
+                    ),
+                    role_arn="roleArn",
+                
+                    # the properties below are optional
+                    deduplication_configuration=eventsv2.CfnEventSource.WebhookDeduplicationConfigurationProperty(
+                        deduplication_type="deduplicationType"
+                    ),
+                    kms_key_identifier="kmsKeyIdentifier",
+                    log_configuration=eventsv2.CfnEventSource.LogConfigurationProperty(
+                        include_payload="includePayload",
+                        level="level"
+                    ),
+                    metadata_http_headers=["metadataHttpHeaders"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__566bacf5a2012080eac101296abccbad7a80b0f5f57e38e87f83902b320e1c5f)
+                check_type(argname="argument auth_configuration", value=auth_configuration, expected_type=type_hints["auth_configuration"])
+                check_type(argname="argument role_arn", value=role_arn, expected_type=type_hints["role_arn"])
+                check_type(argname="argument deduplication_configuration", value=deduplication_configuration, expected_type=type_hints["deduplication_configuration"])
+                check_type(argname="argument kms_key_identifier", value=kms_key_identifier, expected_type=type_hints["kms_key_identifier"])
+                check_type(argname="argument log_configuration", value=log_configuration, expected_type=type_hints["log_configuration"])
+                check_type(argname="argument metadata_http_headers", value=metadata_http_headers, expected_type=type_hints["metadata_http_headers"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "auth_configuration": auth_configuration,
+                "role_arn": role_arn,
+            }
+            if deduplication_configuration is not None:
+                self._values["deduplication_configuration"] = deduplication_configuration
+            if kms_key_identifier is not None:
+                self._values["kms_key_identifier"] = kms_key_identifier
+            if log_configuration is not None:
+                self._values["log_configuration"] = log_configuration
+            if metadata_http_headers is not None:
+                self._values["metadata_http_headers"] = metadata_http_headers
+
+        @builtins.property
+        def auth_configuration(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookAuthConfigurationProperty"]:
+            '''How the provider authenticates its webhook requests.
+
+            Exactly one of the three variants must be set.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookeventsconfiguration.html#cfn-eventsv2-eventsource-webhookeventsconfiguration-authconfiguration
+            '''
+            result = self._values.get("auth_configuration")
+            assert result is not None, "Required property 'auth_configuration' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookAuthConfigurationProperty"], result)
+
+        @builtins.property
+        def role_arn(self) -> builtins.str:
+            '''The ARN of the IAM role that Amazon EventBridge assumes to put the webhook's events on the event bus.
+
+            The role must belong to the calling account.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookeventsconfiguration.html#cfn-eventsv2-eventsource-webhookeventsconfiguration-rolearn
+            '''
+            result = self._values.get("role_arn")
+            assert result is not None, "Required property 'role_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def deduplication_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookDeduplicationConfigurationProperty"]]:
+            '''Deduplication settings for a webhook event source's events.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookeventsconfiguration.html#cfn-eventsv2-eventsource-webhookeventsconfiguration-deduplicationconfiguration
+            '''
+            result = self._values.get("deduplication_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.WebhookDeduplicationConfigurationProperty"]], result)
+
+        @builtins.property
+        def kms_key_identifier(self) -> typing.Optional[builtins.str]:
+            '''The AWS KMS key that encrypts the event source's secret in AWS Secrets Manager.
+
+            If you do not specify a key, the secret is encrypted with the AWS managed key aws/secretsmanager. A key you specify must be an enabled customer managed key in your account and Region. Changing the key re-encrypts the secret under the new key. The previous key can still decrypt the stored versions until the credential is next rotated.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookeventsconfiguration.html#cfn-eventsv2-eventsource-webhookeventsconfiguration-kmskeyidentifier
+            '''
+            result = self._values.get("kms_key_identifier")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def log_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.LogConfigurationProperty"]]:
+            '''Log settings for the webhook requests an event source receives.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookeventsconfiguration.html#cfn-eventsv2-eventsource-webhookeventsconfiguration-logconfiguration
+            '''
+            result = self._values.get("log_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.LogConfigurationProperty"]], result)
+
+        @builtins.property
+        def metadata_http_headers(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The HTTP request headers to add to each event's metadata, up to 20.
+
+            Header names are case-insensitive and cannot repeat. Amazon EventBridge adds each header under its lowercase name. If you do not specify headers, EventBridge adds none. You cannot list headers that carry credentials or describe the network path, or the header that carries the static token.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookeventsconfiguration.html#cfn-eventsv2-eventsource-webhookeventsconfiguration-metadatahttpheaders
+            '''
+            result = self._values.get("metadata_http_headers")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "WebhookEventsConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_eventsv2.CfnEventSource.WebhookHmacAuthConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "algorithm": "algorithm",
+            "encoding": "encoding",
+            "signature_http_header": "signatureHttpHeader",
+            "signed_message_composition": "signedMessageComposition",
+            "delimiter": "delimiter",
+            "message_id_http_header": "messageIdHttpHeader",
+            "secret_encoding": "secretEncoding",
+            "secret_value": "secretValue",
+            "signature_prefix": "signaturePrefix",
+            "timestamp_http_header": "timestampHttpHeader",
+            "timestamp_prefix": "timestampPrefix",
+            "timestamp_tolerance_in_seconds": "timestampToleranceInSeconds",
+        },
+    )
+    class WebhookHmacAuthConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            algorithm: builtins.str,
+            encoding: builtins.str,
+            signature_http_header: builtins.str,
+            signed_message_composition: builtins.str,
+            delimiter: typing.Optional[builtins.str] = None,
+            message_id_http_header: typing.Optional[builtins.str] = None,
+            secret_encoding: typing.Optional[builtins.str] = None,
+            secret_value: typing.Optional[builtins.str] = None,
+            signature_prefix: typing.Optional[builtins.str] = None,
+            timestamp_http_header: typing.Optional[builtins.str] = None,
+            timestamp_prefix: typing.Optional[builtins.str] = None,
+            timestamp_tolerance_in_seconds: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''The provider signs each request with a hash-based message authentication code (HMAC) of the secret.
+
+            Amazon EventBridge accepts the request if any signature in SignatureHttpHeader matches.
+
+            :param algorithm: The hash algorithm the provider uses to compute the signature. Valid values: - SHA256 - SHA-256. - SHA1 - SHA-1. Not recommended. Use SHA1 only for interoperability with a provider that cannot sign with SHA-256.
+            :param encoding: How the provider encodes the signature in the header. Valid values: - HEX - Hexadecimal. - BASE64 - Base64.
+            :param signature_http_header: The name of the header that carries the signature, for example X-Hub-Signature-256. When TimestampHttpHeader names the same header, Delimiter, SignaturePrefix and TimestampPrefix are all required.
+            :param signed_message_composition: How the provider assembles the message it signs from the request. Valid values: - BODY - The request body alone. - TIMESTAMP_DOT_BODY - .. Requires TimestampHttpHeader. - MESSAGE_ID_DOT_TIMESTAMP_DOT_BODY - .., as in the Standard Webhooks specification. Requires TimestampHttpHeader and MessageIdHttpHeader.
+            :param delimiter: The separator between parts of the signature header value, for example a comma for a header value of t=1727816400,v1=, or a space when the header carries several signatures. Required when TimestampHttpHeader is the same header as SignatureHttpHeader.
+            :param message_id_http_header: The name of the header that carries the message ID. Required when SignedMessageComposition is MESSAGE_ID_DOT_TIMESTAMP_DOT_BODY.
+            :param secret_encoding: How the secret is encoded. RAW uses the secret's characters as the signing key. BASE64 decodes the secret first, as required by providers that issue Base64-encoded signing keys, such as those following the Standard Webhooks specification. If you do not specify an encoding, EventBridge uses RAW. Changing the encoding replaces the event source.
+            :param secret_value: The signing key shared with the provider. If you do not specify a key, EventBridge generates one. EventBridge stores the key only in AWS Secrets Manager and never returns it. Set on create only: changing this value in a template has no effect. To change the key, call RotateWebhookCredentials. The webhook URL does not change.
+            :param signature_prefix: The text that precedes the signature in the header value, for example sha256=. Required when TimestampHttpHeader is the same header as SignatureHttpHeader.
+            :param timestamp_http_header: The name of the header that carries the request timestamp. Required when SignedMessageComposition is TIMESTAMP_DOT_BODY or MESSAGE_ID_DOT_TIMESTAMP_DOT_BODY, or when TimestampToleranceInSeconds is set. When it names the same header as SignatureHttpHeader, Delimiter, SignaturePrefix and TimestampPrefix are all required.
+            :param timestamp_prefix: The text that precedes the timestamp in the header value, for example t=. Required when TimestampHttpHeader is the same header as SignatureHttpHeader.
+            :param timestamp_tolerance_in_seconds: The maximum difference, in seconds, allowed between the request timestamp and the time EventBridge receives the request. Requests outside this window are rejected. If you do not specify a tolerance, EventBridge uses 300 seconds. Requires TimestampHttpHeader.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_eventsv2 as eventsv2
+                
+                webhook_hmac_auth_configuration_property = eventsv2.CfnEventSource.WebhookHmacAuthConfigurationProperty(
+                    algorithm="algorithm",
+                    encoding="encoding",
+                    signature_http_header="signatureHttpHeader",
+                    signed_message_composition="signedMessageComposition",
+                
+                    # the properties below are optional
+                    delimiter="delimiter",
+                    message_id_http_header="messageIdHttpHeader",
+                    secret_encoding="secretEncoding",
+                    secret_value="secretValue",
+                    signature_prefix="signaturePrefix",
+                    timestamp_http_header="timestampHttpHeader",
+                    timestamp_prefix="timestampPrefix",
+                    timestamp_tolerance_in_seconds=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__1cc79ffe1556350dcfdc608a6df522009663100ce5af924c5b4f8c0c8d243e8f)
+                check_type(argname="argument algorithm", value=algorithm, expected_type=type_hints["algorithm"])
+                check_type(argname="argument encoding", value=encoding, expected_type=type_hints["encoding"])
+                check_type(argname="argument signature_http_header", value=signature_http_header, expected_type=type_hints["signature_http_header"])
+                check_type(argname="argument signed_message_composition", value=signed_message_composition, expected_type=type_hints["signed_message_composition"])
+                check_type(argname="argument delimiter", value=delimiter, expected_type=type_hints["delimiter"])
+                check_type(argname="argument message_id_http_header", value=message_id_http_header, expected_type=type_hints["message_id_http_header"])
+                check_type(argname="argument secret_encoding", value=secret_encoding, expected_type=type_hints["secret_encoding"])
+                check_type(argname="argument secret_value", value=secret_value, expected_type=type_hints["secret_value"])
+                check_type(argname="argument signature_prefix", value=signature_prefix, expected_type=type_hints["signature_prefix"])
+                check_type(argname="argument timestamp_http_header", value=timestamp_http_header, expected_type=type_hints["timestamp_http_header"])
+                check_type(argname="argument timestamp_prefix", value=timestamp_prefix, expected_type=type_hints["timestamp_prefix"])
+                check_type(argname="argument timestamp_tolerance_in_seconds", value=timestamp_tolerance_in_seconds, expected_type=type_hints["timestamp_tolerance_in_seconds"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "algorithm": algorithm,
+                "encoding": encoding,
+                "signature_http_header": signature_http_header,
+                "signed_message_composition": signed_message_composition,
+            }
+            if delimiter is not None:
+                self._values["delimiter"] = delimiter
+            if message_id_http_header is not None:
+                self._values["message_id_http_header"] = message_id_http_header
+            if secret_encoding is not None:
+                self._values["secret_encoding"] = secret_encoding
+            if secret_value is not None:
+                self._values["secret_value"] = secret_value
+            if signature_prefix is not None:
+                self._values["signature_prefix"] = signature_prefix
+            if timestamp_http_header is not None:
+                self._values["timestamp_http_header"] = timestamp_http_header
+            if timestamp_prefix is not None:
+                self._values["timestamp_prefix"] = timestamp_prefix
+            if timestamp_tolerance_in_seconds is not None:
+                self._values["timestamp_tolerance_in_seconds"] = timestamp_tolerance_in_seconds
+
+        @builtins.property
+        def algorithm(self) -> builtins.str:
+            '''The hash algorithm the provider uses to compute the signature.
+
+            Valid values:
+
+            - SHA256 - SHA-256.
+            - SHA1 - SHA-1. Not recommended. Use SHA1 only for interoperability with a provider that cannot sign with SHA-256.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html#cfn-eventsv2-eventsource-webhookhmacauthconfiguration-algorithm
+            '''
+            result = self._values.get("algorithm")
+            assert result is not None, "Required property 'algorithm' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def encoding(self) -> builtins.str:
+            '''How the provider encodes the signature in the header.
+
+            Valid values:
+
+            - HEX - Hexadecimal.
+            - BASE64 - Base64.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html#cfn-eventsv2-eventsource-webhookhmacauthconfiguration-encoding
+            '''
+            result = self._values.get("encoding")
+            assert result is not None, "Required property 'encoding' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def signature_http_header(self) -> builtins.str:
+            '''The name of the header that carries the signature, for example X-Hub-Signature-256.
+
+            When TimestampHttpHeader names the same header, Delimiter, SignaturePrefix and TimestampPrefix are all required.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html#cfn-eventsv2-eventsource-webhookhmacauthconfiguration-signaturehttpheader
+            '''
+            result = self._values.get("signature_http_header")
+            assert result is not None, "Required property 'signature_http_header' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def signed_message_composition(self) -> builtins.str:
+            '''How the provider assembles the message it signs from the request.
+
+            Valid values:
+
+            - BODY - The request body alone.
+            - TIMESTAMP_DOT_BODY - .. Requires TimestampHttpHeader.
+            - MESSAGE_ID_DOT_TIMESTAMP_DOT_BODY - .., as in the Standard Webhooks specification. Requires TimestampHttpHeader and MessageIdHttpHeader.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html#cfn-eventsv2-eventsource-webhookhmacauthconfiguration-signedmessagecomposition
+            '''
+            result = self._values.get("signed_message_composition")
+            assert result is not None, "Required property 'signed_message_composition' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def delimiter(self) -> typing.Optional[builtins.str]:
+            '''The separator between parts of the signature header value, for example a comma for a header value of t=1727816400,v1=, or a space when the header carries several signatures.
+
+            Required when TimestampHttpHeader is the same header as SignatureHttpHeader.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html#cfn-eventsv2-eventsource-webhookhmacauthconfiguration-delimiter
+            '''
+            result = self._values.get("delimiter")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def message_id_http_header(self) -> typing.Optional[builtins.str]:
+            '''The name of the header that carries the message ID.
+
+            Required when SignedMessageComposition is MESSAGE_ID_DOT_TIMESTAMP_DOT_BODY.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html#cfn-eventsv2-eventsource-webhookhmacauthconfiguration-messageidhttpheader
+            '''
+            result = self._values.get("message_id_http_header")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def secret_encoding(self) -> typing.Optional[builtins.str]:
+            '''How the secret is encoded.
+
+            RAW uses the secret's characters as the signing key. BASE64 decodes the secret first, as required by providers that issue Base64-encoded signing keys, such as those following the Standard Webhooks specification. If you do not specify an encoding, EventBridge uses RAW. Changing the encoding replaces the event source.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html#cfn-eventsv2-eventsource-webhookhmacauthconfiguration-secretencoding
+            '''
+            result = self._values.get("secret_encoding")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def secret_value(self) -> typing.Optional[builtins.str]:
+            '''The signing key shared with the provider.
+
+            If you do not specify a key, EventBridge generates one. EventBridge stores the key only in AWS Secrets Manager and never returns it. Set on create only: changing this value in a template has no effect. To change the key, call RotateWebhookCredentials. The webhook URL does not change.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html#cfn-eventsv2-eventsource-webhookhmacauthconfiguration-secretvalue
+            '''
+            result = self._values.get("secret_value")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def signature_prefix(self) -> typing.Optional[builtins.str]:
+            '''The text that precedes the signature in the header value, for example sha256=.
+
+            Required when TimestampHttpHeader is the same header as SignatureHttpHeader.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html#cfn-eventsv2-eventsource-webhookhmacauthconfiguration-signatureprefix
+            '''
+            result = self._values.get("signature_prefix")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def timestamp_http_header(self) -> typing.Optional[builtins.str]:
+            '''The name of the header that carries the request timestamp.
+
+            Required when SignedMessageComposition is TIMESTAMP_DOT_BODY or MESSAGE_ID_DOT_TIMESTAMP_DOT_BODY, or when TimestampToleranceInSeconds is set. When it names the same header as SignatureHttpHeader, Delimiter, SignaturePrefix and TimestampPrefix are all required.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html#cfn-eventsv2-eventsource-webhookhmacauthconfiguration-timestamphttpheader
+            '''
+            result = self._values.get("timestamp_http_header")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def timestamp_prefix(self) -> typing.Optional[builtins.str]:
+            '''The text that precedes the timestamp in the header value, for example t=.
+
+            Required when TimestampHttpHeader is the same header as SignatureHttpHeader.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html#cfn-eventsv2-eventsource-webhookhmacauthconfiguration-timestampprefix
+            '''
+            result = self._values.get("timestamp_prefix")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def timestamp_tolerance_in_seconds(self) -> typing.Optional[jsii.Number]:
+            '''The maximum difference, in seconds, allowed between the request timestamp and the time EventBridge receives the request.
+
+            Requests outside this window are rejected. If you do not specify a tolerance, EventBridge uses 300 seconds. Requires TimestampHttpHeader.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookhmacauthconfiguration.html#cfn-eventsv2-eventsource-webhookhmacauthconfiguration-timestamptoleranceinseconds
+            '''
+            result = self._values.get("timestamp_tolerance_in_seconds")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "WebhookHmacAuthConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_eventsv2.CfnEventSource.WebhookStaticTokenAuthConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "token_http_header": "tokenHttpHeader",
+            "secret_value": "secretValue",
+        },
+    )
+    class WebhookStaticTokenAuthConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            token_http_header: builtins.str,
+            secret_value: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The provider sends the secret as the value of an HTTP header.
+
+            :param token_http_header: The name of the header that carries the secret, for example X-Webhook-Secret. Must be a valid header name as defined in RFC 7230.
+            :param secret_value: The token the provider sends in the header. If you do not specify a token, Amazon EventBridge generates one. EventBridge stores the token only in AWS Secrets Manager and never returns it. Set on create only: changing this value in a template has no effect. To change the token, call RotateWebhookCredentials. The webhook URL does not change.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookstatictokenauthconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_eventsv2 as eventsv2
+                
+                webhook_static_token_auth_configuration_property = eventsv2.CfnEventSource.WebhookStaticTokenAuthConfigurationProperty(
+                    token_http_header="tokenHttpHeader",
+                
+                    # the properties below are optional
+                    secret_value="secretValue"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__e6abbd0ba87aef05ada6e489ab6c3f0f545ca3c49a8101d1393343054f3308f2)
+                check_type(argname="argument token_http_header", value=token_http_header, expected_type=type_hints["token_http_header"])
+                check_type(argname="argument secret_value", value=secret_value, expected_type=type_hints["secret_value"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "token_http_header": token_http_header,
+            }
+            if secret_value is not None:
+                self._values["secret_value"] = secret_value
+
+        @builtins.property
+        def token_http_header(self) -> builtins.str:
+            '''The name of the header that carries the secret, for example X-Webhook-Secret.
+
+            Must be a valid header name as defined in RFC 7230.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookstatictokenauthconfiguration.html#cfn-eventsv2-eventsource-webhookstatictokenauthconfiguration-tokenhttpheader
+            '''
+            result = self._values.get("token_http_header")
+            assert result is not None, "Required property 'token_http_header' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def secret_value(self) -> typing.Optional[builtins.str]:
+            '''The token the provider sends in the header.
+
+            If you do not specify a token, Amazon EventBridge generates one. EventBridge stores the token only in AWS Secrets Manager and never returns it. Set on create only: changing this value in a template has no effect. To change the token, call RotateWebhookCredentials. The webhook URL does not change.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-eventsource-webhookstatictokenauthconfiguration.html#cfn-eventsv2-eventsource-webhookstatictokenauthconfiguration-secretvalue
+            '''
+            result = self._values.get("secret_value")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "WebhookStaticTokenAuthConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
 
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_eventsv2.CfnEventSourceProps",
@@ -1271,6 +2431,7 @@ class CfnEventSource(
         "event_bus_arn": "eventBusArn",
         "name": "name",
         "description": "description",
+        "details": "details",
         "tags": "tags",
     },
 )
@@ -1282,14 +2443,16 @@ class CfnEventSourceProps:
         event_bus_arn: builtins.str,
         name: builtins.str,
         description: typing.Optional[builtins.str] = None,
+        details: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEventSource.EventSourceDetailsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Properties for defining a ``CfnEventSource``.
 
-        :param configuration: Event source configuration. Exactly one of the two variants must be set.
+        :param configuration: Event source configuration. Exactly one of the three variants must be set.
         :param event_bus_arn: The ARN of the custom event bus the event source forwards onto.
         :param name: The name of the event source. The first character must be alphanumeric; the remaining characters may also include '.', '-', and '_'. Names cannot begin with the reserved aws. prefix.
         :param description: A description of the event source. Control characters and Unicode line separators are not allowed.
+        :param details: Values Amazon EventBridge generated for the event source that depend on its type. Only the member for the event source's type is set.
         :param tags: The tags assigned to the event source.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-eventsv2-eventsource.html
@@ -1322,6 +2485,48 @@ class CfnEventSourceProps:
                         ),
                         partner_bus_kms_key_identifier="partnerBusKmsKeyIdentifier",
                         pattern="pattern"
+                    ),
+                    webhook_events_configuration=eventsv2.CfnEventSource.WebhookEventsConfigurationProperty(
+                        auth_configuration=eventsv2.CfnEventSource.WebhookAuthConfigurationProperty(
+                            basic_http_auth_configuration=eventsv2.CfnEventSource.WebhookBasicHttpAuthConfigurationProperty(
+                                password="password",
+                                username="username"
+                            ),
+                            hmac_auth_configuration=eventsv2.CfnEventSource.WebhookHmacAuthConfigurationProperty(
+                                algorithm="algorithm",
+                                encoding="encoding",
+                                signature_http_header="signatureHttpHeader",
+                                signed_message_composition="signedMessageComposition",
+            
+                                # the properties below are optional
+                                delimiter="delimiter",
+                                message_id_http_header="messageIdHttpHeader",
+                                secret_encoding="secretEncoding",
+                                secret_value="secretValue",
+                                signature_prefix="signaturePrefix",
+                                timestamp_http_header="timestampHttpHeader",
+                                timestamp_prefix="timestampPrefix",
+                                timestamp_tolerance_in_seconds=123
+                            ),
+                            static_token_auth_configuration=eventsv2.CfnEventSource.WebhookStaticTokenAuthConfigurationProperty(
+                                token_http_header="tokenHttpHeader",
+            
+                                # the properties below are optional
+                                secret_value="secretValue"
+                            )
+                        ),
+                        role_arn="roleArn",
+            
+                        # the properties below are optional
+                        deduplication_configuration=eventsv2.CfnEventSource.WebhookDeduplicationConfigurationProperty(
+                            deduplication_type="deduplicationType"
+                        ),
+                        kms_key_identifier="kmsKeyIdentifier",
+                        log_configuration=eventsv2.CfnEventSource.LogConfigurationProperty(
+                            include_payload="includePayload",
+                            level="level"
+                        ),
+                        metadata_http_headers=["metadataHttpHeaders"]
                     )
                 ),
                 event_bus_arn="eventBusArn",
@@ -1329,6 +2534,12 @@ class CfnEventSourceProps:
             
                 # the properties below are optional
                 description="description",
+                details=eventsv2.CfnEventSource.EventSourceDetailsProperty(
+                    webhook_details=eventsv2.CfnEventSource.WebhookDetailsProperty(
+                        secret_arn="secretArn",
+                        webhook_url="webhookUrl"
+                    )
+                ),
                 tags=[CfnTag(
                     key="key",
                     value="value"
@@ -1341,6 +2552,7 @@ class CfnEventSourceProps:
             check_type(argname="argument event_bus_arn", value=event_bus_arn, expected_type=type_hints["event_bus_arn"])
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
             check_type(argname="argument description", value=description, expected_type=type_hints["description"])
+            check_type(argname="argument details", value=details, expected_type=type_hints["details"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "configuration": configuration,
@@ -1349,6 +2561,8 @@ class CfnEventSourceProps:
         }
         if description is not None:
             self._values["description"] = description
+        if details is not None:
+            self._values["details"] = details
         if tags is not None:
             self._values["tags"] = tags
 
@@ -1358,7 +2572,7 @@ class CfnEventSourceProps:
     ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.EventSourceConfigurationProperty"]:
         '''Event source configuration.
 
-        Exactly one of the two variants must be set.
+        Exactly one of the three variants must be set.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-eventsv2-eventsource.html#cfn-eventsv2-eventsource-configuration
         '''
@@ -1398,6 +2612,19 @@ class CfnEventSourceProps:
         '''
         result = self._values.get("description")
         return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def details(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.EventSourceDetailsProperty"]]:
+        '''Values Amazon EventBridge generated for the event source that depend on its type.
+
+        Only the member for the event source's type is set.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-eventsv2-eventsource.html#cfn-eventsv2-eventsource-details
+        '''
+        result = self._values.get("details")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEventSource.EventSourceDetailsProperty"]], result)
 
     @builtins.property
     def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
@@ -1708,6 +2935,22 @@ class CfnSubscriber(
                     invocation_type="invocationType",
                     qualifier="qualifier",
                     tenant_id="tenantId"
+                ),
+                msk_parameters=eventsv2.CfnSubscriber.MskParametersProperty(
+                    connectivity="connectivity",
+                    topic_name="topicName",
+        
+                    # the properties below are optional
+                    acks="acks",
+                    client_id="clientId",
+                    compression="compression",
+                    headers=[eventsv2.CfnSubscriber.MskHeaderProperty(
+                        key="key",
+        
+                        # the properties below are optional
+                        value="value"
+                    )],
+                    partition_key="partitionKey"
                 ),
                 sns_parameters=eventsv2.CfnSubscriber.SnsParametersProperty(
                     message_attributes={
@@ -2838,6 +4081,7 @@ class CfnSubscriber(
             "http_parameters": "httpParameters",
             "kinesis_parameters": "kinesisParameters",
             "lambda_parameters": "lambdaParameters",
+            "msk_parameters": "mskParameters",
             "sns_parameters": "snsParameters",
             "sqs_parameters": "sqsParameters",
             "step_functions_parameters": "stepFunctionsParameters",
@@ -2854,6 +4098,7 @@ class CfnSubscriber(
             http_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSubscriber.HttpParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             kinesis_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSubscriber.KinesisParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             lambda_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSubscriber.LambdaParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            msk_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSubscriber.MskParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             sns_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSubscriber.SnsParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             sqs_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSubscriber.SqsParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             step_functions_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSubscriber.StepFunctionsParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -2869,6 +4114,7 @@ class CfnSubscriber(
             :param http_parameters: Parameters for invoking an HTTP endpoint target, such as an Amazon API Gateway endpoint or an EventBridge API destination.
             :param kinesis_parameters: Parameters for writing events to an Amazon Kinesis Data Streams target.
             :param lambda_parameters: Parameters for invoking an AWS Lambda function target.
+            :param msk_parameters: Parameters for producing events to an Amazon Managed Streaming for Apache Kafka (Amazon MSK) cluster, used when TargetArn is an Amazon MSK cluster ARN.
             :param sns_parameters: Parameters for publishing events to an Amazon SNS topic target.
             :param sqs_parameters: Parameters for sending events to an Amazon SQS queue target.
             :param step_functions_parameters: Parameters for starting an AWS Step Functions state machine execution target.
@@ -2920,6 +4166,22 @@ class CfnSubscriber(
                         invocation_type="invocationType",
                         qualifier="qualifier",
                         tenant_id="tenantId"
+                    ),
+                    msk_parameters=eventsv2.CfnSubscriber.MskParametersProperty(
+                        connectivity="connectivity",
+                        topic_name="topicName",
+                
+                        # the properties below are optional
+                        acks="acks",
+                        client_id="clientId",
+                        compression="compression",
+                        headers=[eventsv2.CfnSubscriber.MskHeaderProperty(
+                            key="key",
+                
+                            # the properties below are optional
+                            value="value"
+                        )],
+                        partition_key="partitionKey"
                     ),
                     sns_parameters=eventsv2.CfnSubscriber.SnsParametersProperty(
                         message_attributes={
@@ -2981,6 +4243,7 @@ class CfnSubscriber(
                 check_type(argname="argument http_parameters", value=http_parameters, expected_type=type_hints["http_parameters"])
                 check_type(argname="argument kinesis_parameters", value=kinesis_parameters, expected_type=type_hints["kinesis_parameters"])
                 check_type(argname="argument lambda_parameters", value=lambda_parameters, expected_type=type_hints["lambda_parameters"])
+                check_type(argname="argument msk_parameters", value=msk_parameters, expected_type=type_hints["msk_parameters"])
                 check_type(argname="argument sns_parameters", value=sns_parameters, expected_type=type_hints["sns_parameters"])
                 check_type(argname="argument sqs_parameters", value=sqs_parameters, expected_type=type_hints["sqs_parameters"])
                 check_type(argname="argument step_functions_parameters", value=step_functions_parameters, expected_type=type_hints["step_functions_parameters"])
@@ -2997,6 +4260,8 @@ class CfnSubscriber(
                 self._values["kinesis_parameters"] = kinesis_parameters
             if lambda_parameters is not None:
                 self._values["lambda_parameters"] = lambda_parameters
+            if msk_parameters is not None:
+                self._values["msk_parameters"] = msk_parameters
             if sns_parameters is not None:
                 self._values["sns_parameters"] = sns_parameters
             if sqs_parameters is not None:
@@ -3073,6 +4338,17 @@ class CfnSubscriber(
             '''
             result = self._values.get("lambda_parameters")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSubscriber.LambdaParametersProperty"]], result)
+
+        @builtins.property
+        def msk_parameters(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSubscriber.MskParametersProperty"]]:
+            '''Parameters for producing events to an Amazon Managed Streaming for Apache Kafka (Amazon MSK) cluster, used when TargetArn is an Amazon MSK cluster ARN.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-subscriber-invokeconfiguration.html#cfn-eventsv2-subscriber-invokeconfiguration-mskparameters
+            '''
+            result = self._values.get("msk_parameters")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSubscriber.MskParametersProperty"]], result)
 
         @builtins.property
         def sns_parameters(
@@ -3552,6 +4828,252 @@ class CfnSubscriber(
 
         def __repr__(self) -> str:
             return "MessageAttributeValueProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_eventsv2.CfnSubscriber.MskHeaderProperty",
+        jsii_struct_bases=[],
+        name_mapping={"key": "key", "value": "value"},
+    )
+    class MskHeaderProperty:
+        def __init__(
+            self,
+            *,
+            key: builtins.str,
+            value: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''A single Kafka record header.
+
+            Key and Value each accept a literal or a JSONata expression.
+
+            :param key: 
+            :param value: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-subscriber-mskheader.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_eventsv2 as eventsv2
+                
+                msk_header_property = eventsv2.CfnSubscriber.MskHeaderProperty(
+                    key="key",
+                
+                    # the properties below are optional
+                    value="value"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__a95d42078930b4cbef905375f2e62e62777dac76a4a4cf621b5738c09eecc2f0)
+                check_type(argname="argument key", value=key, expected_type=type_hints["key"])
+                check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "key": key,
+            }
+            if value is not None:
+                self._values["value"] = value
+
+        @builtins.property
+        def key(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-subscriber-mskheader.html#cfn-eventsv2-subscriber-mskheader-key
+            '''
+            result = self._values.get("key")
+            assert result is not None, "Required property 'key' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def value(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-subscriber-mskheader.html#cfn-eventsv2-subscriber-mskheader-value
+            '''
+            result = self._values.get("value")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "MskHeaderProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_eventsv2.CfnSubscriber.MskParametersProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "connectivity": "connectivity",
+            "topic_name": "topicName",
+            "acks": "acks",
+            "client_id": "clientId",
+            "compression": "compression",
+            "headers": "headers",
+            "partition_key": "partitionKey",
+        },
+    )
+    class MskParametersProperty:
+        def __init__(
+            self,
+            *,
+            connectivity: builtins.str,
+            topic_name: builtins.str,
+            acks: typing.Optional[builtins.str] = None,
+            client_id: typing.Optional[builtins.str] = None,
+            compression: typing.Optional[builtins.str] = None,
+            headers: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSubscriber.MskHeaderProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            partition_key: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Parameters for producing events to an Amazon Managed Streaming for Apache Kafka (Amazon MSK) cluster, used when TargetArn is an Amazon MSK cluster ARN.
+
+            :param connectivity: Specifies how the service connects to the Amazon MSK cluster. PUBLIC connects through the cluster's public access. PRIVATE connects through the cluster's multi-VPC private connectivity. You must turn on the chosen connectivity path, with IAM access control, on the cluster.
+            :param topic_name: Name of the Kafka topic events are produced to. Accepts a literal or a JSONata expression.
+            :param acks: Producer acknowledgement mode. ALL waits for all in-sync replicas. LEADER waits for the partition leader only. Defaults to ALL.
+            :param client_id: Producer client.id passed to the Kafka broker. A literal, not a JSONata expression.
+            :param compression: Producer compression codec applied to the record batch. Defaults to NONE.
+            :param headers: Kafka record headers attached to each produced record.
+            :param partition_key: Kafka record key. Accepts a literal or a JSONata expression; the resolved value selects the destination partition.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-subscriber-mskparameters.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_eventsv2 as eventsv2
+                
+                msk_parameters_property = eventsv2.CfnSubscriber.MskParametersProperty(
+                    connectivity="connectivity",
+                    topic_name="topicName",
+                
+                    # the properties below are optional
+                    acks="acks",
+                    client_id="clientId",
+                    compression="compression",
+                    headers=[eventsv2.CfnSubscriber.MskHeaderProperty(
+                        key="key",
+                
+                        # the properties below are optional
+                        value="value"
+                    )],
+                    partition_key="partitionKey"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__091b217e255312abfc1031ca4faddf1ced3c0f0996030c20017c76e7070ca981)
+                check_type(argname="argument connectivity", value=connectivity, expected_type=type_hints["connectivity"])
+                check_type(argname="argument topic_name", value=topic_name, expected_type=type_hints["topic_name"])
+                check_type(argname="argument acks", value=acks, expected_type=type_hints["acks"])
+                check_type(argname="argument client_id", value=client_id, expected_type=type_hints["client_id"])
+                check_type(argname="argument compression", value=compression, expected_type=type_hints["compression"])
+                check_type(argname="argument headers", value=headers, expected_type=type_hints["headers"])
+                check_type(argname="argument partition_key", value=partition_key, expected_type=type_hints["partition_key"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "connectivity": connectivity,
+                "topic_name": topic_name,
+            }
+            if acks is not None:
+                self._values["acks"] = acks
+            if client_id is not None:
+                self._values["client_id"] = client_id
+            if compression is not None:
+                self._values["compression"] = compression
+            if headers is not None:
+                self._values["headers"] = headers
+            if partition_key is not None:
+                self._values["partition_key"] = partition_key
+
+        @builtins.property
+        def connectivity(self) -> builtins.str:
+            '''Specifies how the service connects to the Amazon MSK cluster.
+
+            PUBLIC connects through the cluster's public access. PRIVATE connects through the cluster's multi-VPC private connectivity. You must turn on the chosen connectivity path, with IAM access control, on the cluster.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-subscriber-mskparameters.html#cfn-eventsv2-subscriber-mskparameters-connectivity
+            '''
+            result = self._values.get("connectivity")
+            assert result is not None, "Required property 'connectivity' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def topic_name(self) -> builtins.str:
+            '''Name of the Kafka topic events are produced to.
+
+            Accepts a literal or a JSONata expression.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-subscriber-mskparameters.html#cfn-eventsv2-subscriber-mskparameters-topicname
+            '''
+            result = self._values.get("topic_name")
+            assert result is not None, "Required property 'topic_name' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def acks(self) -> typing.Optional[builtins.str]:
+            '''Producer acknowledgement mode.
+
+            ALL waits for all in-sync replicas. LEADER waits for the partition leader only. Defaults to ALL.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-subscriber-mskparameters.html#cfn-eventsv2-subscriber-mskparameters-acks
+            '''
+            result = self._values.get("acks")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def client_id(self) -> typing.Optional[builtins.str]:
+            '''Producer client.id passed to the Kafka broker. A literal, not a JSONata expression.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-subscriber-mskparameters.html#cfn-eventsv2-subscriber-mskparameters-clientid
+            '''
+            result = self._values.get("client_id")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def compression(self) -> typing.Optional[builtins.str]:
+            '''Producer compression codec applied to the record batch.
+
+            Defaults to NONE.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-subscriber-mskparameters.html#cfn-eventsv2-subscriber-mskparameters-compression
+            '''
+            result = self._values.get("compression")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def headers(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSubscriber.MskHeaderProperty"]]]]:
+            '''Kafka record headers attached to each produced record.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-subscriber-mskparameters.html#cfn-eventsv2-subscriber-mskparameters-headers
+            '''
+            result = self._values.get("headers")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSubscriber.MskHeaderProperty"]]]], result)
+
+        @builtins.property
+        def partition_key(self) -> typing.Optional[builtins.str]:
+            '''Kafka record key.
+
+            Accepts a literal or a JSONata expression; the resolved value selects the destination partition.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-eventsv2-subscriber-mskparameters.html#cfn-eventsv2-subscriber-mskparameters-partitionkey
+            '''
+            result = self._values.get("partition_key")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "MskParametersProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -4471,6 +5993,22 @@ class CfnSubscriberProps:
                         qualifier="qualifier",
                         tenant_id="tenantId"
                     ),
+                    msk_parameters=eventsv2.CfnSubscriber.MskParametersProperty(
+                        connectivity="connectivity",
+                        topic_name="topicName",
+            
+                        # the properties below are optional
+                        acks="acks",
+                        client_id="clientId",
+                        compression="compression",
+                        headers=[eventsv2.CfnSubscriber.MskHeaderProperty(
+                            key="key",
+            
+                            # the properties below are optional
+                            value="value"
+                        )],
+                        partition_key="partitionKey"
+                    ),
                     sns_parameters=eventsv2.CfnSubscriber.SnsParametersProperty(
                         message_attributes={
                             "message_attributes_key": eventsv2.CfnSubscriber.MessageAttributeValueProperty(
@@ -4928,6 +6466,7 @@ def _typecheckingstub__19ea3c2714b4bbb1b5c119c2fab9bb5c845575f8931b3a89abe1991f7
     event_bus_arn: builtins.str,
     name: builtins.str,
     description: typing.Optional[builtins.str] = None,
+    details: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.EventSourceDetailsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -4981,6 +6520,12 @@ def _typecheckingstub__7bfe70eadeea68822e462ab5cf2a07af053d7db9970b9f203fd623a1d
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__217c3665467ebb205bc837973312f25cef45ea7067fdc8f8eabae86f512091c3(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnEventSource.EventSourceDetailsProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__6f880032e0ea2a6bf89a92521abfc144ac2ee6a1f69595b51d0dcfea3769e3ee(
     value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
 ) -> None:
@@ -5000,6 +6545,22 @@ def _typecheckingstub__db65cd2375229e5c755606bdc958c9a287941eba06fcaa2eaa39188db
     *,
     aws_service_events_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.AwsServiceEventsConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     partner_events_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.PartnerEventsConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    webhook_events_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.WebhookEventsConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e5d7404b51c11d6cfeb141130709c231998b3c3cd8bfc52059db409e9e541df2(
+    *,
+    webhook_details: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.WebhookDetailsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b630d2f548d75aca298a2ebb67c052bf053145527903c0c9dfcb410388a4cd78(
+    *,
+    include_payload: typing.Optional[builtins.str] = None,
+    level: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -5021,12 +6582,83 @@ def _typecheckingstub__815d9cedb6ba6bf56a9403e4fa03859f4947792a8a7fb051a3e9b7e56
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__b0a9f2e4342b2cfa175130f2f17519f00825d67b2f9e4c88a39c905fcc91f878(
+    *,
+    basic_http_auth_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.WebhookBasicHttpAuthConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    hmac_auth_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.WebhookHmacAuthConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    static_token_auth_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.WebhookStaticTokenAuthConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d1fdcef58793f88781b977342da33024c7576dbcbaa6678892e4b020b1700238(
+    *,
+    password: typing.Optional[builtins.str] = None,
+    username: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b2d613659de3063248c4581c978844333615cb69a6471ec3387a07ffab9b0b3a(
+    *,
+    deduplication_type: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b7356d150e50f83f70d046f044d8e07b61254107d7e30d38a836cb85069b97c0(
+    *,
+    secret_arn: typing.Optional[builtins.str] = None,
+    webhook_url: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__566bacf5a2012080eac101296abccbad7a80b0f5f57e38e87f83902b320e1c5f(
+    *,
+    auth_configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.WebhookAuthConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+    role_arn: builtins.str,
+    deduplication_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.WebhookDeduplicationConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    kms_key_identifier: typing.Optional[builtins.str] = None,
+    log_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.LogConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    metadata_http_headers: typing.Optional[typing.Sequence[builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1cc79ffe1556350dcfdc608a6df522009663100ce5af924c5b4f8c0c8d243e8f(
+    *,
+    algorithm: builtins.str,
+    encoding: builtins.str,
+    signature_http_header: builtins.str,
+    signed_message_composition: builtins.str,
+    delimiter: typing.Optional[builtins.str] = None,
+    message_id_http_header: typing.Optional[builtins.str] = None,
+    secret_encoding: typing.Optional[builtins.str] = None,
+    secret_value: typing.Optional[builtins.str] = None,
+    signature_prefix: typing.Optional[builtins.str] = None,
+    timestamp_http_header: typing.Optional[builtins.str] = None,
+    timestamp_prefix: typing.Optional[builtins.str] = None,
+    timestamp_tolerance_in_seconds: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e6abbd0ba87aef05ada6e489ab6c3f0f545ca3c49a8101d1393343054f3308f2(
+    *,
+    token_http_header: builtins.str,
+    secret_value: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__35ed838f2373b14d074fe18d883bc57c6be6a876f0c0e40543f9fc58c428122a(
     *,
     configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.EventSourceConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
     event_bus_arn: builtins.str,
     name: builtins.str,
     description: typing.Optional[builtins.str] = None,
+    details: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEventSource.EventSourceDetailsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -5290,6 +6922,7 @@ def _typecheckingstub__01be247ac650a026d2eb02dc72766e9b09eddbe8457edfe15c69b1840
     http_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSubscriber.HttpParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     kinesis_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSubscriber.KinesisParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     lambda_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSubscriber.LambdaParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    msk_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSubscriber.MskParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     sns_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSubscriber.SnsParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     sqs_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSubscriber.SqsParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     step_functions_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSubscriber.StepFunctionsParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -5337,6 +6970,27 @@ def _typecheckingstub__acda20a85d5143ab4c0ce6ac93191041b2e563a4fd772cf2a0c4052dd
     data_type: builtins.str,
     binary_value: typing.Optional[builtins.str] = None,
     string_value: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a95d42078930b4cbef905375f2e62e62777dac76a4a4cf621b5738c09eecc2f0(
+    *,
+    key: builtins.str,
+    value: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__091b217e255312abfc1031ca4faddf1ced3c0f0996030c20017c76e7070ca981(
+    *,
+    connectivity: builtins.str,
+    topic_name: builtins.str,
+    acks: typing.Optional[builtins.str] = None,
+    client_id: typing.Optional[builtins.str] = None,
+    compression: typing.Optional[builtins.str] = None,
+    headers: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSubscriber.MskHeaderProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    partition_key: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass

@@ -46,18 +46,12 @@ class ISubscriptionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Subscription.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Subscription.'''
 
     @builtins.property
     @jsii.member(jsii_name="subscriptionRef")
     def subscription_ref(self) -> "SubscriptionReference":
-        '''(experimental) A reference to a Subscription resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Subscription resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _ISubscriptionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Subscription.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Subscription.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pricingplanmanager.ISubscriptionRef"
 
     @builtins.property
     @jsii.member(jsii_name="subscriptionRef")
     def subscription_ref(self) -> "SubscriptionReference":
-        '''(experimental) A reference to a Subscription resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Subscription resource.'''
         return typing.cast("SubscriptionReference", jsii.get(self, "subscriptionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -634,18 +634,12 @@ class IBridgeOutputRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BridgeOutput.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BridgeOutput.'''
 
     @builtins.property
     @jsii.member(jsii_name="bridgeOutputRef")
     def bridge_output_ref(self) -> "BridgeOutputReference":
-        '''(experimental) A reference to a BridgeOutput resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BridgeOutput resource.'''
         ...
 
 
@@ -653,20 +647,14 @@ class _IBridgeOutputRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BridgeOutput.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BridgeOutput.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IBridgeOutputRef"
 
     @builtins.property
     @jsii.member(jsii_name="bridgeOutputRef")
     def bridge_output_ref(self) -> "BridgeOutputReference":
-        '''(experimental) A reference to a BridgeOutput resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BridgeOutput resource.'''
         return typing.cast("BridgeOutputReference", jsii.get(self, "bridgeOutputRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -679,18 +667,12 @@ class IBridgeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Bridge.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Bridge.'''
 
     @builtins.property
     @jsii.member(jsii_name="bridgeRef")
     def bridge_ref(self) -> "BridgeReference":
-        '''(experimental) A reference to a Bridge resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Bridge resource.'''
         ...
 
 
@@ -698,20 +680,14 @@ class _IBridgeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Bridge.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Bridge.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IBridgeRef"
 
     @builtins.property
     @jsii.member(jsii_name="bridgeRef")
     def bridge_ref(self) -> "BridgeReference":
-        '''(experimental) A reference to a Bridge resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Bridge resource.'''
         return typing.cast("BridgeReference", jsii.get(self, "bridgeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -724,18 +700,12 @@ class IBridgeSourceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BridgeSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BridgeSource.'''
 
     @builtins.property
     @jsii.member(jsii_name="bridgeSourceRef")
     def bridge_source_ref(self) -> "BridgeSourceReference":
-        '''(experimental) A reference to a BridgeSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BridgeSource resource.'''
         ...
 
 
@@ -743,20 +713,14 @@ class _IBridgeSourceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BridgeSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BridgeSource.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IBridgeSourceRef"
 
     @builtins.property
     @jsii.member(jsii_name="bridgeSourceRef")
     def bridge_source_ref(self) -> "BridgeSourceReference":
-        '''(experimental) A reference to a BridgeSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BridgeSource resource.'''
         return typing.cast("BridgeSourceReference", jsii.get(self, "bridgeSourceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -771,18 +735,12 @@ class IDestinationEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DestinationEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DestinationEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="destinationEndpointRef")
     def destination_endpoint_ref(self) -> "DestinationEndpointReference":
-        '''(experimental) A reference to a DestinationEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DestinationEndpoint resource.'''
         ...
 
 
@@ -790,20 +748,14 @@ class _IDestinationEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DestinationEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DestinationEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IDestinationEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="destinationEndpointRef")
     def destination_endpoint_ref(self) -> "DestinationEndpointReference":
-        '''(experimental) A reference to a DestinationEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DestinationEndpoint resource.'''
         return typing.cast("DestinationEndpointReference", jsii.get(self, "destinationEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -818,18 +770,12 @@ class IFlowEntitlementRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FlowEntitlement.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FlowEntitlement.'''
 
     @builtins.property
     @jsii.member(jsii_name="flowEntitlementRef")
     def flow_entitlement_ref(self) -> "FlowEntitlementReference":
-        '''(experimental) A reference to a FlowEntitlement resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FlowEntitlement resource.'''
         ...
 
 
@@ -837,20 +783,14 @@ class _IFlowEntitlementRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FlowEntitlement.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FlowEntitlement.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IFlowEntitlementRef"
 
     @builtins.property
     @jsii.member(jsii_name="flowEntitlementRef")
     def flow_entitlement_ref(self) -> "FlowEntitlementReference":
-        '''(experimental) A reference to a FlowEntitlement resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FlowEntitlement resource.'''
         return typing.cast("FlowEntitlementReference", jsii.get(self, "flowEntitlementRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -865,18 +805,12 @@ class IFlowMediaStreamRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FlowMediaStream.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FlowMediaStream.'''
 
     @builtins.property
     @jsii.member(jsii_name="flowMediaStreamRef")
     def flow_media_stream_ref(self) -> "FlowMediaStreamReference":
-        '''(experimental) A reference to a FlowMediaStream resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FlowMediaStream resource.'''
         ...
 
 
@@ -884,20 +818,14 @@ class _IFlowMediaStreamRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FlowMediaStream.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FlowMediaStream.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IFlowMediaStreamRef"
 
     @builtins.property
     @jsii.member(jsii_name="flowMediaStreamRef")
     def flow_media_stream_ref(self) -> "FlowMediaStreamReference":
-        '''(experimental) A reference to a FlowMediaStream resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FlowMediaStream resource.'''
         return typing.cast("FlowMediaStreamReference", jsii.get(self, "flowMediaStreamRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -910,18 +838,12 @@ class IFlowOutputRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FlowOutput.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FlowOutput.'''
 
     @builtins.property
     @jsii.member(jsii_name="flowOutputRef")
     def flow_output_ref(self) -> "FlowOutputReference":
-        '''(experimental) A reference to a FlowOutput resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FlowOutput resource.'''
         ...
 
 
@@ -929,20 +851,14 @@ class _IFlowOutputRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FlowOutput.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FlowOutput.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IFlowOutputRef"
 
     @builtins.property
     @jsii.member(jsii_name="flowOutputRef")
     def flow_output_ref(self) -> "FlowOutputReference":
-        '''(experimental) A reference to a FlowOutput resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FlowOutput resource.'''
         return typing.cast("FlowOutputReference", jsii.get(self, "flowOutputRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -955,18 +871,12 @@ class IFlowRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Flow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Flow.'''
 
     @builtins.property
     @jsii.member(jsii_name="flowRef")
     def flow_ref(self) -> "FlowReference":
-        '''(experimental) A reference to a Flow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Flow resource.'''
         ...
 
 
@@ -974,20 +884,14 @@ class _IFlowRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Flow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Flow.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IFlowRef"
 
     @builtins.property
     @jsii.member(jsii_name="flowRef")
     def flow_ref(self) -> "FlowReference":
-        '''(experimental) A reference to a Flow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Flow resource.'''
         return typing.cast("FlowReference", jsii.get(self, "flowRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1000,18 +904,12 @@ class IFlowSourceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FlowSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FlowSource.'''
 
     @builtins.property
     @jsii.member(jsii_name="flowSourceRef")
     def flow_source_ref(self) -> "FlowSourceReference":
-        '''(experimental) A reference to a FlowSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FlowSource resource.'''
         ...
 
 
@@ -1019,20 +917,14 @@ class _IFlowSourceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FlowSource.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FlowSource.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IFlowSourceRef"
 
     @builtins.property
     @jsii.member(jsii_name="flowSourceRef")
     def flow_source_ref(self) -> "FlowSourceReference":
-        '''(experimental) A reference to a FlowSource resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FlowSource resource.'''
         return typing.cast("FlowSourceReference", jsii.get(self, "flowSourceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1047,18 +939,12 @@ class IFlowVpcInterfaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FlowVpcInterface.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FlowVpcInterface.'''
 
     @builtins.property
     @jsii.member(jsii_name="flowVpcInterfaceRef")
     def flow_vpc_interface_ref(self) -> "FlowVpcInterfaceReference":
-        '''(experimental) A reference to a FlowVpcInterface resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FlowVpcInterface resource.'''
         ...
 
 
@@ -1066,20 +952,14 @@ class _IFlowVpcInterfaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a FlowVpcInterface.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a FlowVpcInterface.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IFlowVpcInterfaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="flowVpcInterfaceRef")
     def flow_vpc_interface_ref(self) -> "FlowVpcInterfaceReference":
-        '''(experimental) A reference to a FlowVpcInterface resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a FlowVpcInterface resource.'''
         return typing.cast("FlowVpcInterfaceReference", jsii.get(self, "flowVpcInterfaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1092,18 +972,12 @@ class IGatewayRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Gateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Gateway.'''
 
     @builtins.property
     @jsii.member(jsii_name="gatewayRef")
     def gateway_ref(self) -> "GatewayReference":
-        '''(experimental) A reference to a Gateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Gateway resource.'''
         ...
 
 
@@ -1111,20 +985,14 @@ class _IGatewayRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Gateway.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Gateway.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IGatewayRef"
 
     @builtins.property
     @jsii.member(jsii_name="gatewayRef")
     def gateway_ref(self) -> "GatewayReference":
-        '''(experimental) A reference to a Gateway resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Gateway resource.'''
         return typing.cast("GatewayReference", jsii.get(self, "gatewayRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1137,18 +1005,12 @@ class IRouterInputRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RouterInput.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RouterInput.'''
 
     @builtins.property
     @jsii.member(jsii_name="routerInputRef")
     def router_input_ref(self) -> "RouterInputReference":
-        '''(experimental) A reference to a RouterInput resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RouterInput resource.'''
         ...
 
 
@@ -1156,20 +1018,14 @@ class _IRouterInputRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RouterInput.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RouterInput.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IRouterInputRef"
 
     @builtins.property
     @jsii.member(jsii_name="routerInputRef")
     def router_input_ref(self) -> "RouterInputReference":
-        '''(experimental) A reference to a RouterInput resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RouterInput resource.'''
         return typing.cast("RouterInputReference", jsii.get(self, "routerInputRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1184,18 +1040,12 @@ class IRouterNetworkInterfaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RouterNetworkInterface.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RouterNetworkInterface.'''
 
     @builtins.property
     @jsii.member(jsii_name="routerNetworkInterfaceRef")
     def router_network_interface_ref(self) -> "RouterNetworkInterfaceReference":
-        '''(experimental) A reference to a RouterNetworkInterface resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RouterNetworkInterface resource.'''
         ...
 
 
@@ -1203,20 +1053,14 @@ class _IRouterNetworkInterfaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RouterNetworkInterface.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RouterNetworkInterface.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IRouterNetworkInterfaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="routerNetworkInterfaceRef")
     def router_network_interface_ref(self) -> "RouterNetworkInterfaceReference":
-        '''(experimental) A reference to a RouterNetworkInterface resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RouterNetworkInterface resource.'''
         return typing.cast("RouterNetworkInterfaceReference", jsii.get(self, "routerNetworkInterfaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1229,18 +1073,12 @@ class IRouterOutputRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RouterOutput.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RouterOutput.'''
 
     @builtins.property
     @jsii.member(jsii_name="routerOutputRef")
     def router_output_ref(self) -> "RouterOutputReference":
-        '''(experimental) A reference to a RouterOutput resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RouterOutput resource.'''
         ...
 
 
@@ -1248,20 +1086,14 @@ class _IRouterOutputRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RouterOutput.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RouterOutput.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.IRouterOutputRef"
 
     @builtins.property
     @jsii.member(jsii_name="routerOutputRef")
     def router_output_ref(self) -> "RouterOutputReference":
-        '''(experimental) A reference to a RouterOutput resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RouterOutput resource.'''
         return typing.cast("RouterOutputReference", jsii.get(self, "routerOutputRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1274,18 +1106,12 @@ class ISourceEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SourceEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SourceEndpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="sourceEndpointRef")
     def source_endpoint_ref(self) -> "SourceEndpointReference":
-        '''(experimental) A reference to a SourceEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SourceEndpoint resource.'''
         ...
 
 
@@ -1293,20 +1119,14 @@ class _ISourceEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SourceEndpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SourceEndpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconnect.ISourceEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="sourceEndpointRef")
     def source_endpoint_ref(self) -> "SourceEndpointReference":
-        '''(experimental) A reference to a SourceEndpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SourceEndpoint resource.'''
         return typing.cast("SourceEndpointReference", jsii.get(self, "sourceEndpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -3900,7 +3900,7 @@ class CfnAnycastIpList(
         def __init__(
             self,
             *,
-            items: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            items: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]], "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
         ) -> None:
             '''A complex type that contains zero or more ``Tag`` elements.
 
@@ -3933,13 +3933,13 @@ class CfnAnycastIpList(
         @builtins.property
         def items(
             self,
-        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]]:
             '''A complex type that contains ``Tag`` elements.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-anycastiplist-tags.html#cfn-cloudfront-anycastiplist-tags-items
             '''
             result = self._values.get("items")
-            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "_aws_cdk_0cae9daa.CfnTag"]]]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.CfnTag", "_aws_cdk_0cae9daa.IResolvable"]]]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -5979,6 +5979,7 @@ class CfnConnectionGroup(
         enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         ipv6_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+        viewer_fallback: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnectionGroup.ViewerFallbackProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Create a new ``AWS::CloudFront::ConnectionGroup``.
 
@@ -5989,6 +5990,7 @@ class CfnConnectionGroup(
         :param enabled: Whether the connection group is enabled.
         :param ipv6_enabled: IPv6 is enabled for the connection group.
         :param tags: A complex type that contains zero or more ``Tag`` elements.
+        :param viewer_fallback: 
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__a7fbc949dbac76664bfea111378c9ea57cd63caa1212fdbe30d64584bd8f53de)
@@ -6000,6 +6002,7 @@ class CfnConnectionGroup(
             enabled=enabled,
             ipv6_enabled=ipv6_enabled,
             tags=tags,
+            viewer_fallback=viewer_fallback,
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
@@ -6235,6 +6238,73 @@ class CfnConnectionGroup(
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "tags", value)
 
+    @builtins.property
+    @jsii.member(jsii_name="viewerFallback")
+    def viewer_fallback(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnectionGroup.ViewerFallbackProperty"]]:
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnectionGroup.ViewerFallbackProperty"]], jsii.get(self, "viewerFallback"))
+
+    @viewer_fallback.setter
+    def viewer_fallback(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnectionGroup.ViewerFallbackProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ce1f4ab3f10f72985da867836841ea8dd6fe419094790a0218064366a891e5d9)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "viewerFallback", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudfront.CfnConnectionGroup.ViewerFallbackProperty",
+        jsii_struct_bases=[],
+        name_mapping={"distribution_id": "distributionId"},
+    )
+    class ViewerFallbackProperty:
+        def __init__(self, *, distribution_id: builtins.str) -> None:
+            '''
+            :param distribution_id: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-connectiongroup-viewerfallback.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudfront as cloudfront
+                
+                viewer_fallback_property = cloudfront.CfnConnectionGroup.ViewerFallbackProperty(
+                    distribution_id="distributionId"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__36fd3ddab875ef3d988f920ed736cbbf0ee1a4e834769fbf9341c59746a853db)
+                check_type(argname="argument distribution_id", value=distribution_id, expected_type=type_hints["distribution_id"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "distribution_id": distribution_id,
+            }
+
+        @builtins.property
+        def distribution_id(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-connectiongroup-viewerfallback.html#cfn-cloudfront-connectiongroup-viewerfallback-distributionid
+            '''
+            result = self._values.get("distribution_id")
+            assert result is not None, "Required property 'distribution_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ViewerFallbackProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
 
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_cloudfront.CfnConnectionGroupProps",
@@ -6245,6 +6315,7 @@ class CfnConnectionGroup(
         "enabled": "enabled",
         "ipv6_enabled": "ipv6Enabled",
         "tags": "tags",
+        "viewer_fallback": "viewerFallback",
     },
 )
 class CfnConnectionGroupProps:
@@ -6256,6 +6327,7 @@ class CfnConnectionGroupProps:
         enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         ipv6_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+        viewer_fallback: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnectionGroup.ViewerFallbackProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Properties for defining a ``CfnConnectionGroup``.
 
@@ -6264,6 +6336,7 @@ class CfnConnectionGroupProps:
         :param enabled: Whether the connection group is enabled.
         :param ipv6_enabled: IPv6 is enabled for the connection group.
         :param tags: A complex type that contains zero or more ``Tag`` elements.
+        :param viewer_fallback: 
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudfront-connectiongroup.html
         :exampleMetadata: infused
@@ -6369,6 +6442,7 @@ class CfnConnectionGroupProps:
             check_type(argname="argument enabled", value=enabled, expected_type=type_hints["enabled"])
             check_type(argname="argument ipv6_enabled", value=ipv6_enabled, expected_type=type_hints["ipv6_enabled"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+            check_type(argname="argument viewer_fallback", value=viewer_fallback, expected_type=type_hints["viewer_fallback"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "name": name,
         }
@@ -6380,6 +6454,8 @@ class CfnConnectionGroupProps:
             self._values["ipv6_enabled"] = ipv6_enabled
         if tags is not None:
             self._values["tags"] = tags
+        if viewer_fallback is not None:
+            self._values["viewer_fallback"] = viewer_fallback
 
     @builtins.property
     def name(self) -> builtins.str:
@@ -6430,6 +6506,16 @@ class CfnConnectionGroupProps:
         '''
         result = self._values.get("tags")
         return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    @builtins.property
+    def viewer_fallback(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnectionGroup.ViewerFallbackProperty"]]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudfront-connectiongroup.html#cfn-cloudfront-connectiongroup-viewerfallback
+        '''
+        result = self._values.get("viewer_fallback")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnectionGroup.ViewerFallbackProperty"]], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -8567,6 +8653,7 @@ class CfnDistribution(
             "http_port": "httpPort",
             "https_port": "httpsPort",
             "ip_address_type": "ipAddressType",
+            "origin_http_version": "originHttpVersion",
             "origin_keepalive_timeout": "originKeepaliveTimeout",
             "origin_mtls_config": "originMtlsConfig",
             "origin_read_timeout": "originReadTimeout",
@@ -8581,6 +8668,7 @@ class CfnDistribution(
             http_port: typing.Optional[jsii.Number] = None,
             https_port: typing.Optional[jsii.Number] = None,
             ip_address_type: typing.Optional[builtins.str] = None,
+            origin_http_version: typing.Optional[builtins.str] = None,
             origin_keepalive_timeout: typing.Optional[jsii.Number] = None,
             origin_mtls_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnDistribution.OriginMtlsConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             origin_read_timeout: typing.Optional[jsii.Number] = None,
@@ -8594,6 +8682,7 @@ class CfnDistribution(
             :param http_port: The HTTP port that CloudFront uses to connect to the origin. Specify the HTTP port that the origin listens on. Default: - 80
             :param https_port: The HTTPS port that CloudFront uses to connect to the origin. Specify the HTTPS port that the origin listens on. Default: - 443
             :param ip_address_type: Specifies which IP protocol CloudFront uses when connecting to your origin. If your origin uses both IPv4 and IPv6 protocols, you can choose ``dualstack`` to help optimize reliability.
+            :param origin_http_version: 
             :param origin_keepalive_timeout: Specifies how long, in seconds, CloudFront persists its connection to the origin. The minimum timeout is 1 second, the maximum is 120 seconds, and the default (if you don't specify otherwise) is 5 seconds. For more information, see `Keep-alive timeout (custom origins only) <https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html#DownloadDistValuesOriginKeepaliveTimeout>`_ in the *Amazon CloudFront Developer Guide* . Default: - 5
             :param origin_mtls_config: Configures mutual TLS authentication between CloudFront and your origin server.
             :param origin_read_timeout: Specifies how long, in seconds, CloudFront waits for a response from the origin. This is also known as the *origin response timeout* . The minimum timeout is 1 second, the maximum is 120 seconds, and the default (if you don't specify otherwise) is 30 seconds. For more information, see `Response timeout <https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html#DownloadDistValuesOriginResponseTimeout>`_ in the *Amazon CloudFront Developer Guide* . Default: - 30
@@ -8615,6 +8704,7 @@ class CfnDistribution(
                     http_port=123,
                     https_port=123,
                     ip_address_type="ipAddressType",
+                    origin_http_version="originHttpVersion",
                     origin_keepalive_timeout=123,
                     origin_mtls_config=cloudfront.CfnDistribution.OriginMtlsConfigProperty(
                         client_certificate_arn="clientCertificateArn"
@@ -8629,6 +8719,7 @@ class CfnDistribution(
                 check_type(argname="argument http_port", value=http_port, expected_type=type_hints["http_port"])
                 check_type(argname="argument https_port", value=https_port, expected_type=type_hints["https_port"])
                 check_type(argname="argument ip_address_type", value=ip_address_type, expected_type=type_hints["ip_address_type"])
+                check_type(argname="argument origin_http_version", value=origin_http_version, expected_type=type_hints["origin_http_version"])
                 check_type(argname="argument origin_keepalive_timeout", value=origin_keepalive_timeout, expected_type=type_hints["origin_keepalive_timeout"])
                 check_type(argname="argument origin_mtls_config", value=origin_mtls_config, expected_type=type_hints["origin_mtls_config"])
                 check_type(argname="argument origin_read_timeout", value=origin_read_timeout, expected_type=type_hints["origin_read_timeout"])
@@ -8642,6 +8733,8 @@ class CfnDistribution(
                 self._values["https_port"] = https_port
             if ip_address_type is not None:
                 self._values["ip_address_type"] = ip_address_type
+            if origin_http_version is not None:
+                self._values["origin_http_version"] = origin_http_version
             if origin_keepalive_timeout is not None:
                 self._values["origin_keepalive_timeout"] = origin_keepalive_timeout
             if origin_mtls_config is not None:
@@ -8700,6 +8793,14 @@ class CfnDistribution(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distribution-customoriginconfig.html#cfn-cloudfront-distribution-customoriginconfig-ipaddresstype
             '''
             result = self._values.get("ip_address_type")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def origin_http_version(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distribution-customoriginconfig.html#cfn-cloudfront-distribution-customoriginconfig-originhttpversion
+            '''
+            result = self._values.get("origin_http_version")
             return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
@@ -11491,6 +11592,7 @@ class CfnDistribution(
                         http_port=123,
                         https_port=123,
                         ip_address_type="ipAddressType",
+                        origin_http_version="originHttpVersion",
                         origin_keepalive_timeout=123,
                         origin_mtls_config=cloudfront.CfnDistribution.OriginMtlsConfigProperty(
                             client_certificate_arn="clientCertificateArn"
@@ -11517,6 +11619,7 @@ class CfnDistribution(
                         vpc_origin_id="vpcOriginId",
                 
                         # the properties below are optional
+                        origin_http_version="originHttpVersion",
                         origin_keepalive_timeout=123,
                         origin_read_timeout=123,
                         owner_account_id="ownerAccountId"
@@ -12068,7 +12171,7 @@ class CfnDistribution(
         def __init__(
             self,
             *,
-            items: typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"],
+            items: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]],
             quantity: jsii.Number,
         ) -> None:
             '''A complex data type for the status codes that you specify that, when returned by a primary origin, trigger CloudFront to failover to a second origin.
@@ -12102,14 +12205,14 @@ class CfnDistribution(
         @builtins.property
         def items(
             self,
-        ) -> typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]:
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]:
             '''The items (status codes) for an origin group.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distribution-statuscodes.html#cfn-cloudfront-distribution-statuscodes-items
             '''
             result = self._values.get("items")
             assert result is not None, "Required property 'items' is missing"
-            return typing.cast(typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"], result)
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]], result)
 
         @builtins.property
         def quantity(self) -> jsii.Number:
@@ -12658,6 +12761,7 @@ class CfnDistribution(
         jsii_struct_bases=[],
         name_mapping={
             "vpc_origin_id": "vpcOriginId",
+            "origin_http_version": "originHttpVersion",
             "origin_keepalive_timeout": "originKeepaliveTimeout",
             "origin_read_timeout": "originReadTimeout",
             "owner_account_id": "ownerAccountId",
@@ -12668,6 +12772,7 @@ class CfnDistribution(
             self,
             *,
             vpc_origin_id: builtins.str,
+            origin_http_version: typing.Optional[builtins.str] = None,
             origin_keepalive_timeout: typing.Optional[jsii.Number] = None,
             origin_read_timeout: typing.Optional[jsii.Number] = None,
             owner_account_id: typing.Optional[builtins.str] = None,
@@ -12675,6 +12780,7 @@ class CfnDistribution(
             '''An Amazon CloudFront VPC origin configuration.
 
             :param vpc_origin_id: The VPC origin ID.
+            :param origin_http_version: 
             :param origin_keepalive_timeout: Specifies how long, in seconds, CloudFront persists its connection to the origin. The minimum timeout is 1 second, the maximum is 120 seconds, and the default (if you don't specify otherwise) is 5 seconds. For more information, see `Keep-alive timeout (custom origins only) <https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html#DownloadDistValuesOriginKeepaliveTimeout>`_ in the *Amazon CloudFront Developer Guide* . Default: - 5
             :param origin_read_timeout: Specifies how long, in seconds, CloudFront waits for a response from the origin. This is also known as the *origin response timeout* . The minimum timeout is 1 second, the maximum is 120 seconds, and the default (if you don't specify otherwise) is 30 seconds. For more information, see `Response timeout <https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html#DownloadDistValuesOriginResponseTimeout>`_ in the *Amazon CloudFront Developer Guide* . Default: - 30
             :param owner_account_id: The account ID of the AWS account that owns the VPC origin.
@@ -12692,6 +12798,7 @@ class CfnDistribution(
                     vpc_origin_id="vpcOriginId",
                 
                     # the properties below are optional
+                    origin_http_version="originHttpVersion",
                     origin_keepalive_timeout=123,
                     origin_read_timeout=123,
                     owner_account_id="ownerAccountId"
@@ -12700,12 +12807,15 @@ class CfnDistribution(
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__f7a2beaed61436754427d5794c11e2b8b3ecac452591d86453fc6b4321c161b0)
                 check_type(argname="argument vpc_origin_id", value=vpc_origin_id, expected_type=type_hints["vpc_origin_id"])
+                check_type(argname="argument origin_http_version", value=origin_http_version, expected_type=type_hints["origin_http_version"])
                 check_type(argname="argument origin_keepalive_timeout", value=origin_keepalive_timeout, expected_type=type_hints["origin_keepalive_timeout"])
                 check_type(argname="argument origin_read_timeout", value=origin_read_timeout, expected_type=type_hints["origin_read_timeout"])
                 check_type(argname="argument owner_account_id", value=owner_account_id, expected_type=type_hints["owner_account_id"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "vpc_origin_id": vpc_origin_id,
             }
+            if origin_http_version is not None:
+                self._values["origin_http_version"] = origin_http_version
             if origin_keepalive_timeout is not None:
                 self._values["origin_keepalive_timeout"] = origin_keepalive_timeout
             if origin_read_timeout is not None:
@@ -12722,6 +12832,14 @@ class CfnDistribution(
             result = self._values.get("vpc_origin_id")
             assert result is not None, "Required property 'vpc_origin_id' is missing"
             return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def origin_http_version(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distribution-vpcoriginconfig.html#cfn-cloudfront-distribution-vpcoriginconfig-originhttpversion
+            '''
+            result = self._values.get("origin_http_version")
+            return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
         def origin_keepalive_timeout(self) -> typing.Optional[jsii.Number]:
@@ -12971,6 +13089,7 @@ class CfnDistributionProps:
                             http_port=123,
                             https_port=123,
                             ip_address_type="ipAddressType",
+                            origin_http_version="originHttpVersion",
                             origin_keepalive_timeout=123,
                             origin_mtls_config=cloudfront.CfnDistribution.OriginMtlsConfigProperty(
                                 client_certificate_arn="clientCertificateArn"
@@ -12997,6 +13116,7 @@ class CfnDistributionProps:
                             vpc_origin_id="vpcOriginId",
             
                             # the properties below are optional
+                            origin_http_version="originHttpVersion",
                             origin_keepalive_timeout=123,
                             origin_read_timeout=123,
                             owner_account_id="ownerAccountId"
@@ -13209,8 +13329,10 @@ class CfnDistributionTenant(
         name: builtins.str,
         connection_group_id: typing.Optional[builtins.str] = None,
         customizations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnDistributionTenant.CustomizationsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        domain_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnDistributionTenant.DomainMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         managed_certificate_request: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnDistributionTenant.ManagedCertificateRequestProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        on_domain_takeover: typing.Optional[builtins.str] = None,
         parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnDistributionTenant.ParameterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
@@ -13223,8 +13345,10 @@ class CfnDistributionTenant(
         :param name: The name of the distribution tenant.
         :param connection_group_id: The ID of the connection group for the distribution tenant. If you don't specify a connection group, CloudFront uses the default connection group.
         :param customizations: Customizations for the distribution tenant. For each distribution tenant, you can specify the geographic restrictions, and the Amazon Resource Names (ARNs) for the ACM certificate and AWS WAF web ACL. These are specific values that you can override or disable from the multi-tenant distribution that was used to create the distribution tenant.
+        :param domain_mappings: 
         :param enabled: Indicates whether the distribution tenant is in an enabled state. If disabled, the distribution tenant won't serve traffic.
         :param managed_certificate_request: An object that represents the request for the Amazon CloudFront managed ACM certificate.
+        :param on_domain_takeover: 
         :param parameters: A list of parameter values to add to the resource. A parameter is specified as a key-value pair. A valid parameter value must exist for any parameter that is marked as required in the multi-tenant distribution.
         :param tags: A complex type that contains zero or more ``Tag`` elements.
         '''
@@ -13238,8 +13362,10 @@ class CfnDistributionTenant(
             name=name,
             connection_group_id=connection_group_id,
             customizations=customizations,
+            domain_mappings=domain_mappings,
             enabled=enabled,
             managed_certificate_request=managed_certificate_request,
+            on_domain_takeover=on_domain_takeover,
             parameters=parameters,
             tags=tags,
         )
@@ -13460,6 +13586,23 @@ class CfnDistributionTenant(
         jsii.set(self, "customizations", value)
 
     @builtins.property
+    @jsii.member(jsii_name="domainMappings")
+    def domain_mappings(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnDistributionTenant.DomainMappingProperty"]]]]:
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnDistributionTenant.DomainMappingProperty"]]]], jsii.get(self, "domainMappings"))
+
+    @domain_mappings.setter
+    def domain_mappings(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnDistributionTenant.DomainMappingProperty"]]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__51a9918bc715cabe38d0a8672e86195ac5fc6422bfb29ab4ae862d1a24fb0641)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "domainMappings", value)
+
+    @builtins.property
     @jsii.member(jsii_name="enabled")
     def enabled(
         self,
@@ -13494,6 +13637,18 @@ class CfnDistributionTenant(
             type_hints = cached_type_hints(_typecheckingstub__5137481a2aef0ac0e79363b8e827531e762d17f59cfa3b092f770cb0813fedc0)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "managedCertificateRequest", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="onDomainTakeover")
+    def on_domain_takeover(self) -> typing.Optional[builtins.str]:
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "onDomainTakeover"))
+
+    @on_domain_takeover.setter
+    def on_domain_takeover(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f069322d4ae6e2c375b63c4655debc614caabe5fd3c1359a1af0f6c9806ffed8)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "onDomainTakeover", value)
 
     @builtins.property
     @jsii.member(jsii_name="parameters")
@@ -13686,21 +13841,102 @@ class CfnDistributionTenant(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cloudfront.CfnDistributionTenant.DomainMappingProperty",
+        jsii_struct_bases=[],
+        name_mapping={"domain": "domain", "serve_on": "serveOn"},
+    )
+    class DomainMappingProperty:
+        def __init__(self, *, domain: builtins.str, serve_on: builtins.str) -> None:
+            '''
+            :param domain: The domain to serve only on the Anycast IP list. Must be lowercase and must also be listed in ``Domains``.
+            :param serve_on: Set to ``anycast-ip-list-only`` to serve the domain only on the Anycast IP list of the tenant's connection group. To serve a domain normally, on all CloudFront IP addresses, omit it from ``DomainMappings``.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distributiontenant-domainmapping.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cloudfront as cloudfront
+                
+                domain_mapping_property = cloudfront.CfnDistributionTenant.DomainMappingProperty(
+                    domain="domain",
+                    serve_on="serveOn"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__b462e0772b3a61bf9926edbb6cc0ccb90b8f1e76a1ebde007dd8d2aef73e9aef)
+                check_type(argname="argument domain", value=domain, expected_type=type_hints["domain"])
+                check_type(argname="argument serve_on", value=serve_on, expected_type=type_hints["serve_on"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "domain": domain,
+                "serve_on": serve_on,
+            }
+
+        @builtins.property
+        def domain(self) -> builtins.str:
+            '''The domain to serve only on the Anycast IP list.
+
+            Must be lowercase and must also be listed in ``Domains``.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distributiontenant-domainmapping.html#cfn-cloudfront-distributiontenant-domainmapping-domain
+            '''
+            result = self._values.get("domain")
+            assert result is not None, "Required property 'domain' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def serve_on(self) -> builtins.str:
+            '''Set to ``anycast-ip-list-only`` to serve the domain only on the Anycast IP list of the tenant's connection group.
+
+            To serve a domain normally, on all CloudFront IP addresses, omit it from ``DomainMappings``.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distributiontenant-domainmapping.html#cfn-cloudfront-distributiontenant-domainmapping-serveon
+            '''
+            result = self._values.get("serve_on")
+            assert result is not None, "Required property 'serve_on' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DomainMappingProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_cloudfront.CfnDistributionTenant.DomainResultProperty",
         jsii_struct_bases=[],
-        name_mapping={"domain": "domain", "status": "status"},
+        name_mapping={
+            "domain": "domain",
+            "serve_on": "serveOn",
+            "status": "status",
+            "status_reason": "statusReason",
+            "status_reason_code": "statusReasonCode",
+        },
     )
     class DomainResultProperty:
         def __init__(
             self,
             *,
             domain: typing.Optional[builtins.str] = None,
+            serve_on: typing.Optional[builtins.str] = None,
             status: typing.Optional[builtins.str] = None,
+            status_reason: typing.Optional[builtins.str] = None,
+            status_reason_code: typing.Optional[builtins.str] = None,
         ) -> None:
             '''The details about the domain result.
 
             :param domain: The specified domain.
+            :param serve_on: 
             :param status: Whether the domain is active or inactive.
+            :param status_reason: 
+            :param status_reason_code: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distributiontenant-domainresult.html
             :exampleMetadata: fixture=_generated
@@ -13713,18 +13949,30 @@ class CfnDistributionTenant(
                 
                 domain_result_property = cloudfront.CfnDistributionTenant.DomainResultProperty(
                     domain="domain",
-                    status="status"
+                    serve_on="serveOn",
+                    status="status",
+                    status_reason="statusReason",
+                    status_reason_code="statusReasonCode"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__d24d49d6e44d4deb653a24465ec61e7862ea07d5a5cdc7f3cfa829da2181be64)
                 check_type(argname="argument domain", value=domain, expected_type=type_hints["domain"])
+                check_type(argname="argument serve_on", value=serve_on, expected_type=type_hints["serve_on"])
                 check_type(argname="argument status", value=status, expected_type=type_hints["status"])
+                check_type(argname="argument status_reason", value=status_reason, expected_type=type_hints["status_reason"])
+                check_type(argname="argument status_reason_code", value=status_reason_code, expected_type=type_hints["status_reason_code"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
             if domain is not None:
                 self._values["domain"] = domain
+            if serve_on is not None:
+                self._values["serve_on"] = serve_on
             if status is not None:
                 self._values["status"] = status
+            if status_reason is not None:
+                self._values["status_reason"] = status_reason
+            if status_reason_code is not None:
+                self._values["status_reason_code"] = status_reason_code
 
         @builtins.property
         def domain(self) -> typing.Optional[builtins.str]:
@@ -13736,12 +13984,36 @@ class CfnDistributionTenant(
             return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
+        def serve_on(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distributiontenant-domainresult.html#cfn-cloudfront-distributiontenant-domainresult-serveon
+            '''
+            result = self._values.get("serve_on")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
         def status(self) -> typing.Optional[builtins.str]:
             '''Whether the domain is active or inactive.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distributiontenant-domainresult.html#cfn-cloudfront-distributiontenant-domainresult-status
             '''
             result = self._values.get("status")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def status_reason(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distributiontenant-domainresult.html#cfn-cloudfront-distributiontenant-domainresult-statusreason
+            '''
+            result = self._values.get("status_reason")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def status_reason_code(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distributiontenant-domainresult.html#cfn-cloudfront-distributiontenant-domainresult-statusreasoncode
+            '''
+            result = self._values.get("status_reason_code")
             return typing.cast(typing.Optional[builtins.str], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
@@ -14079,8 +14351,10 @@ class CfnDistributionTenant(
         "name": "name",
         "connection_group_id": "connectionGroupId",
         "customizations": "customizations",
+        "domain_mappings": "domainMappings",
         "enabled": "enabled",
         "managed_certificate_request": "managedCertificateRequest",
+        "on_domain_takeover": "onDomainTakeover",
         "parameters": "parameters",
         "tags": "tags",
     },
@@ -14094,8 +14368,10 @@ class CfnDistributionTenantProps:
         name: builtins.str,
         connection_group_id: typing.Optional[builtins.str] = None,
         customizations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnDistributionTenant.CustomizationsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        domain_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnDistributionTenant.DomainMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         managed_certificate_request: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnDistributionTenant.ManagedCertificateRequestProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        on_domain_takeover: typing.Optional[builtins.str] = None,
         parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnDistributionTenant.ParameterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
@@ -14106,8 +14382,10 @@ class CfnDistributionTenantProps:
         :param name: The name of the distribution tenant.
         :param connection_group_id: The ID of the connection group for the distribution tenant. If you don't specify a connection group, CloudFront uses the default connection group.
         :param customizations: Customizations for the distribution tenant. For each distribution tenant, you can specify the geographic restrictions, and the Amazon Resource Names (ARNs) for the ACM certificate and AWS WAF web ACL. These are specific values that you can override or disable from the multi-tenant distribution that was used to create the distribution tenant.
+        :param domain_mappings: 
         :param enabled: Indicates whether the distribution tenant is in an enabled state. If disabled, the distribution tenant won't serve traffic.
         :param managed_certificate_request: An object that represents the request for the Amazon CloudFront managed ACM certificate.
+        :param on_domain_takeover: 
         :param parameters: A list of parameter values to add to the resource. A parameter is specified as a key-value pair. A valid parameter value must exist for any parameter that is marked as required in the multi-tenant distribution.
         :param tags: A complex type that contains zero or more ``Tag`` elements.
 
@@ -14205,8 +14483,10 @@ class CfnDistributionTenantProps:
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
             check_type(argname="argument connection_group_id", value=connection_group_id, expected_type=type_hints["connection_group_id"])
             check_type(argname="argument customizations", value=customizations, expected_type=type_hints["customizations"])
+            check_type(argname="argument domain_mappings", value=domain_mappings, expected_type=type_hints["domain_mappings"])
             check_type(argname="argument enabled", value=enabled, expected_type=type_hints["enabled"])
             check_type(argname="argument managed_certificate_request", value=managed_certificate_request, expected_type=type_hints["managed_certificate_request"])
+            check_type(argname="argument on_domain_takeover", value=on_domain_takeover, expected_type=type_hints["on_domain_takeover"])
             check_type(argname="argument parameters", value=parameters, expected_type=type_hints["parameters"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
@@ -14218,10 +14498,14 @@ class CfnDistributionTenantProps:
             self._values["connection_group_id"] = connection_group_id
         if customizations is not None:
             self._values["customizations"] = customizations
+        if domain_mappings is not None:
+            self._values["domain_mappings"] = domain_mappings
         if enabled is not None:
             self._values["enabled"] = enabled
         if managed_certificate_request is not None:
             self._values["managed_certificate_request"] = managed_certificate_request
+        if on_domain_takeover is not None:
+            self._values["on_domain_takeover"] = on_domain_takeover
         if parameters is not None:
             self._values["parameters"] = parameters
         if tags is not None:
@@ -14282,6 +14566,16 @@ class CfnDistributionTenantProps:
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnDistributionTenant.CustomizationsProperty"]], result)
 
     @builtins.property
+    def domain_mappings(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnDistributionTenant.DomainMappingProperty"]]]]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudfront-distributiontenant.html#cfn-cloudfront-distributiontenant-domainmappings
+        '''
+        result = self._values.get("domain_mappings")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnDistributionTenant.DomainMappingProperty"]]]], result)
+
+    @builtins.property
     def enabled(
         self,
     ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
@@ -14304,6 +14598,14 @@ class CfnDistributionTenantProps:
         '''
         result = self._values.get("managed_certificate_request")
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnDistributionTenant.ManagedCertificateRequestProperty"]], result)
+
+    @builtins.property
+    def on_domain_takeover(self) -> typing.Optional[builtins.str]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudfront-distributiontenant.html#cfn-cloudfront-distributiontenant-ondomaintakeover
+        '''
+        result = self._values.get("on_domain_takeover")
+        return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
     def parameters(
@@ -27315,6 +27617,7 @@ class OriginBindConfig:
                         http_port=123,
                         https_port=123,
                         ip_address_type="ipAddressType",
+                        origin_http_version="originHttpVersion",
                         origin_keepalive_timeout=123,
                         origin_mtls_config=cloudfront.CfnDistribution.OriginMtlsConfigProperty(
                             client_certificate_arn="clientCertificateArn"
@@ -27341,6 +27644,7 @@ class OriginBindConfig:
                         vpc_origin_id="vpcOriginId",
             
                         # the properties below are optional
+                        origin_http_version="originHttpVersion",
                         origin_keepalive_timeout=123,
                         origin_read_timeout=123,
                         owner_account_id="ownerAccountId"
@@ -34887,7 +35191,7 @@ def _typecheckingstub__936c44014ebfbc575bde100f27807c744ec9bd81e86a4aeef0b312604
 
 def _typecheckingstub__3579e8810a293e61104d2dca5637c518c6536d4ea7d66deb517355d2d6f14647(
     *,
-    items: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    items: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]], _aws_cdk_0cae9daa.IResolvable]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -35152,6 +35456,7 @@ def _typecheckingstub__a7fbc949dbac76664bfea111378c9ea57cd63caa1212fdbe30d64584b
     enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     ipv6_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+    viewer_fallback: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnectionGroup.ViewerFallbackProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -35210,6 +35515,19 @@ def _typecheckingstub__f9f02fbda8fa97b38f114c9910b9d9cef69228aa69dfe80217e98e170
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__ce1f4ab3f10f72985da867836841ea8dd6fe419094790a0218064366a891e5d9(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnConnectionGroup.ViewerFallbackProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__36fd3ddab875ef3d988f920ed736cbbf0ee1a4e834769fbf9341c59746a853db(
+    *,
+    distribution_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__d9f88b4b65d8b9e48fd57e5bde8f7d6681cdcbb9e46fe34c223e63914ee033f4(
     *,
     name: builtins.str,
@@ -35217,6 +35535,7 @@ def _typecheckingstub__d9f88b4b65d8b9e48fd57e5bde8f7d6681cdcbb9e46fe34c223e63914
     enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     ipv6_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+    viewer_fallback: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnectionGroup.ViewerFallbackProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -35447,6 +35766,7 @@ def _typecheckingstub__4818766b050bad18cc83a1490771aa31b5eaddfe75b97673cb8c97008
     http_port: typing.Optional[jsii.Number] = None,
     https_port: typing.Optional[jsii.Number] = None,
     ip_address_type: typing.Optional[builtins.str] = None,
+    origin_http_version: typing.Optional[builtins.str] = None,
     origin_keepalive_timeout: typing.Optional[jsii.Number] = None,
     origin_mtls_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnDistribution.OriginMtlsConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     origin_read_timeout: typing.Optional[jsii.Number] = None,
@@ -35697,7 +36017,7 @@ def _typecheckingstub__8d9ff629693eb9bcb66704ce461d05e62e0755b651cbbc7ead2b89151
 
 def _typecheckingstub__7b8b62ce6bf1ec6151566719caf2d665f3f7fea596e402fba7354f19f781f23c(
     *,
-    items: typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable],
+    items: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]],
     quantity: jsii.Number,
 ) -> None:
     """Type checking stubs"""
@@ -35750,6 +36070,7 @@ def _typecheckingstub__c5ed872f668dbafb32a1a91527908fde0724cead61dcd16d95cc7d930
 def _typecheckingstub__f7a2beaed61436754427d5794c11e2b8b3ecac452591d86453fc6b4321c161b0(
     *,
     vpc_origin_id: builtins.str,
+    origin_http_version: typing.Optional[builtins.str] = None,
     origin_keepalive_timeout: typing.Optional[jsii.Number] = None,
     origin_read_timeout: typing.Optional[jsii.Number] = None,
     owner_account_id: typing.Optional[builtins.str] = None,
@@ -35774,8 +36095,10 @@ def _typecheckingstub__b31d7c64540327014853973d80c83a2f4a5686901e7f7ac7b0ace4f05
     name: builtins.str,
     connection_group_id: typing.Optional[builtins.str] = None,
     customizations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnDistributionTenant.CustomizationsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    domain_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnDistributionTenant.DomainMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     managed_certificate_request: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnDistributionTenant.ManagedCertificateRequestProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    on_domain_takeover: typing.Optional[builtins.str] = None,
     parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnDistributionTenant.ParameterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
@@ -35836,6 +36159,12 @@ def _typecheckingstub__1ecc1c2d6ca5ed07f9220424e298d73ccc2d9ff84388993cacf60c02f
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__51a9918bc715cabe38d0a8672e86195ac5fc6422bfb29ab4ae862d1a24fb0641(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnDistributionTenant.DomainMappingProperty]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__4faa42cfcdbcfaf7031a5ad328e3b92614cc4b898e43367bd53e66b4edb53dd8(
     value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
 ) -> None:
@@ -35844,6 +36173,12 @@ def _typecheckingstub__4faa42cfcdbcfaf7031a5ad328e3b92614cc4b898e43367bd53e66b4e
 
 def _typecheckingstub__5137481a2aef0ac0e79363b8e827531e762d17f59cfa3b092f770cb0813fedc0(
     value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnDistributionTenant.ManagedCertificateRequestProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f069322d4ae6e2c375b63c4655debc614caabe5fd3c1359a1af0f6c9806ffed8(
+    value: typing.Optional[builtins.str],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -35876,10 +36211,21 @@ def _typecheckingstub__0491da142c813dc4673791039712e33ce224f81450f91a62e3bae808f
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__b462e0772b3a61bf9926edbb6cc0ccb90b8f1e76a1ebde007dd8d2aef73e9aef(
+    *,
+    domain: builtins.str,
+    serve_on: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__d24d49d6e44d4deb653a24465ec61e7862ea07d5a5cdc7f3cfa829da2181be64(
     *,
     domain: typing.Optional[builtins.str] = None,
+    serve_on: typing.Optional[builtins.str] = None,
     status: typing.Optional[builtins.str] = None,
+    status_reason: typing.Optional[builtins.str] = None,
+    status_reason_code: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -35924,8 +36270,10 @@ def _typecheckingstub__a7e7108347c4dbf8d509df9b928e7c2257744baad28d87264b1969519
     name: builtins.str,
     connection_group_id: typing.Optional[builtins.str] = None,
     customizations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnDistributionTenant.CustomizationsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    domain_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnDistributionTenant.DomainMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     managed_certificate_request: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnDistributionTenant.ManagedCertificateRequestProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    on_domain_takeover: typing.Optional[builtins.str] = None,
     parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnDistributionTenant.ParameterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:

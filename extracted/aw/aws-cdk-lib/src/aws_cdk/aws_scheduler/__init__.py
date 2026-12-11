@@ -458,6 +458,15 @@ class CfnSchedule(
                     detail_type="detailType",
                     source="source"
                 ),
+                event_bridge_put_events_v2_parameters=scheduler.CfnSchedule.EventBridgePutEventsV2ParametersProperty(
+                    detail_type="detailType",
+                    source="source"
+                ),
+                event_bridge_put_raw_events_parameters=scheduler.CfnSchedule.EventBridgePutRawEventsParametersProperty(
+                    metadata={
+                        "metadata_key": "metadata"
+                    }
+                ),
                 input="input",
                 kinesis_parameters=scheduler.CfnSchedule.KinesisParametersProperty(
                     partition_key="partitionKey"
@@ -1423,6 +1432,131 @@ class CfnSchedule(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_scheduler.CfnSchedule.EventBridgePutEventsV2ParametersProperty",
+        jsii_struct_bases=[],
+        name_mapping={"detail_type": "detailType", "source": "source"},
+    )
+    class EventBridgePutEventsV2ParametersProperty:
+        def __init__(self, *, detail_type: builtins.str, source: builtins.str) -> None:
+            '''EventBridge PutEvent V2 predefined target type.
+
+            :param detail_type: Free-form string, with a maximum of 128 characters, used to decide what fields to expect in the event detail.
+            :param source: The source of the event.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-scheduler-schedule-eventbridgeputeventsv2parameters.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_scheduler as scheduler
+                
+                event_bridge_put_events_v2_parameters_property = scheduler.CfnSchedule.EventBridgePutEventsV2ParametersProperty(
+                    detail_type="detailType",
+                    source="source"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__9f75448fbdc9aa308696a77eb7c6ed2d5b960d5dc4e3f67943436ed2be8eb859)
+                check_type(argname="argument detail_type", value=detail_type, expected_type=type_hints["detail_type"])
+                check_type(argname="argument source", value=source, expected_type=type_hints["source"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "detail_type": detail_type,
+                "source": source,
+            }
+
+        @builtins.property
+        def detail_type(self) -> builtins.str:
+            '''Free-form string, with a maximum of 128 characters, used to decide what fields to expect in the event detail.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-scheduler-schedule-eventbridgeputeventsv2parameters.html#cfn-scheduler-schedule-eventbridgeputeventsv2parameters-detailtype
+            '''
+            result = self._values.get("detail_type")
+            assert result is not None, "Required property 'detail_type' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def source(self) -> builtins.str:
+            '''The source of the event.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-scheduler-schedule-eventbridgeputeventsv2parameters.html#cfn-scheduler-schedule-eventbridgeputeventsv2parameters-source
+            '''
+            result = self._values.get("source")
+            assert result is not None, "Required property 'source' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "EventBridgePutEventsV2ParametersProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_scheduler.CfnSchedule.EventBridgePutRawEventsParametersProperty",
+        jsii_struct_bases=[],
+        name_mapping={"metadata": "metadata"},
+    )
+    class EventBridgePutRawEventsParametersProperty:
+        def __init__(
+            self,
+            *,
+            metadata: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]] = None,
+        ) -> None:
+            '''EventBridge PutRawEvent predefined target type.
+
+            :param metadata: Customer-defined metadata key-value pairs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-scheduler-schedule-eventbridgeputraweventsparameters.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_scheduler as scheduler
+                
+                event_bridge_put_raw_events_parameters_property = scheduler.CfnSchedule.EventBridgePutRawEventsParametersProperty(
+                    metadata={
+                        "metadata_key": "metadata"
+                    }
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__a3a4a6af41b5f95f7dd082cdbda9ff70ff68c47558b7dee49facbb8f38b6b86f)
+                check_type(argname="argument metadata", value=metadata, expected_type=type_hints["metadata"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if metadata is not None:
+                self._values["metadata"] = metadata
+
+        @builtins.property
+        def metadata(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]]:
+            '''Customer-defined metadata key-value pairs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-scheduler-schedule-eventbridgeputraweventsparameters.html#cfn-scheduler-schedule-eventbridgeputraweventsparameters-metadata
+            '''
+            result = self._values.get("metadata")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "EventBridgePutRawEventsParametersProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_scheduler.CfnSchedule.FlexibleTimeWindowProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -2038,6 +2172,8 @@ class CfnSchedule(
             "dead_letter_config": "deadLetterConfig",
             "ecs_parameters": "ecsParameters",
             "event_bridge_parameters": "eventBridgeParameters",
+            "event_bridge_put_events_v2_parameters": "eventBridgePutEventsV2Parameters",
+            "event_bridge_put_raw_events_parameters": "eventBridgePutRawEventsParameters",
             "input": "input",
             "kinesis_parameters": "kinesisParameters",
             "retry_policy": "retryPolicy",
@@ -2054,6 +2190,8 @@ class CfnSchedule(
             dead_letter_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSchedule.DeadLetterConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             ecs_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSchedule.EcsParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             event_bridge_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSchedule.EventBridgeParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            event_bridge_put_events_v2_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSchedule.EventBridgePutEventsV2ParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            event_bridge_put_raw_events_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSchedule.EventBridgePutRawEventsParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             input: typing.Optional[builtins.str] = None,
             kinesis_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSchedule.KinesisParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             retry_policy: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSchedule.RetryPolicyProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -2069,6 +2207,8 @@ class CfnSchedule(
             :param dead_letter_config: An object that contains information about an Amazon SQS queue that EventBridge Scheduler uses as a dead-letter queue for your schedule. If specified, EventBridge Scheduler delivers failed events that could not be successfully delivered to a target to the queue.
             :param ecs_parameters: The templated target type for the Amazon ECS ```RunTask`` <https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_RunTask.html>`_ API operation.
             :param event_bridge_parameters: The templated target type for the EventBridge ```PutEvents`` <https://docs.aws.amazon.com/eventbridge/latest/APIReference/API_PutEvents.html>`_ API operation.
+            :param event_bridge_put_events_v2_parameters: EventBridge PutEvent V2 predefined target type.
+            :param event_bridge_put_raw_events_parameters: EventBridge PutRawEvent predefined target type.
             :param input: The text, or well-formed JSON, passed to the target. If you are configuring a templated Lambda , AWS Step Functions , or Amazon EventBridge target, the input must be a well-formed JSON. For all other target types, a JSON is not required. If you do not specify anything for this field, Amazon EventBridge Scheduler delivers a default notification to the target.
             :param kinesis_parameters: The templated target type for the Amazon Kinesis ```PutRecord`` <https://docs.aws.amazon.com/kinesis/latest/APIReference/API_PutRecord.html>`_ API operation.
             :param retry_policy: A ``RetryPolicy`` object that includes information about the retry policy settings, including the maximum age of an event, and the maximum number of times EventBridge Scheduler will try to deliver the event to a target.
@@ -2136,6 +2276,15 @@ class CfnSchedule(
                         detail_type="detailType",
                         source="source"
                     ),
+                    event_bridge_put_events_v2_parameters=scheduler.CfnSchedule.EventBridgePutEventsV2ParametersProperty(
+                        detail_type="detailType",
+                        source="source"
+                    ),
+                    event_bridge_put_raw_events_parameters=scheduler.CfnSchedule.EventBridgePutRawEventsParametersProperty(
+                        metadata={
+                            "metadata_key": "metadata"
+                        }
+                    ),
                     input="input",
                     kinesis_parameters=scheduler.CfnSchedule.KinesisParametersProperty(
                         partition_key="partitionKey"
@@ -2162,6 +2311,8 @@ class CfnSchedule(
                 check_type(argname="argument dead_letter_config", value=dead_letter_config, expected_type=type_hints["dead_letter_config"])
                 check_type(argname="argument ecs_parameters", value=ecs_parameters, expected_type=type_hints["ecs_parameters"])
                 check_type(argname="argument event_bridge_parameters", value=event_bridge_parameters, expected_type=type_hints["event_bridge_parameters"])
+                check_type(argname="argument event_bridge_put_events_v2_parameters", value=event_bridge_put_events_v2_parameters, expected_type=type_hints["event_bridge_put_events_v2_parameters"])
+                check_type(argname="argument event_bridge_put_raw_events_parameters", value=event_bridge_put_raw_events_parameters, expected_type=type_hints["event_bridge_put_raw_events_parameters"])
                 check_type(argname="argument input", value=input, expected_type=type_hints["input"])
                 check_type(argname="argument kinesis_parameters", value=kinesis_parameters, expected_type=type_hints["kinesis_parameters"])
                 check_type(argname="argument retry_policy", value=retry_policy, expected_type=type_hints["retry_policy"])
@@ -2177,6 +2328,10 @@ class CfnSchedule(
                 self._values["ecs_parameters"] = ecs_parameters
             if event_bridge_parameters is not None:
                 self._values["event_bridge_parameters"] = event_bridge_parameters
+            if event_bridge_put_events_v2_parameters is not None:
+                self._values["event_bridge_put_events_v2_parameters"] = event_bridge_put_events_v2_parameters
+            if event_bridge_put_raw_events_parameters is not None:
+                self._values["event_bridge_put_raw_events_parameters"] = event_bridge_put_raw_events_parameters
             if input is not None:
                 self._values["input"] = input
             if kinesis_parameters is not None:
@@ -2242,6 +2397,28 @@ class CfnSchedule(
             '''
             result = self._values.get("event_bridge_parameters")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSchedule.EventBridgeParametersProperty"]], result)
+
+        @builtins.property
+        def event_bridge_put_events_v2_parameters(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSchedule.EventBridgePutEventsV2ParametersProperty"]]:
+            '''EventBridge PutEvent V2 predefined target type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-scheduler-schedule-target.html#cfn-scheduler-schedule-target-eventbridgeputeventsv2parameters
+            '''
+            result = self._values.get("event_bridge_put_events_v2_parameters")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSchedule.EventBridgePutEventsV2ParametersProperty"]], result)
+
+        @builtins.property
+        def event_bridge_put_raw_events_parameters(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSchedule.EventBridgePutRawEventsParametersProperty"]]:
+            '''EventBridge PutRawEvent predefined target type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-scheduler-schedule-target.html#cfn-scheduler-schedule-target-eventbridgeputraweventsparameters
+            '''
+            result = self._values.get("event_bridge_put_raw_events_parameters")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSchedule.EventBridgePutRawEventsParametersProperty"]], result)
 
         @builtins.property
         def input(self) -> typing.Optional[builtins.str]:
@@ -2704,6 +2881,15 @@ class CfnScheduleProps:
                     event_bridge_parameters=scheduler.CfnSchedule.EventBridgeParametersProperty(
                         detail_type="detailType",
                         source="source"
+                    ),
+                    event_bridge_put_events_v2_parameters=scheduler.CfnSchedule.EventBridgePutEventsV2ParametersProperty(
+                        detail_type="detailType",
+                        source="source"
+                    ),
+                    event_bridge_put_raw_events_parameters=scheduler.CfnSchedule.EventBridgePutRawEventsParametersProperty(
+                        metadata={
+                            "metadata_key": "metadata"
+                        }
                     ),
                     input="input",
                     kinesis_parameters=scheduler.CfnSchedule.KinesisParametersProperty(
@@ -6637,6 +6823,21 @@ def _typecheckingstub__f0e0c05434c8347bffb5179e8c9bc22fdc3ff4fdae681d5b9d995e0f7
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__9f75448fbdc9aa308696a77eb7c6ed2d5b960d5dc4e3f67943436ed2be8eb859(
+    *,
+    detail_type: builtins.str,
+    source: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a3a4a6af41b5f95f7dd082cdbda9ff70ff68c47558b7dee49facbb8f38b6b86f(
+    *,
+    metadata: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, builtins.str]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__7d4dffb710d1a3208f37cc6de0f2cddceb53e1178391bdc54cfedb8ca6626ec4(
     *,
     mode: builtins.str,
@@ -6712,6 +6913,8 @@ def _typecheckingstub__bd5d0419478021d0554d24683f11134f17bb914856367055c32d004d8
     dead_letter_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSchedule.DeadLetterConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     ecs_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSchedule.EcsParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     event_bridge_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSchedule.EventBridgeParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    event_bridge_put_events_v2_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSchedule.EventBridgePutEventsV2ParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    event_bridge_put_raw_events_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSchedule.EventBridgePutRawEventsParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     input: typing.Optional[builtins.str] = None,
     kinesis_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSchedule.KinesisParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     retry_policy: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSchedule.RetryPolicyProperty, typing.Dict[builtins.str, typing.Any]]]] = None,

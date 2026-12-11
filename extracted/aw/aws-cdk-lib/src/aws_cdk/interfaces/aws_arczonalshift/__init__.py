@@ -106,20 +106,14 @@ class IAutoshiftObserverNotificationStatusRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AutoshiftObserverNotificationStatus.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AutoshiftObserverNotificationStatus.'''
 
     @builtins.property
     @jsii.member(jsii_name="autoshiftObserverNotificationStatusRef")
     def autoshift_observer_notification_status_ref(
         self,
     ) -> "AutoshiftObserverNotificationStatusReference":
-        '''(experimental) A reference to a AutoshiftObserverNotificationStatus resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AutoshiftObserverNotificationStatus resource.'''
         ...
 
 
@@ -127,10 +121,7 @@ class _IAutoshiftObserverNotificationStatusRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AutoshiftObserverNotificationStatus.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AutoshiftObserverNotificationStatus.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_arczonalshift.IAutoshiftObserverNotificationStatusRef"
 
@@ -139,10 +130,7 @@ class _IAutoshiftObserverNotificationStatusRefProxy(
     def autoshift_observer_notification_status_ref(
         self,
     ) -> "AutoshiftObserverNotificationStatusReference":
-        '''(experimental) A reference to a AutoshiftObserverNotificationStatus resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AutoshiftObserverNotificationStatus resource.'''
         return typing.cast("AutoshiftObserverNotificationStatusReference", jsii.get(self, "autoshiftObserverNotificationStatusRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -157,20 +145,14 @@ class IZonalAutoshiftConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ZonalAutoshiftConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ZonalAutoshiftConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="zonalAutoshiftConfigurationRef")
     def zonal_autoshift_configuration_ref(
         self,
     ) -> "ZonalAutoshiftConfigurationReference":
-        '''(experimental) A reference to a ZonalAutoshiftConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ZonalAutoshiftConfiguration resource.'''
         ...
 
 
@@ -178,10 +160,7 @@ class _IZonalAutoshiftConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ZonalAutoshiftConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ZonalAutoshiftConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_arczonalshift.IZonalAutoshiftConfigurationRef"
 
@@ -190,10 +169,7 @@ class _IZonalAutoshiftConfigurationRefProxy(
     def zonal_autoshift_configuration_ref(
         self,
     ) -> "ZonalAutoshiftConfigurationReference":
-        '''(experimental) A reference to a ZonalAutoshiftConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ZonalAutoshiftConfiguration resource.'''
         return typing.cast("ZonalAutoshiftConfigurationReference", jsii.get(self, "zonalAutoshiftConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

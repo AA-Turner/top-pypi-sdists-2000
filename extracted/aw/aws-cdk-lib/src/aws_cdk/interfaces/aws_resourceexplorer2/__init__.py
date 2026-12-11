@@ -95,18 +95,12 @@ class IDefaultViewAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DefaultViewAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DefaultViewAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="defaultViewAssociationRef")
     def default_view_association_ref(self) -> "DefaultViewAssociationReference":
-        '''(experimental) A reference to a DefaultViewAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DefaultViewAssociation resource.'''
         ...
 
 
@@ -114,20 +108,14 @@ class _IDefaultViewAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DefaultViewAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DefaultViewAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_resourceexplorer2.IDefaultViewAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="defaultViewAssociationRef")
     def default_view_association_ref(self) -> "DefaultViewAssociationReference":
-        '''(experimental) A reference to a DefaultViewAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DefaultViewAssociation resource.'''
         return typing.cast("DefaultViewAssociationReference", jsii.get(self, "defaultViewAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -140,18 +128,12 @@ class IIndexRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Index.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Index.'''
 
     @builtins.property
     @jsii.member(jsii_name="indexRef")
     def index_ref(self) -> "IndexReference":
-        '''(experimental) A reference to a Index resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Index resource.'''
         ...
 
 
@@ -159,20 +141,14 @@ class _IIndexRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Index.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Index.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_resourceexplorer2.IIndexRef"
 
     @builtins.property
     @jsii.member(jsii_name="indexRef")
     def index_ref(self) -> "IndexReference":
-        '''(experimental) A reference to a Index resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Index resource.'''
         return typing.cast("IndexReference", jsii.get(self, "indexRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -185,18 +161,12 @@ class IViewRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a View.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a View.'''
 
     @builtins.property
     @jsii.member(jsii_name="viewRef")
     def view_ref(self) -> "ViewReference":
-        '''(experimental) A reference to a View resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a View resource.'''
         ...
 
 
@@ -204,20 +174,14 @@ class _IViewRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a View.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a View.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_resourceexplorer2.IViewRef"
 
     @builtins.property
     @jsii.member(jsii_name="viewRef")
     def view_ref(self) -> "ViewReference":
-        '''(experimental) A reference to a View resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a View resource.'''
         return typing.cast("ViewReference", jsii.get(self, "viewRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -254,6 +254,16 @@ appconfig.HostedConfiguration(self, "MyHostedConfiguration",
 )
 ```
 
+A Lambda validator lets AWS AppConfig call the function only for the configuration profiles that use it. If you
+use the function another way, for example with a `CfnConfigurationProfile`, add a permission to the function
+yourself, limited to your account and the ARN of that configuration profile.
+
+Each configuration profile adds a statement to the function's resource policy, which has a size limit. If many
+profiles share one validator function, add one permission yourself, limited to your account and the application
+(`application/<id>/*`), and pass the validator as
+`{ type: appconfig.ValidatorType.LAMBDA, content: fn.functionArn }`, which adds none. Make the configuration depend
+on your permission so that its deployments wait for it.
+
 You can attach a deployment strategy (as described in the previous section) to your configuration to specify how you want your
 configuration to roll out.
 
@@ -621,6 +631,24 @@ See: https://docs.aws.amazon.com/appconfig/latest/userguide/working-with-appconf
 ### AWS Lambda destination
 
 Use an AWS Lambda as the event destination for an extension.
+
+By default, AWS AppConfig calls the function with the action's execution role. With `invokeWithoutExecutionRole`,
+each extension association instead adds a permission that lets AWS AppConfig call the function only for that
+association. Configurations in the same stack as the application or environment that uses the extension wait for
+the permission.
+
+Keep the execution role when:
+
+* the extension is imported without its `actions`, or many associations share the function, whose resource policy
+  has a size limit;
+* the configuration is in a nested stack below the application or environment, or in another stack than an
+  imported application: it can be created before the permission exists;
+* the function refers to the version of a hosted configuration that uses the extension, directly or through its
+  application, or is in another top-level or sibling nested stack that refers back to the stack of the application
+  or environment: the app then has a dependency cycle.
+
+For an association created outside of this library, add a permission to the function yourself, limited to your
+account and the ARN of that association.
 
 ```python
 # fn: lambda.Function
@@ -4180,7 +4208,7 @@ class CfnExperimentDefinition(
             self,
             *,
             boolean_value: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
-            number_array: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            number_array: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             number_value: typing.Optional[jsii.Number] = None,
             string_array: typing.Optional[typing.Sequence[builtins.str]] = None,
             string_value: typing.Optional[builtins.str] = None,
@@ -4243,13 +4271,13 @@ class CfnExperimentDefinition(
         @builtins.property
         def number_array(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''An array of numeric values.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appconfig-experimentdefinition-attributevalue.html#cfn-appconfig-experimentdefinition-attributevalue-numberarray
             '''
             result = self._values.get("number_array")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def number_value(self) -> typing.Optional[jsii.Number]:
@@ -11558,8 +11586,7 @@ class LambdaValidator(
     def from_function(cls, func: "_aws_lambda_b8f2f472.Function") -> "LambdaValidator":
         '''Defines an AWS Lambda validator from a Lambda function.
 
-        This will call
-        ``addPermission`` to your function to grant AWS AppConfig permissions.
+        The configuration that uses the validator lets AWS AppConfig invoke the function.
 
         :param func: The function that defines the validator.
         '''
@@ -16355,7 +16382,7 @@ def _typecheckingstub__4ba8c1f4db7d89bfaeb8304b80184addecfbf79a2c3988b9c8a1500b2
 def _typecheckingstub__ab5affb96e21ec37fd3c415cb86ed1cfea2a3ed0faef60d39b4a15a68998f622(
     *,
     boolean_value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
-    number_array: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    number_array: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     number_value: typing.Optional[jsii.Number] = None,
     string_array: typing.Optional[typing.Sequence[builtins.str]] = None,
     string_value: typing.Optional[builtins.str] = None,

@@ -385,7 +385,7 @@ You can configure high-throughput mode for your FIFO topics by setting the `fifo
 ```python
 topic = sns.Topic(self, "MyTopic",
     fifo=True,
-    fifo_throughput_scope=sns.FifoThroughputScope.TOPIC
+    fifo_throughput_scope=sns.FifoThroughputScope.MESSAGE_GROUP
 )
 ```
 
@@ -483,13 +483,13 @@ class BackoffFunction(enum.Enum):
     '''
 
     ARITHMETIC = "ARITHMETIC"
-    '''Arithmetic, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png this image} for how this function compares to others.'''
+    '''Arithmetic, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png | this image} for how this function compares to others.'''
     EXPONENTIAL = "EXPONENTIAL"
-    '''Exponential, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png this image} for how this function compares to others.'''
+    '''Exponential, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png | this image} for how this function compares to others.'''
     GEOMETRIC = "GEOMETRIC"
-    '''Geometric, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png this image} for how this function compares to others.'''
+    '''Geometric, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png | this image} for how this function compares to others.'''
     LINEAR = "LINEAR"
-    '''Linear, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png this image} for how this function compares to others.'''
+    '''Linear, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png | this image} for how this function compares to others.'''
 
 
 @jsii.data_type(
@@ -2656,7 +2656,7 @@ class FifoThroughputScope(enum.Enum):
 
         topic = sns.Topic(self, "MyTopic",
             fifo=True,
-            fifo_throughput_scope=sns.FifoThroughputScope.TOPIC
+            fifo_throughput_scope=sns.FifoThroughputScope.MESSAGE_GROUP
         )
     '''
 
@@ -6735,7 +6735,7 @@ class TopicProps:
 
             topic = sns.Topic(self, "MyTopic",
                 fifo=True,
-                fifo_throughput_scope=sns.FifoThroughputScope.TOPIC
+                fifo_throughput_scope=sns.FifoThroughputScope.MESSAGE_GROUP
             )
         '''
         if __debug__:

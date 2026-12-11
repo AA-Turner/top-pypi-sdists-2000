@@ -16695,7 +16695,7 @@ class CfnFlow(
             ),
             definition_string="definitionString",
             definition_substitutions={
-                "definition_substitutions_key": "definitionSubstitutions"
+                "definition_substitutions_key": False
             },
             description="description",
             tags={
@@ -16718,7 +16718,7 @@ class CfnFlow(
         definition: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFlow.FlowDefinitionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         definition_s3_location: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFlow.S3LocationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         definition_string: typing.Optional[builtins.str] = None,
-        definition_substitutions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.str, jsii.Number, builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
+        definition_substitutions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.bool, jsii.Number, builtins.str, "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
         description: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
         test_alias_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]] = None,
@@ -16993,14 +16993,14 @@ class CfnFlow(
     @jsii.member(jsii_name="definitionSubstitutions")
     def definition_substitutions(
         self,
-    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.str, jsii.Number, builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]]]:
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.bool, jsii.Number, builtins.str, "_aws_cdk_0cae9daa.IResolvable"]]]]:
         '''A map that specifies the mappings for placeholder variables in the prompt flow definition.'''
-        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.str, jsii.Number, builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]]], jsii.get(self, "definitionSubstitutions"))
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.bool, jsii.Number, builtins.str, "_aws_cdk_0cae9daa.IResolvable"]]]], jsii.get(self, "definitionSubstitutions"))
 
     @definition_substitutions.setter
     def definition_substitutions(
         self,
-        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.str, jsii.Number, builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]]],
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.bool, jsii.Number, builtins.str, "_aws_cdk_0cae9daa.IResolvable"]]]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__665f20040e8cdbcc235b9965731830ae44c7f9d50bfdd4c03665e9aba78547c8)
@@ -22442,7 +22442,7 @@ class CfnFlowProps:
         definition: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFlow.FlowDefinitionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         definition_s3_location: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFlow.S3LocationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         definition_string: typing.Optional[builtins.str] = None,
-        definition_substitutions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.str, jsii.Number, builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
+        definition_substitutions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.bool, jsii.Number, builtins.str, "_aws_cdk_0cae9daa.IResolvable"]]]] = None,
         description: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
         test_alias_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]] = None,
@@ -22691,7 +22691,7 @@ class CfnFlowProps:
                 ),
                 definition_string="definitionString",
                 definition_substitutions={
-                    "definition_substitutions_key": "definitionSubstitutions"
+                    "definition_substitutions_key": False
                 },
                 description="description",
                 tags={
@@ -22802,7 +22802,7 @@ class CfnFlowProps:
     @builtins.property
     def definition_substitutions(
         self,
-    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.str, jsii.Number, builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]]]:
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.bool, jsii.Number, builtins.str, "_aws_cdk_0cae9daa.IResolvable"]]]]:
         '''A map that specifies the mappings for placeholder variables in the prompt flow definition.
 
         This enables the customer to inject values obtained at runtime. Variables can be template parameter names, resource logical IDs, resource attributes, or a variable in a key-value map. Only supported with the ``DefinitionString`` and ``DefinitionS3Location`` fields.
@@ -22812,7 +22812,7 @@ class CfnFlowProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-bedrock-flow.html#cfn-bedrock-flow-definitionsubstitutions
         '''
         result = self._values.get("definition_substitutions")
-        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.str, jsii.Number, builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]]], result)
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union[builtins.bool, jsii.Number, builtins.str, "_aws_cdk_0cae9daa.IResolvable"]]]], result)
 
     @builtins.property
     def description(self) -> typing.Optional[builtins.str]:
@@ -31268,7 +31268,7 @@ class CfnKnowledgeBase(
             name="product-documentation",
             role_arn=role.role_arn,
             knowledge_base_configuration=aws_bedrock_cfn.CfnKnowledgeBase.KnowledgeBaseConfigurationProperty(type="VECTOR")
-        ).with(bedrock.mixins.KnowledgeBaseEmbeddingsModel(
+        ).with_(bedrock.mixins.KnowledgeBaseEmbeddingsModel(
             embeddings_model=bedrock.BedrockFoundationModel.TITAN_EMBED_TEXT_V2_1024
         ))
     '''
@@ -36187,7 +36187,7 @@ class CfnKnowledgeBaseProps:
                         embedding_model_arn=bedrock.BedrockFoundationModel.TITAN_EMBED_TEXT_V2_1024.model_arn
                     )
                 )
-            ).with(bedrock.mixins.KnowledgeBaseOpenSearchServerlessStorage(
+            ).with_(bedrock.mixins.KnowledgeBaseOpenSearchServerlessStorage(
                 collection=collection,
                 vector_index_name="bedrock-knowledge-base-default-index",
                 vector_field="bedrock-knowledge-base-default-vector",
@@ -43373,6 +43373,20 @@ class FoundationModelIdentifier(
         return typing.cast("FoundationModelIdentifier", jsii.sget(cls, "OPENAI_GPT_6_1_SOL"))
 
     @jsii.python.classproperty
+    @jsii.member(jsii_name="OPENAI_GPT_6_2_ASTRA")
+    @builtins.classmethod
+    def OPENAI_GPT_6_2_ASTRA(cls) -> "FoundationModelIdentifier":
+        '''Base model "openai.gpt-6.2-astra".'''
+        return typing.cast("FoundationModelIdentifier", jsii.sget(cls, "OPENAI_GPT_6_2_ASTRA"))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="OPENAI_GPT_6_2_SOL")
+    @builtins.classmethod
+    def OPENAI_GPT_6_2_SOL(cls) -> "FoundationModelIdentifier":
+        '''Base model "openai.gpt-6.2-sol".'''
+        return typing.cast("FoundationModelIdentifier", jsii.sget(cls, "OPENAI_GPT_6_2_SOL"))
+
+    @jsii.python.classproperty
     @jsii.member(jsii_name="OPENAI_GPT_6_ASTRA")
     @builtins.classmethod
     def OPENAI_GPT_6_ASTRA(cls) -> "FoundationModelIdentifier":
@@ -45753,7 +45767,7 @@ def _typecheckingstub__de6f163cc9336f6925ec17d7466e0c9a53cd276d201d3e7dcf092e2b1
     definition: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFlow.FlowDefinitionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     definition_s3_location: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFlow.S3LocationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     definition_string: typing.Optional[builtins.str] = None,
-    definition_substitutions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[builtins.str, jsii.Number, builtins.bool, _aws_cdk_0cae9daa.IResolvable]]]] = None,
+    definition_substitutions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[builtins.bool, jsii.Number, builtins.str, _aws_cdk_0cae9daa.IResolvable]]]] = None,
     description: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
     test_alias_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, builtins.str]]] = None,
@@ -45822,7 +45836,7 @@ def _typecheckingstub__58ac2e2c1626b12db3fe6e46ef64157358fd21ea0518a77674fd75522
     pass
 
 def _typecheckingstub__665f20040e8cdbcc235b9965731830ae44c7f9d50bfdd4c03665e9aba78547c8(
-    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[builtins.str, jsii.Number, builtins.bool, _aws_cdk_0cae9daa.IResolvable]]]],
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[builtins.bool, jsii.Number, builtins.str, _aws_cdk_0cae9daa.IResolvable]]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -46331,7 +46345,7 @@ def _typecheckingstub__bad8ab7f592d2682a6b9c1a504f97fac9b6e0a7bbbfcf4968c42f3a95
     definition: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFlow.FlowDefinitionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     definition_s3_location: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFlow.S3LocationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     definition_string: typing.Optional[builtins.str] = None,
-    definition_substitutions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[builtins.str, jsii.Number, builtins.bool, _aws_cdk_0cae9daa.IResolvable]]]] = None,
+    definition_substitutions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[builtins.bool, jsii.Number, builtins.str, _aws_cdk_0cae9daa.IResolvable]]]] = None,
     description: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
     test_alias_tags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, builtins.str]]] = None,

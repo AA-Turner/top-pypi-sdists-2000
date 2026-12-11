@@ -70,7 +70,8 @@ async def test_WA_004_should_poll_on_interval(page: Page, server: Server) -> Non
         arg={},
         polling=polling,
     )
-    assert await time_delta.json_value() >= polling
+    # Firefox timers sometimes fire one millisecond early.
+    assert await time_delta.json_value() >= polling - 1
 
 
 async def test_WA_005_should_avoid_side_effects_after_timeout(page: Page) -> None:
@@ -96,7 +97,7 @@ async def test_WA_005_should_avoid_side_effects_after_timeout(page: Page) -> Non
     saved_counter = counter
     await page.wait_for_timeout(2000)  # Give it some time to produce more logs.
 
-    assert "Page.wait_for_function: Timeout 1000ms exceeded" in exc_info.value.message
+    assert "Timeout 1000ms exceeded" in exc_info.value.message
     assert counter == saved_counter
 
 
@@ -233,7 +234,7 @@ async def test_WA_017_should_respect_timeout(page: Page) -> None:
     except Error as e:
         error = e
     assert error
-    assert "Page.wait_for_function: Timeout 10ms exceeded" in error.message
+    assert "Timeout 10ms exceeded" in error.message
     assert isinstance(error, TimeoutError)
 
 
@@ -245,7 +246,7 @@ async def test_WA_018_should_respect_default_timeout(page: Page) -> None:
     except Error as e:
         error = e
     assert isinstance(error, TimeoutError)
-    assert "Page.wait_for_function: Timeout 1ms exceeded" in error.message
+    assert "Timeout 1ms exceeded" in error.message
 
 
 async def test_WA_019_should_disable_timeout_when_its_set_to_0(page: Page) -> None:
@@ -414,6 +415,6 @@ async def test_WA_026_should_throw_when_frame_is_detached(
     await asyncio.gather(wait_for_function(), detach())
     assert error
     assert re.search(
-        r"Frame.wait_for_function: (Frame was detached|Execution context was destroyed)",
+        r"(Frame was detached|Execution context was destroyed)",
         error.message,
     )

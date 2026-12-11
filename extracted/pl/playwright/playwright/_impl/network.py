@@ -611,9 +611,8 @@ class Route(ChannelOwner):
             )
         if content_type:
             protocol_headers["content-type"] = js_string(content_type)
-        # Python: [] and {} are truthy in JS.
-        elif json or isinstance(json, (list, tuple, dict)):
-            protocol_headers["content-type"] = "application/json"
+        elif json is not None:
+            protocol_headers.setdefault("content-type", "application/json")
         elif path:
             protocol_headers["content-type"] = (
                 get_mime_type_for_path(str(path)) or "application/octet-stream"
@@ -916,6 +915,9 @@ class WebSocketRouteHandler:
         # (e.g. page.routeWebSocket()) rather than silently failing later.
         if isinstance(url, str):
             resolve_glob_to_regex_pattern(base_url, url, True)
+        # Python: reject unsupported regexes before registering the handler.
+        elif isinstance(url, re.Pattern):
+            escape_regex_flags(url)
 
     @staticmethod
     def prepare_interception_patterns(
@@ -1247,6 +1249,9 @@ class RouteHandler:
         # (e.g. page.route()) rather than silently aborting requests later.
         if isinstance(url, str):
             resolve_glob_to_regex_pattern(base_url, url)
+        # Python: reject unsupported regexes before registering the handler.
+        elif isinstance(url, re.Pattern):
+            escape_regex_flags(url)
 
     @staticmethod
     def prepare_interception_patterns(

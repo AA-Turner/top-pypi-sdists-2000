@@ -12919,7 +12919,7 @@ class HttpRouteKey(
         # The values are placeholders you should change.
         from aws_cdk import aws_apigatewayv2 as apigatewayv2
         
-        http_route_key = apigatewayv2.HttpRouteKey.with("path", apigatewayv2.HttpMethod.ANY)
+        http_route_key = apigatewayv2.HttpRouteKey.with_("path", apigatewayv2.HttpMethod.ANY)
     '''
 
     @jsii.member(jsii_name="with")

@@ -44,18 +44,12 @@ class IWorkflowDefinitionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WorkflowDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WorkflowDefinition.'''
 
     @builtins.property
     @jsii.member(jsii_name="workflowDefinitionRef")
     def workflow_definition_ref(self) -> "WorkflowDefinitionReference":
-        '''(experimental) A reference to a WorkflowDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WorkflowDefinition resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IWorkflowDefinitionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WorkflowDefinition.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WorkflowDefinition.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_novaact.IWorkflowDefinitionRef"
 
     @builtins.property
     @jsii.member(jsii_name="workflowDefinitionRef")
     def workflow_definition_ref(self) -> "WorkflowDefinitionReference":
-        '''(experimental) A reference to a WorkflowDefinition resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WorkflowDefinition resource.'''
         return typing.cast("WorkflowDefinitionReference", jsii.get(self, "workflowDefinitionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

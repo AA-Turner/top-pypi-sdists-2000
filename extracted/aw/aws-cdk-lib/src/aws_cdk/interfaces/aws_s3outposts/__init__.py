@@ -240,18 +240,12 @@ class IAccessPointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessPoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessPointRef")
     def access_point_ref(self) -> "AccessPointReference":
-        '''(experimental) A reference to a AccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessPoint resource.'''
         ...
 
 
@@ -259,20 +253,14 @@ class _IAccessPointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AccessPoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AccessPoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3outposts.IAccessPointRef"
 
     @builtins.property
     @jsii.member(jsii_name="accessPointRef")
     def access_point_ref(self) -> "AccessPointReference":
-        '''(experimental) A reference to a AccessPoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AccessPoint resource.'''
         return typing.cast("AccessPointReference", jsii.get(self, "accessPointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -285,18 +273,12 @@ class IBucketPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BucketPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BucketPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="bucketPolicyRef")
     def bucket_policy_ref(self) -> "BucketPolicyReference":
-        '''(experimental) A reference to a BucketPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BucketPolicy resource.'''
         ...
 
 
@@ -304,20 +286,14 @@ class _IBucketPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a BucketPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a BucketPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3outposts.IBucketPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="bucketPolicyRef")
     def bucket_policy_ref(self) -> "BucketPolicyReference":
-        '''(experimental) A reference to a BucketPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a BucketPolicy resource.'''
         return typing.cast("BucketPolicyReference", jsii.get(self, "bucketPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -330,18 +306,12 @@ class IBucketRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Bucket.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Bucket.'''
 
     @builtins.property
     @jsii.member(jsii_name="bucketRef")
     def bucket_ref(self) -> "BucketReference":
-        '''(experimental) A reference to a Bucket resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Bucket resource.'''
         ...
 
 
@@ -349,20 +319,14 @@ class _IBucketRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Bucket.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Bucket.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3outposts.IBucketRef"
 
     @builtins.property
     @jsii.member(jsii_name="bucketRef")
     def bucket_ref(self) -> "BucketReference":
-        '''(experimental) A reference to a Bucket resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Bucket resource.'''
         return typing.cast("BucketReference", jsii.get(self, "bucketRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -375,18 +339,12 @@ class IEndpointRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Endpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Endpoint.'''
 
     @builtins.property
     @jsii.member(jsii_name="endpointRef")
     def endpoint_ref(self) -> "EndpointReference":
-        '''(experimental) A reference to a Endpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Endpoint resource.'''
         ...
 
 
@@ -394,20 +352,14 @@ class _IEndpointRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Endpoint.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Endpoint.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3outposts.IEndpointRef"
 
     @builtins.property
     @jsii.member(jsii_name="endpointRef")
     def endpoint_ref(self) -> "EndpointReference":
-        '''(experimental) A reference to a Endpoint resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Endpoint resource.'''
         return typing.cast("EndpointReference", jsii.get(self, "endpointRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -657,10 +657,18 @@ class CfnFirewall(
             availability_zone_mappings=[networkfirewall.CfnFirewall.AvailabilityZoneMappingProperty(
                 availability_zone="availabilityZone"
             )],
+            delete_associated_nat_gateways=False,
             delete_protection=False,
             description="description",
             enabled_analysis_types=["enabledAnalysisTypes"],
             firewall_policy_change_protection=False,
+            nat_gateway_create_mappings=[networkfirewall.CfnFirewall.NatGatewayCreateMappingProperty(
+                allocation_ids=["allocationIds"],
+                subnet_id="subnetId",
+        
+                # the properties below are optional
+                private_ips=["privateIps"]
+            )],
             nat_gateway_mappings=[networkfirewall.CfnFirewall.NatGatewayMappingProperty(
                 nat_gateway_id="natGatewayId"
             )],
@@ -683,6 +691,7 @@ class CfnFirewall(
                 value="value"
             )],
             transit_gateway_id="transitGatewayId",
+            transparent_filtering_nat_scope="transparentFilteringNatScope",
             vpc_endpoint=networkfirewall.CfnFirewall.VpcEndpointProperty(
                 subnet_mappings=[networkfirewall.CfnFirewall.SubnetMappingProperty(
                     subnet_id="subnetId",
@@ -705,10 +714,12 @@ class CfnFirewall(
         firewall_policy_arn: typing.Union[builtins.str, "_aws_networkfirewall_65100754.IFirewallPolicyRef"],
         availability_zone_change_protection: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         availability_zone_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.AvailabilityZoneMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        delete_associated_nat_gateways: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         delete_protection: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         description: typing.Optional[builtins.str] = None,
         enabled_analysis_types: typing.Optional[typing.Sequence[builtins.str]] = None,
         firewall_policy_change_protection: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        nat_gateway_create_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.NatGatewayCreateMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         nat_gateway_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.NatGatewayMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         no_source_preservation: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         proxy_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.ProxySettingsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -716,6 +727,7 @@ class CfnFirewall(
         subnet_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.SubnetMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         transit_gateway_id: typing.Optional[builtins.str] = None,
+        transparent_filtering_nat_scope: typing.Optional[builtins.str] = None,
         vpc_endpoint: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.VpcEndpointProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         vpc_id: typing.Optional[typing.Union[builtins.str, "_aws_ec2_18162e09.IVPCRef"]] = None,
     ) -> None:
@@ -727,17 +739,20 @@ class CfnFirewall(
         :param firewall_policy_arn: The Amazon Resource Name (ARN) of the firewall policy. The relationship of firewall to firewall policy is many to one. Each firewall requires one firewall policy association, and you can use the same firewall policy for multiple firewalls.
         :param availability_zone_change_protection: A setting indicating whether the firewall is protected against changes to its Availability Zone configuration. When set to ``TRUE`` , you must first disable this protection before adding or removing Availability Zones.
         :param availability_zone_mappings: The Availability Zones where the firewall endpoints are created for a transit gateway-attached firewall. Each mapping specifies an Availability Zone where the firewall processes traffic.
+        :param delete_associated_nat_gateways: Whether deleting a proxy-mode firewall also deletes the NAT gateways that Network Firewall created for it from NatGatewayCreateMappings. Defaults to true. Set to false to keep the NAT gateways; they are released from the firewall and keep working as regular NAT gateways. Elastic IP addresses are never released. NAT gateways that Network Firewall did not create are never deleted. Ignored for a firewall that preserves source IP addresses. This property is write-only. Default: - true
         :param delete_protection: A flag indicating whether it is possible to delete the firewall. A setting of ``TRUE`` indicates that the firewall is protected against deletion. Use this setting to protect against accidentally deleting a firewall that is in use. When you create a firewall, the operation initializes this flag to ``TRUE`` .
         :param description: A description of the firewall.
         :param enabled_analysis_types: An optional setting indicating the specific traffic analysis types to enable on the firewall.
         :param firewall_policy_change_protection: A setting indicating whether the firewall is protected against a change to the firewall policy association. Use this setting to protect against accidentally modifying the firewall policy for a firewall that is in use. When you create a firewall, the operation initializes this setting to ``TRUE`` .
-        :param nat_gateway_mappings: The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.
-        :param no_source_preservation: Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved. When true, specify NatGatewayMappings and VpcEndpoint instead of the top-level VpcId and SubnetMappings. You can't change this setting after you create the firewall.
+        :param nat_gateway_create_mappings: NAT gateways for Network Firewall to create and manage for a proxy-mode firewall, one per Availability Zone the firewall serves. Network Firewall creates each NAT gateway in the given subnet with the given Elastic IPs. To expand the firewall into a new Availability Zone, add an endpoint subnet in that zone to VpcEndpoint.SubnetMappings and a matching entry here. This property is write-only: Network Firewall does not return it.
+        :param nat_gateway_mappings: (deprecated) The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.
+        :param no_source_preservation: (deprecated) Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved. When true, specify NatGatewayMappings and VpcEndpoint instead of the top-level VpcId and SubnetMappings. You can't change this setting after you create the firewall.
         :param proxy_settings: The proxy listener configuration for a proxy-mode (no source preservation) firewall.
         :param subnet_change_protection: A setting indicating whether the firewall is protected against changes to the subnet associations. Use this setting to protect against accidentally modifying the subnet associations for a firewall that is in use. When you create a firewall, the operation initializes this setting to ``TRUE`` .
         :param subnet_mappings: The primary public subnets that Network Firewall is using for the firewall. Network Firewall creates a firewall endpoint in each subnet. Create a subnet mapping for each Availability Zone where you want to use the firewall. These subnets are all defined for a single, primary VPC, and each must belong to a different Availability Zone. Each of these subnets establishes the availability of the firewall in its Availability Zone. In addition to these subnets, you can define other endpoints for the firewall in ``VpcEndpointAssociation`` resources. You can define these additional endpoints for any VPC, and for any of the Availability Zones where the firewall resource already has a subnet mapping. VPC endpoint associations give you the ability to protect multiple VPCs using a single firewall, and to define multiple firewall endpoints for a VPC in a single Availability Zone.
         :param tags: An array of key-value pairs to apply to this resource. For more information, see `Tag <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-resource-tags.html>`_ .
         :param transit_gateway_id: The unique identifier of the transit gateway associated with this firewall. This field is only present for transit gateway-attached firewalls.
+        :param transparent_filtering_nat_scope: For a proxy-mode firewall, how Network Firewall handles traffic that isn't sent to the proxy (transparent traffic) after inspecting it. NAT_ALL sends it out through the firewall's NAT gateway, translating its source address. NAT_NONE returns it to the network without translation. If you don't specify it for a proxy-mode firewall, Network Firewall uses NAT_ALL. You can't change this setting after you create the firewall.
         :param vpc_endpoint: The VPC and subnets for a proxy-mode firewall's endpoint. Provide this instead of the top-level VpcId and SubnetMappings when NoSourcePreservation is true.
         :param vpc_id: The unique identifier of the VPC where the firewall is in use. You can't change the VPC of a firewall after you create the firewall.
         '''
@@ -750,10 +765,12 @@ class CfnFirewall(
             firewall_policy_arn=firewall_policy_arn,
             availability_zone_change_protection=availability_zone_change_protection,
             availability_zone_mappings=availability_zone_mappings,
+            delete_associated_nat_gateways=delete_associated_nat_gateways,
             delete_protection=delete_protection,
             description=description,
             enabled_analysis_types=enabled_analysis_types,
             firewall_policy_change_protection=firewall_policy_change_protection,
+            nat_gateway_create_mappings=nat_gateway_create_mappings,
             nat_gateway_mappings=nat_gateway_mappings,
             no_source_preservation=no_source_preservation,
             proxy_settings=proxy_settings,
@@ -761,6 +778,7 @@ class CfnFirewall(
             subnet_mappings=subnet_mappings,
             tags=tags,
             transit_gateway_id=transit_gateway_id,
+            transparent_filtering_nat_scope=transparent_filtering_nat_scope,
             vpc_endpoint=vpc_endpoint,
             vpc_id=vpc_id,
         )
@@ -958,6 +976,24 @@ class CfnFirewall(
         jsii.set(self, "availabilityZoneMappings", value)
 
     @builtins.property
+    @jsii.member(jsii_name="deleteAssociatedNatGateways")
+    def delete_associated_nat_gateways(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Whether deleting a proxy-mode firewall also deletes the NAT gateways that Network Firewall created for it from NatGatewayCreateMappings.'''
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], jsii.get(self, "deleteAssociatedNatGateways"))
+
+    @delete_associated_nat_gateways.setter
+    def delete_associated_nat_gateways(
+        self,
+        value: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__982fbc383ff418e361e5d04716d89592bb3feb13c9e8799adb33c27b0564986f)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "deleteAssociatedNatGateways", value)
+
+    @builtins.property
     @jsii.member(jsii_name="deleteProtection")
     def delete_protection(
         self,
@@ -1023,11 +1059,34 @@ class CfnFirewall(
         jsii.set(self, "firewallPolicyChangeProtection", value)
 
     @builtins.property
+    @jsii.member(jsii_name="natGatewayCreateMappings")
+    def nat_gateway_create_mappings(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.NatGatewayCreateMappingProperty"]]]]:
+        '''NAT gateways for Network Firewall to create and manage for a proxy-mode firewall, one per Availability Zone the firewall serves.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.NatGatewayCreateMappingProperty"]]]], jsii.get(self, "natGatewayCreateMappings"))
+
+    @nat_gateway_create_mappings.setter
+    def nat_gateway_create_mappings(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.NatGatewayCreateMappingProperty"]]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__778b1ec3cabed78eb8f63282effbb0cb345fe1bd6d6c90a1b4800c7891692bbe)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "natGatewayCreateMappings", value)
+
+    @builtins.property
     @jsii.member(jsii_name="natGatewayMappings")
     def nat_gateway_mappings(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.NatGatewayMappingProperty"]]]]:
-        '''The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.'''
+        '''(deprecated) The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.
+
+        :deprecated: this property has been deprecated
+
+        :stability: deprecated
+        '''
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.NatGatewayMappingProperty"]]]], jsii.get(self, "natGatewayMappings"))
 
     @nat_gateway_mappings.setter
@@ -1045,7 +1104,12 @@ class CfnFirewall(
     def no_source_preservation(
         self,
     ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
-        '''Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved.'''
+        '''(deprecated) Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved.
+
+        :deprecated: this property has been deprecated
+
+        :stability: deprecated
+        '''
         return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], jsii.get(self, "noSourcePreservation"))
 
     @no_source_preservation.setter
@@ -1140,6 +1204,22 @@ class CfnFirewall(
             type_hints = cached_type_hints(_typecheckingstub__ebf25e7b4ccdda1a25794e9d426e24b28f37c786df4576a4b499042b55c26bc6)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "transitGatewayId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="transparentFilteringNatScope")
+    def transparent_filtering_nat_scope(self) -> typing.Optional[builtins.str]:
+        '''For a proxy-mode firewall, how Network Firewall handles traffic that isn't sent to the proxy (transparent traffic) after inspecting it.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "transparentFilteringNatScope"))
+
+    @transparent_filtering_nat_scope.setter
+    def transparent_filtering_nat_scope(
+        self,
+        value: typing.Optional[builtins.str],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0be22ea939f5f8be00b2c2895dd77859ca044de8eed133962a67918a0098fe72)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "transparentFilteringNatScope", value)
 
     @builtins.property
     @jsii.member(jsii_name="vpcEndpoint")
@@ -1297,6 +1377,106 @@ class CfnFirewall(
 
         def __repr__(self) -> str:
             return "ListenerPropertyProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_networkfirewall.CfnFirewall.NatGatewayCreateMappingProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "allocation_ids": "allocationIds",
+            "subnet_id": "subnetId",
+            "private_ips": "privateIps",
+        },
+    )
+    class NatGatewayCreateMappingProperty:
+        def __init__(
+            self,
+            *,
+            allocation_ids: typing.Sequence[builtins.str],
+            subnet_id: builtins.str,
+            private_ips: typing.Optional[typing.Sequence[builtins.str]] = None,
+        ) -> None:
+            '''A request for Network Firewall to create a NAT gateway for a proxy-mode firewall, one per Availability Zone the firewall serves.
+
+            Network Firewall creates the NAT gateway in the specified subnet and the firewall proxies egress traffic through it. The NAT subnet must be a different subnet than the firewall endpoint subnet in the same Availability Zone.
+
+            :param allocation_ids: The allocation IDs of the Elastic IP addresses to assign to the NAT gateway. At least one is required.
+            :param subnet_id: The unique identifier of the subnet that Network Firewall creates the NAT gateway in. This must be a public subnet with a route to an internet gateway.
+            :param private_ips: The private IPv4 addresses for the NAT gateway, from the NAT subnet's range. Specify one for each Elastic IP in AllocationIds.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networkfirewall-firewall-natgatewaycreatemapping.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_networkfirewall as networkfirewall
+                
+                nat_gateway_create_mapping_property = networkfirewall.CfnFirewall.NatGatewayCreateMappingProperty(
+                    allocation_ids=["allocationIds"],
+                    subnet_id="subnetId",
+                
+                    # the properties below are optional
+                    private_ips=["privateIps"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__c109585dc6ea933a9c092c45a47d1b74078c504739c0d6079139ec842cd0a94f)
+                check_type(argname="argument allocation_ids", value=allocation_ids, expected_type=type_hints["allocation_ids"])
+                check_type(argname="argument subnet_id", value=subnet_id, expected_type=type_hints["subnet_id"])
+                check_type(argname="argument private_ips", value=private_ips, expected_type=type_hints["private_ips"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "allocation_ids": allocation_ids,
+                "subnet_id": subnet_id,
+            }
+            if private_ips is not None:
+                self._values["private_ips"] = private_ips
+
+        @builtins.property
+        def allocation_ids(self) -> typing.List[builtins.str]:
+            '''The allocation IDs of the Elastic IP addresses to assign to the NAT gateway.
+
+            At least one is required.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networkfirewall-firewall-natgatewaycreatemapping.html#cfn-networkfirewall-firewall-natgatewaycreatemapping-allocationids
+            '''
+            result = self._values.get("allocation_ids")
+            assert result is not None, "Required property 'allocation_ids' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        @builtins.property
+        def subnet_id(self) -> builtins.str:
+            '''The unique identifier of the subnet that Network Firewall creates the NAT gateway in.
+
+            This must be a public subnet with a route to an internet gateway.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networkfirewall-firewall-natgatewaycreatemapping.html#cfn-networkfirewall-firewall-natgatewaycreatemapping-subnetid
+            '''
+            result = self._values.get("subnet_id")
+            assert result is not None, "Required property 'subnet_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def private_ips(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The private IPv4 addresses for the NAT gateway, from the NAT subnet's range.
+
+            Specify one for each Elastic IP in AllocationIds.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networkfirewall-firewall-natgatewaycreatemapping.html#cfn-networkfirewall-firewall-natgatewaycreatemapping-privateips
+            '''
+            result = self._values.get("private_ips")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "NatGatewayCreateMappingProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -3337,10 +3517,12 @@ class CfnFirewallPolicyProps:
         "firewall_policy_arn": "firewallPolicyArn",
         "availability_zone_change_protection": "availabilityZoneChangeProtection",
         "availability_zone_mappings": "availabilityZoneMappings",
+        "delete_associated_nat_gateways": "deleteAssociatedNatGateways",
         "delete_protection": "deleteProtection",
         "description": "description",
         "enabled_analysis_types": "enabledAnalysisTypes",
         "firewall_policy_change_protection": "firewallPolicyChangeProtection",
+        "nat_gateway_create_mappings": "natGatewayCreateMappings",
         "nat_gateway_mappings": "natGatewayMappings",
         "no_source_preservation": "noSourcePreservation",
         "proxy_settings": "proxySettings",
@@ -3348,6 +3530,7 @@ class CfnFirewallPolicyProps:
         "subnet_mappings": "subnetMappings",
         "tags": "tags",
         "transit_gateway_id": "transitGatewayId",
+        "transparent_filtering_nat_scope": "transparentFilteringNatScope",
         "vpc_endpoint": "vpcEndpoint",
         "vpc_id": "vpcId",
     },
@@ -3360,10 +3543,12 @@ class CfnFirewallProps:
         firewall_policy_arn: typing.Union[builtins.str, "_aws_networkfirewall_65100754.IFirewallPolicyRef"],
         availability_zone_change_protection: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         availability_zone_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.AvailabilityZoneMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        delete_associated_nat_gateways: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         delete_protection: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         description: typing.Optional[builtins.str] = None,
         enabled_analysis_types: typing.Optional[typing.Sequence[builtins.str]] = None,
         firewall_policy_change_protection: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        nat_gateway_create_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.NatGatewayCreateMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         nat_gateway_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.NatGatewayMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         no_source_preservation: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         proxy_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.ProxySettingsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -3371,6 +3556,7 @@ class CfnFirewallProps:
         subnet_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.SubnetMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         transit_gateway_id: typing.Optional[builtins.str] = None,
+        transparent_filtering_nat_scope: typing.Optional[builtins.str] = None,
         vpc_endpoint: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.VpcEndpointProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         vpc_id: typing.Optional[typing.Union[builtins.str, "_aws_ec2_18162e09.IVPCRef"]] = None,
     ) -> None:
@@ -3380,17 +3566,20 @@ class CfnFirewallProps:
         :param firewall_policy_arn: The Amazon Resource Name (ARN) of the firewall policy. The relationship of firewall to firewall policy is many to one. Each firewall requires one firewall policy association, and you can use the same firewall policy for multiple firewalls.
         :param availability_zone_change_protection: A setting indicating whether the firewall is protected against changes to its Availability Zone configuration. When set to ``TRUE`` , you must first disable this protection before adding or removing Availability Zones.
         :param availability_zone_mappings: The Availability Zones where the firewall endpoints are created for a transit gateway-attached firewall. Each mapping specifies an Availability Zone where the firewall processes traffic.
+        :param delete_associated_nat_gateways: Whether deleting a proxy-mode firewall also deletes the NAT gateways that Network Firewall created for it from NatGatewayCreateMappings. Defaults to true. Set to false to keep the NAT gateways; they are released from the firewall and keep working as regular NAT gateways. Elastic IP addresses are never released. NAT gateways that Network Firewall did not create are never deleted. Ignored for a firewall that preserves source IP addresses. This property is write-only. Default: - true
         :param delete_protection: A flag indicating whether it is possible to delete the firewall. A setting of ``TRUE`` indicates that the firewall is protected against deletion. Use this setting to protect against accidentally deleting a firewall that is in use. When you create a firewall, the operation initializes this flag to ``TRUE`` .
         :param description: A description of the firewall.
         :param enabled_analysis_types: An optional setting indicating the specific traffic analysis types to enable on the firewall.
         :param firewall_policy_change_protection: A setting indicating whether the firewall is protected against a change to the firewall policy association. Use this setting to protect against accidentally modifying the firewall policy for a firewall that is in use. When you create a firewall, the operation initializes this setting to ``TRUE`` .
-        :param nat_gateway_mappings: The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.
-        :param no_source_preservation: Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved. When true, specify NatGatewayMappings and VpcEndpoint instead of the top-level VpcId and SubnetMappings. You can't change this setting after you create the firewall.
+        :param nat_gateway_create_mappings: NAT gateways for Network Firewall to create and manage for a proxy-mode firewall, one per Availability Zone the firewall serves. Network Firewall creates each NAT gateway in the given subnet with the given Elastic IPs. To expand the firewall into a new Availability Zone, add an endpoint subnet in that zone to VpcEndpoint.SubnetMappings and a matching entry here. This property is write-only: Network Firewall does not return it.
+        :param nat_gateway_mappings: (deprecated) The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.
+        :param no_source_preservation: (deprecated) Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved. When true, specify NatGatewayMappings and VpcEndpoint instead of the top-level VpcId and SubnetMappings. You can't change this setting after you create the firewall.
         :param proxy_settings: The proxy listener configuration for a proxy-mode (no source preservation) firewall.
         :param subnet_change_protection: A setting indicating whether the firewall is protected against changes to the subnet associations. Use this setting to protect against accidentally modifying the subnet associations for a firewall that is in use. When you create a firewall, the operation initializes this setting to ``TRUE`` .
         :param subnet_mappings: The primary public subnets that Network Firewall is using for the firewall. Network Firewall creates a firewall endpoint in each subnet. Create a subnet mapping for each Availability Zone where you want to use the firewall. These subnets are all defined for a single, primary VPC, and each must belong to a different Availability Zone. Each of these subnets establishes the availability of the firewall in its Availability Zone. In addition to these subnets, you can define other endpoints for the firewall in ``VpcEndpointAssociation`` resources. You can define these additional endpoints for any VPC, and for any of the Availability Zones where the firewall resource already has a subnet mapping. VPC endpoint associations give you the ability to protect multiple VPCs using a single firewall, and to define multiple firewall endpoints for a VPC in a single Availability Zone.
         :param tags: An array of key-value pairs to apply to this resource. For more information, see `Tag <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-resource-tags.html>`_ .
         :param transit_gateway_id: The unique identifier of the transit gateway associated with this firewall. This field is only present for transit gateway-attached firewalls.
+        :param transparent_filtering_nat_scope: For a proxy-mode firewall, how Network Firewall handles traffic that isn't sent to the proxy (transparent traffic) after inspecting it. NAT_ALL sends it out through the firewall's NAT gateway, translating its source address. NAT_NONE returns it to the network without translation. If you don't specify it for a proxy-mode firewall, Network Firewall uses NAT_ALL. You can't change this setting after you create the firewall.
         :param vpc_endpoint: The VPC and subnets for a proxy-mode firewall's endpoint. Provide this instead of the top-level VpcId and SubnetMappings when NoSourcePreservation is true.
         :param vpc_id: The unique identifier of the VPC where the firewall is in use. You can't change the VPC of a firewall after you create the firewall.
 
@@ -3413,10 +3602,18 @@ class CfnFirewallProps:
                 availability_zone_mappings=[networkfirewall.CfnFirewall.AvailabilityZoneMappingProperty(
                     availability_zone="availabilityZone"
                 )],
+                delete_associated_nat_gateways=False,
                 delete_protection=False,
                 description="description",
                 enabled_analysis_types=["enabledAnalysisTypes"],
                 firewall_policy_change_protection=False,
+                nat_gateway_create_mappings=[networkfirewall.CfnFirewall.NatGatewayCreateMappingProperty(
+                    allocation_ids=["allocationIds"],
+                    subnet_id="subnetId",
+            
+                    # the properties below are optional
+                    private_ips=["privateIps"]
+                )],
                 nat_gateway_mappings=[networkfirewall.CfnFirewall.NatGatewayMappingProperty(
                     nat_gateway_id="natGatewayId"
                 )],
@@ -3439,6 +3636,7 @@ class CfnFirewallProps:
                     value="value"
                 )],
                 transit_gateway_id="transitGatewayId",
+                transparent_filtering_nat_scope="transparentFilteringNatScope",
                 vpc_endpoint=networkfirewall.CfnFirewall.VpcEndpointProperty(
                     subnet_mappings=[networkfirewall.CfnFirewall.SubnetMappingProperty(
                         subnet_id="subnetId",
@@ -3457,10 +3655,12 @@ class CfnFirewallProps:
             check_type(argname="argument firewall_policy_arn", value=firewall_policy_arn, expected_type=type_hints["firewall_policy_arn"])
             check_type(argname="argument availability_zone_change_protection", value=availability_zone_change_protection, expected_type=type_hints["availability_zone_change_protection"])
             check_type(argname="argument availability_zone_mappings", value=availability_zone_mappings, expected_type=type_hints["availability_zone_mappings"])
+            check_type(argname="argument delete_associated_nat_gateways", value=delete_associated_nat_gateways, expected_type=type_hints["delete_associated_nat_gateways"])
             check_type(argname="argument delete_protection", value=delete_protection, expected_type=type_hints["delete_protection"])
             check_type(argname="argument description", value=description, expected_type=type_hints["description"])
             check_type(argname="argument enabled_analysis_types", value=enabled_analysis_types, expected_type=type_hints["enabled_analysis_types"])
             check_type(argname="argument firewall_policy_change_protection", value=firewall_policy_change_protection, expected_type=type_hints["firewall_policy_change_protection"])
+            check_type(argname="argument nat_gateway_create_mappings", value=nat_gateway_create_mappings, expected_type=type_hints["nat_gateway_create_mappings"])
             check_type(argname="argument nat_gateway_mappings", value=nat_gateway_mappings, expected_type=type_hints["nat_gateway_mappings"])
             check_type(argname="argument no_source_preservation", value=no_source_preservation, expected_type=type_hints["no_source_preservation"])
             check_type(argname="argument proxy_settings", value=proxy_settings, expected_type=type_hints["proxy_settings"])
@@ -3468,6 +3668,7 @@ class CfnFirewallProps:
             check_type(argname="argument subnet_mappings", value=subnet_mappings, expected_type=type_hints["subnet_mappings"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
             check_type(argname="argument transit_gateway_id", value=transit_gateway_id, expected_type=type_hints["transit_gateway_id"])
+            check_type(argname="argument transparent_filtering_nat_scope", value=transparent_filtering_nat_scope, expected_type=type_hints["transparent_filtering_nat_scope"])
             check_type(argname="argument vpc_endpoint", value=vpc_endpoint, expected_type=type_hints["vpc_endpoint"])
             check_type(argname="argument vpc_id", value=vpc_id, expected_type=type_hints["vpc_id"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
@@ -3478,6 +3679,8 @@ class CfnFirewallProps:
             self._values["availability_zone_change_protection"] = availability_zone_change_protection
         if availability_zone_mappings is not None:
             self._values["availability_zone_mappings"] = availability_zone_mappings
+        if delete_associated_nat_gateways is not None:
+            self._values["delete_associated_nat_gateways"] = delete_associated_nat_gateways
         if delete_protection is not None:
             self._values["delete_protection"] = delete_protection
         if description is not None:
@@ -3486,6 +3689,8 @@ class CfnFirewallProps:
             self._values["enabled_analysis_types"] = enabled_analysis_types
         if firewall_policy_change_protection is not None:
             self._values["firewall_policy_change_protection"] = firewall_policy_change_protection
+        if nat_gateway_create_mappings is not None:
+            self._values["nat_gateway_create_mappings"] = nat_gateway_create_mappings
         if nat_gateway_mappings is not None:
             self._values["nat_gateway_mappings"] = nat_gateway_mappings
         if no_source_preservation is not None:
@@ -3500,6 +3705,8 @@ class CfnFirewallProps:
             self._values["tags"] = tags
         if transit_gateway_id is not None:
             self._values["transit_gateway_id"] = transit_gateway_id
+        if transparent_filtering_nat_scope is not None:
+            self._values["transparent_filtering_nat_scope"] = transparent_filtering_nat_scope
         if vpc_endpoint is not None:
             self._values["vpc_endpoint"] = vpc_endpoint
         if vpc_id is not None:
@@ -3558,6 +3765,21 @@ class CfnFirewallProps:
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.AvailabilityZoneMappingProperty"]]]], result)
 
     @builtins.property
+    def delete_associated_nat_gateways(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Whether deleting a proxy-mode firewall also deletes the NAT gateways that Network Firewall created for it from NatGatewayCreateMappings.
+
+        Defaults to true. Set to false to keep the NAT gateways; they are released from the firewall and keep working as regular NAT gateways. Elastic IP addresses are never released. NAT gateways that Network Firewall did not create are never deleted. Ignored for a firewall that preserves source IP addresses. This property is write-only.
+
+        :default: - true
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkfirewall-firewall.html#cfn-networkfirewall-firewall-deleteassociatednatgateways
+        '''
+        result = self._values.get("delete_associated_nat_gateways")
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+    @builtins.property
     def delete_protection(
         self,
     ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
@@ -3602,12 +3824,28 @@ class CfnFirewallProps:
         return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
 
     @builtins.property
+    def nat_gateway_create_mappings(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.NatGatewayCreateMappingProperty"]]]]:
+        '''NAT gateways for Network Firewall to create and manage for a proxy-mode firewall, one per Availability Zone the firewall serves.
+
+        Network Firewall creates each NAT gateway in the given subnet with the given Elastic IPs. To expand the firewall into a new Availability Zone, add an endpoint subnet in that zone to VpcEndpoint.SubnetMappings and a matching entry here. This property is write-only: Network Firewall does not return it.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkfirewall-firewall.html#cfn-networkfirewall-firewall-natgatewaycreatemappings
+        '''
+        result = self._values.get("nat_gateway_create_mappings")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.NatGatewayCreateMappingProperty"]]]], result)
+
+    @builtins.property
     def nat_gateway_mappings(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.NatGatewayMappingProperty"]]]]:
-        '''The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.
+        '''(deprecated) The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.
+
+        :deprecated: this property has been deprecated
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkfirewall-firewall.html#cfn-networkfirewall-firewall-natgatewaymappings
+        :stability: deprecated
         '''
         result = self._values.get("nat_gateway_mappings")
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.NatGatewayMappingProperty"]]]], result)
@@ -3616,11 +3854,14 @@ class CfnFirewallProps:
     def no_source_preservation(
         self,
     ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
-        '''Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved.
+        '''(deprecated) Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved.
 
         When true, specify NatGatewayMappings and VpcEndpoint instead of the top-level VpcId and SubnetMappings. You can't change this setting after you create the firewall.
 
+        :deprecated: this property has been deprecated
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkfirewall-firewall.html#cfn-networkfirewall-firewall-nosourcepreservation
+        :stability: deprecated
         '''
         result = self._values.get("no_source_preservation")
         return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
@@ -3686,6 +3927,17 @@ class CfnFirewallProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkfirewall-firewall.html#cfn-networkfirewall-firewall-transitgatewayid
         '''
         result = self._values.get("transit_gateway_id")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def transparent_filtering_nat_scope(self) -> typing.Optional[builtins.str]:
+        '''For a proxy-mode firewall, how Network Firewall handles traffic that isn't sent to the proxy (transparent traffic) after inspecting it.
+
+        NAT_ALL sends it out through the firewall's NAT gateway, translating its source address. NAT_NONE returns it to the network without translation. If you don't specify it for a proxy-mode firewall, Network Firewall uses NAT_ALL. You can't change this setting after you create the firewall.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkfirewall-firewall.html#cfn-networkfirewall-firewall-transparentfilteringnatscope
+        '''
+        result = self._values.get("transparent_filtering_nat_scope")
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
@@ -4344,6 +4596,11 @@ class CfnRuleGroup(
                     }
                 ),
                 rule_variables=networkfirewall.CfnRuleGroup.RuleVariablesProperty(
+                    context_sets={
+                        "context_sets_key": networkfirewall.CfnRuleGroup.ContextSetProperty(
+                            definition=["definition"]
+                        )
+                    },
                     ip_sets={
                         "ip_sets_key": {
                             "definition": ["definition"]
@@ -4738,6 +4995,56 @@ class CfnRuleGroup(
 
         def __repr__(self) -> str:
             return "AddressProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_networkfirewall.CfnRuleGroup.ContextSetProperty",
+        jsii_struct_bases=[],
+        name_mapping={"definition": "definition"},
+    )
+    class ContextSetProperty:
+        def __init__(self, *, definition: typing.Sequence[builtins.str]) -> None:
+            '''
+            :param definition: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networkfirewall-rulegroup-contextset.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_networkfirewall as networkfirewall
+                
+                context_set_property = networkfirewall.CfnRuleGroup.ContextSetProperty(
+                    definition=["definition"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__30684fbdf4e1f89c141b620a9edf910146aad066e4c4d150813ed04b7e68660a)
+                check_type(argname="argument definition", value=definition, expected_type=type_hints["definition"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "definition": definition,
+            }
+
+        @builtins.property
+        def definition(self) -> typing.List[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networkfirewall-rulegroup-contextset.html#cfn-networkfirewall-rulegroup-contextset-definition
+            '''
+            result = self._values.get("definition")
+            assert result is not None, "Required property 'definition' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ContextSetProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -5198,7 +5505,7 @@ class CfnRuleGroup(
             *,
             destination_ports: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRuleGroup.PortRangeProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             destinations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRuleGroup.AddressProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
-            protocols: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            protocols: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             source_ports: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRuleGroup.PortRangeProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             sources: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRuleGroup.AddressProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             tcp_flags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRuleGroup.TCPFlagFieldProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -5300,7 +5607,7 @@ class CfnRuleGroup(
         @builtins.property
         def protocols(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''The protocols to inspect for, specified using the assigned internet protocol number (IANA) for each protocol.
 
             If not specified, this matches with any protocol.
@@ -5308,7 +5615,7 @@ class CfnRuleGroup(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networkfirewall-rulegroup-matchattributes.html#cfn-networkfirewall-rulegroup-matchattributes-protocols
             '''
             result = self._values.get("protocols")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def source_ports(
@@ -5847,6 +6154,11 @@ class CfnRuleGroup(
                         }
                     ),
                     rule_variables=networkfirewall.CfnRuleGroup.RuleVariablesProperty(
+                        context_sets={
+                            "context_sets_key": networkfirewall.CfnRuleGroup.ContextSetProperty(
+                                definition=["definition"]
+                            )
+                        },
                         ip_sets={
                             "ip_sets_key": {
                                 "definition": ["definition"]
@@ -6019,17 +6331,23 @@ class CfnRuleGroup(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_networkfirewall.CfnRuleGroup.RuleVariablesProperty",
         jsii_struct_bases=[],
-        name_mapping={"ip_sets": "ipSets", "port_sets": "portSets"},
+        name_mapping={
+            "context_sets": "contextSets",
+            "ip_sets": "ipSets",
+            "port_sets": "portSets",
+        },
     )
     class RuleVariablesProperty:
         def __init__(
             self,
             *,
+            context_sets: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRuleGroup.ContextSetProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             ip_sets: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRuleGroup.IPSetProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             port_sets: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRuleGroup.PortSetProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         ) -> None:
             '''Settings that are available for use in the rules in the rule group where this is defined.
 
+            :param context_sets: 
             :param ip_sets: A list of IP addresses and address ranges, in CIDR notation.
             :param port_sets: A list of port ranges.
 
@@ -6043,6 +6361,11 @@ class CfnRuleGroup(
                 from aws_cdk import aws_networkfirewall as networkfirewall
                 
                 rule_variables_property = networkfirewall.CfnRuleGroup.RuleVariablesProperty(
+                    context_sets={
+                        "context_sets_key": networkfirewall.CfnRuleGroup.ContextSetProperty(
+                            definition=["definition"]
+                        )
+                    },
                     ip_sets={
                         "ip_sets_key": {
                             "definition": ["definition"]
@@ -6057,13 +6380,26 @@ class CfnRuleGroup(
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__a07f3723113c8b16a34bf34741ea1461bc25f6ab3b0720f6a8aa564d1272e4ca)
+                check_type(argname="argument context_sets", value=context_sets, expected_type=type_hints["context_sets"])
                 check_type(argname="argument ip_sets", value=ip_sets, expected_type=type_hints["ip_sets"])
                 check_type(argname="argument port_sets", value=port_sets, expected_type=type_hints["port_sets"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if context_sets is not None:
+                self._values["context_sets"] = context_sets
             if ip_sets is not None:
                 self._values["ip_sets"] = ip_sets
             if port_sets is not None:
                 self._values["port_sets"] = port_sets
+
+        @builtins.property
+        def context_sets(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRuleGroup.ContextSetProperty"]]]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networkfirewall-rulegroup-rulevariables.html#cfn-networkfirewall-rulegroup-rulevariables-contextsets
+            '''
+            result = self._values.get("context_sets")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRuleGroup.ContextSetProperty"]]]], result)
 
         @builtins.property
         def ip_sets(
@@ -7067,6 +7403,11 @@ class CfnRuleGroupProps:
                         }
                     ),
                     rule_variables=networkfirewall.CfnRuleGroup.RuleVariablesProperty(
+                        context_sets={
+                            "context_sets_key": networkfirewall.CfnRuleGroup.ContextSetProperty(
+                                definition=["definition"]
+                            )
+                        },
                         ip_sets={
                             "ip_sets_key": {
                                 "definition": ["definition"]
@@ -7240,6 +7581,7 @@ class CfnTLSInspectionConfiguration(
                         unknown_status_action="unknownStatusAction"
                     ),
                     scopes=[networkfirewall.CfnTLSInspectionConfiguration.ServerCertificateScopeProperty(
+                        deployment_mode="deploymentMode",
                         destination_ports=[networkfirewall.CfnTLSInspectionConfiguration.PortRangeProperty(
                             from_port=123,
                             to_port=123
@@ -7731,6 +8073,7 @@ class CfnTLSInspectionConfiguration(
                         unknown_status_action="unknownStatusAction"
                     ),
                     scopes=[networkfirewall.CfnTLSInspectionConfiguration.ServerCertificateScopeProperty(
+                        deployment_mode="deploymentMode",
                         destination_ports=[networkfirewall.CfnTLSInspectionConfiguration.PortRangeProperty(
                             from_port=123,
                             to_port=123
@@ -7891,6 +8234,7 @@ class CfnTLSInspectionConfiguration(
         jsii_type="aws-cdk-lib.aws_networkfirewall.CfnTLSInspectionConfiguration.ServerCertificateScopeProperty",
         jsii_struct_bases=[],
         name_mapping={
+            "deployment_mode": "deploymentMode",
             "destination_ports": "destinationPorts",
             "destinations": "destinations",
             "protocols": "protocols",
@@ -7902,14 +8246,16 @@ class CfnTLSInspectionConfiguration(
         def __init__(
             self,
             *,
+            deployment_mode: typing.Optional[builtins.str] = None,
             destination_ports: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTLSInspectionConfiguration.PortRangeProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             destinations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTLSInspectionConfiguration.AddressProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
-            protocols: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            protocols: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             source_ports: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTLSInspectionConfiguration.PortRangeProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             sources: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTLSInspectionConfiguration.AddressProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         ) -> None:
             '''Settings that define the Secure Sockets Layer/Transport Layer Security (SSL/TLS) traffic that Network Firewall should decrypt for inspection by the stateful rule engine.
 
+            :param deployment_mode: Which firewall traffic the scope applies to. TRANSPARENT_FIREWALL_ONLY applies it to traffic the firewall inspects transparently, EXPLICIT_PROXY_ONLY to traffic sent to a proxy-mode firewall's proxy, and ALL to both. If you don't specify it, the scope applies to both (ALL).
             :param destination_ports: The destination ports to decrypt for inspection, in Transmission Control Protocol (TCP) format. If not specified, this matches with any destination port. You can specify individual ports, for example ``1994`` , and you can specify port ranges, such as ``1990:1994`` .
             :param destinations: The destination IP addresses and address ranges to decrypt for inspection, in CIDR notation. If not specified, this matches with any destination address.
             :param protocols: The protocols to inspect for, specified using the assigned internet protocol number (IANA) for each protocol. If not specified, this matches with any protocol. Network Firewall currently supports only TCP.
@@ -7926,6 +8272,7 @@ class CfnTLSInspectionConfiguration(
                 from aws_cdk import aws_networkfirewall as networkfirewall
                 
                 server_certificate_scope_property = networkfirewall.CfnTLSInspectionConfiguration.ServerCertificateScopeProperty(
+                    deployment_mode="deploymentMode",
                     destination_ports=[networkfirewall.CfnTLSInspectionConfiguration.PortRangeProperty(
                         from_port=123,
                         to_port=123
@@ -7945,12 +8292,15 @@ class CfnTLSInspectionConfiguration(
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__5b5b8bcea69a86e77bb55889c9fc36d4e4fe07b98f5188185a383349870221ac)
+                check_type(argname="argument deployment_mode", value=deployment_mode, expected_type=type_hints["deployment_mode"])
                 check_type(argname="argument destination_ports", value=destination_ports, expected_type=type_hints["destination_ports"])
                 check_type(argname="argument destinations", value=destinations, expected_type=type_hints["destinations"])
                 check_type(argname="argument protocols", value=protocols, expected_type=type_hints["protocols"])
                 check_type(argname="argument source_ports", value=source_ports, expected_type=type_hints["source_ports"])
                 check_type(argname="argument sources", value=sources, expected_type=type_hints["sources"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if deployment_mode is not None:
+                self._values["deployment_mode"] = deployment_mode
             if destination_ports is not None:
                 self._values["destination_ports"] = destination_ports
             if destinations is not None:
@@ -7961,6 +8311,17 @@ class CfnTLSInspectionConfiguration(
                 self._values["source_ports"] = source_ports
             if sources is not None:
                 self._values["sources"] = sources
+
+        @builtins.property
+        def deployment_mode(self) -> typing.Optional[builtins.str]:
+            '''Which firewall traffic the scope applies to.
+
+            TRANSPARENT_FIREWALL_ONLY applies it to traffic the firewall inspects transparently, EXPLICIT_PROXY_ONLY to traffic sent to a proxy-mode firewall's proxy, and ALL to both. If you don't specify it, the scope applies to both (ALL).
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networkfirewall-tlsinspectionconfiguration-servercertificatescope.html#cfn-networkfirewall-tlsinspectionconfiguration-servercertificatescope-deploymentmode
+            '''
+            result = self._values.get("deployment_mode")
+            return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
         def destination_ports(
@@ -7994,7 +8355,7 @@ class CfnTLSInspectionConfiguration(
         @builtins.property
         def protocols(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''The protocols to inspect for, specified using the assigned internet protocol number (IANA) for each protocol.
 
             If not specified, this matches with any protocol.
@@ -8004,7 +8365,7 @@ class CfnTLSInspectionConfiguration(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-networkfirewall-tlsinspectionconfiguration-servercertificatescope.html#cfn-networkfirewall-tlsinspectionconfiguration-servercertificatescope-protocols
             '''
             result = self._values.get("protocols")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def source_ports(
@@ -8084,6 +8445,7 @@ class CfnTLSInspectionConfiguration(
                             unknown_status_action="unknownStatusAction"
                         ),
                         scopes=[networkfirewall.CfnTLSInspectionConfiguration.ServerCertificateScopeProperty(
+                            deployment_mode="deploymentMode",
                             destination_ports=[networkfirewall.CfnTLSInspectionConfiguration.PortRangeProperty(
                                 from_port=123,
                                 to_port=123
@@ -8181,6 +8543,7 @@ class CfnTLSInspectionConfigurationProps:
                             unknown_status_action="unknownStatusAction"
                         ),
                         scopes=[networkfirewall.CfnTLSInspectionConfiguration.ServerCertificateScopeProperty(
+                            deployment_mode="deploymentMode",
                             destination_ports=[networkfirewall.CfnTLSInspectionConfiguration.PortRangeProperty(
                                 from_port=123,
                                 to_port=123
@@ -8890,10 +9253,12 @@ def _typecheckingstub__8735e4ce7e79159823190ad059af802b7721b71930c6b4b8805c4676b
     firewall_policy_arn: typing.Union[builtins.str, _aws_networkfirewall_65100754.IFirewallPolicyRef],
     availability_zone_change_protection: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     availability_zone_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFirewall.AvailabilityZoneMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    delete_associated_nat_gateways: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     delete_protection: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     description: typing.Optional[builtins.str] = None,
     enabled_analysis_types: typing.Optional[typing.Sequence[builtins.str]] = None,
     firewall_policy_change_protection: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    nat_gateway_create_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFirewall.NatGatewayCreateMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     nat_gateway_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFirewall.NatGatewayMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     no_source_preservation: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     proxy_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFirewall.ProxySettingsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -8901,6 +9266,7 @@ def _typecheckingstub__8735e4ce7e79159823190ad059af802b7721b71930c6b4b8805c4676b
     subnet_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFirewall.SubnetMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     transit_gateway_id: typing.Optional[builtins.str] = None,
+    transparent_filtering_nat_scope: typing.Optional[builtins.str] = None,
     vpc_endpoint: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFirewall.VpcEndpointProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     vpc_id: typing.Optional[typing.Union[builtins.str, _aws_ec2_18162e09.IVPCRef]] = None,
 ) -> None:
@@ -8955,6 +9321,12 @@ def _typecheckingstub__cf571f7b78cee2a31a1b36a9ada83e153f52c7a14fea3f65c9362d1d4
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__982fbc383ff418e361e5d04716d89592bb3feb13c9e8799adb33c27b0564986f(
+    value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__12d69795554b50f9f4f46a0470d9cf06e4d826d030dcab9f0adfc3a3d566c8b3(
     value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
 ) -> None:
@@ -8975,6 +9347,12 @@ def _typecheckingstub__dfc5ed44d930f34c8aab89f35a98f79157366d4a6307eb58bfc63ed73
 
 def _typecheckingstub__ee50239d13ab311a798770d372dccb418872f67c3e07c873f5d87e11df129a35(
     value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__778b1ec3cabed78eb8f63282effbb0cb345fe1bd6d6c90a1b4800c7891692bbe(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnFirewall.NatGatewayCreateMappingProperty]]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -9021,6 +9399,12 @@ def _typecheckingstub__ebf25e7b4ccdda1a25794e9d426e24b28f37c786df4576a4b499042b5
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__0be22ea939f5f8be00b2c2895dd77859ca044de8eed133962a67918a0098fe72(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__23c7cae786026192417e659d079cb74dc517d64a10ab717f557c812490d144bb(
     value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnFirewall.VpcEndpointProperty]],
 ) -> None:
@@ -9044,6 +9428,15 @@ def _typecheckingstub__b9c1058a1586ec9a5b23fb99665d1176f62b042c662b972699af58ce2
     *,
     port: typing.Optional[jsii.Number] = None,
     type: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c109585dc6ea933a9c092c45a47d1b74078c504739c0d6079139ec842cd0a94f(
+    *,
+    allocation_ids: typing.Sequence[builtins.str],
+    subnet_id: builtins.str,
+    private_ips: typing.Optional[typing.Sequence[builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -9273,10 +9666,12 @@ def _typecheckingstub__8d4108d5c35b1608da0d36c8bb60f52501d3b0634ca4324342a71c57b
     firewall_policy_arn: typing.Union[builtins.str, _aws_networkfirewall_65100754.IFirewallPolicyRef],
     availability_zone_change_protection: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     availability_zone_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFirewall.AvailabilityZoneMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    delete_associated_nat_gateways: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     delete_protection: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     description: typing.Optional[builtins.str] = None,
     enabled_analysis_types: typing.Optional[typing.Sequence[builtins.str]] = None,
     firewall_policy_change_protection: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    nat_gateway_create_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFirewall.NatGatewayCreateMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     nat_gateway_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFirewall.NatGatewayMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     no_source_preservation: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     proxy_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFirewall.ProxySettingsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -9284,6 +9679,7 @@ def _typecheckingstub__8d4108d5c35b1608da0d36c8bb60f52501d3b0634ca4324342a71c57b
     subnet_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFirewall.SubnetMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     transit_gateway_id: typing.Optional[builtins.str] = None,
+    transparent_filtering_nat_scope: typing.Optional[builtins.str] = None,
     vpc_endpoint: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFirewall.VpcEndpointProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     vpc_id: typing.Optional[typing.Union[builtins.str, _aws_ec2_18162e09.IVPCRef]] = None,
 ) -> None:
@@ -9465,6 +9861,13 @@ def _typecheckingstub__4d6067c4ca12beed4ffa424b8e13cd23b4810ac4eca1ff16680ad9a71
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__30684fbdf4e1f89c141b620a9edf910146aad066e4c4d150813ed04b7e68660a(
+    *,
+    definition: typing.Sequence[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__776dc4a2267643558107c479367987cde061715c1a5e677dc3d8ad57e6bb07f7(
     *,
     action_definition: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRuleGroup.ActionDefinitionProperty, typing.Dict[builtins.str, typing.Any]]],
@@ -9510,7 +9913,7 @@ def _typecheckingstub__90ce1a312793001f5c059c69ea601ba7bc963a51d06ab080c64c4cb1e
     *,
     destination_ports: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRuleGroup.PortRangeProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     destinations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRuleGroup.AddressProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
-    protocols: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    protocols: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     source_ports: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRuleGroup.PortRangeProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     sources: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRuleGroup.AddressProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     tcp_flags: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRuleGroup.TCPFlagFieldProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -9575,6 +9978,7 @@ def _typecheckingstub__82f117785b5345a4a7fbef540dfb4ab49e1476bb3ee3f5b32f4bf8bdd
 
 def _typecheckingstub__a07f3723113c8b16a34bf34741ea1461bc25f6ab3b0720f6a8aa564d1272e4ca(
     *,
+    context_sets: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRuleGroup.ContextSetProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     ip_sets: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRuleGroup.IPSetProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     port_sets: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRuleGroup.PortSetProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
 ) -> None:
@@ -9762,9 +10166,10 @@ def _typecheckingstub__1736b147376470701ba360dfaa711c9d5e294d7332704eac60cd65918
 
 def _typecheckingstub__5b5b8bcea69a86e77bb55889c9fc36d4e4fe07b98f5188185a383349870221ac(
     *,
+    deployment_mode: typing.Optional[builtins.str] = None,
     destination_ports: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnTLSInspectionConfiguration.PortRangeProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     destinations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnTLSInspectionConfiguration.AddressProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
-    protocols: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    protocols: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     source_ports: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnTLSInspectionConfiguration.PortRangeProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     sources: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnTLSInspectionConfiguration.AddressProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
 ) -> None:

@@ -44,18 +44,12 @@ class IIndexRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Index.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Index.'''
 
     @builtins.property
     @jsii.member(jsii_name="indexRef")
     def index_ref(self) -> "IndexReference":
-        '''(experimental) A reference to a Index resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Index resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IIndexRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Index.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Index.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3vectors.IIndexRef"
 
     @builtins.property
     @jsii.member(jsii_name="indexRef")
     def index_ref(self) -> "IndexReference":
-        '''(experimental) A reference to a Index resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Index resource.'''
         return typing.cast("IndexReference", jsii.get(self, "indexRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -91,18 +79,12 @@ class IVectorBucketPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VectorBucketPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VectorBucketPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="vectorBucketPolicyRef")
     def vector_bucket_policy_ref(self) -> "VectorBucketPolicyReference":
-        '''(experimental) A reference to a VectorBucketPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VectorBucketPolicy resource.'''
         ...
 
 
@@ -110,20 +92,14 @@ class _IVectorBucketPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VectorBucketPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VectorBucketPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3vectors.IVectorBucketPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="vectorBucketPolicyRef")
     def vector_bucket_policy_ref(self) -> "VectorBucketPolicyReference":
-        '''(experimental) A reference to a VectorBucketPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VectorBucketPolicy resource.'''
         return typing.cast("VectorBucketPolicyReference", jsii.get(self, "vectorBucketPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -136,18 +112,12 @@ class IVectorBucketRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VectorBucket.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VectorBucket.'''
 
     @builtins.property
     @jsii.member(jsii_name="vectorBucketRef")
     def vector_bucket_ref(self) -> "VectorBucketReference":
-        '''(experimental) A reference to a VectorBucket resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VectorBucket resource.'''
         ...
 
 
@@ -155,20 +125,14 @@ class _IVectorBucketRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VectorBucket.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VectorBucket.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_s3vectors.IVectorBucketRef"
 
     @builtins.property
     @jsii.member(jsii_name="vectorBucketRef")
     def vector_bucket_ref(self) -> "VectorBucketReference":
-        '''(experimental) A reference to a VectorBucket resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VectorBucket resource.'''
         return typing.cast("VectorBucketReference", jsii.get(self, "vectorBucketRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

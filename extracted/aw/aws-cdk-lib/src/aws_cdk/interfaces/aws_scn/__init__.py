@@ -142,18 +142,12 @@ class IDataIntegrationFlowRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataIntegrationFlow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataIntegrationFlow.'''
 
     @builtins.property
     @jsii.member(jsii_name="dataIntegrationFlowRef")
     def data_integration_flow_ref(self) -> "DataIntegrationFlowReference":
-        '''(experimental) A reference to a DataIntegrationFlow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataIntegrationFlow resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IDataIntegrationFlowRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DataIntegrationFlow.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DataIntegrationFlow.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_scn.IDataIntegrationFlowRef"
 
     @builtins.property
     @jsii.member(jsii_name="dataIntegrationFlowRef")
     def data_integration_flow_ref(self) -> "DataIntegrationFlowReference":
-        '''(experimental) A reference to a DataIntegrationFlow resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DataIntegrationFlow resource.'''
         return typing.cast("DataIntegrationFlowReference", jsii.get(self, "dataIntegrationFlowRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IDatasetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dataset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dataset.'''
 
     @builtins.property
     @jsii.member(jsii_name="datasetRef")
     def dataset_ref(self) -> "DatasetReference":
-        '''(experimental) A reference to a Dataset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dataset resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IDatasetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Dataset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Dataset.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_scn.IDatasetRef"
 
     @builtins.property
     @jsii.member(jsii_name="datasetRef")
     def dataset_ref(self) -> "DatasetReference":
-        '''(experimental) A reference to a Dataset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Dataset resource.'''
         return typing.cast("DatasetReference", jsii.get(self, "datasetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -232,18 +208,12 @@ class IInstanceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Instance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Instance.'''
 
     @builtins.property
     @jsii.member(jsii_name="instanceRef")
     def instance_ref(self) -> "InstanceReference":
-        '''(experimental) A reference to a Instance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Instance resource.'''
         ...
 
 
@@ -251,20 +221,14 @@ class _IInstanceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Instance.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Instance.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_scn.IInstanceRef"
 
     @builtins.property
     @jsii.member(jsii_name="instanceRef")
     def instance_ref(self) -> "InstanceReference":
-        '''(experimental) A reference to a Instance resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Instance resource.'''
         return typing.cast("InstanceReference", jsii.get(self, "instanceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -277,18 +241,12 @@ class INamespaceRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Namespace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Namespace.'''
 
     @builtins.property
     @jsii.member(jsii_name="namespaceRef")
     def namespace_ref(self) -> "NamespaceReference":
-        '''(experimental) A reference to a Namespace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Namespace resource.'''
         ...
 
 
@@ -296,20 +254,14 @@ class _INamespaceRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Namespace.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Namespace.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_scn.INamespaceRef"
 
     @builtins.property
     @jsii.member(jsii_name="namespaceRef")
     def namespace_ref(self) -> "NamespaceReference":
-        '''(experimental) A reference to a Namespace resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Namespace resource.'''
         return typing.cast("NamespaceReference", jsii.get(self, "namespaceRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

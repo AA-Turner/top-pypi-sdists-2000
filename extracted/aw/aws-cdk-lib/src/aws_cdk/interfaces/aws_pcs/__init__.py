@@ -142,18 +142,12 @@ class IClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pcs.IClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         return typing.cast("ClusterReference", jsii.get(self, "clusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IComputeNodeGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ComputeNodeGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ComputeNodeGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="computeNodeGroupRef")
     def compute_node_group_ref(self) -> "ComputeNodeGroupReference":
-        '''(experimental) A reference to a ComputeNodeGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ComputeNodeGroup resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IComputeNodeGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ComputeNodeGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ComputeNodeGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pcs.IComputeNodeGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="computeNodeGroupRef")
     def compute_node_group_ref(self) -> "ComputeNodeGroupReference":
-        '''(experimental) A reference to a ComputeNodeGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ComputeNodeGroup resource.'''
         return typing.cast("ComputeNodeGroupReference", jsii.get(self, "computeNodeGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -232,18 +208,12 @@ class IQueueRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Queue.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Queue.'''
 
     @builtins.property
     @jsii.member(jsii_name="queueRef")
     def queue_ref(self) -> "QueueReference":
-        '''(experimental) A reference to a Queue resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Queue resource.'''
         ...
 
 
@@ -251,20 +221,14 @@ class _IQueueRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Queue.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Queue.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pcs.IQueueRef"
 
     @builtins.property
     @jsii.member(jsii_name="queueRef")
     def queue_ref(self) -> "QueueReference":
-        '''(experimental) A reference to a Queue resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Queue resource.'''
         return typing.cast("QueueReference", jsii.get(self, "queueRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -488,16 +488,14 @@ backed up to S3.
 # backup_bucket: s3.Bucket
 
 firehose.DeliveryStream(self, "Delivery Stream Backup All",
-    destination=
-    firehose.S3Bucket(bucket,
+    destination=firehose.S3Bucket(bucket,
         s3_backup=firehose.DestinationS3BackupProps(
             mode=firehose.BackupMode.ALL
         )
     )
 )
 firehose.DeliveryStream(self, "Delivery Stream Backup All Explicit Bucket",
-    destination=
-    firehose.S3Bucket(bucket,
+    destination=firehose.S3Bucket(bucket,
         s3_backup=firehose.DestinationS3BackupProps(
             bucket=backup_bucket
         )
@@ -505,8 +503,7 @@ firehose.DeliveryStream(self, "Delivery Stream Backup All Explicit Bucket",
 )
 # Explicitly provide an S3 prefix under which all source records will be backed up.
 firehose.DeliveryStream(self, "Delivery Stream Backup All Explicit Prefix",
-    destination=
-    firehose.S3Bucket(bucket,
+    destination=firehose.S3Bucket(bucket,
         s3_backup=firehose.DestinationS3BackupProps(
             mode=firehose.BackupMode.ALL,
             data_output_prefix="mybackup"
@@ -684,6 +681,8 @@ if s3_api_call instanceof AwsApiCall && s3_api_call.waiter_provider:
         "Action": ["s3:GetObject", "s3:ListBucket"],
         "Resource": ["*"]
     })
+
+app.synth()
 ```
 
 See: [Data Transformation](https://docs.aws.amazon.com/firehose/latest/dev/data-transformation.html)
@@ -999,16 +998,14 @@ class BackupMode(enum.Enum):
         # backup_bucket: s3.Bucket
         
         firehose.DeliveryStream(self, "Delivery Stream Backup All",
-            destination=
-            firehose.S3Bucket(bucket,
+            destination=firehose.S3Bucket(bucket,
                 s3_backup=firehose.DestinationS3BackupProps(
                     mode=firehose.BackupMode.ALL
                 )
             )
         )
         firehose.DeliveryStream(self, "Delivery Stream Backup All Explicit Bucket",
-            destination=
-            firehose.S3Bucket(bucket,
+            destination=firehose.S3Bucket(bucket,
                 s3_backup=firehose.DestinationS3BackupProps(
                     bucket=backup_bucket
                 )
@@ -1016,8 +1013,7 @@ class BackupMode(enum.Enum):
         )
         # Explicitly provide an S3 prefix under which all source records will be backed up.
         firehose.DeliveryStream(self, "Delivery Stream Backup All Explicit Prefix",
-            destination=
-            firehose.S3Bucket(bucket,
+            destination=firehose.S3Bucket(bucket,
                 s3_backup=firehose.DestinationS3BackupProps(
                     mode=firehose.BackupMode.ALL,
                     data_output_prefix="mybackup"
@@ -12183,16 +12179,14 @@ class DestinationS3BackupProps(CommonDestinationS3Props):
             # backup_bucket: s3.Bucket
             
             firehose.DeliveryStream(self, "Delivery Stream Backup All",
-                destination=
-                firehose.S3Bucket(bucket,
+                destination=firehose.S3Bucket(bucket,
                     s3_backup=firehose.DestinationS3BackupProps(
                         mode=firehose.BackupMode.ALL
                     )
                 )
             )
             firehose.DeliveryStream(self, "Delivery Stream Backup All Explicit Bucket",
-                destination=
-                firehose.S3Bucket(bucket,
+                destination=firehose.S3Bucket(bucket,
                     s3_backup=firehose.DestinationS3BackupProps(
                         bucket=backup_bucket
                     )
@@ -12200,8 +12194,7 @@ class DestinationS3BackupProps(CommonDestinationS3Props):
             )
             # Explicitly provide an S3 prefix under which all source records will be backed up.
             firehose.DeliveryStream(self, "Delivery Stream Backup All Explicit Prefix",
-                destination=
-                firehose.S3Bucket(bucket,
+                destination=firehose.S3Bucket(bucket,
                     s3_backup=firehose.DestinationS3BackupProps(
                         mode=firehose.BackupMode.ALL,
                         data_output_prefix="mybackup"

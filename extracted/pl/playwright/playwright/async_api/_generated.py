@@ -65,6 +65,7 @@ from playwright._impl._api_structures import (
     BrowserBindResult,
     ClientCertificate,
     Clip,
+    ConnectLaunchOptions,
     Cookie,
     DebuggerLocation,
     DebuggerPausedDetails,
@@ -2166,7 +2167,7 @@ class BrowserContext(AsyncContextManager):
         context = await browser.new_context()
         await context.grant_permissions([\"clipboard-read\"])
         # do stuff ..
-        context.clear_permissions()
+        await context.clear_permissions()
         ```
         """
 
@@ -2734,17 +2735,22 @@ class BrowserContext(AsyncContextManager):
             await self._impl_obj.new_cdp_session(page=mapping.to_impl(page))
         )
 
-    async def new_page(self) -> "Page":
+    async def new_page(self, *, background: typing.Optional[bool] = None) -> "Page":
         """BrowserContext.new_page
 
         Creates a new page in the browser context.
+
+        Parameters
+        ----------
+        background : Union[bool, None]
+            Whether to open the page in the background, without selecting it and bringing it to front. Defaults to `false`.
 
         Returns
         -------
         Page
         """
 
-        return mapping.from_impl(await self._impl_obj.new_page())
+        return mapping.from_impl(await self._impl_obj.new_page(background=background))
 
     @typing.overload
     def on(
@@ -2814,7 +2820,8 @@ class BrowserContext(AsyncContextManager):
         ```
 
         **NOTE** When no `page.on('dialog')` or `browser_context.on('dialog')` listeners are present, all dialogs are
-        automatically dismissed."""
+        automatically dismissed, except `beforeunload` dialogs, which are automatically accepted.
+        """
 
     @typing.overload
     def on(
@@ -3062,7 +3069,8 @@ class BrowserContext(AsyncContextManager):
         ```
 
         **NOTE** When no `page.on('dialog')` or `browser_context.on('dialog')` listeners are present, all dialogs are
-        automatically dismissed."""
+        automatically dismissed, except `beforeunload` dialogs, which are automatically accepted.
+        """
 
     @typing.overload
     def once(
@@ -3544,6 +3552,33 @@ class BrowserContext(AsyncContextManager):
 
         await self._impl_obj.set_geolocation(geolocation=geolocation)
 
+    async def set_http_credentials(
+        self,
+        http_credentials: typing.Union[
+            HttpCredentials, typing.Sequence[HttpCredentials]
+        ],
+    ) -> None:
+        """BrowserContext.set_http_credentials
+
+        Sets the credentials for HTTP authentication for this browser context.
+
+        **NOTE** Browsers may cache credentials per origin after a successful authentication, so changing credentials for
+        an origin that has already been authenticated may have no effect.
+
+        Parameters
+        ----------
+        http_credentials : Union[Sequence[{username: str, password: str, origin: Union[str, None], send: Union["always", "unauthorized", None]}], {username: str, password: str, origin: Union[str, None], send: Union["always", "unauthorized", None]}]
+            Credentials for [HTTP authentication](https://developer.mozilla.org/en-US/docs/Web/HTTP/Authentication). If no
+            origin is specified, the username and password are sent to any servers upon unauthorized responses.
+
+            Pass an array to use different credentials for different origins. The first entry that matches the request origin
+            is used, and entries with no origin match any request.
+        """
+
+        await self._impl_obj.set_http_credentials(
+            http_credentials=mapping.to_impl(http_credentials)
+        )
+
     async def set_offline(self, offline: bool) -> None:
         """BrowserContext.set_offline
 
@@ -3552,10 +3587,17 @@ class BrowserContext(AsyncContextManager):
         offline : bool
             Whether to emulate network being offline for the browser context.
 
-            **NOTE** Offline emulation only affects requests that go through the browser's regular network stack, such as page
-            navigations, `fetch()`, `XMLHttpRequest` and WebSockets. It does not affect WebRTC traffic: established
-            `RTCPeerConnection`s keep sending and receiving media over UDP. To test WebRTC connection loss, interrupt the
-            connection outside the browser, for example by stopping the TURN server or using an OS-level firewall.
+            **NOTE** Offline emulation affects HTTP requests, such as page navigations, `fetch()` and `XMLHttpRequest`.
+
+            WebSocket behavior depends on the browser and whether the connection is already established. Chromium and Firefox
+            fail new WebSocket connections while offline, but do not close already-open connections. Chromium can defer
+            incoming messages until the context goes back online, rather than lose them; Firefox can continue delivering
+            messages while offline. WebKit can allow both new WebSocket connections and traffic on established connections
+            while offline. Do not rely on offline emulation to test WebSocket message loss or connection closure.
+
+            Offline emulation does not affect WebRTC traffic: established `RTCPeerConnection`s keep sending and receiving media
+            over UDP. To test WebRTC connection loss, interrupt the connection outside the browser, for example by stopping the
+            TURN server or using an OS-level firewall.
 
         """
 
@@ -3918,6 +3960,7 @@ class BrowserType(AsyncBase):
         *,
         expose_network: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
+        launch_options: typing.Optional[ConnectLaunchOptions] = None,
         slow_mo: typing.Optional[float] = None,
         timeout: typing.Optional[typing.Union[float, datetime.timedelta]] = None,
     ) -> "Browser":
@@ -3948,6 +3991,10 @@ class BrowserType(AsyncBase):
                localhost.
         headers : Union[Dict[str, str], None]
             Additional HTTP headers to be sent with web socket connect request. Optional.
+        launch_options : Union[{args: Union[Sequence[str], None], artifactsDir: Union[pathlib.Path, str, None], channel: Union[str, None], chromiumSandbox: Union[bool, None], downloadsPath: Union[pathlib.Path, str, None], executablePath: Union[pathlib.Path, str, None], firefoxUserPrefs: Union[Dict[str, Union[bool, float, str]], None], headless: Union[bool, None], ignoreDefaultArgs: Union[Sequence[str], bool, None], proxy: Union[{server: str, bypass: Union[str, None], username: Union[str, None], password: Union[str, None]}, None], slowMo: Union[float, None], timeout: Union[float, None]}, None]
+            Options used to launch the browser. These options have the same meaning as the options of `browser_type.launch()`.
+            Only applies when the server launches a browser for each connection. The server ignores the options that it does
+            not allow.
         slow_mo : Union[float, None]
             Slows down Playwright operations by the specified amount of milliseconds. Useful so that you can see what is going
             on. Defaults to 0.
@@ -3964,6 +4011,7 @@ class BrowserType(AsyncBase):
                 endpoint=endpoint,
                 expose_network=expose_network,
                 headers=mapping.to_impl(headers),
+                launch_options=launch_options,
                 slow_mo=slow_mo,
                 timeout=to_milliseconds(timeout),
             )
@@ -4010,22 +4058,52 @@ class BrowserType(AsyncBase):
             A CDP websocket endpoint or http url to connect to. For example `http://localhost:9222/` or
             `ws://127.0.0.1:9222/devtools/browser/387adf4c-243f-4051-a181-46798f4a46f4`.
 
-            Alternatively, a browser channel name such as `chrome` or `msedge` to connect to a browser with remote debugging
-            enabled in its default user data directory. On Linux, Playwright uses `CHROME_USER_DATA_DIR` when set. Otherwise,
-            it uses `CHROME_CONFIG_HOME`, then `XDG_CONFIG_HOME`, then `~/.config` to locate that directory.
+            Alternatively, a URL that tells which running browser to connect to:
+            - `remote-debugging://<channel>` - a browser with remote debugging enabled, for example
+              `remote-debugging://msedge`. The optional `userDataDir` parameter is the user data directory of the browser,
+              when it is not the default one: `remote-debugging://chrome?userDataDir=/path/to/data`. A bare channel name such
+              as `chrome` is the same as `remote-debugging://chrome`.
+            - `extension://<channel>/<profile directory>` - the tabs of a browser profile, through the
+              [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm),
+              for example `extension://chrome/Profile 1`. Playwright opens the connect page of the extension in that profile,
+              and the user selects the tabs to share. Without the profile directory, Playwright uses the `Default` profile.
+              The optional parameters are `userDataDir`, the user data directory of the browser when it is not the default
+              one, and `executablePath`, the path to the browser executable when it is not at the standard location:
+              `extension://chromium?executablePath=/path/to/chrome&userDataDir=/path/to/data`. Pass the other options of this
+              connection in `headers`.
+
+            The values of `userDataDir` and `executablePath` must be URL-encoded, for example with `encodeURIComponent` or
+            `URLSearchParams`. The channel is a browser channel name such as `chrome`, `chrome-beta` or `msedge`. The default
+            user data directory of the channel is where the browser keeps its data. On Linux, Playwright uses
+            `CHROME_USER_DATA_DIR` when set. Otherwise, it uses `CHROME_CONFIG_HOME`, then `XDG_CONFIG_HOME`, then `~/.config`
+            to locate that directory.
         artifacts_dir : Union[pathlib.Path, str, None]
             If specified, browser artifacts (such as traces and downloads) are saved into this directory.
         headers : Union[Dict[str, str], None]
             Additional HTTP headers to be sent with connect request. Optional.
+
+            When `endpoint_url` is an extension URL such as `extension://chrome`, the headers are not sent. They are the
+            options of the connection:
+            - `x-playwright-extension-token` - the token of the extension. With the token, the user does not have to approve
+              the connection. Without the token, the user must approve the connection before `timeout` expires, so set it to
+              a value that gives the user enough time.
+            - `x-playwright-extension-client-name` - the name of the client that the extension shows to the user.
+            - `x-playwright-extension-tab-group` - pass `false` to keep the tabs out of a tab group.
+            - `x-playwright-extension-tab-group-title` - the title of the tab group.
+            - `x-playwright-extension-tab-group-color` - the color of the tab group: `green`, `blue`, `purple`, `orange`,
+              `pink`, `cyan`, `yellow` or `red`.
+            - `x-playwright-extension-background` - pass `true` to keep the tabs from becoming active.
+            - `x-playwright-extension-close-tabs-on-disconnect` - pass `true` to close the tabs of the connection when the
+              client disconnects. This includes the tabs that the user picked for the connection.
         is_local : Union[bool, None]
             Tells Playwright that it runs on the same host as the CDP server. It will enable certain optimizations that rely
             upon the file system being the same between Playwright and the Browser.
         no_defaults : Union[bool, None]
             When true, Playwright will not apply its default overrides to the existing default browser context. Specifically,
-            `accept_downloads` and font families are left at the browser's settings, focus emulation is not enabled, and media
-            emulation options (such as `color_scheme`, `reduced_motion`, `forced_colors`, and `contrast`) are not applied.
-            Useful when attaching to a user's daily-driver browser where these overrides would interfere with existing browser
-            state. New contexts created via `browser.new_context()` are not affected. Defaults to `false`.
+            `accept_downloads` and font families are left at the browser's settings, and media emulation options (such as
+            `color_scheme`, `reduced_motion`, `forced_colors`, and `contrast`) are not applied. Useful when attaching to a
+            user's daily-driver browser where these overrides would interfere with existing browser state. New contexts created
+            via `browser.new_context()` are not affected. Defaults to `false`.
         slow_mo : Union[float, None]
             Slows down Playwright operations by the specified amount of milliseconds. Useful so that you can see what is going
             on. Defaults to 0.
@@ -4588,6 +4666,24 @@ class CDPSession(AsyncBase):
     @typing.overload
     def on(
         self,
+        event: Literal["event"],
+        f: typing.Callable[
+            ["typing.Dict"], "typing.Union[typing.Awaitable[None], None]"
+        ],
+    ) -> None:
+        """
+        Emitted for every CDP event received from the session. Allows subscribing to all CDP events at once without knowing
+        their names ahead of time.
+
+        **Usage**
+
+        ```py
+        session.on(\"event\", lambda event: print(\"CDP event:\", event[\"method\"], event.get(\"params\")))
+        ```"""
+
+    @typing.overload
+    def on(
+        self,
         event: str,
         f: typing.Callable[..., typing.Union[typing.Awaitable[None], None]],
     ) -> None: ...
@@ -4610,6 +4706,24 @@ class CDPSession(AsyncBase):
         """
         Emitted when the session is closed, either because the target was closed or `session.detach()` was called.
         """
+
+    @typing.overload
+    def once(
+        self,
+        event: Literal["event"],
+        f: typing.Callable[
+            ["typing.Dict"], "typing.Union[typing.Awaitable[None], None]"
+        ],
+    ) -> None:
+        """
+        Emitted for every CDP event received from the session. Allows subscribing to all CDP events at once without knowing
+        their names ahead of time.
+
+        **Usage**
+
+        ```py
+        session.on(\"event\", lambda event: print(\"CDP event:\", event[\"method\"], event.get(\"params\")))
+        ```"""
 
     @typing.overload
     def once(
@@ -7958,6 +8072,8 @@ class Frame(AsyncBase):
         Allows locating input elements by the text of the associated `<label>` or `aria-labelledby` element, or by the
         `aria-label` attribute.
 
+        Associated `<label>` elements are also supported for form-associated custom elements.
+
         **Usage**
 
         For example, this method will find inputs by label \"Username\" and \"Password\" in the following DOM:
@@ -9893,6 +10009,8 @@ class FrameLocator(AsyncBase):
         Allows locating input elements by the text of the associated `<label>` or `aria-labelledby` element, or by the
         `aria-label` attribute.
 
+        Associated `<label>` elements are also supported for form-associated custom elements.
+
         **Usage**
 
         For example, this method will find inputs by label \"Username\" and \"Password\" in the following DOM:
@@ -10741,7 +10859,11 @@ class Locator(AsyncBase):
         1. Includes element references `[ref=e2]`. 2. Does not wait for an element matching the locator, and throws when
            no elements match. 3. Includes snapshots of `<iframe>`s inside the target. 4. Can omit names that repeat
            printed descendants, such as a heading containing a link. Names that identify dialogs, landmarks, groups,
-           tables and table headers are retained.
+           tables and table headers are retained. 5. Shortens link URLs relative to `document.baseURI` when possible,
+           otherwise uses a path starting with `/` for links on the same origin, or a full URL. Query strings and
+           fragments are preserved, so resolving the printed URL against `document.baseURI` gives the original target.
+           6. Includes `/baseURI` on iframe nodes for resolving links inside each iframe. For the top-level document,
+           the base URI is normally the page URL.
 
         Parameters
         ----------
@@ -10766,6 +10888,67 @@ class Locator(AsyncBase):
 
         return mapping.from_maybe_impl(
             await self._impl_obj.aria_snapshot(
+                boxes=boxes, depth=depth, mode=mode, timeout=to_milliseconds(timeout)
+            )
+        )
+
+    async def aria_snapshot_json(
+        self,
+        *,
+        boxes: typing.Optional[bool] = None,
+        depth: typing.Optional[int] = None,
+        mode: typing.Optional[Literal["ai", "default"]] = None,
+        timeout: typing.Optional[typing.Union[float, datetime.timedelta]] = None,
+    ) -> typing.Any:
+        """Locator.aria_snapshot_json
+
+        Captures the aria snapshot of the given element as a free form JSON object.
+
+        **Usage**
+
+        ```py
+        await page.get_by_role(\"list\").aria_snapshot_json()
+        ```
+
+        **Details**
+
+        This method returns the same tree as `locator.aria_snapshot()`, serialized as a JSON value instead of YAML markup.
+        The result is a list of nodes, each node being an object with the following properties:
+        - `role` Aria role of the element, or `\"text\"` for a static text fragment.
+        - `name` Accessible name of the element, if any.
+        - `text` Text content of the element when it is the only child, or the content of a static text fragment.
+        - `children` Child nodes and text fragments.
+        - Boolean and value properties for element state flags: `checked`, `disabled`, `expanded`, `active`, `invalid`,
+          `level`, `pressed`, `required` and `selected`.
+        - Additional element properties, for example `url` for links and `placeholder` for text boxes.
+        - `baseURI` Base URI of an iframe document in AI-optimized snapshots, used to resolve links in its children.
+        - `ref` Element reference for AI-optimized snapshots.
+        - `cursor` Set to `\"pointer\"` for clickable elements in AI-optimized snapshots.
+        - `box` Bounding box of the element when `boxes` is set.
+
+        Parameters
+        ----------
+        boxes : Union[bool, None]
+            When `true`, includes each element's bounding box as a `box` property with `x`, `y`, `width` and `height`.
+            Coordinates are relative to the viewport, in CSS pixels, as returned by
+            [`Element.getBoundingClientRect()`](https://developer.mozilla.org/en-US/docs/Web/API/Element/getBoundingClientRect).
+            Defaults to `false`.
+        depth : Union[int, None]
+            When specified, limits the depth of the snapshot.
+        mode : Union["ai", "default", None]
+            When set to `"ai"`, returns a snapshot optimized for AI consumption. Defaults to `"default"`. See details in
+            `locator.aria_snapshot()`.
+        timeout : Union[float, None]
+            Maximum time in milliseconds. Defaults to `30000` (30 seconds). Pass `0` to disable timeout. The default value can
+            be changed by using the `browser_context.set_default_timeout()` or `page.set_default_timeout()` methods.
+
+        Returns
+        -------
+        Any
+        """
+
+        return mapping.from_maybe_impl(
+            await self._impl_obj.aria_snapshot_json(
                 boxes=boxes, depth=depth, mode=mode, timeout=to_milliseconds(timeout)
             )
         )
@@ -11472,7 +11655,7 @@ class Locator(AsyncBase):
         Passing argument to `expression`:
 
         ```py
-        result = await page.get_by_testid(\"myId\").evaluate(\"(element, [x, y]) => element.textContent + ' ' + x * y\", [7, 8])
+        result = await page.get_by_test_id(\"myId\").evaluate(\"(element, [x, y]) => element.textContent + ' ' + x * y\", [7, 8])
         print(result) # prints \"myId text 56\"
         ```
 
@@ -11845,6 +12028,8 @@ class Locator(AsyncBase):
 
         Allows locating input elements by the text of the associated `<label>` or `aria-labelledby` element, or by the
         `aria-label` attribute.
+
+        Associated `<label>` elements are also supported for form-associated custom elements.
 
         **Usage**
 
@@ -12666,7 +12851,7 @@ class Locator(AsyncBase):
         **Usage**
 
         ```py
-        banana = await page.get_by_role(\"listitem\").last
+        banana = page.get_by_role(\"listitem\").last
         ```
 
         Returns
@@ -12771,7 +12956,7 @@ class Locator(AsyncBase):
         **Usage**
 
         ```py
-        banana = await page.get_by_role(\"listitem\").nth(2)
+        banana = page.get_by_role(\"listitem\").nth(2)
         ```
 
         Parameters
@@ -15974,6 +16159,47 @@ class Page(AsyncContextManager):
             )
         )
 
+    async def aria_snapshot_json(
+        self,
+        *,
+        boxes: typing.Optional[bool] = None,
+        depth: typing.Optional[int] = None,
+        mode: typing.Optional[Literal["ai", "default"]] = None,
+        timeout: typing.Optional[typing.Union[float, datetime.timedelta]] = None,
+    ) -> typing.Any:
+        """Page.aria_snapshot_json
+
+        Captures the aria snapshot of the page as a free form JSON object. Returns the same tree as `page.aria_snapshot()`,
+        serialized as a JSON value instead of YAML markup. See `locator.aria_snapshot_json()` for the details of the
+        format.
+
+        Parameters
+        ----------
+        boxes : Union[bool, None]
+            When `true`, includes each element's bounding box as a `box` property with `x`, `y`, `width` and `height`.
+            Coordinates are relative to the viewport, in CSS pixels, as returned by
+            [`Element.getBoundingClientRect()`](https://developer.mozilla.org/en-US/docs/Web/API/Element/getBoundingClientRect).
+            Defaults to `false`.
+        depth : Union[int, None]
+            When specified, limits the depth of the snapshot.
+        mode : Union["ai", "default", None]
+            When set to `"ai"`, returns a snapshot optimized for AI consumption: including element references like `[ref=e2]`
+            and snapshots of `<iframe>`s. Defaults to `"default"`.
+        timeout : Union[float, None]
+            Maximum time in milliseconds. Defaults to `30000` (30 seconds). Pass `0` to disable timeout. The default value can
+            be changed by using the `browser_context.set_default_timeout()` or `page.set_default_timeout()` methods.
+
+        Returns
+        -------
+        Any
+        """
+
+        return mapping.from_maybe_impl(
+            await self._impl_obj.aria_snapshot_json(
+                boxes=boxes, depth=depth, mode=mode, timeout=to_milliseconds(timeout)
+            )
+        )
+
     async def bring_to_front(self) -> None:
         """Page.bring_to_front
 
@@ -17038,7 +17264,7 @@ class Page(AsyncContextManager):
 
         ```py
         async with page.expect_event(\"framenavigated\") as event_info:
-            await page.get_by_role(\"button\")
+            await page.get_by_role(\"button\").click()
         frame = await event_info.value
         ```
 
@@ -17783,6 +18009,8 @@ class Page(AsyncContextManager):
 
         Allows locating input elements by the text of the associated `<label>` or `aria-labelledby` element, or by the
         `aria-label` attribute.
+
+        Associated `<label>` elements are also supported for form-associated custom elements.
 
         **Usage**
 
@@ -18981,7 +19209,8 @@ class Page(AsyncContextManager):
         ```
 
         **NOTE** When no `page.on('dialog')` or `browser_context.on('dialog')` listeners are present, all dialogs are
-        automatically dismissed."""
+        automatically dismissed, except `beforeunload` dialogs, which are automatically accepted.
+        """
 
     @typing.overload
     def on(
@@ -19261,7 +19490,8 @@ class Page(AsyncContextManager):
         ```
 
         **NOTE** When no `page.on('dialog')` or `browser_context.on('dialog')` listeners are present, all dialogs are
-        automatically dismissed."""
+        automatically dismissed, except `beforeunload` dialogs, which are automatically accepted.
+        """
 
     @typing.overload
     def once(
@@ -22780,6 +23010,12 @@ class Screencast(AsyncBase):
             Callback that receives JPEG-encoded frame data along with the page viewport size at the time of capture.
         path : Union[pathlib.Path, str, None]
             Path where the video should be saved when the screencast is stopped. When provided, video recording is started.
+
+            The file extension selects the video format:
+            - `.webm` records VP9 video in a WebM file. All browsers support this format.
+            - `.mp4` records AV1 video in an MP4 file with the built-in encoder of the browser. Only Chromium supports this
+              format, other browsers throw an error. The video keeps the aspect ratio of the page and fits into `size`.
+              `quality` does not apply to it.
         quality : Union[int, None]
             The quality of the image, between 0-100.
         size : Union[{width: int, height: int}, None]
@@ -23113,6 +23349,7 @@ class Tracing(AsyncBase):
         *,
         content: typing.Optional[Literal["attach", "embed", "omit"]] = None,
         mode: typing.Optional[Literal["full", "minimal"]] = None,
+        resources_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None,
         url_filter: typing.Optional[typing.Union[str, typing.Pattern[str]]] = None,
     ) -> "AsyncContextManager":
         """Tracing.start_har
@@ -23144,6 +23381,9 @@ class Tracing(AsyncBase):
         mode : Union["full", "minimal", None]
             When set to `minimal`, only record information necessary for routing from HAR. This omits sizes, timing, page,
             cookies, security and other types of HAR information that are not used when replaying from HAR. Defaults to `full`.
+        resources_dir : Union[pathlib.Path, str, None]
+            Only used together with `content: 'attach'`. When set, response bodies are placed in this directory instead of next
+            to the HAR file. Not compatible with a `.zip` HAR file.
         url_filter : Union[Pattern[str], str, None]
             A glob or regex pattern to filter requests that are stored in the HAR. Defaults to none.
 
@@ -23154,7 +23394,11 @@ class Tracing(AsyncBase):
 
         return mapping.from_impl(
             await self._impl_obj.start_har(
-                path=path, content=content, mode=mode, url_filter=url_filter
+                path=path,
+                content=content,
+                mode=mode,
+                resources_dir=resources_dir,
+                url_filter=url_filter,
             )
         )
 

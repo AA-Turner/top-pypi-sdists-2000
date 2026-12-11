@@ -44,18 +44,12 @@ class IPipeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pipe.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pipe.'''
 
     @builtins.property
     @jsii.member(jsii_name="pipeRef")
     def pipe_ref(self) -> "PipeReference":
-        '''(experimental) A reference to a Pipe resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pipe resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IPipeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Pipe.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Pipe.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_pipes.IPipeRef"
 
     @builtins.property
     @jsii.member(jsii_name="pipeRef")
     def pipe_ref(self) -> "PipeReference":
-        '''(experimental) A reference to a Pipe resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Pipe resource.'''
         return typing.cast("PipeReference", jsii.get(self, "pipeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

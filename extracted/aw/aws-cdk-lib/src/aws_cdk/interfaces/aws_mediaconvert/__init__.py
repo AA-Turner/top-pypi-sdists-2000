@@ -95,18 +95,12 @@ class ICertificateAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CertificateAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CertificateAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="certificateAssociationRef")
     def certificate_association_ref(self) -> "CertificateAssociationReference":
-        '''(experimental) A reference to a CertificateAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CertificateAssociation resource.'''
         ...
 
 
@@ -114,20 +108,14 @@ class _ICertificateAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CertificateAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CertificateAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconvert.ICertificateAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="certificateAssociationRef")
     def certificate_association_ref(self) -> "CertificateAssociationReference":
-        '''(experimental) A reference to a CertificateAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CertificateAssociation resource.'''
         return typing.cast("CertificateAssociationReference", jsii.get(self, "certificateAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -140,18 +128,12 @@ class IJobTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a JobTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a JobTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="jobTemplateRef")
     def job_template_ref(self) -> "JobTemplateReference":
-        '''(experimental) A reference to a JobTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a JobTemplate resource.'''
         ...
 
 
@@ -159,20 +141,14 @@ class _IJobTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a JobTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a JobTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconvert.IJobTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="jobTemplateRef")
     def job_template_ref(self) -> "JobTemplateReference":
-        '''(experimental) A reference to a JobTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a JobTemplate resource.'''
         return typing.cast("JobTemplateReference", jsii.get(self, "jobTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -185,18 +161,12 @@ class IPresetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Preset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Preset.'''
 
     @builtins.property
     @jsii.member(jsii_name="presetRef")
     def preset_ref(self) -> "PresetReference":
-        '''(experimental) A reference to a Preset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Preset resource.'''
         ...
 
 
@@ -204,20 +174,14 @@ class _IPresetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Preset.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Preset.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconvert.IPresetRef"
 
     @builtins.property
     @jsii.member(jsii_name="presetRef")
     def preset_ref(self) -> "PresetReference":
-        '''(experimental) A reference to a Preset resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Preset resource.'''
         return typing.cast("PresetReference", jsii.get(self, "presetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -230,18 +194,12 @@ class IQueueRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Queue.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Queue.'''
 
     @builtins.property
     @jsii.member(jsii_name="queueRef")
     def queue_ref(self) -> "QueueReference":
-        '''(experimental) A reference to a Queue resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Queue resource.'''
         ...
 
 
@@ -249,20 +207,14 @@ class _IQueueRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Queue.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Queue.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_mediaconvert.IQueueRef"
 
     @builtins.property
     @jsii.member(jsii_name="queueRef")
     def queue_ref(self) -> "QueueReference":
-        '''(experimental) A reference to a Queue resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Queue resource.'''
         return typing.cast("QueueReference", jsii.get(self, "queueRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

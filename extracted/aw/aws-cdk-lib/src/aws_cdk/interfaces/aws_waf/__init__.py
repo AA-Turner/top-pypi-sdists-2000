@@ -93,18 +93,12 @@ class IByteMatchSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ByteMatchSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ByteMatchSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="byteMatchSetRef")
     def byte_match_set_ref(self) -> "ByteMatchSetReference":
-        '''(experimental) A reference to a ByteMatchSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ByteMatchSet resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IByteMatchSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ByteMatchSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ByteMatchSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_waf.IByteMatchSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="byteMatchSetRef")
     def byte_match_set_ref(self) -> "ByteMatchSetReference":
-        '''(experimental) A reference to a ByteMatchSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ByteMatchSet resource.'''
         return typing.cast("ByteMatchSetReference", jsii.get(self, "byteMatchSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IIPSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IPSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IPSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="ipSetRef")
     def ip_set_ref(self) -> "IPSetReference":
-        '''(experimental) A reference to a IPSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IPSet resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IIPSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IPSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IPSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_waf.IIPSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="ipSetRef")
     def ip_set_ref(self) -> "IPSetReference":
-        '''(experimental) A reference to a IPSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IPSet resource.'''
         return typing.cast("IPSetReference", jsii.get(self, "ipSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -232,18 +208,12 @@ class IRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Rule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Rule.'''
 
     @builtins.property
     @jsii.member(jsii_name="ruleRef")
     def rule_ref(self) -> "RuleReference":
-        '''(experimental) A reference to a Rule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Rule resource.'''
         ...
 
 
@@ -251,20 +221,14 @@ class _IRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Rule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Rule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_waf.IRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="ruleRef")
     def rule_ref(self) -> "RuleReference":
-        '''(experimental) A reference to a Rule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Rule resource.'''
         return typing.cast("RuleReference", jsii.get(self, "ruleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -277,18 +241,12 @@ class ISizeConstraintSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SizeConstraintSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SizeConstraintSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="sizeConstraintSetRef")
     def size_constraint_set_ref(self) -> "SizeConstraintSetReference":
-        '''(experimental) A reference to a SizeConstraintSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SizeConstraintSet resource.'''
         ...
 
 
@@ -296,20 +254,14 @@ class _ISizeConstraintSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SizeConstraintSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SizeConstraintSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_waf.ISizeConstraintSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="sizeConstraintSetRef")
     def size_constraint_set_ref(self) -> "SizeConstraintSetReference":
-        '''(experimental) A reference to a SizeConstraintSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SizeConstraintSet resource.'''
         return typing.cast("SizeConstraintSetReference", jsii.get(self, "sizeConstraintSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -322,18 +274,12 @@ class ISqlInjectionMatchSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SqlInjectionMatchSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SqlInjectionMatchSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="sqlInjectionMatchSetRef")
     def sql_injection_match_set_ref(self) -> "SqlInjectionMatchSetReference":
-        '''(experimental) A reference to a SqlInjectionMatchSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SqlInjectionMatchSet resource.'''
         ...
 
 
@@ -341,20 +287,14 @@ class _ISqlInjectionMatchSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SqlInjectionMatchSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SqlInjectionMatchSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_waf.ISqlInjectionMatchSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="sqlInjectionMatchSetRef")
     def sql_injection_match_set_ref(self) -> "SqlInjectionMatchSetReference":
-        '''(experimental) A reference to a SqlInjectionMatchSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SqlInjectionMatchSet resource.'''
         return typing.cast("SqlInjectionMatchSetReference", jsii.get(self, "sqlInjectionMatchSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -367,18 +307,12 @@ class IWebACLRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebACL.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebACL.'''
 
     @builtins.property
     @jsii.member(jsii_name="webAclRef")
     def web_acl_ref(self) -> "WebACLReference":
-        '''(experimental) A reference to a WebACL resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebACL resource.'''
         ...
 
 
@@ -386,20 +320,14 @@ class _IWebACLRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a WebACL.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a WebACL.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_waf.IWebACLRef"
 
     @builtins.property
     @jsii.member(jsii_name="webAclRef")
     def web_acl_ref(self) -> "WebACLReference":
-        '''(experimental) A reference to a WebACL resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a WebACL resource.'''
         return typing.cast("WebACLReference", jsii.get(self, "webAclRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -412,18 +340,12 @@ class IXssMatchSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a XssMatchSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a XssMatchSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="xssMatchSetRef")
     def xss_match_set_ref(self) -> "XssMatchSetReference":
-        '''(experimental) A reference to a XssMatchSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a XssMatchSet resource.'''
         ...
 
 
@@ -431,20 +353,14 @@ class _IXssMatchSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a XssMatchSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a XssMatchSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_waf.IXssMatchSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="xssMatchSetRef")
     def xss_match_set_ref(self) -> "XssMatchSetReference":
-        '''(experimental) A reference to a XssMatchSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a XssMatchSet resource.'''
         return typing.cast("XssMatchSetReference", jsii.get(self, "xssMatchSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -44,18 +44,12 @@ class IPlanRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Plan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Plan.'''
 
     @builtins.property
     @jsii.member(jsii_name="planRef")
     def plan_ref(self) -> "PlanReference":
-        '''(experimental) A reference to a Plan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Plan resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IPlanRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Plan.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Plan.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_arcregionswitch.IPlanRef"
 
     @builtins.property
     @jsii.member(jsii_name="planRef")
     def plan_ref(self) -> "PlanReference":
-        '''(experimental) A reference to a Plan resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Plan resource.'''
         return typing.cast("PlanReference", jsii.get(self, "planRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

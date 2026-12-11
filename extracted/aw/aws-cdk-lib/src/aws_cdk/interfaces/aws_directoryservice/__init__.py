@@ -46,18 +46,12 @@ class IMicrosoftADRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MicrosoftAD.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MicrosoftAD.'''
 
     @builtins.property
     @jsii.member(jsii_name="microsoftAdRef")
     def microsoft_ad_ref(self) -> "MicrosoftADReference":
-        '''(experimental) A reference to a MicrosoftAD resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MicrosoftAD resource.'''
         ...
 
 
@@ -65,20 +59,14 @@ class _IMicrosoftADRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MicrosoftAD.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MicrosoftAD.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_directoryservice.IMicrosoftADRef"
 
     @builtins.property
     @jsii.member(jsii_name="microsoftAdRef")
     def microsoft_ad_ref(self) -> "MicrosoftADReference":
-        '''(experimental) A reference to a MicrosoftAD resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MicrosoftAD resource.'''
         return typing.cast("MicrosoftADReference", jsii.get(self, "microsoftAdRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -91,18 +79,12 @@ class ISimpleADRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SimpleAD.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SimpleAD.'''
 
     @builtins.property
     @jsii.member(jsii_name="simpleAdRef")
     def simple_ad_ref(self) -> "SimpleADReference":
-        '''(experimental) A reference to a SimpleAD resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SimpleAD resource.'''
         ...
 
 
@@ -110,20 +92,14 @@ class _ISimpleADRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SimpleAD.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SimpleAD.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_directoryservice.ISimpleADRef"
 
     @builtins.property
     @jsii.member(jsii_name="simpleAdRef")
     def simple_ad_ref(self) -> "SimpleADReference":
-        '''(experimental) A reference to a SimpleAD resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SimpleAD resource.'''
         return typing.cast("SimpleADReference", jsii.get(self, "simpleAdRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -191,18 +191,12 @@ class IDetectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Detector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Detector.'''
 
     @builtins.property
     @jsii.member(jsii_name="detectorRef")
     def detector_ref(self) -> "DetectorReference":
-        '''(experimental) A reference to a Detector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Detector resource.'''
         ...
 
 
@@ -210,20 +204,14 @@ class _IDetectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Detector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Detector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_frauddetector.IDetectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="detectorRef")
     def detector_ref(self) -> "DetectorReference":
-        '''(experimental) A reference to a Detector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Detector resource.'''
         return typing.cast("DetectorReference", jsii.get(self, "detectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -236,18 +224,12 @@ class IEntityTypeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EntityType.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EntityType.'''
 
     @builtins.property
     @jsii.member(jsii_name="entityTypeRef")
     def entity_type_ref(self) -> "EntityTypeReference":
-        '''(experimental) A reference to a EntityType resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EntityType resource.'''
         ...
 
 
@@ -255,20 +237,14 @@ class _IEntityTypeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EntityType.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EntityType.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_frauddetector.IEntityTypeRef"
 
     @builtins.property
     @jsii.member(jsii_name="entityTypeRef")
     def entity_type_ref(self) -> "EntityTypeReference":
-        '''(experimental) A reference to a EntityType resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EntityType resource.'''
         return typing.cast("EntityTypeReference", jsii.get(self, "entityTypeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -281,18 +257,12 @@ class IEventTypeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventType.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventType.'''
 
     @builtins.property
     @jsii.member(jsii_name="eventTypeRef")
     def event_type_ref(self) -> "EventTypeReference":
-        '''(experimental) A reference to a EventType resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventType resource.'''
         ...
 
 
@@ -300,20 +270,14 @@ class _IEventTypeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EventType.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EventType.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_frauddetector.IEventTypeRef"
 
     @builtins.property
     @jsii.member(jsii_name="eventTypeRef")
     def event_type_ref(self) -> "EventTypeReference":
-        '''(experimental) A reference to a EventType resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EventType resource.'''
         return typing.cast("EventTypeReference", jsii.get(self, "eventTypeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -326,18 +290,12 @@ class ILabelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Label.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Label.'''
 
     @builtins.property
     @jsii.member(jsii_name="labelRef")
     def label_ref(self) -> "LabelReference":
-        '''(experimental) A reference to a Label resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Label resource.'''
         ...
 
 
@@ -345,20 +303,14 @@ class _ILabelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Label.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Label.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_frauddetector.ILabelRef"
 
     @builtins.property
     @jsii.member(jsii_name="labelRef")
     def label_ref(self) -> "LabelReference":
-        '''(experimental) A reference to a Label resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Label resource.'''
         return typing.cast("LabelReference", jsii.get(self, "labelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -371,18 +323,12 @@ class IListRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a List.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a List.'''
 
     @builtins.property
     @jsii.member(jsii_name="listRef")
     def list_ref(self) -> "ListReference":
-        '''(experimental) A reference to a List resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a List resource.'''
         ...
 
 
@@ -390,20 +336,14 @@ class _IListRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a List.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a List.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_frauddetector.IListRef"
 
     @builtins.property
     @jsii.member(jsii_name="listRef")
     def list_ref(self) -> "ListReference":
-        '''(experimental) A reference to a List resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a List resource.'''
         return typing.cast("ListReference", jsii.get(self, "listRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -416,18 +356,12 @@ class IOutcomeRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Outcome.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Outcome.'''
 
     @builtins.property
     @jsii.member(jsii_name="outcomeRef")
     def outcome_ref(self) -> "OutcomeReference":
-        '''(experimental) A reference to a Outcome resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Outcome resource.'''
         ...
 
 
@@ -435,20 +369,14 @@ class _IOutcomeRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Outcome.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Outcome.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_frauddetector.IOutcomeRef"
 
     @builtins.property
     @jsii.member(jsii_name="outcomeRef")
     def outcome_ref(self) -> "OutcomeReference":
-        '''(experimental) A reference to a Outcome resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Outcome resource.'''
         return typing.cast("OutcomeReference", jsii.get(self, "outcomeRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -461,18 +389,12 @@ class IVariableRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Variable.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Variable.'''
 
     @builtins.property
     @jsii.member(jsii_name="variableRef")
     def variable_ref(self) -> "VariableReference":
-        '''(experimental) A reference to a Variable resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Variable resource.'''
         ...
 
 
@@ -480,20 +402,14 @@ class _IVariableRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Variable.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Variable.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_frauddetector.IVariableRef"
 
     @builtins.property
     @jsii.member(jsii_name="variableRef")
     def variable_ref(self) -> "VariableReference":
-        '''(experimental) A reference to a Variable resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Variable resource.'''
         return typing.cast("VariableReference", jsii.get(self, "variableRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

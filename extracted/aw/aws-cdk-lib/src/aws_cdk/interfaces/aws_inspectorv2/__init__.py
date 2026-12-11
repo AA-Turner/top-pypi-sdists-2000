@@ -293,18 +293,12 @@ class ICisScanConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CisScanConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CisScanConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="cisScanConfigurationRef")
     def cis_scan_configuration_ref(self) -> "CisScanConfigurationReference":
-        '''(experimental) A reference to a CisScanConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CisScanConfiguration resource.'''
         ...
 
 
@@ -312,20 +306,14 @@ class _ICisScanConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CisScanConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CisScanConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_inspectorv2.ICisScanConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="cisScanConfigurationRef")
     def cis_scan_configuration_ref(self) -> "CisScanConfigurationReference":
-        '''(experimental) A reference to a CisScanConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CisScanConfiguration resource.'''
         return typing.cast("CisScanConfigurationReference", jsii.get(self, "cisScanConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -340,18 +328,12 @@ class ICodeSecurityIntegrationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CodeSecurityIntegration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CodeSecurityIntegration.'''
 
     @builtins.property
     @jsii.member(jsii_name="codeSecurityIntegrationRef")
     def code_security_integration_ref(self) -> "CodeSecurityIntegrationReference":
-        '''(experimental) A reference to a CodeSecurityIntegration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CodeSecurityIntegration resource.'''
         ...
 
 
@@ -359,20 +341,14 @@ class _ICodeSecurityIntegrationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CodeSecurityIntegration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CodeSecurityIntegration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_inspectorv2.ICodeSecurityIntegrationRef"
 
     @builtins.property
     @jsii.member(jsii_name="codeSecurityIntegrationRef")
     def code_security_integration_ref(self) -> "CodeSecurityIntegrationReference":
-        '''(experimental) A reference to a CodeSecurityIntegration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CodeSecurityIntegration resource.'''
         return typing.cast("CodeSecurityIntegrationReference", jsii.get(self, "codeSecurityIntegrationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -387,20 +363,14 @@ class ICodeSecurityScanConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CodeSecurityScanConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CodeSecurityScanConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="codeSecurityScanConfigurationRef")
     def code_security_scan_configuration_ref(
         self,
     ) -> "CodeSecurityScanConfigurationReference":
-        '''(experimental) A reference to a CodeSecurityScanConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CodeSecurityScanConfiguration resource.'''
         ...
 
 
@@ -408,10 +378,7 @@ class _ICodeSecurityScanConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a CodeSecurityScanConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a CodeSecurityScanConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_inspectorv2.ICodeSecurityScanConfigurationRef"
 
@@ -420,10 +387,7 @@ class _ICodeSecurityScanConfigurationRefProxy(
     def code_security_scan_configuration_ref(
         self,
     ) -> "CodeSecurityScanConfigurationReference":
-        '''(experimental) A reference to a CodeSecurityScanConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a CodeSecurityScanConfiguration resource.'''
         return typing.cast("CodeSecurityScanConfigurationReference", jsii.get(self, "codeSecurityScanConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -436,18 +400,12 @@ class IConnectorRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connector.'''
 
     @builtins.property
     @jsii.member(jsii_name="connectorRef")
     def connector_ref(self) -> "ConnectorReference":
-        '''(experimental) A reference to a Connector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connector resource.'''
         ...
 
 
@@ -455,20 +413,14 @@ class _IConnectorRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Connector.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Connector.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_inspectorv2.IConnectorRef"
 
     @builtins.property
     @jsii.member(jsii_name="connectorRef")
     def connector_ref(self) -> "ConnectorReference":
-        '''(experimental) A reference to a Connector resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Connector resource.'''
         return typing.cast("ConnectorReference", jsii.get(self, "connectorRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -481,18 +433,12 @@ class IFilterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Filter.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Filter.'''
 
     @builtins.property
     @jsii.member(jsii_name="filterRef")
     def filter_ref(self) -> "FilterReference":
-        '''(experimental) A reference to a Filter resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Filter resource.'''
         ...
 
 
@@ -500,20 +446,14 @@ class _IFilterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Filter.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Filter.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_inspectorv2.IFilterRef"
 
     @builtins.property
     @jsii.member(jsii_name="filterRef")
     def filter_ref(self) -> "FilterReference":
-        '''(experimental) A reference to a Filter resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Filter resource.'''
         return typing.cast("FilterReference", jsii.get(self, "filterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -93,18 +93,12 @@ class IAppRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a App.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a App.'''
 
     @builtins.property
     @jsii.member(jsii_name="appRef")
     def app_ref(self) -> "AppReference":
-        '''(experimental) A reference to a App resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a App resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IAppRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a App.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a App.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_resiliencehub.IAppRef"
 
     @builtins.property
     @jsii.member(jsii_name="appRef")
     def app_ref(self) -> "AppReference":
-        '''(experimental) A reference to a App resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a App resource.'''
         return typing.cast("AppReference", jsii.get(self, "appRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -140,18 +128,12 @@ class IResiliencyPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResiliencyPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResiliencyPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="resiliencyPolicyRef")
     def resiliency_policy_ref(self) -> "ResiliencyPolicyReference":
-        '''(experimental) A reference to a ResiliencyPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResiliencyPolicy resource.'''
         ...
 
 
@@ -159,20 +141,14 @@ class _IResiliencyPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResiliencyPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResiliencyPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_resiliencehub.IResiliencyPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="resiliencyPolicyRef")
     def resiliency_policy_ref(self) -> "ResiliencyPolicyReference":
-        '''(experimental) A reference to a ResiliencyPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResiliencyPolicy resource.'''
         return typing.cast("ResiliencyPolicyReference", jsii.get(self, "resiliencyPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

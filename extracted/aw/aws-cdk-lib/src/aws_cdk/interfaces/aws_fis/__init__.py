@@ -93,18 +93,12 @@ class IExperimentTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ExperimentTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ExperimentTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="experimentTemplateRef")
     def experiment_template_ref(self) -> "ExperimentTemplateReference":
-        '''(experimental) A reference to a ExperimentTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ExperimentTemplate resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IExperimentTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ExperimentTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ExperimentTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fis.IExperimentTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="experimentTemplateRef")
     def experiment_template_ref(self) -> "ExperimentTemplateReference":
-        '''(experimental) A reference to a ExperimentTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ExperimentTemplate resource.'''
         return typing.cast("ExperimentTemplateReference", jsii.get(self, "experimentTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -140,18 +128,12 @@ class ITargetAccountConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TargetAccountConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TargetAccountConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="targetAccountConfigurationRef")
     def target_account_configuration_ref(self) -> "TargetAccountConfigurationReference":
-        '''(experimental) A reference to a TargetAccountConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TargetAccountConfiguration resource.'''
         ...
 
 
@@ -159,20 +141,14 @@ class _ITargetAccountConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TargetAccountConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TargetAccountConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fis.ITargetAccountConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="targetAccountConfigurationRef")
     def target_account_configuration_ref(self) -> "TargetAccountConfigurationReference":
-        '''(experimental) A reference to a TargetAccountConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TargetAccountConfiguration resource.'''
         return typing.cast("TargetAccountConfigurationReference", jsii.get(self, "targetAccountConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

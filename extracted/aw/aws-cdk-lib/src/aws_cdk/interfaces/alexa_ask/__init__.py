@@ -44,18 +44,12 @@ class ISkillRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Skill.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Skill.'''
 
     @builtins.property
     @jsii.member(jsii_name="skillRef")
     def skill_ref(self) -> "SkillReference":
-        '''(experimental) A reference to a Skill resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Skill resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _ISkillRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Skill.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Skill.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.alexa_ask.ISkillRef"
 
     @builtins.property
     @jsii.member(jsii_name="skillRef")
     def skill_ref(self) -> "SkillReference":
-        '''(experimental) A reference to a Skill resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Skill resource.'''
         return typing.cast("SkillReference", jsii.get(self, "skillRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

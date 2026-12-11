@@ -1612,7 +1612,7 @@ class CfnDeliveryDestination(
             delivery_destination_type="S3"
         )
         
-        distribution.with(cloudfront_mixins.CfnDistributionLogsMixin.CONNECTION_LOGS.to_destination(destination))
+        distribution.with_(cloudfront_mixins.CfnDistributionLogsMixin.CONNECTION_LOGS.to_destination(destination))
     '''
 
     def __init__(
@@ -2011,7 +2011,7 @@ class CfnDeliveryDestinationProps:
                 delivery_destination_type="S3"
             )
             
-            distribution.with(cloudfront_mixins.CfnDistributionLogsMixin.CONNECTION_LOGS.to_destination(destination))
+            distribution.with_(cloudfront_mixins.CfnDistributionLogsMixin.CONNECTION_LOGS.to_destination(destination))
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__53bbf04ee2b4b7e83a98258d41a973972fae20f7537731a0fbcda3e7c5f46c1c)
@@ -4125,7 +4125,7 @@ class CfnLogGroup(
         bearer_token_authentication_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         data_protection_policy: typing.Any = None,
         deletion_protection_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
-        field_index_policies: typing.Optional[typing.Union[typing.Sequence[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        field_index_policies: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Any]]] = None,
         kms_key_id: typing.Optional[typing.Union[builtins.str, "_aws_kms_18db7412.IKeyRef"]] = None,
         log_group_class: typing.Optional[builtins.str] = None,
         log_group_name: typing.Optional[typing.Union[builtins.str, "_aws_lambda_aaab8031.IFunctionRef"]] = None,
@@ -4363,14 +4363,14 @@ class CfnLogGroup(
     @jsii.member(jsii_name="fieldIndexPolicies")
     def field_index_policies(
         self,
-    ) -> typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]]:
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]]:
         '''Creates or updates a *field index policy* for the specified log group.'''
-        return typing.cast(typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]], jsii.get(self, "fieldIndexPolicies"))
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]], jsii.get(self, "fieldIndexPolicies"))
 
     @field_index_policies.setter
     def field_index_policies(
         self,
-        value: typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]],
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]],
     ) -> None:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__0b4f37a255340908d68ce2d6149f1bb01ab5104c15a9b60474e51dde5b10d526)
@@ -4472,7 +4472,7 @@ class CfnLogGroupProps:
         bearer_token_authentication_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         data_protection_policy: typing.Any = None,
         deletion_protection_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
-        field_index_policies: typing.Optional[typing.Union[typing.Sequence[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        field_index_policies: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Any]]] = None,
         kms_key_id: typing.Optional[typing.Union[builtins.str, "_aws_kms_18db7412.IKeyRef"]] = None,
         log_group_class: typing.Optional[builtins.str] = None,
         log_group_name: typing.Optional[typing.Union[builtins.str, "_aws_lambda_aaab8031.IFunctionRef"]] = None,
@@ -4601,7 +4601,7 @@ class CfnLogGroupProps:
     @builtins.property
     def field_index_policies(
         self,
-    ) -> typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]]:
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]]:
         '''Creates or updates a *field index policy* for the specified log group.
 
         Only log groups in the Standard log class support field index policies. For more information about log classes, see `Log classes <https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html>`_ .
@@ -4613,7 +4613,7 @@ class CfnLogGroupProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-logs-loggroup.html#cfn-logs-loggroup-fieldindexpolicies
         '''
         result = self._values.get("field_index_policies")
-        return typing.cast(typing.Optional[typing.Union[typing.List[typing.Any], "_aws_cdk_0cae9daa.IResolvable"]], result)
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Any]]], result)
 
     @builtins.property
     def kms_key_id(
@@ -7990,7 +7990,7 @@ class CfnTransformer(
                 ),
                 substitute_string=logs.CfnTransformer.SubstituteStringProperty(
                     entries=[logs.CfnTransformer.SubstituteStringEntryProperty(
-                        from="from",
+                        from_="from",
                         source="source",
                         to="to"
                     )]
@@ -10101,7 +10101,7 @@ class CfnTransformer(
                     ),
                     substitute_string=logs.CfnTransformer.SubstituteStringProperty(
                         entries=[logs.CfnTransformer.SubstituteStringEntryProperty(
-                            from="from",
+                            from_="from",
                             source="source",
                             to="to"
                         )]
@@ -10787,7 +10787,7 @@ class CfnTransformer(
                 from aws_cdk import aws_logs as logs
                 
                 substitute_string_entry_property = logs.CfnTransformer.SubstituteStringEntryProperty(
-                    from="from",
+                    from_="from",
                     source="source",
                     to="to"
                 )
@@ -10874,7 +10874,7 @@ class CfnTransformer(
                 
                 substitute_string_property = logs.CfnTransformer.SubstituteStringProperty(
                     entries=[logs.CfnTransformer.SubstituteStringEntryProperty(
-                        from="from",
+                        from_="from",
                         source="source",
                         to="to"
                     )]
@@ -11303,7 +11303,7 @@ class CfnTransformerProps:
                     ),
                     substitute_string=logs.CfnTransformer.SubstituteStringProperty(
                         entries=[logs.CfnTransformer.SubstituteStringEntryProperty(
-                            from="from",
+                            from_="from",
                             source="source",
                             to="to"
                         )]
@@ -18950,7 +18950,7 @@ class StringMutatorProcessor(
             ),
             substitute_options=logs.SubstituteStringProperty(
                 entries=[logs.SubstituteStringEntryProperty(
-                    from="from",
+                    from_="from",
                     source="source",
                     to="to"
                 )]
@@ -19057,7 +19057,7 @@ class StringMutatorProps(BaseProcessorProps):
                 ),
                 substitute_options=logs.SubstituteStringProperty(
                     entries=[logs.SubstituteStringEntryProperty(
-                        from="from",
+                        from_="from",
                         source="source",
                         to="to"
                     )]
@@ -19509,7 +19509,7 @@ class SubstituteStringEntryProperty:
             from aws_cdk import aws_logs as logs
             
             substitute_string_entry_property = logs.SubstituteStringEntryProperty(
-                from="from",
+                from_="from",
                 source="source",
                 to="to"
             )
@@ -19585,7 +19585,7 @@ class SubstituteStringProperty:
             
             substitute_string_property = logs.SubstituteStringProperty(
                 entries=[logs.SubstituteStringEntryProperty(
-                    from="from",
+                    from_="from",
                     source="source",
                     to="to"
                 )]
@@ -21205,7 +21205,7 @@ def _typecheckingstub__8e283e76ec168d67513d106f9413697672f161b29f03fa9b13486e96b
     bearer_token_authentication_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     data_protection_policy: typing.Any = None,
     deletion_protection_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
-    field_index_policies: typing.Optional[typing.Union[typing.Sequence[typing.Any], _aws_cdk_0cae9daa.IResolvable]] = None,
+    field_index_policies: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Any]]] = None,
     kms_key_id: typing.Optional[typing.Union[builtins.str, _aws_kms_18db7412.IKeyRef]] = None,
     log_group_class: typing.Optional[builtins.str] = None,
     log_group_name: typing.Optional[typing.Union[builtins.str, _aws_lambda_aaab8031.IFunctionRef]] = None,
@@ -21281,7 +21281,7 @@ def _typecheckingstub__13969217315e0a8e985b28ac55ec8f407bfc6e503c91b1fb51f95be45
     pass
 
 def _typecheckingstub__0b4f37a255340908d68ce2d6149f1bb01ab5104c15a9b60474e51dde5b10d526(
-    value: typing.Optional[typing.Union[typing.List[typing.Any], _aws_cdk_0cae9daa.IResolvable]],
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Any]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -21321,7 +21321,7 @@ def _typecheckingstub__1a2ba122502a64b05bea3e56f15389c84f127761b660b1d06de3ea638
     bearer_token_authentication_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     data_protection_policy: typing.Any = None,
     deletion_protection_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
-    field_index_policies: typing.Optional[typing.Union[typing.Sequence[typing.Any], _aws_cdk_0cae9daa.IResolvable]] = None,
+    field_index_policies: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Any]]] = None,
     kms_key_id: typing.Optional[typing.Union[builtins.str, _aws_kms_18db7412.IKeyRef]] = None,
     log_group_class: typing.Optional[builtins.str] = None,
     log_group_name: typing.Optional[typing.Union[builtins.str, _aws_lambda_aaab8031.IFunctionRef]] = None,

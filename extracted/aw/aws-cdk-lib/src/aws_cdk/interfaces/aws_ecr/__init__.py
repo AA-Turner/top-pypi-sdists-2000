@@ -38,24 +38,51 @@ else:
     _interfaces_8ca7e747 = _LazyImport("aws_cdk.interfaces")
 
 
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_ecr.IPublicPremiumRepositoryRef")
+class IPublicPremiumRepositoryRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a PublicPremiumRepository.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="publicPremiumRepositoryRef")
+    def public_premium_repository_ref(self) -> "PublicPremiumRepositoryReference":
+        '''A reference to a PublicPremiumRepository resource.'''
+        ...
+
+
+class _IPublicPremiumRepositoryRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a PublicPremiumRepository.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecr.IPublicPremiumRepositoryRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="publicPremiumRepositoryRef")
+    def public_premium_repository_ref(self) -> "PublicPremiumRepositoryReference":
+        '''A reference to a PublicPremiumRepository resource.'''
+        return typing.cast("PublicPremiumRepositoryReference", jsii.get(self, "publicPremiumRepositoryRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IPublicPremiumRepositoryRef).__jsii_proxy_class__ = lambda : _IPublicPremiumRepositoryRefProxy
+
+
 @jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_ecr.IPublicRepositoryRef")
 class IPublicRepositoryRef(
     _constructs_77d1e7e8.IConstruct,
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PublicRepository.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PublicRepository.'''
 
     @builtins.property
     @jsii.member(jsii_name="publicRepositoryRef")
     def public_repository_ref(self) -> "PublicRepositoryReference":
-        '''(experimental) A reference to a PublicRepository resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PublicRepository resource.'''
         ...
 
 
@@ -63,20 +90,14 @@ class _IPublicRepositoryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PublicRepository.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PublicRepository.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecr.IPublicRepositoryRef"
 
     @builtins.property
     @jsii.member(jsii_name="publicRepositoryRef")
     def public_repository_ref(self) -> "PublicRepositoryReference":
-        '''(experimental) A reference to a PublicRepository resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PublicRepository resource.'''
         return typing.cast("PublicRepositoryReference", jsii.get(self, "publicRepositoryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +110,12 @@ class IPullThroughCacheRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PullThroughCacheRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PullThroughCacheRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="pullThroughCacheRuleRef")
     def pull_through_cache_rule_ref(self) -> "PullThroughCacheRuleReference":
-        '''(experimental) A reference to a PullThroughCacheRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PullThroughCacheRule resource.'''
         ...
 
 
@@ -108,20 +123,14 @@ class _IPullThroughCacheRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PullThroughCacheRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PullThroughCacheRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecr.IPullThroughCacheRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="pullThroughCacheRuleRef")
     def pull_through_cache_rule_ref(self) -> "PullThroughCacheRuleReference":
-        '''(experimental) A reference to a PullThroughCacheRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PullThroughCacheRule resource.'''
         return typing.cast("PullThroughCacheRuleReference", jsii.get(self, "pullThroughCacheRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -134,18 +143,12 @@ class IPullTimeUpdateExclusionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PullTimeUpdateExclusion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PullTimeUpdateExclusion.'''
 
     @builtins.property
     @jsii.member(jsii_name="pullTimeUpdateExclusionRef")
     def pull_time_update_exclusion_ref(self) -> "PullTimeUpdateExclusionReference":
-        '''(experimental) A reference to a PullTimeUpdateExclusion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PullTimeUpdateExclusion resource.'''
         ...
 
 
@@ -153,20 +156,14 @@ class _IPullTimeUpdateExclusionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PullTimeUpdateExclusion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PullTimeUpdateExclusion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecr.IPullTimeUpdateExclusionRef"
 
     @builtins.property
     @jsii.member(jsii_name="pullTimeUpdateExclusionRef")
     def pull_time_update_exclusion_ref(self) -> "PullTimeUpdateExclusionReference":
-        '''(experimental) A reference to a PullTimeUpdateExclusion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PullTimeUpdateExclusion resource.'''
         return typing.cast("PullTimeUpdateExclusionReference", jsii.get(self, "pullTimeUpdateExclusionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -179,18 +176,12 @@ class IRegistryPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RegistryPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RegistryPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="registryPolicyRef")
     def registry_policy_ref(self) -> "RegistryPolicyReference":
-        '''(experimental) A reference to a RegistryPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RegistryPolicy resource.'''
         ...
 
 
@@ -198,20 +189,14 @@ class _IRegistryPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RegistryPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RegistryPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecr.IRegistryPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="registryPolicyRef")
     def registry_policy_ref(self) -> "RegistryPolicyReference":
-        '''(experimental) A reference to a RegistryPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RegistryPolicy resource.'''
         return typing.cast("RegistryPolicyReference", jsii.get(self, "registryPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -226,20 +211,14 @@ class IRegistryScanningConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RegistryScanningConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RegistryScanningConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="registryScanningConfigurationRef")
     def registry_scanning_configuration_ref(
         self,
     ) -> "RegistryScanningConfigurationReference":
-        '''(experimental) A reference to a RegistryScanningConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RegistryScanningConfiguration resource.'''
         ...
 
 
@@ -247,10 +226,7 @@ class _IRegistryScanningConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RegistryScanningConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RegistryScanningConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecr.IRegistryScanningConfigurationRef"
 
@@ -259,10 +235,7 @@ class _IRegistryScanningConfigurationRefProxy(
     def registry_scanning_configuration_ref(
         self,
     ) -> "RegistryScanningConfigurationReference":
-        '''(experimental) A reference to a RegistryScanningConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RegistryScanningConfiguration resource.'''
         return typing.cast("RegistryScanningConfigurationReference", jsii.get(self, "registryScanningConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -277,18 +250,12 @@ class IReplicationConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReplicationConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReplicationConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="replicationConfigurationRef")
     def replication_configuration_ref(self) -> "ReplicationConfigurationReference":
-        '''(experimental) A reference to a ReplicationConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReplicationConfiguration resource.'''
         ...
 
 
@@ -296,20 +263,14 @@ class _IReplicationConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReplicationConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReplicationConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecr.IReplicationConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="replicationConfigurationRef")
     def replication_configuration_ref(self) -> "ReplicationConfigurationReference":
-        '''(experimental) A reference to a ReplicationConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReplicationConfiguration resource.'''
         return typing.cast("ReplicationConfigurationReference", jsii.get(self, "replicationConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -324,18 +285,12 @@ class IRepositoryCreationTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RepositoryCreationTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RepositoryCreationTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="repositoryCreationTemplateRef")
     def repository_creation_template_ref(self) -> "RepositoryCreationTemplateReference":
-        '''(experimental) A reference to a RepositoryCreationTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RepositoryCreationTemplate resource.'''
         ...
 
 
@@ -343,20 +298,14 @@ class _IRepositoryCreationTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RepositoryCreationTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RepositoryCreationTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecr.IRepositoryCreationTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="repositoryCreationTemplateRef")
     def repository_creation_template_ref(self) -> "RepositoryCreationTemplateReference":
-        '''(experimental) A reference to a RepositoryCreationTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RepositoryCreationTemplate resource.'''
         return typing.cast("RepositoryCreationTemplateReference", jsii.get(self, "repositoryCreationTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -369,18 +318,12 @@ class IRepositoryRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Repository.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Repository.'''
 
     @builtins.property
     @jsii.member(jsii_name="repositoryRef")
     def repository_ref(self) -> "RepositoryReference":
-        '''(experimental) A reference to a Repository resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Repository resource.'''
         ...
 
 
@@ -388,20 +331,14 @@ class _IRepositoryRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Repository.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Repository.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecr.IRepositoryRef"
 
     @builtins.property
     @jsii.member(jsii_name="repositoryRef")
     def repository_ref(self) -> "RepositoryReference":
-        '''(experimental) A reference to a Repository resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Repository resource.'''
         return typing.cast("RepositoryReference", jsii.get(self, "repositoryRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -414,18 +351,12 @@ class ISigningConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SigningConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SigningConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="signingConfigurationRef")
     def signing_configuration_ref(self) -> "SigningConfigurationReference":
-        '''(experimental) A reference to a SigningConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SigningConfiguration resource.'''
         ...
 
 
@@ -433,24 +364,86 @@ class _ISigningConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SigningConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SigningConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ecr.ISigningConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="signingConfigurationRef")
     def signing_configuration_ref(self) -> "SigningConfigurationReference":
-        '''(experimental) A reference to a SigningConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SigningConfiguration resource.'''
         return typing.cast("SigningConfigurationReference", jsii.get(self, "signingConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, ISigningConfigurationRef).__jsii_proxy_class__ = lambda : _ISigningConfigurationRefProxy
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_ecr.PublicPremiumRepositoryReference",
+    jsii_struct_bases=[],
+    name_mapping={
+        "public_premium_repository_arn": "publicPremiumRepositoryArn",
+        "repository_name": "repositoryName",
+    },
+)
+class PublicPremiumRepositoryReference:
+    def __init__(
+        self,
+        *,
+        public_premium_repository_arn: builtins.str,
+        repository_name: builtins.str,
+    ) -> None:
+        '''A reference to a PublicPremiumRepository resource.
+
+        :param public_premium_repository_arn: The ARN of the PublicPremiumRepository resource.
+        :param repository_name: The RepositoryName of the PublicPremiumRepository resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_ecr as interfaces_ecr
+            
+            public_premium_repository_reference = interfaces_ecr.PublicPremiumRepositoryReference(
+                public_premium_repository_arn="publicPremiumRepositoryArn",
+                repository_name="repositoryName"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__83e2d1307ff6e19955067625504e4e325ddcf55c21d936850ab4c7c424978023)
+            check_type(argname="argument public_premium_repository_arn", value=public_premium_repository_arn, expected_type=type_hints["public_premium_repository_arn"])
+            check_type(argname="argument repository_name", value=repository_name, expected_type=type_hints["repository_name"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "public_premium_repository_arn": public_premium_repository_arn,
+            "repository_name": repository_name,
+        }
+
+    @builtins.property
+    def public_premium_repository_arn(self) -> builtins.str:
+        '''The ARN of the PublicPremiumRepository resource.'''
+        result = self._values.get("public_premium_repository_arn")
+        assert result is not None, "Required property 'public_premium_repository_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def repository_name(self) -> builtins.str:
+        '''The RepositoryName of the PublicPremiumRepository resource.'''
+        result = self._values.get("repository_name")
+        assert result is not None, "Required property 'repository_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "PublicPremiumRepositoryReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
 
 
 @jsii.data_type(
@@ -933,6 +926,7 @@ class SigningConfigurationReference:
 
 
 __all__ = [
+    "IPublicPremiumRepositoryRef",
     "IPublicRepositoryRef",
     "IPullThroughCacheRuleRef",
     "IPullTimeUpdateExclusionRef",
@@ -942,6 +936,7 @@ __all__ = [
     "IRepositoryCreationTemplateRef",
     "IRepositoryRef",
     "ISigningConfigurationRef",
+    "PublicPremiumRepositoryReference",
     "PublicRepositoryReference",
     "PullThroughCacheRuleReference",
     "PullTimeUpdateExclusionReference",
@@ -954,6 +949,14 @@ __all__ = [
 ]
 
 publication.publish()
+
+def _typecheckingstub__83e2d1307ff6e19955067625504e4e325ddcf55c21d936850ab4c7c424978023(
+    *,
+    public_premium_repository_arn: builtins.str,
+    repository_name: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
 
 def _typecheckingstub__ebfd2912489ae24385c01d2d04e3310cbb4346432c48a1318317144a875e6a58(
     *,
@@ -1020,5 +1023,5 @@ def _typecheckingstub__7ca5da87623cd8967a68263b6732601acb2deab8aca8c22890cdd5142
     """Type checking stubs"""
     pass
 
-for cls in [IPublicRepositoryRef, IPullThroughCacheRuleRef, IPullTimeUpdateExclusionRef, IRegistryPolicyRef, IRegistryScanningConfigurationRef, IReplicationConfigurationRef, IRepositoryCreationTemplateRef, IRepositoryRef, ISigningConfigurationRef]:
+for cls in [IPublicPremiumRepositoryRef, IPublicRepositoryRef, IPullThroughCacheRuleRef, IPullTimeUpdateExclusionRef, IRegistryPolicyRef, IRegistryScanningConfigurationRef, IReplicationConfigurationRef, IRepositoryCreationTemplateRef, IRepositoryRef, ISigningConfigurationRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

@@ -250,18 +250,12 @@ class IApplicationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         ...
 
 
@@ -269,20 +263,14 @@ class _IApplicationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Application.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Application.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalogappregistry.IApplicationRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationRef")
     def application_ref(self) -> "ApplicationReference":
-        '''(experimental) A reference to a Application resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Application resource.'''
         return typing.cast("ApplicationReference", jsii.get(self, "applicationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -297,18 +285,12 @@ class IAttributeGroupAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AttributeGroupAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AttributeGroupAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="attributeGroupAssociationRef")
     def attribute_group_association_ref(self) -> "AttributeGroupAssociationReference":
-        '''(experimental) A reference to a AttributeGroupAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AttributeGroupAssociation resource.'''
         ...
 
 
@@ -316,20 +298,14 @@ class _IAttributeGroupAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AttributeGroupAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AttributeGroupAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalogappregistry.IAttributeGroupAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="attributeGroupAssociationRef")
     def attribute_group_association_ref(self) -> "AttributeGroupAssociationReference":
-        '''(experimental) A reference to a AttributeGroupAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AttributeGroupAssociation resource.'''
         return typing.cast("AttributeGroupAssociationReference", jsii.get(self, "attributeGroupAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -344,18 +320,12 @@ class IAttributeGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AttributeGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AttributeGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="attributeGroupRef")
     def attribute_group_ref(self) -> "AttributeGroupReference":
-        '''(experimental) A reference to a AttributeGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AttributeGroup resource.'''
         ...
 
 
@@ -363,20 +333,14 @@ class _IAttributeGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AttributeGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AttributeGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalogappregistry.IAttributeGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="attributeGroupRef")
     def attribute_group_ref(self) -> "AttributeGroupReference":
-        '''(experimental) A reference to a AttributeGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AttributeGroup resource.'''
         return typing.cast("AttributeGroupReference", jsii.get(self, "attributeGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -391,18 +355,12 @@ class IResourceAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourceAssociationRef")
     def resource_association_ref(self) -> "ResourceAssociationReference":
-        '''(experimental) A reference to a ResourceAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceAssociation resource.'''
         ...
 
 
@@ -410,20 +368,14 @@ class _IResourceAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_servicecatalogappregistry.IResourceAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourceAssociationRef")
     def resource_association_ref(self) -> "ResourceAssociationReference":
-        '''(experimental) A reference to a ResourceAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceAssociation resource.'''
         return typing.cast("ResourceAssociationReference", jsii.get(self, "resourceAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

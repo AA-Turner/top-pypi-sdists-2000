@@ -570,6 +570,7 @@ class BrowserContextInitializerOptions(TypedDict):
     baseURL: NotRequired[str]
     recordVideo: NotRequired[BrowserContextInitializerOptionsRecordVideo]
     strictSelectors: NotRequired[bool]
+    locateOnlyVisible: NotRequired[bool]
     serviceWorkers: NotRequired[Literal["allow", "block"]]
     selectorEngines: NotRequired[List[SelectorEngine]]
     testIdAttributeName: NotRequired[str]
@@ -830,10 +831,6 @@ class BrowserTypeLaunchPersistentContextResult(TypedDict):
 class BrowserTypeConnectOverCDPResult(TypedDict):
     browser: BrowserChannel
     defaultContext: Optional[BrowserContextChannel]
-
-
-class BrowserTypeConnectToWorkerResult(TypedDict):
-    worker: WorkerChannel
 
 
 class MetadataLocation(TypedDict):

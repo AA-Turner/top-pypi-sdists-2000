@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: scikit_build_core
-Version: 1.1.2
+Version: 1.2.0
 Summary: Build backend for CMake based projects
 Project-URL: Changelog, https://scikit-build-core.readthedocs.io/en/latest/changelog.html
 Project-URL: Discussions, https://github.com/orgs/scikit-build/discussions
@@ -17,7 +17,6 @@ Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: 3 :: Only
-Classifier: Programming Language :: Python :: 3.9
 Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
@@ -28,7 +27,7 @@ Classifier: Programming Language :: Python :: Free Threading :: 4 - Resilient
 Classifier: Topic :: Scientific/Engineering
 Classifier: Topic :: Software Development :: Build Tools
 Classifier: Typing :: Typed
-Requires-Python: >=3.9
+Requires-Python: >=3.10
 Requires-Dist: exceptiongroup>=1.0; python_version < '3.11'
 Requires-Dist: packaging>=23.2
 Requires-Dist: pathspec>=0.12.0
@@ -37,8 +36,7 @@ Requires-Dist: typing-extensions>=4; python_version < '3.11'
 Provides-Extra: hatchling
 Requires-Dist: hatchling>=1.24; extra == 'hatchling'
 Provides-Extra: setuptools
-Requires-Dist: setuptools>=45; (python_version == '3.9') and extra == 'setuptools'
-Requires-Dist: setuptools>=49; (python_version >= '3.10' and python_version < '3.12') and extra == 'setuptools'
+Requires-Dist: setuptools>=49; (python_version < '3.12') and extra == 'setuptools'
 Requires-Dist: setuptools>=66.1; (python_version >= '3.12') and extra == 'setuptools'
 Provides-Extra: wheel-free-setuptools
 Requires-Dist: setuptools>=70.1; extra == 'wheel-free-setuptools'
@@ -107,8 +105,8 @@ features over classic Scikit-build:
 - Limited API / Stable ABI and pythonless tags supported via config option
 - No slow generator search, ninja/make or MSVC used by default, respects
   `CMAKE_GENERATOR`
-- SDists are reproducible by default (UNIX, Python 3.9+, uncompressed comparison
-  recommended), and wheels can be made reproducible too (opt-in)
+- SDists are reproducible by default (UNIX, Python 3.10+, uncompressed
+  comparison recommended), and wheels can be made reproducible too (opt-in)
 - Support for caching between builds (opt-in by setting `build-dir`)
 - Support for writing out to extra wheel folders (scripts, headers, data)
 - Support for selecting install components and build targets
@@ -125,7 +123,8 @@ features over classic Scikit-build:
 Current requirements:
 
 - The minimum supported CMake is 3.15
-- The minimum supported Python is 3.9 (3.8+ for 1.0.x and older)
+- The minimum supported Python is 3.10 (3.9+ for 1.1.x, 3.8+ for 1.0.x and
+  older)
 
 The recommended interface is the native pyproject builder. Other backends are
 also available:
@@ -229,6 +228,7 @@ print()
 | - | - | - |
 | `metadata` | `{}` | List dynamic metadata fields and hook locations in this table. |
 | `env` | `{}` | A table of environment variables to set for the CMake subprocesses. |
+| `format-keys` | `{}` | A table of extra variables for the formatted fields. |
 | `strict-config` | `true` | Strictly check all config options. |
 | `experimental` | `false` | Enable early previews of features not finalized yet. |
 | `minimum-version` | `"1.1"` (current version) | If set, this will provide a method for backward compatibility. |

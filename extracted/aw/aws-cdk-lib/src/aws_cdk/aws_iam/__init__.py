@@ -11479,27 +11479,30 @@ class PolicyDocument(
 
     Example::
 
-        import aws_cdk.aws_iam as iam
-        
-        
-        my_file_system_policy = iam.PolicyDocument(
+        # Default key policy: arbitrary identities in the account can USE the key but not MANAGE it
+        my_custom_policy = iam.PolicyDocument(
             statements=[iam.PolicyStatement(
-                actions=["elasticfilesystem:ClientWrite", "elasticfilesystem:ClientMount"
+                actions=["kms:Create*", "kms:Describe*", "kms:Enable*", "kms:List*", "kms:Put*"
                 ],
                 principals=[iam.AccountRootPrincipal()],
-                resources=["*"],
-                conditions={
-                    "Bool": {
-                        "elasticfilesystem:AccessedViaMountTarget": "true"
-                    }
-                }
+                resources=["*"]
             )]
         )
         
-        file_system = efs.FileSystem(self, "MyEfsFileSystem",
-            vpc=ec2.Vpc(self, "VPC"),
-            file_system_policy=my_file_system_policy
+        # Explicit single admin role that can manage the key (delete, rotate, etc)
+        my_trusted_admin_role = iam.Role.from_role_arn(self, "TrustedRole", "arn:aws:iam:....")
+        
+        key = kms.Key(self, "MyKey",
+            # This fully replaces the default key policy
+            policy=my_custom_policy,
+        
+            # Then add a single trusted admin to the key
+            admins=[my_trusted_admin_role]
         )
+        
+        # Or use the 'grants' API
+        second_key = kms.Key(self, "MyKey2")
+        second_key.grants.admin(my_trusted_admin_role)
     '''
 
     def __init__(
@@ -11674,22 +11677,25 @@ class PolicyDocumentProps:
 
         Example::
 
-            topic = sns.Topic(self, "Topic")
-            policy_document = iam.PolicyDocument(
-                assign_sids=True,
+            stream_policy = iam.PolicyDocument(
                 statements=[
                     iam.PolicyStatement(
-                        actions=["sns:Publish"],
-                        principals=[iam.ServicePrincipal("s3.amazonaws.com")],
-                        resources=[topic.topic_arn]
+                        actions=["dynamodb:DescribeStream", "dynamodb:GetRecords", "dynamodb:GetShardIterator"],
+                        principals=[iam.AccountRootPrincipal()],
+                        resources=["*"]
                     )
                 ]
             )
             
-            topic_policy = sns.TopicPolicy(self, "Policy",
-                topics=[topic],
-                policy_document=policy_document,
-                enforce_ssl=True
+            dynamodb.TableV2(self, "GlobalTable",
+                partition_key=dynamodb.Attribute(name="pk", type=dynamodb.AttributeType.STRING),
+                dynamo_stream=dynamodb.StreamViewType.NEW_AND_OLD_IMAGES,
+                stream_resource_policy=stream_policy,
+                replicas=[dynamodb.ReplicaTableProps(
+                    region="us-west-2",
+                    stream_resource_policy=stream_policy
+                )
+                ]
             )
         '''
         if __debug__:
@@ -12546,34 +12552,32 @@ class PolicyStatementProps:
         :param resources: Resource ARNs to add to the statement. Default: - no resources
         :param sid: The Sid (statement ID) is an optional identifier that you provide for the policy statement. You can assign a Sid value to each statement in a statement array. In services that let you specify an ID element, such as SQS and SNS, the Sid value is just a sub-ID of the policy document's ID. In IAM, the Sid value must be unique within a JSON policy. In IAM identity policies, the Sid value must contain only alphanumeric characters. Default: - no sid
 
-        :exampleMetadata: lit=aws-ec2/test/integ.vpc-endpoint.lit.ts infused
+        :exampleMetadata: fixture=default infused
 
         Example::
 
-            # Add gateway endpoints when creating the VPC
-            vpc = ec2.Vpc(self, "MyVpc",
-                gateway_endpoints={
-                    "S3": cdk.aws_ec2.GatewayVpcEndpointOptions(
-                        service=ec2.GatewayVpcEndpointAwsService.S3
-                    )
-                }
+            execution_role = iam.Role(self, "EvaluationRole",
+                assumed_by=iam.ServicePrincipal("bedrock-agentcore.amazonaws.com"),
+                description="Custom role for online evaluation"
             )
             
-            # Alternatively gateway endpoints can be added on the VPC
-            dynamo_db_endpoint = vpc.add_gateway_endpoint("DynamoDbEndpoint",
-                service=ec2.GatewayVpcEndpointAwsService.DYNAMODB
-            )
+            # Add required permissions
+            execution_role.add_to_policy(iam.PolicyStatement(
+                actions=["logs:DescribeLogGroups", "logs:GetQueryResults", "logs:StartQuery"
+                ],
+                resources=["arn:aws:logs:*:*:log-group:/aws/bedrock-agentcore/*"]
+            ))
             
-            # This allows to customize the endpoint policy
-            dynamo_db_endpoint.add_to_policy(
-                iam.PolicyStatement( # Restrict to listing and describing tables
-                    principals=[iam.AnyPrincipal()],
-                    actions=["dynamodb:DescribeTable", "dynamodb:ListTables"],
-                    resources=["*"]))
-            
-            # Add an interface endpoint
-            vpc.add_interface_endpoint("EcrDockerEndpoint",
-                service=ec2.InterfaceVpcEndpointAwsService.ECR_DOCKER
+            evaluation = agentcore.OnlineEvaluationConfig(self, "CustomRoleEval",
+                online_evaluation_config_name="custom_role_evaluation",
+                evaluators=[
+                    agentcore.EvaluatorSelector.builtin(agentcore.BuiltinEvaluator.HELPFULNESS)
+                ],
+                data_source=agentcore.DataSourceConfig.from_cloud_watch_logs(
+                    log_group_names=["/aws/bedrock-agentcore/my-agent"],
+                    service_names=["my-agent.default"]
+                ),
+                execution_role=execution_role
             )
         '''
         if __debug__:
@@ -13535,13 +13539,75 @@ class ServicePrincipalOpts:
 
         Example::
 
-            # fn: lambda.WebFunction
-            # distribution_arn: str
+            # pipeline: codepipeline.Pipeline
+            # project: codebuild.PipelineProject # shared with other pipelines
+            # source_output: codepipeline.Artifact
             
+            connection_arn = "arn:aws:codeconnections:us-east-1:123456789012:connection/12345678-abcd-12ab-34cdef5678gh"
             
-            fn.endpoint.grants.invoke(iam.ServicePrincipal("cloudfront.amazonaws.com",
-                conditions={"ArnLike": {"aws:SourceArn": distribution_arn}}
+            # Only builds of this project, in its account, can assume the role
+            build_role = iam.Role(self, "BuildRole",
+                assumed_by=iam.ServicePrincipal("codebuild.amazonaws.com",
+                    conditions={
+                        "StringEquals": {
+                            "aws:SourceAccount": project.env.account,
+                            "aws:SourceArn": project.project_arn
+                        }
+                    }
+                )
+            )
+            # CDK grants the artifact bucket. If the project has its own encryptionKey,
+            # also call key.grantEncryptDecrypt(buildRole).
+            
+            account = project.env.account
+            region = project.env.region
+            
+            # Write the build logs
+            log_group_arn = Stack.of(project).format_arn(
+                service="logs",
+                account=account,
+                region=region,
+                resource="log-group",
+                arn_format=ArnFormat.COLON_RESOURCE_NAME,
+                resource_name=f"/aws/codebuild/{project.projectName}"
+            )
+            build_role.add_to_policy(iam.PolicyStatement(
+                actions=["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+                resources=[log_group_arn, f"{logGroupArn}:*"]
             ))
+            
+            # Publish test and coverage reports
+            build_role.add_to_policy(iam.PolicyStatement(
+                actions=["codebuild:CreateReportGroup", "codebuild:CreateReport", "codebuild:UpdateReport", "codebuild:BatchPutTestCases", "codebuild:BatchPutCodeCoverages"
+                ],
+                resources=[Stack.of(project).format_arn(
+                    service="codebuild",
+                    account=account,
+                    region=region,
+                    resource="report-group",
+                    resource_name=f"{project.projectName}-*"
+                )]
+            ))
+            
+            # Clone only the repository this pipeline builds (needed when the source action sets
+            # codeBuildCloneOutput: true). Use your connection ARN's service prefix for both the
+            # action and the condition key: `codeconnections` here, `codestar-connections` for older
+            # connections.
+            build_role.add_to_policy(iam.PolicyStatement(
+                actions=["codeconnections:UseConnection"],
+                resources=[connection_arn],
+                conditions={"StringEquals": {"codeconnections:FullRepositoryId": "my-org/my-repo"}}
+            ))
+            
+            pipeline.add_stage(
+                stage_name="Build",
+                actions=[codepipeline_actions.CodeBuildAction(
+                    action_name="CodeBuild",
+                    project=project,
+                    input=source_output,
+                    service_role_override=build_role
+                )]
+            )
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__b1a7b908a503ee76c237762d915d7a503778df01faaca4c8b3e6de46c413efea)
@@ -15945,30 +16011,24 @@ class ServicePrincipal(
 ):
     '''An IAM principal that represents an AWS service (i.e. ``sqs.amazonaws.com``).
 
-    :exampleMetadata: fixture=default infused
+    :exampleMetadata: infused
 
     Example::
 
-        # Create a browser
-        browser = agentcore.BrowserCustom(self, "MyBrowser",
-            browser_custom_name="my_browser",
-            description="Browser for web automation",
-            network_configuration=agentcore.BrowserNetworkConfiguration.using_public_network()
+        # cluster: ecs.Cluster
+        
+        role = iam.Role(self, "EventsRole",
+            assumed_by=iam.ServicePrincipal("events.amazonaws.com")
         )
-        
-        # Create a role that needs access to the browser
-        user_role = iam.Role(self, "UserRole",
-            assumed_by=iam.ServicePrincipal("lambda.amazonaws.com")
+        scheduled_fargate_task = ecs_patterns.ScheduledFargateTask(self, "ScheduledFargateTask",
+            cluster=cluster,
+            scheduled_fargate_task_image_options=ecsPatterns.ScheduledFargateTaskImageOptions(
+                image=ecs.ContainerImage.from_registry("amazon/amazon-ecs-sample"),
+                memory_limit_mi_b=512
+            ),
+            schedule=appscaling.Schedule.expression("rate(1 minute)"),
+            role=role
         )
-        
-        # Grant read permissions (Get and List actions)
-        browser.grant_read(user_role)
-        
-        # Grant use permissions (Start, Update, Connect to the automation stream, and Stop actions)
-        browser.grant_use(user_role)
-        
-        # Grant specific custom permissions
-        browser.grant(user_role, "bedrock-agentcore:GetBrowserSession")
     '''
 
     def __init__(
@@ -17070,19 +17130,16 @@ class AccountRootPrincipal(
 
     Example::
 
-        my_trusted_admin_role = iam.Role.from_role_arn(self, "TrustedRole", "arn:aws:iam:....")
-        # Creates a limited admin policy and assigns to the account root.
-        my_custom_policy = iam.PolicyDocument(
-            statements=[iam.PolicyStatement(
-                actions=["kms:Create*", "kms:Describe*", "kms:Enable*", "kms:List*", "kms:Put*"
-                ],
-                principals=[iam.AccountRootPrincipal()],
-                resources=["*"]
-            )]
+        table = dynamodb.TableV2(self, "Table",
+            partition_key=dynamodb.Attribute(name="pk", type=dynamodb.AttributeType.STRING),
+            dynamo_stream=dynamodb.StreamViewType.NEW_AND_OLD_IMAGES
         )
-        key = kms.Key(self, "MyKey",
-            policy=my_custom_policy
-        )
+        
+        table.add_to_stream_resource_policy(iam.PolicyStatement(
+            actions=["dynamodb:DescribeStream", "dynamodb:GetRecords", "dynamodb:GetShardIterator"],
+            principals=[iam.AccountRootPrincipal()],
+            resources=["*"]
+        ))
     '''
 
     def __init__(self) -> None:

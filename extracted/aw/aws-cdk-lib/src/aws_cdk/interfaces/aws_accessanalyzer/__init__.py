@@ -142,18 +142,12 @@ class IAnalyzerRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Analyzer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Analyzer.'''
 
     @builtins.property
     @jsii.member(jsii_name="analyzerRef")
     def analyzer_ref(self) -> "AnalyzerReference":
-        '''(experimental) A reference to a Analyzer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Analyzer resource.'''
         ...
 
 
@@ -161,20 +155,14 @@ class _IAnalyzerRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Analyzer.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Analyzer.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_accessanalyzer.IAnalyzerRef"
 
     @builtins.property
     @jsii.member(jsii_name="analyzerRef")
     def analyzer_ref(self) -> "AnalyzerReference":
-        '''(experimental) A reference to a Analyzer resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Analyzer resource.'''
         return typing.cast("AnalyzerReference", jsii.get(self, "analyzerRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -187,18 +175,12 @@ class IArchiveRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ArchiveRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ArchiveRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="archiveRuleRef")
     def archive_rule_ref(self) -> "ArchiveRuleReference":
-        '''(experimental) A reference to a ArchiveRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ArchiveRule resource.'''
         ...
 
 
@@ -206,20 +188,14 @@ class _IArchiveRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ArchiveRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ArchiveRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_accessanalyzer.IArchiveRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="archiveRuleRef")
     def archive_rule_ref(self) -> "ArchiveRuleReference":
-        '''(experimental) A reference to a ArchiveRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ArchiveRule resource.'''
         return typing.cast("ArchiveRuleReference", jsii.get(self, "archiveRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

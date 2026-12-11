@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: firecrawl-py
-Version: 4.60.0
+Version: 4.61.0
 Summary: Python SDK for Firecrawl, the knowledge infrastructure to make your agents smarter. Search, scrape and interact with the web, plus Firecrawl Alexandria, our library of everything else.
 Home-page: https://github.com/firecrawl/firecrawl
 Author: Firecrawl

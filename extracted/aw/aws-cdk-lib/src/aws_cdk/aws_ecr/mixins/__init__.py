@@ -51,7 +51,7 @@ class RepositoryAutoDeleteImages(
 
     Example::
 
-        ecr.CfnRepository(self, "Repo").with(ecr.mixins.RepositoryAutoDeleteImages())
+        ecr.CfnRepository(self, "Repo").with_(ecr.mixins.RepositoryAutoDeleteImages())
     '''
 
     def __init__(self) -> None:

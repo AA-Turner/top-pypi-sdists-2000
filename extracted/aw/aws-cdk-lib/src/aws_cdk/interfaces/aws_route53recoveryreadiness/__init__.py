@@ -106,18 +106,12 @@ class ICellRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cell.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cell.'''
 
     @builtins.property
     @jsii.member(jsii_name="cellRef")
     def cell_ref(self) -> "CellReference":
-        '''(experimental) A reference to a Cell resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cell resource.'''
         ...
 
 
@@ -125,20 +119,14 @@ class _ICellRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cell.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cell.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53recoveryreadiness.ICellRef"
 
     @builtins.property
     @jsii.member(jsii_name="cellRef")
     def cell_ref(self) -> "CellReference":
-        '''(experimental) A reference to a Cell resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cell resource.'''
         return typing.cast("CellReference", jsii.get(self, "cellRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -153,18 +141,12 @@ class IReadinessCheckRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReadinessCheck.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReadinessCheck.'''
 
     @builtins.property
     @jsii.member(jsii_name="readinessCheckRef")
     def readiness_check_ref(self) -> "ReadinessCheckReference":
-        '''(experimental) A reference to a ReadinessCheck resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReadinessCheck resource.'''
         ...
 
 
@@ -172,20 +154,14 @@ class _IReadinessCheckRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ReadinessCheck.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ReadinessCheck.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53recoveryreadiness.IReadinessCheckRef"
 
     @builtins.property
     @jsii.member(jsii_name="readinessCheckRef")
     def readiness_check_ref(self) -> "ReadinessCheckReference":
-        '''(experimental) A reference to a ReadinessCheck resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ReadinessCheck resource.'''
         return typing.cast("ReadinessCheckReference", jsii.get(self, "readinessCheckRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -200,18 +176,12 @@ class IRecoveryGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RecoveryGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RecoveryGroup.'''
 
     @builtins.property
     @jsii.member(jsii_name="recoveryGroupRef")
     def recovery_group_ref(self) -> "RecoveryGroupReference":
-        '''(experimental) A reference to a RecoveryGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RecoveryGroup resource.'''
         ...
 
 
@@ -219,20 +189,14 @@ class _IRecoveryGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RecoveryGroup.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RecoveryGroup.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53recoveryreadiness.IRecoveryGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="recoveryGroupRef")
     def recovery_group_ref(self) -> "RecoveryGroupReference":
-        '''(experimental) A reference to a RecoveryGroup resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RecoveryGroup resource.'''
         return typing.cast("RecoveryGroupReference", jsii.get(self, "recoveryGroupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -247,18 +211,12 @@ class IResourceSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourceSetRef")
     def resource_set_ref(self) -> "ResourceSetReference":
-        '''(experimental) A reference to a ResourceSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceSet resource.'''
         ...
 
 
@@ -266,20 +224,14 @@ class _IResourceSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53recoveryreadiness.IResourceSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourceSetRef")
     def resource_set_ref(self) -> "ResourceSetReference":
-        '''(experimental) A reference to a ResourceSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceSet resource.'''
         return typing.cast("ResourceSetReference", jsii.get(self, "resourceSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

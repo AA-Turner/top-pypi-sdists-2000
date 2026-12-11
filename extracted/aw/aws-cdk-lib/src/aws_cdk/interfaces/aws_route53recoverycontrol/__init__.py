@@ -144,18 +144,12 @@ class IClusterRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         ...
 
 
@@ -163,20 +157,14 @@ class _IClusterRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Cluster.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Cluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53recoverycontrol.IClusterRef"
 
     @builtins.property
     @jsii.member(jsii_name="clusterRef")
     def cluster_ref(self) -> "ClusterReference":
-        '''(experimental) A reference to a Cluster resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Cluster resource.'''
         return typing.cast("ClusterReference", jsii.get(self, "clusterRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -191,18 +179,12 @@ class IControlPanelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ControlPanel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ControlPanel.'''
 
     @builtins.property
     @jsii.member(jsii_name="controlPanelRef")
     def control_panel_ref(self) -> "ControlPanelReference":
-        '''(experimental) A reference to a ControlPanel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ControlPanel resource.'''
         ...
 
 
@@ -210,20 +192,14 @@ class _IControlPanelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ControlPanel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ControlPanel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53recoverycontrol.IControlPanelRef"
 
     @builtins.property
     @jsii.member(jsii_name="controlPanelRef")
     def control_panel_ref(self) -> "ControlPanelReference":
-        '''(experimental) A reference to a ControlPanel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ControlPanel resource.'''
         return typing.cast("ControlPanelReference", jsii.get(self, "controlPanelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -238,18 +214,12 @@ class IRoutingControlRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RoutingControl.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RoutingControl.'''
 
     @builtins.property
     @jsii.member(jsii_name="routingControlRef")
     def routing_control_ref(self) -> "RoutingControlReference":
-        '''(experimental) A reference to a RoutingControl resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RoutingControl resource.'''
         ...
 
 
@@ -257,20 +227,14 @@ class _IRoutingControlRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RoutingControl.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RoutingControl.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53recoverycontrol.IRoutingControlRef"
 
     @builtins.property
     @jsii.member(jsii_name="routingControlRef")
     def routing_control_ref(self) -> "RoutingControlReference":
-        '''(experimental) A reference to a RoutingControl resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RoutingControl resource.'''
         return typing.cast("RoutingControlReference", jsii.get(self, "routingControlRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -285,18 +249,12 @@ class ISafetyRuleRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SafetyRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SafetyRule.'''
 
     @builtins.property
     @jsii.member(jsii_name="safetyRuleRef")
     def safety_rule_ref(self) -> "SafetyRuleReference":
-        '''(experimental) A reference to a SafetyRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SafetyRule resource.'''
         ...
 
 
@@ -304,20 +262,14 @@ class _ISafetyRuleRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SafetyRule.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SafetyRule.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_route53recoverycontrol.ISafetyRuleRef"
 
     @builtins.property
     @jsii.member(jsii_name="safetyRuleRef")
     def safety_rule_ref(self) -> "SafetyRuleReference":
-        '''(experimental) A reference to a SafetyRule resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SafetyRule resource.'''
         return typing.cast("SafetyRuleReference", jsii.get(self, "safetyRuleRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

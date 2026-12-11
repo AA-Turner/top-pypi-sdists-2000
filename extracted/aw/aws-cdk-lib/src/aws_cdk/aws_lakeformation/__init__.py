@@ -816,7 +816,7 @@ class CfnDataLakeSettings(
         :param external_data_filtering_allow_list: A list of the account IDs of AWS accounts with Amazon EMR clusters or third-party engines that are allwed to perform data filtering.
         :param mutation_type: Specifies whether the data lake settings are updated by adding new values to the current settings ( ``APPEND`` ) or by replacing the current settings with new settings ( ``REPLACE`` ). .. epigraph:: If you choose ``REPLACE`` , your current data lake settings will be replaced with the new values in your template.
         :param parameters: A key-value map that provides an additional configuration on your data lake. ``CrossAccountVersion`` is the key you can configure in the ``Parameters`` field. Accepted values for the ``CrossAccountVersion`` key are 1, 2, 3, and 4.
-        :param read_only_admins: 
+        :param read_only_admins: A list of Lake Formation principals designated as read-only administrators.
         :param trusted_resource_owners: An array of UTF-8 strings. A list of the resource-owning account IDs that the caller's account can use to share their user access details (user ARNs). The user ARNs can be logged in the resource owner's CloudTrail log. You may want to specify this property when you are in a high-trust boundary, such as the same team or company.
         '''
         if __debug__:
@@ -883,12 +883,34 @@ class CfnDataLakeSettings(
         return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrCatalogId")
+    def attr_catalog_id(self) -> builtins.str:
+        '''The identifier for the Data Catalog.
+
+        By default, the account ID.
+
+        :cloudformationAttribute: CatalogId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrCatalogId"))
+
+    @builtins.property
     @jsii.member(jsii_name="attrId")
     def attr_id(self) -> builtins.str:
         '''
         :cloudformationAttribute: Id
         '''
         return typing.cast(builtins.str, jsii.get(self, "attrId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUniqueId")
+    def attr_unique_id(self) -> builtins.str:
+        '''A unique ID to identify the settings managed by this stack.
+
+        This will always equal ``main`` for a stack which can manage the boolean properties (i.e. all stacks with MutationType REPLACE and any stack with MutationType APPEND which sets boolean properties).
+
+        :cloudformationAttribute: UniqueId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrUniqueId"))
 
     @builtins.property
     @jsii.member(jsii_name="cfnProperties")
@@ -1065,6 +1087,7 @@ class CfnDataLakeSettings(
     def read_only_admins(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnDataLakeSettings.DataLakePrincipalProperty"]]]]:
+        '''A list of Lake Formation principals designated as read-only administrators.'''
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnDataLakeSettings.DataLakePrincipalProperty"]]]], jsii.get(self, "readOnlyAdmins"))
 
     @read_only_admins.setter
@@ -1265,7 +1288,7 @@ class CfnDataLakeSettingsProps:
         :param external_data_filtering_allow_list: A list of the account IDs of AWS accounts with Amazon EMR clusters or third-party engines that are allwed to perform data filtering.
         :param mutation_type: Specifies whether the data lake settings are updated by adding new values to the current settings ( ``APPEND`` ) or by replacing the current settings with new settings ( ``REPLACE`` ). .. epigraph:: If you choose ``REPLACE`` , your current data lake settings will be replaced with the new values in your template.
         :param parameters: A key-value map that provides an additional configuration on your data lake. ``CrossAccountVersion`` is the key you can configure in the ``Parameters`` field. Accepted values for the ``CrossAccountVersion`` key are 1, 2, 3, and 4.
-        :param read_only_admins: 
+        :param read_only_admins: A list of Lake Formation principals designated as read-only administrators.
         :param trusted_resource_owners: An array of UTF-8 strings. A list of the resource-owning account IDs that the caller's account can use to share their user access details (user ARNs). The user ARNs can be logged in the resource owner's CloudTrail log. You may want to specify this property when you are in a high-trust boundary, such as the same team or company.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-lakeformation-datalakesettings.html
@@ -1509,7 +1532,8 @@ class CfnDataLakeSettingsProps:
     def read_only_admins(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnDataLakeSettings.DataLakePrincipalProperty"]]]]:
-        '''
+        '''A list of Lake Formation principals designated as read-only administrators.
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-lakeformation-datalakesettings.html#cfn-lakeformation-datalakesettings-readonlyadmins
         '''
         result = self._values.get("read_only_admins")

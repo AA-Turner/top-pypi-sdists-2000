@@ -126,7 +126,7 @@ class CfnBudget(
                     use_blended=False
                 ),
                 filter_expression=budgets.CfnBudget.ExpressionProperty(
-                    and=[expression_property_],
+                    and_=[expression_property_],
                     cost_categories=budgets.CfnBudget.CostCategoryValuesProperty(
                         key="key",
                         match_options=["matchOptions"],
@@ -137,8 +137,8 @@ class CfnBudget(
                         match_options=["matchOptions"],
                         values=["values"]
                     ),
-                    not=expression_property_,
-                    or=[expression_property_],
+                    not_=expression_property_,
+                    or_=[expression_property_],
                     tags=budgets.CfnBudget.TagValuesProperty(
                         key="key",
                         match_options=["matchOptions"],
@@ -516,7 +516,7 @@ class CfnBudget(
                         use_blended=False
                     ),
                     filter_expression=budgets.CfnBudget.ExpressionProperty(
-                        and=[expression_property_],
+                        and_=[expression_property_],
                         cost_categories=budgets.CfnBudget.CostCategoryValuesProperty(
                             key="key",
                             match_options=["matchOptions"],
@@ -527,8 +527,8 @@ class CfnBudget(
                             match_options=["matchOptions"],
                             values=["values"]
                         ),
-                        not=expression_property_,
-                        or=[expression_property_],
+                        not_=expression_property_,
+                        or_=[expression_property_],
                         tags=budgets.CfnBudget.TagValuesProperty(
                             key="key",
                             match_options=["matchOptions"],
@@ -1235,7 +1235,7 @@ class CfnBudget(
                 # expression_property_: budgets.CfnBudget.ExpressionProperty
                 
                 expression_property = budgets.CfnBudget.ExpressionProperty(
-                    and=[expression_property_],
+                    and_=[expression_property_],
                     cost_categories=budgets.CfnBudget.CostCategoryValuesProperty(
                         key="key",
                         match_options=["matchOptions"],
@@ -1246,8 +1246,8 @@ class CfnBudget(
                         match_options=["matchOptions"],
                         values=["values"]
                     ),
-                    not=expression_property_,
-                    or=[expression_property_],
+                    not_=expression_property_,
+                    or_=[expression_property_],
                     tags=budgets.CfnBudget.TagValuesProperty(
                         key="key",
                         match_options=["matchOptions"],
@@ -2096,7 +2096,7 @@ class CfnBudgetProps:
                         use_blended=False
                     ),
                     filter_expression=budgets.CfnBudget.ExpressionProperty(
-                        and=[expression_property_],
+                        and_=[expression_property_],
                         cost_categories=budgets.CfnBudget.CostCategoryValuesProperty(
                             key="key",
                             match_options=["matchOptions"],
@@ -2107,8 +2107,8 @@ class CfnBudgetProps:
                             match_options=["matchOptions"],
                             values=["values"]
                         ),
-                        not=expression_property_,
-                        or=[expression_property_],
+                        not_=expression_property_,
+                        or_=[expression_property_],
                         tags=budgets.CfnBudget.TagValuesProperty(
                             key="key",
                             match_options=["matchOptions"],

@@ -2429,7 +2429,7 @@ class CfnConnector(
     metaclass=jsii.JSIIMeta,
     jsii_type="aws-cdk-lib.aws_inspectorv2.CfnConnector",
 ):
-    '''Creates and manages a multi-cloud connector for Amazon Inspector, enabling vulnerability scanning of Azure resources.
+    '''Creates and manages a multi-cloud connector for Amazon Inspector, enabling vulnerability scanning of Azure or GCP resources.
 
     :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-inspectorv2-connector.html
     :cloudformationResource: AWS::InspectorV2::Connector
@@ -2450,6 +2450,39 @@ class CfnConnector(
                     aws_config_connector_arn="awsConfigConnectorArn",
                     azure_regions=["azureRegions"],
                     scope_configuration=inspectorv2.CfnConnector.AzureScopeConfigurationMapProperty(
+                        container_image_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                            scope_type="scopeType",
+        
+                            # the properties below are optional
+                            scope_values=["scopeValues"],
+                            state="state",
+                            state_reason="stateReason"
+                        ),
+                        serverless_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                            scope_type="scopeType",
+        
+                            # the properties below are optional
+                            scope_values=["scopeValues"],
+                            state="state",
+                            state_reason="stateReason"
+                        ),
+                        vm_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                            scope_type="scopeType",
+        
+                            # the properties below are optional
+                            scope_values=["scopeValues"],
+                            state="state",
+                            state_reason="stateReason"
+                        )
+                    ),
+        
+                    # the properties below are optional
+                    auto_install_vm_scanner=False
+                ),
+                gcp=inspectorv2.CfnConnector.GcpProviderConfigurationProperty(
+                    aws_config_connector_arn="awsConfigConnectorArn",
+                    gcp_regions=["gcpRegions"],
+                    scope_configuration=inspectorv2.CfnConnector.GcpScopeConfigurationMapProperty(
                         container_image_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
                             scope_type="scopeType",
         
@@ -2507,7 +2540,7 @@ class CfnConnector(
         :param id: Construct identifier for this resource (unique in its scope).
         :param name: Display name for the connector.
         :param provider: 
-        :param provider_configuration: 
+        :param provider_configuration: Provider-specific configuration. Exactly one of Azure or Gcp must be set, matching the top-level Provider field.
         :param description: Optional description of the connector.
         :param tags: Tags to apply to the connector.
         '''
@@ -2698,6 +2731,69 @@ class CfnConnector(
         return typing.cast(builtins.str, jsii.get(self, "attrProviderConfigurationAzureScopeConfigurationVmScanningStateReason"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrProviderConfigurationGcpScopeConfigurationContainerImageScanningState")
+    def attr_provider_configuration_gcp_scope_configuration_container_image_scanning_state(
+        self,
+    ) -> builtins.str:
+        '''
+        :cloudformationAttribute: ProviderConfiguration.Gcp.ScopeConfiguration.ContainerImageScanning.State
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrProviderConfigurationGcpScopeConfigurationContainerImageScanningState"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrProviderConfigurationGcpScopeConfigurationContainerImageScanningStateReason")
+    def attr_provider_configuration_gcp_scope_configuration_container_image_scanning_state_reason(
+        self,
+    ) -> builtins.str:
+        '''Reason for the current scope state.
+
+        :cloudformationAttribute: ProviderConfiguration.Gcp.ScopeConfiguration.ContainerImageScanning.StateReason
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrProviderConfigurationGcpScopeConfigurationContainerImageScanningStateReason"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrProviderConfigurationGcpScopeConfigurationServerlessScanningState")
+    def attr_provider_configuration_gcp_scope_configuration_serverless_scanning_state(
+        self,
+    ) -> builtins.str:
+        '''
+        :cloudformationAttribute: ProviderConfiguration.Gcp.ScopeConfiguration.ServerlessScanning.State
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrProviderConfigurationGcpScopeConfigurationServerlessScanningState"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrProviderConfigurationGcpScopeConfigurationServerlessScanningStateReason")
+    def attr_provider_configuration_gcp_scope_configuration_serverless_scanning_state_reason(
+        self,
+    ) -> builtins.str:
+        '''Reason for the current scope state.
+
+        :cloudformationAttribute: ProviderConfiguration.Gcp.ScopeConfiguration.ServerlessScanning.StateReason
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrProviderConfigurationGcpScopeConfigurationServerlessScanningStateReason"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrProviderConfigurationGcpScopeConfigurationVmScanningState")
+    def attr_provider_configuration_gcp_scope_configuration_vm_scanning_state(
+        self,
+    ) -> builtins.str:
+        '''
+        :cloudformationAttribute: ProviderConfiguration.Gcp.ScopeConfiguration.VmScanning.State
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrProviderConfigurationGcpScopeConfigurationVmScanningState"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrProviderConfigurationGcpScopeConfigurationVmScanningStateReason")
+    def attr_provider_configuration_gcp_scope_configuration_vm_scanning_state_reason(
+        self,
+    ) -> builtins.str:
+        '''Reason for the current scope state.
+
+        :cloudformationAttribute: ProviderConfiguration.Gcp.ScopeConfiguration.VmScanning.StateReason
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrProviderConfigurationGcpScopeConfigurationVmScanningStateReason"))
+
+    @builtins.property
     @jsii.member(jsii_name="cdkTagManager")
     def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
         '''Tag Manager which manages the tags for this resource.'''
@@ -2749,6 +2845,7 @@ class CfnConnector(
     def provider_configuration(
         self,
     ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ProviderConfigurationProperty"]:
+        '''Provider-specific configuration.'''
         return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ProviderConfigurationProperty"], jsii.get(self, "providerConfiguration"))
 
     @provider_configuration.setter
@@ -2949,9 +3046,9 @@ class CfnConnector(
         ) -> None:
             '''Defines which resource types to scan and at what scope level.
 
-            :param container_image_scanning: Defines the scope of Azure resources to monitor for a specific resource type.
-            :param serverless_scanning: Defines the scope of Azure resources to monitor for a specific resource type.
-            :param vm_scanning: Defines the scope of Azure resources to monitor for a specific resource type.
+            :param container_image_scanning: Defines the scope of cloud resources to monitor for a specific resource type.
+            :param serverless_scanning: Defines the scope of cloud resources to monitor for a specific resource type.
+            :param vm_scanning: Defines the scope of cloud resources to monitor for a specific resource type.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-azurescopeconfigurationmap.html
             :exampleMetadata: fixture=_generated
@@ -3006,7 +3103,7 @@ class CfnConnector(
         def container_image_scanning(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ScopeConfigurationProperty"]]:
-            '''Defines the scope of Azure resources to monitor for a specific resource type.
+            '''Defines the scope of cloud resources to monitor for a specific resource type.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-azurescopeconfigurationmap.html#cfn-inspectorv2-connector-azurescopeconfigurationmap-containerimagescanning
             '''
@@ -3017,7 +3114,7 @@ class CfnConnector(
         def serverless_scanning(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ScopeConfigurationProperty"]]:
-            '''Defines the scope of Azure resources to monitor for a specific resource type.
+            '''Defines the scope of cloud resources to monitor for a specific resource type.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-azurescopeconfigurationmap.html#cfn-inspectorv2-connector-azurescopeconfigurationmap-serverlessscanning
             '''
@@ -3028,7 +3125,7 @@ class CfnConnector(
         def vm_scanning(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ScopeConfigurationProperty"]]:
-            '''Defines the scope of Azure resources to monitor for a specific resource type.
+            '''Defines the scope of cloud resources to monitor for a specific resource type.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-azurescopeconfigurationmap.html#cfn-inspectorv2-connector-azurescopeconfigurationmap-vmscanning
             '''
@@ -3132,18 +3229,283 @@ class CfnConnector(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_inspectorv2.CfnConnector.GcpProviderConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "aws_config_connector_arn": "awsConfigConnectorArn",
+            "gcp_regions": "gcpRegions",
+            "scope_configuration": "scopeConfiguration",
+            "auto_install_vm_scanner": "autoInstallVmScanner",
+        },
+    )
+    class GcpProviderConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            aws_config_connector_arn: builtins.str,
+            gcp_regions: typing.Sequence[builtins.str],
+            scope_configuration: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.GcpScopeConfigurationMapProperty", typing.Dict[builtins.str, typing.Any]]],
+            auto_install_vm_scanner: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        ) -> None:
+            '''
+            :param aws_config_connector_arn: The ARN of the AWS Config connector used for GCP resource discovery.
+            :param gcp_regions: List of GCP regions to scan (e.g. us-central1).
+            :param scope_configuration: Defines which GCP resource types to scan and at what scope level. GCP supports multiple capabilities per connector.
+            :param auto_install_vm_scanner: Whether to automatically install the VM scanner. Defaults to true. Default: - true
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-gcpproviderconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_inspectorv2 as inspectorv2
+                
+                gcp_provider_configuration_property = inspectorv2.CfnConnector.GcpProviderConfigurationProperty(
+                    aws_config_connector_arn="awsConfigConnectorArn",
+                    gcp_regions=["gcpRegions"],
+                    scope_configuration=inspectorv2.CfnConnector.GcpScopeConfigurationMapProperty(
+                        container_image_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                            scope_type="scopeType",
+                
+                            # the properties below are optional
+                            scope_values=["scopeValues"],
+                            state="state",
+                            state_reason="stateReason"
+                        ),
+                        serverless_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                            scope_type="scopeType",
+                
+                            # the properties below are optional
+                            scope_values=["scopeValues"],
+                            state="state",
+                            state_reason="stateReason"
+                        ),
+                        vm_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                            scope_type="scopeType",
+                
+                            # the properties below are optional
+                            scope_values=["scopeValues"],
+                            state="state",
+                            state_reason="stateReason"
+                        )
+                    ),
+                
+                    # the properties below are optional
+                    auto_install_vm_scanner=False
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__8ddea71a8400348bb422288f5a1d3fa3a0bfe3abb7eda62454f98e57b50ee939)
+                check_type(argname="argument aws_config_connector_arn", value=aws_config_connector_arn, expected_type=type_hints["aws_config_connector_arn"])
+                check_type(argname="argument gcp_regions", value=gcp_regions, expected_type=type_hints["gcp_regions"])
+                check_type(argname="argument scope_configuration", value=scope_configuration, expected_type=type_hints["scope_configuration"])
+                check_type(argname="argument auto_install_vm_scanner", value=auto_install_vm_scanner, expected_type=type_hints["auto_install_vm_scanner"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "aws_config_connector_arn": aws_config_connector_arn,
+                "gcp_regions": gcp_regions,
+                "scope_configuration": scope_configuration,
+            }
+            if auto_install_vm_scanner is not None:
+                self._values["auto_install_vm_scanner"] = auto_install_vm_scanner
+
+        @builtins.property
+        def aws_config_connector_arn(self) -> builtins.str:
+            '''The ARN of the AWS Config connector used for GCP resource discovery.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-gcpproviderconfiguration.html#cfn-inspectorv2-connector-gcpproviderconfiguration-awsconfigconnectorarn
+            '''
+            result = self._values.get("aws_config_connector_arn")
+            assert result is not None, "Required property 'aws_config_connector_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def gcp_regions(self) -> typing.List[builtins.str]:
+            '''List of GCP regions to scan (e.g. us-central1).
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-gcpproviderconfiguration.html#cfn-inspectorv2-connector-gcpproviderconfiguration-gcpregions
+            '''
+            result = self._values.get("gcp_regions")
+            assert result is not None, "Required property 'gcp_regions' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        @builtins.property
+        def scope_configuration(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.GcpScopeConfigurationMapProperty"]:
+            '''Defines which GCP resource types to scan and at what scope level.
+
+            GCP supports multiple capabilities per connector.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-gcpproviderconfiguration.html#cfn-inspectorv2-connector-gcpproviderconfiguration-scopeconfiguration
+            '''
+            result = self._values.get("scope_configuration")
+            assert result is not None, "Required property 'scope_configuration' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.GcpScopeConfigurationMapProperty"], result)
+
+        @builtins.property
+        def auto_install_vm_scanner(
+            self,
+        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+            '''Whether to automatically install the VM scanner.
+
+            Defaults to true.
+
+            :default: - true
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-gcpproviderconfiguration.html#cfn-inspectorv2-connector-gcpproviderconfiguration-autoinstallvmscanner
+            '''
+            result = self._values.get("auto_install_vm_scanner")
+            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "GcpProviderConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_inspectorv2.CfnConnector.GcpScopeConfigurationMapProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "container_image_scanning": "containerImageScanning",
+            "serverless_scanning": "serverlessScanning",
+            "vm_scanning": "vmScanning",
+        },
+    )
+    class GcpScopeConfigurationMapProperty:
+        def __init__(
+            self,
+            *,
+            container_image_scanning: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.ScopeConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            serverless_scanning: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.ScopeConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            vm_scanning: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.ScopeConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''Defines which GCP resource types to scan and at what scope level.
+
+            GCP supports multiple capabilities per connector.
+
+            :param container_image_scanning: Defines the scope of cloud resources to monitor for a specific resource type.
+            :param serverless_scanning: Defines the scope of cloud resources to monitor for a specific resource type.
+            :param vm_scanning: Defines the scope of cloud resources to monitor for a specific resource type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-gcpscopeconfigurationmap.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_inspectorv2 as inspectorv2
+                
+                gcp_scope_configuration_map_property = inspectorv2.CfnConnector.GcpScopeConfigurationMapProperty(
+                    container_image_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                        scope_type="scopeType",
+                
+                        # the properties below are optional
+                        scope_values=["scopeValues"],
+                        state="state",
+                        state_reason="stateReason"
+                    ),
+                    serverless_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                        scope_type="scopeType",
+                
+                        # the properties below are optional
+                        scope_values=["scopeValues"],
+                        state="state",
+                        state_reason="stateReason"
+                    ),
+                    vm_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                        scope_type="scopeType",
+                
+                        # the properties below are optional
+                        scope_values=["scopeValues"],
+                        state="state",
+                        state_reason="stateReason"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__4066d15cea49d73b8a3a3f016f19821a60c4ac8b657b8acd5f0423f43873dff6)
+                check_type(argname="argument container_image_scanning", value=container_image_scanning, expected_type=type_hints["container_image_scanning"])
+                check_type(argname="argument serverless_scanning", value=serverless_scanning, expected_type=type_hints["serverless_scanning"])
+                check_type(argname="argument vm_scanning", value=vm_scanning, expected_type=type_hints["vm_scanning"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if container_image_scanning is not None:
+                self._values["container_image_scanning"] = container_image_scanning
+            if serverless_scanning is not None:
+                self._values["serverless_scanning"] = serverless_scanning
+            if vm_scanning is not None:
+                self._values["vm_scanning"] = vm_scanning
+
+        @builtins.property
+        def container_image_scanning(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ScopeConfigurationProperty"]]:
+            '''Defines the scope of cloud resources to monitor for a specific resource type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-gcpscopeconfigurationmap.html#cfn-inspectorv2-connector-gcpscopeconfigurationmap-containerimagescanning
+            '''
+            result = self._values.get("container_image_scanning")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ScopeConfigurationProperty"]], result)
+
+        @builtins.property
+        def serverless_scanning(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ScopeConfigurationProperty"]]:
+            '''Defines the scope of cloud resources to monitor for a specific resource type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-gcpscopeconfigurationmap.html#cfn-inspectorv2-connector-gcpscopeconfigurationmap-serverlessscanning
+            '''
+            result = self._values.get("serverless_scanning")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ScopeConfigurationProperty"]], result)
+
+        @builtins.property
+        def vm_scanning(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ScopeConfigurationProperty"]]:
+            '''Defines the scope of cloud resources to monitor for a specific resource type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-gcpscopeconfigurationmap.html#cfn-inspectorv2-connector-gcpscopeconfigurationmap-vmscanning
+            '''
+            result = self._values.get("vm_scanning")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ScopeConfigurationProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "GcpScopeConfigurationMapProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_inspectorv2.CfnConnector.ProviderConfigurationProperty",
         jsii_struct_bases=[],
-        name_mapping={"azure": "azure"},
+        name_mapping={"azure": "azure", "gcp": "gcp"},
     )
     class ProviderConfigurationProperty:
         def __init__(
             self,
             *,
-            azure: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureProviderConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+            azure: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureProviderConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            gcp: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.GcpProviderConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
-            '''
+            '''Provider-specific configuration.
+
+            Exactly one of Azure or Gcp must be set, matching the top-level Provider field.
+
             :param azure: 
+            :param gcp: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-providerconfiguration.html
             :exampleMetadata: fixture=_generated
@@ -3187,26 +3549,71 @@ class CfnConnector(
                 
                         # the properties below are optional
                         auto_install_vm_scanner=False
+                    ),
+                    gcp=inspectorv2.CfnConnector.GcpProviderConfigurationProperty(
+                        aws_config_connector_arn="awsConfigConnectorArn",
+                        gcp_regions=["gcpRegions"],
+                        scope_configuration=inspectorv2.CfnConnector.GcpScopeConfigurationMapProperty(
+                            container_image_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                                scope_type="scopeType",
+                
+                                # the properties below are optional
+                                scope_values=["scopeValues"],
+                                state="state",
+                                state_reason="stateReason"
+                            ),
+                            serverless_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                                scope_type="scopeType",
+                
+                                # the properties below are optional
+                                scope_values=["scopeValues"],
+                                state="state",
+                                state_reason="stateReason"
+                            ),
+                            vm_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                                scope_type="scopeType",
+                
+                                # the properties below are optional
+                                scope_values=["scopeValues"],
+                                state="state",
+                                state_reason="stateReason"
+                            )
+                        ),
+                
+                        # the properties below are optional
+                        auto_install_vm_scanner=False
                     )
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__e8cc836c7f79fc705a778622e83825bb67a4cd1953bbf369098aa718fc194035)
                 check_type(argname="argument azure", value=azure, expected_type=type_hints["azure"])
-            self._values: typing.Dict[builtins.str, typing.Any] = {
-                "azure": azure,
-            }
+                check_type(argname="argument gcp", value=gcp, expected_type=type_hints["gcp"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if azure is not None:
+                self._values["azure"] = azure
+            if gcp is not None:
+                self._values["gcp"] = gcp
 
         @builtins.property
         def azure(
             self,
-        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureProviderConfigurationProperty"]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureProviderConfigurationProperty"]]:
             '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-providerconfiguration.html#cfn-inspectorv2-connector-providerconfiguration-azure
             '''
             result = self._values.get("azure")
-            assert result is not None, "Required property 'azure' is missing"
-            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureProviderConfigurationProperty"], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureProviderConfigurationProperty"]], result)
+
+        @builtins.property
+        def gcp(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.GcpProviderConfigurationProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-providerconfiguration.html#cfn-inspectorv2-connector-providerconfiguration-gcp
+            '''
+            result = self._values.get("gcp")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.GcpProviderConfigurationProperty"]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -3238,10 +3645,10 @@ class CfnConnector(
             state: typing.Optional[builtins.str] = None,
             state_reason: typing.Optional[builtins.str] = None,
         ) -> None:
-            '''Defines the scope of Azure resources to monitor for a specific resource type.
+            '''Defines the scope of cloud resources to monitor for a specific resource type.
 
             :param scope_type: 
-            :param scope_values: List of subscription IDs. Empty for TENANT scope.
+            :param scope_values: List of scope identifiers. For Azure, subscription IDs (empty for TENANT scope). For GCP, project IDs or organization ID (empty for ORGANIZATION scope).
             :param state: 
             :param state_reason: Reason for the current scope state.
 
@@ -3290,9 +3697,9 @@ class CfnConnector(
 
         @builtins.property
         def scope_values(self) -> typing.Optional[typing.List[builtins.str]]:
-            '''List of subscription IDs.
+            '''List of scope identifiers.
 
-            Empty for TENANT scope.
+            For Azure, subscription IDs (empty for TENANT scope). For GCP, project IDs or organization ID (empty for ORGANIZATION scope).
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-connector-scopeconfiguration.html#cfn-inspectorv2-connector-scopeconfiguration-scopevalues
             '''
@@ -3353,7 +3760,7 @@ class CfnConnectorProps:
 
         :param name: Display name for the connector.
         :param provider: 
-        :param provider_configuration: 
+        :param provider_configuration: Provider-specific configuration. Exactly one of Azure or Gcp must be set, matching the top-level Provider field.
         :param description: Optional description of the connector.
         :param tags: Tags to apply to the connector.
 
@@ -3375,6 +3782,39 @@ class CfnConnectorProps:
                         aws_config_connector_arn="awsConfigConnectorArn",
                         azure_regions=["azureRegions"],
                         scope_configuration=inspectorv2.CfnConnector.AzureScopeConfigurationMapProperty(
+                            container_image_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                                scope_type="scopeType",
+            
+                                # the properties below are optional
+                                scope_values=["scopeValues"],
+                                state="state",
+                                state_reason="stateReason"
+                            ),
+                            serverless_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                                scope_type="scopeType",
+            
+                                # the properties below are optional
+                                scope_values=["scopeValues"],
+                                state="state",
+                                state_reason="stateReason"
+                            ),
+                            vm_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
+                                scope_type="scopeType",
+            
+                                # the properties below are optional
+                                scope_values=["scopeValues"],
+                                state="state",
+                                state_reason="stateReason"
+                            )
+                        ),
+            
+                        # the properties below are optional
+                        auto_install_vm_scanner=False
+                    ),
+                    gcp=inspectorv2.CfnConnector.GcpProviderConfigurationProperty(
+                        aws_config_connector_arn="awsConfigConnectorArn",
+                        gcp_regions=["gcpRegions"],
+                        scope_configuration=inspectorv2.CfnConnector.GcpScopeConfigurationMapProperty(
                             container_image_scanning=inspectorv2.CfnConnector.ScopeConfigurationProperty(
                                 scope_type="scopeType",
             
@@ -3454,7 +3894,10 @@ class CfnConnectorProps:
     def provider_configuration(
         self,
     ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ProviderConfigurationProperty"]:
-        '''
+        '''Provider-specific configuration.
+
+        Exactly one of Azure or Gcp must be set, matching the top-level Provider field.
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-inspectorv2-connector.html#cfn-inspectorv2-connector-providerconfiguration
         '''
         result = self._values.get("provider_configuration")
@@ -6267,9 +6710,29 @@ def _typecheckingstub__91f55f6a1555154c5f42f9ae8a74c1c5fd4b767323078852a3486f256
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__8ddea71a8400348bb422288f5a1d3fa3a0bfe3abb7eda62454f98e57b50ee939(
+    *,
+    aws_config_connector_arn: builtins.str,
+    gcp_regions: typing.Sequence[builtins.str],
+    scope_configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.GcpScopeConfigurationMapProperty, typing.Dict[builtins.str, typing.Any]]],
+    auto_install_vm_scanner: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4066d15cea49d73b8a3a3f016f19821a60c4ac8b657b8acd5f0423f43873dff6(
+    *,
+    container_image_scanning: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.ScopeConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    serverless_scanning: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.ScopeConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    vm_scanning: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.ScopeConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__e8cc836c7f79fc705a778622e83825bb67a4cd1953bbf369098aa718fc194035(
     *,
-    azure: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureProviderConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+    azure: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureProviderConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    gcp: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.GcpProviderConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

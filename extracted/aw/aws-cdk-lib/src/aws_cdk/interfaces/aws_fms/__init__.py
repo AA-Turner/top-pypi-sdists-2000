@@ -93,18 +93,12 @@ class IApplicationsListRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationsList.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationsList.'''
 
     @builtins.property
     @jsii.member(jsii_name="applicationsListRef")
     def applications_list_ref(self) -> "ApplicationsListReference":
-        '''(experimental) A reference to a ApplicationsList resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationsList resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IApplicationsListRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ApplicationsList.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ApplicationsList.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fms.IApplicationsListRef"
 
     @builtins.property
     @jsii.member(jsii_name="applicationsListRef")
     def applications_list_ref(self) -> "ApplicationsListReference":
-        '''(experimental) A reference to a ApplicationsList resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ApplicationsList resource.'''
         return typing.cast("ApplicationsListReference", jsii.get(self, "applicationsListRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class INotificationChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotificationChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotificationChannel.'''
 
     @builtins.property
     @jsii.member(jsii_name="notificationChannelRef")
     def notification_channel_ref(self) -> "NotificationChannelReference":
-        '''(experimental) A reference to a NotificationChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotificationChannel resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _INotificationChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NotificationChannel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NotificationChannel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fms.INotificationChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="notificationChannelRef")
     def notification_channel_ref(self) -> "NotificationChannelReference":
-        '''(experimental) A reference to a NotificationChannel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NotificationChannel resource.'''
         return typing.cast("NotificationChannelReference", jsii.get(self, "notificationChannelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class IPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Policy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Policy.'''
 
     @builtins.property
     @jsii.member(jsii_name="policyRef")
     def policy_ref(self) -> "PolicyReference":
-        '''(experimental) A reference to a Policy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Policy resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _IPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Policy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Policy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fms.IPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="policyRef")
     def policy_ref(self) -> "PolicyReference":
-        '''(experimental) A reference to a Policy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Policy resource.'''
         return typing.cast("PolicyReference", jsii.get(self, "policyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -228,18 +192,12 @@ class IProtocolsListRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProtocolsList.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProtocolsList.'''
 
     @builtins.property
     @jsii.member(jsii_name="protocolsListRef")
     def protocols_list_ref(self) -> "ProtocolsListReference":
-        '''(experimental) A reference to a ProtocolsList resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProtocolsList resource.'''
         ...
 
 
@@ -247,20 +205,14 @@ class _IProtocolsListRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProtocolsList.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProtocolsList.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fms.IProtocolsListRef"
 
     @builtins.property
     @jsii.member(jsii_name="protocolsListRef")
     def protocols_list_ref(self) -> "ProtocolsListReference":
-        '''(experimental) A reference to a ProtocolsList resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProtocolsList resource.'''
         return typing.cast("ProtocolsListReference", jsii.get(self, "protocolsListRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -273,18 +225,12 @@ class IResourceSetRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceSet.'''
 
     @builtins.property
     @jsii.member(jsii_name="resourceSetRef")
     def resource_set_ref(self) -> "ResourceSetReference":
-        '''(experimental) A reference to a ResourceSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceSet resource.'''
         ...
 
 
@@ -292,20 +238,14 @@ class _IResourceSetRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ResourceSet.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ResourceSet.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_fms.IResourceSetRef"
 
     @builtins.property
     @jsii.member(jsii_name="resourceSetRef")
     def resource_set_ref(self) -> "ResourceSetReference":
-        '''(experimental) A reference to a ResourceSet resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ResourceSet resource.'''
         return typing.cast("ResourceSetReference", jsii.get(self, "resourceSetRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

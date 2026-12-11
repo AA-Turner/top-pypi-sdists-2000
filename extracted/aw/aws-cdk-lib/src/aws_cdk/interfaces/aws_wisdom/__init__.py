@@ -774,18 +774,12 @@ class IAIAgentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIAgent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIAgent.'''
 
     @builtins.property
     @jsii.member(jsii_name="aiAgentRef")
     def ai_agent_ref(self) -> "AIAgentReference":
-        '''(experimental) A reference to a AIAgent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIAgent resource.'''
         ...
 
 
@@ -793,20 +787,14 @@ class _IAIAgentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIAgent.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIAgent.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IAIAgentRef"
 
     @builtins.property
     @jsii.member(jsii_name="aiAgentRef")
     def ai_agent_ref(self) -> "AIAgentReference":
-        '''(experimental) A reference to a AIAgent resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIAgent resource.'''
         return typing.cast("AIAgentReference", jsii.get(self, "aiAgentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -819,18 +807,12 @@ class IAIAgentVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIAgentVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIAgentVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="aiAgentVersionRef")
     def ai_agent_version_ref(self) -> "AIAgentVersionReference":
-        '''(experimental) A reference to a AIAgentVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIAgentVersion resource.'''
         ...
 
 
@@ -838,20 +820,14 @@ class _IAIAgentVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIAgentVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIAgentVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IAIAgentVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="aiAgentVersionRef")
     def ai_agent_version_ref(self) -> "AIAgentVersionReference":
-        '''(experimental) A reference to a AIAgentVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIAgentVersion resource.'''
         return typing.cast("AIAgentVersionReference", jsii.get(self, "aiAgentVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -864,18 +840,12 @@ class IAIGuardrailRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIGuardrail.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIGuardrail.'''
 
     @builtins.property
     @jsii.member(jsii_name="aiGuardrailRef")
     def ai_guardrail_ref(self) -> "AIGuardrailReference":
-        '''(experimental) A reference to a AIGuardrail resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIGuardrail resource.'''
         ...
 
 
@@ -883,20 +853,14 @@ class _IAIGuardrailRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIGuardrail.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIGuardrail.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IAIGuardrailRef"
 
     @builtins.property
     @jsii.member(jsii_name="aiGuardrailRef")
     def ai_guardrail_ref(self) -> "AIGuardrailReference":
-        '''(experimental) A reference to a AIGuardrail resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIGuardrail resource.'''
         return typing.cast("AIGuardrailReference", jsii.get(self, "aiGuardrailRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -909,18 +873,12 @@ class IAIGuardrailVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIGuardrailVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIGuardrailVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="aiGuardrailVersionRef")
     def ai_guardrail_version_ref(self) -> "AIGuardrailVersionReference":
-        '''(experimental) A reference to a AIGuardrailVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIGuardrailVersion resource.'''
         ...
 
 
@@ -928,20 +886,14 @@ class _IAIGuardrailVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIGuardrailVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIGuardrailVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IAIGuardrailVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="aiGuardrailVersionRef")
     def ai_guardrail_version_ref(self) -> "AIGuardrailVersionReference":
-        '''(experimental) A reference to a AIGuardrailVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIGuardrailVersion resource.'''
         return typing.cast("AIGuardrailVersionReference", jsii.get(self, "aiGuardrailVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -954,18 +906,12 @@ class IAIPromptRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIPrompt.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIPrompt.'''
 
     @builtins.property
     @jsii.member(jsii_name="aiPromptRef")
     def ai_prompt_ref(self) -> "AIPromptReference":
-        '''(experimental) A reference to a AIPrompt resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIPrompt resource.'''
         ...
 
 
@@ -973,20 +919,14 @@ class _IAIPromptRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIPrompt.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIPrompt.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IAIPromptRef"
 
     @builtins.property
     @jsii.member(jsii_name="aiPromptRef")
     def ai_prompt_ref(self) -> "AIPromptReference":
-        '''(experimental) A reference to a AIPrompt resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIPrompt resource.'''
         return typing.cast("AIPromptReference", jsii.get(self, "aiPromptRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -999,18 +939,12 @@ class IAIPromptVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIPromptVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIPromptVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="aiPromptVersionRef")
     def ai_prompt_version_ref(self) -> "AIPromptVersionReference":
-        '''(experimental) A reference to a AIPromptVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIPromptVersion resource.'''
         ...
 
 
@@ -1018,20 +952,14 @@ class _IAIPromptVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AIPromptVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AIPromptVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IAIPromptVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="aiPromptVersionRef")
     def ai_prompt_version_ref(self) -> "AIPromptVersionReference":
-        '''(experimental) A reference to a AIPromptVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AIPromptVersion resource.'''
         return typing.cast("AIPromptVersionReference", jsii.get(self, "aiPromptVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1044,18 +972,12 @@ class IAssistantAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AssistantAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AssistantAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="assistantAssociationRef")
     def assistant_association_ref(self) -> "AssistantAssociationReference":
-        '''(experimental) A reference to a AssistantAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AssistantAssociation resource.'''
         ...
 
 
@@ -1063,20 +985,14 @@ class _IAssistantAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AssistantAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AssistantAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IAssistantAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="assistantAssociationRef")
     def assistant_association_ref(self) -> "AssistantAssociationReference":
-        '''(experimental) A reference to a AssistantAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AssistantAssociation resource.'''
         return typing.cast("AssistantAssociationReference", jsii.get(self, "assistantAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1089,18 +1005,12 @@ class IAssistantRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Assistant.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Assistant.'''
 
     @builtins.property
     @jsii.member(jsii_name="assistantRef")
     def assistant_ref(self) -> "AssistantReference":
-        '''(experimental) A reference to a Assistant resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Assistant resource.'''
         ...
 
 
@@ -1108,20 +1018,14 @@ class _IAssistantRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Assistant.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Assistant.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IAssistantRef"
 
     @builtins.property
     @jsii.member(jsii_name="assistantRef")
     def assistant_ref(self) -> "AssistantReference":
-        '''(experimental) A reference to a Assistant resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Assistant resource.'''
         return typing.cast("AssistantReference", jsii.get(self, "assistantRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1134,18 +1038,12 @@ class IContentAssociationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContentAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContentAssociation.'''
 
     @builtins.property
     @jsii.member(jsii_name="contentAssociationRef")
     def content_association_ref(self) -> "ContentAssociationReference":
-        '''(experimental) A reference to a ContentAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContentAssociation resource.'''
         ...
 
 
@@ -1153,20 +1051,14 @@ class _IContentAssociationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ContentAssociation.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ContentAssociation.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IContentAssociationRef"
 
     @builtins.property
     @jsii.member(jsii_name="contentAssociationRef")
     def content_association_ref(self) -> "ContentAssociationReference":
-        '''(experimental) A reference to a ContentAssociation resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ContentAssociation resource.'''
         return typing.cast("ContentAssociationReference", jsii.get(self, "contentAssociationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1179,18 +1071,12 @@ class IContentRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Content.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Content.'''
 
     @builtins.property
     @jsii.member(jsii_name="contentRef")
     def content_ref(self) -> "ContentReference":
-        '''(experimental) A reference to a Content resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Content resource.'''
         ...
 
 
@@ -1198,20 +1084,14 @@ class _IContentRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Content.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Content.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IContentRef"
 
     @builtins.property
     @jsii.member(jsii_name="contentRef")
     def content_ref(self) -> "ContentReference":
-        '''(experimental) A reference to a Content resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Content resource.'''
         return typing.cast("ContentReference", jsii.get(self, "contentRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1224,18 +1104,12 @@ class IKnowledgeBaseRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a KnowledgeBase.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a KnowledgeBase.'''
 
     @builtins.property
     @jsii.member(jsii_name="knowledgeBaseRef")
     def knowledge_base_ref(self) -> "KnowledgeBaseReference":
-        '''(experimental) A reference to a KnowledgeBase resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a KnowledgeBase resource.'''
         ...
 
 
@@ -1243,20 +1117,14 @@ class _IKnowledgeBaseRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a KnowledgeBase.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a KnowledgeBase.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IKnowledgeBaseRef"
 
     @builtins.property
     @jsii.member(jsii_name="knowledgeBaseRef")
     def knowledge_base_ref(self) -> "KnowledgeBaseReference":
-        '''(experimental) A reference to a KnowledgeBase resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a KnowledgeBase resource.'''
         return typing.cast("KnowledgeBaseReference", jsii.get(self, "knowledgeBaseRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1269,18 +1137,12 @@ class IMessageTemplateRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MessageTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MessageTemplate.'''
 
     @builtins.property
     @jsii.member(jsii_name="messageTemplateRef")
     def message_template_ref(self) -> "MessageTemplateReference":
-        '''(experimental) A reference to a MessageTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MessageTemplate resource.'''
         ...
 
 
@@ -1288,20 +1150,14 @@ class _IMessageTemplateRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MessageTemplate.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MessageTemplate.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IMessageTemplateRef"
 
     @builtins.property
     @jsii.member(jsii_name="messageTemplateRef")
     def message_template_ref(self) -> "MessageTemplateReference":
-        '''(experimental) A reference to a MessageTemplate resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MessageTemplate resource.'''
         return typing.cast("MessageTemplateReference", jsii.get(self, "messageTemplateRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1316,18 +1172,12 @@ class IMessageTemplateVersionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MessageTemplateVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MessageTemplateVersion.'''
 
     @builtins.property
     @jsii.member(jsii_name="messageTemplateVersionRef")
     def message_template_version_ref(self) -> "MessageTemplateVersionReference":
-        '''(experimental) A reference to a MessageTemplateVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MessageTemplateVersion resource.'''
         ...
 
 
@@ -1335,20 +1185,14 @@ class _IMessageTemplateVersionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a MessageTemplateVersion.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a MessageTemplateVersion.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IMessageTemplateVersionRef"
 
     @builtins.property
     @jsii.member(jsii_name="messageTemplateVersionRef")
     def message_template_version_ref(self) -> "MessageTemplateVersionReference":
-        '''(experimental) A reference to a MessageTemplateVersion resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a MessageTemplateVersion resource.'''
         return typing.cast("MessageTemplateVersionReference", jsii.get(self, "messageTemplateVersionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -1361,18 +1205,12 @@ class IQuickResponseRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QuickResponse.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QuickResponse.'''
 
     @builtins.property
     @jsii.member(jsii_name="quickResponseRef")
     def quick_response_ref(self) -> "QuickResponseReference":
-        '''(experimental) A reference to a QuickResponse resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QuickResponse resource.'''
         ...
 
 
@@ -1380,20 +1218,14 @@ class _IQuickResponseRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a QuickResponse.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a QuickResponse.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_wisdom.IQuickResponseRef"
 
     @builtins.property
     @jsii.member(jsii_name="quickResponseRef")
     def quick_response_ref(self) -> "QuickResponseReference":
-        '''(experimental) A reference to a QuickResponse resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a QuickResponse resource.'''
         return typing.cast("QuickResponseReference", jsii.get(self, "quickResponseRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

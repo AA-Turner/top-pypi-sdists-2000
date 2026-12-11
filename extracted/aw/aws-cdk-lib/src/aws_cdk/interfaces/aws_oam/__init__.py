@@ -44,18 +44,12 @@ class ILinkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Link.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Link.'''
 
     @builtins.property
     @jsii.member(jsii_name="linkRef")
     def link_ref(self) -> "LinkReference":
-        '''(experimental) A reference to a Link resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Link resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _ILinkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Link.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Link.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_oam.ILinkRef"
 
     @builtins.property
     @jsii.member(jsii_name="linkRef")
     def link_ref(self) -> "LinkReference":
-        '''(experimental) A reference to a Link resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Link resource.'''
         return typing.cast("LinkReference", jsii.get(self, "linkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class ISinkRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Sink.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Sink.'''
 
     @builtins.property
     @jsii.member(jsii_name="sinkRef")
     def sink_ref(self) -> "SinkReference":
-        '''(experimental) A reference to a Sink resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Sink resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _ISinkRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Sink.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Sink.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_oam.ISinkRef"
 
     @builtins.property
     @jsii.member(jsii_name="sinkRef")
     def sink_ref(self) -> "SinkReference":
-        '''(experimental) A reference to a Sink resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Sink resource.'''
         return typing.cast("SinkReference", jsii.get(self, "sinkRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

@@ -17,12 +17,37 @@
 import re
 import time
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Dict, Generator, Optional
 
 import pytest
 
-from playwright.sync_api import BrowserContext, Error, Page, Route, expect
+from playwright.sync_api import (
+    Browser,
+    BrowserContext,
+    BrowserType,
+    Error,
+    Page,
+    Route,
+    expect,
+)
 from tests.server import Server, TestServerRequest
+
+
+@pytest.fixture(scope="module")
+def browser(
+    browser_type: BrowserType, browser_name: str, launch_arguments: Dict
+) -> Generator[Browser, None, None]:
+    # Python: the module's browser uses the upstream launchOptions fixture.
+    options = dict(launch_arguments)
+    if browser_name == "firefox":
+        options["firefox_user_prefs"] = {
+            **options.get("firefox_user_prefs", {}),
+            # Test DOM fullscreen without requiring a window manager under Xvfb.
+            "full-screen-api.ignore-widgets": True,
+        }
+    browser = browser_type.launch(**options)
+    yield browser
+    browser.close()
 
 
 def test_CA_001_shared_array_buffer_should_work_smoke(
@@ -325,12 +350,8 @@ def test_CA_019_window_gesture_event_in_web_kit(
 
 
 def test_CA_020_request_fullscreen(
-    page: Page, server: Server, browser_name: str, headless: bool
+    page: Page, server: Server, browser_name: str, platform: str
 ) -> None:
-    if browser_name == "firefox" and not headless:
-        pytest.skip(
-            "fixme: Error: Request for fullscreen was denied because requesting element is not in the currently focused tab"
-        )
     page.goto(server.EMPTY_PAGE)
     page.evaluate(
         """() => {
@@ -350,6 +371,36 @@ def test_CA_020_request_fullscreen(
     }"""
     )
     assert not page.evaluate("() => !!document.fullscreenElement")
+
+    if browser_name == "webkit" and platform != "linux":
+        pytest.skip(
+            "fixme: requestFullscreen() in a popup rejects with InvalidStateError on Windows and hangs the context teardown on macOS"
+        )
+    with page.expect_popup() as popup_info:
+        page.evaluate("url => window.open(url, 'popup', 'popup')", server.EMPTY_PAGE)
+    popup = popup_info.value
+    popup.wait_for_load_state()
+    popup.mouse.click(10, 10)
+    popup.evaluate(
+        """() => {
+            document.addEventListener('keydown', event => {
+                if (event.key === 'f')
+                    document.documentElement.requestFullscreen().then(() => window['fullscreenResult'] = 'success', error => window['fullscreenResult'] = String(error));
+            });
+        }"""
+    )
+    popup.keyboard.press("f")
+    # Python: poll the evaluated value, as expect.poll() does upstream.
+    deadline = time.monotonic() + 5
+    result = popup.evaluate("() => window['fullscreenResult']")
+    while result != "success" and time.monotonic() < deadline:
+        popup.wait_for_timeout(100)
+        result = popup.evaluate("() => window['fullscreenResult']")
+    assert result == "success"
+    assert (
+        popup.evaluate("() => document.fullscreenElement === document.documentElement")
+        is True
+    )
 
 
 def test_CA_021_should_send_no_content_length_header_for_get_requests_with_a_content_type(

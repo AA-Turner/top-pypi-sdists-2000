@@ -104,18 +104,12 @@ class IGroupRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Group.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Group.'''
 
     @builtins.property
     @jsii.member(jsii_name="groupRef")
     def group_ref(self) -> "GroupReference":
-        '''(experimental) A reference to a Group resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Group resource.'''
         ...
 
 
@@ -123,20 +117,14 @@ class _IGroupRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Group.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Group.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_resourcegroups.IGroupRef"
 
     @builtins.property
     @jsii.member(jsii_name="groupRef")
     def group_ref(self) -> "GroupReference":
-        '''(experimental) A reference to a Group resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Group resource.'''
         return typing.cast("GroupReference", jsii.get(self, "groupRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -149,18 +137,12 @@ class ITagSyncTaskRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TagSyncTask.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TagSyncTask.'''
 
     @builtins.property
     @jsii.member(jsii_name="tagSyncTaskRef")
     def tag_sync_task_ref(self) -> "TagSyncTaskReference":
-        '''(experimental) A reference to a TagSyncTask resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TagSyncTask resource.'''
         ...
 
 
@@ -168,20 +150,14 @@ class _ITagSyncTaskRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TagSyncTask.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TagSyncTask.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_resourcegroups.ITagSyncTaskRef"
 
     @builtins.property
     @jsii.member(jsii_name="tagSyncTaskRef")
     def tag_sync_task_ref(self) -> "TagSyncTaskReference":
-        '''(experimental) A reference to a TagSyncTask resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TagSyncTask resource.'''
         return typing.cast("TagSyncTaskReference", jsii.get(self, "tagSyncTaskRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

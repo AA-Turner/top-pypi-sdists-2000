@@ -44,18 +44,12 @@ class IProfilePermissionRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProfilePermission.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProfilePermission.'''
 
     @builtins.property
     @jsii.member(jsii_name="profilePermissionRef")
     def profile_permission_ref(self) -> "ProfilePermissionReference":
-        '''(experimental) A reference to a ProfilePermission resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProfilePermission resource.'''
         ...
 
 
@@ -63,20 +57,14 @@ class _IProfilePermissionRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a ProfilePermission.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a ProfilePermission.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_signer.IProfilePermissionRef"
 
     @builtins.property
     @jsii.member(jsii_name="profilePermissionRef")
     def profile_permission_ref(self) -> "ProfilePermissionReference":
-        '''(experimental) A reference to a ProfilePermission resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a ProfilePermission resource.'''
         return typing.cast("ProfilePermissionReference", jsii.get(self, "profilePermissionRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -89,18 +77,12 @@ class ISigningProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SigningProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SigningProfile.'''
 
     @builtins.property
     @jsii.member(jsii_name="signingProfileRef")
     def signing_profile_ref(self) -> "SigningProfileReference":
-        '''(experimental) A reference to a SigningProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SigningProfile resource.'''
         ...
 
 
@@ -108,20 +90,14 @@ class _ISigningProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a SigningProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a SigningProfile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_signer.ISigningProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="signingProfileRef")
     def signing_profile_ref(self) -> "SigningProfileReference":
-        '''(experimental) A reference to a SigningProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a SigningProfile resource.'''
         return typing.cast("SigningProfileReference", jsii.get(self, "signingProfileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

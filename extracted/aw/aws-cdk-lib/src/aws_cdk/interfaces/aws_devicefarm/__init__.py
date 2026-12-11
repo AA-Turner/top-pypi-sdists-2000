@@ -93,18 +93,12 @@ class IDevicePoolRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DevicePool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DevicePool.'''
 
     @builtins.property
     @jsii.member(jsii_name="devicePoolRef")
     def device_pool_ref(self) -> "DevicePoolReference":
-        '''(experimental) A reference to a DevicePool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DevicePool resource.'''
         ...
 
 
@@ -112,20 +106,14 @@ class _IDevicePoolRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a DevicePool.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a DevicePool.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_devicefarm.IDevicePoolRef"
 
     @builtins.property
     @jsii.member(jsii_name="devicePoolRef")
     def device_pool_ref(self) -> "DevicePoolReference":
-        '''(experimental) A reference to a DevicePool resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a DevicePool resource.'''
         return typing.cast("DevicePoolReference", jsii.get(self, "devicePoolRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -138,18 +126,12 @@ class IInstanceProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InstanceProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InstanceProfile.'''
 
     @builtins.property
     @jsii.member(jsii_name="instanceProfileRef")
     def instance_profile_ref(self) -> "InstanceProfileReference":
-        '''(experimental) A reference to a InstanceProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InstanceProfile resource.'''
         ...
 
 
@@ -157,20 +139,14 @@ class _IInstanceProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a InstanceProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a InstanceProfile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_devicefarm.IInstanceProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="instanceProfileRef")
     def instance_profile_ref(self) -> "InstanceProfileReference":
-        '''(experimental) A reference to a InstanceProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a InstanceProfile resource.'''
         return typing.cast("InstanceProfileReference", jsii.get(self, "instanceProfileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -183,18 +159,12 @@ class INetworkProfileRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NetworkProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NetworkProfile.'''
 
     @builtins.property
     @jsii.member(jsii_name="networkProfileRef")
     def network_profile_ref(self) -> "NetworkProfileReference":
-        '''(experimental) A reference to a NetworkProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NetworkProfile resource.'''
         ...
 
 
@@ -202,20 +172,14 @@ class _INetworkProfileRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a NetworkProfile.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a NetworkProfile.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_devicefarm.INetworkProfileRef"
 
     @builtins.property
     @jsii.member(jsii_name="networkProfileRef")
     def network_profile_ref(self) -> "NetworkProfileReference":
-        '''(experimental) A reference to a NetworkProfile resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a NetworkProfile resource.'''
         return typing.cast("NetworkProfileReference", jsii.get(self, "networkProfileRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -228,18 +192,12 @@ class IProjectRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Project.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Project.'''
 
     @builtins.property
     @jsii.member(jsii_name="projectRef")
     def project_ref(self) -> "ProjectReference":
-        '''(experimental) A reference to a Project resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Project resource.'''
         ...
 
 
@@ -247,20 +205,14 @@ class _IProjectRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Project.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Project.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_devicefarm.IProjectRef"
 
     @builtins.property
     @jsii.member(jsii_name="projectRef")
     def project_ref(self) -> "ProjectReference":
-        '''(experimental) A reference to a Project resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Project resource.'''
         return typing.cast("ProjectReference", jsii.get(self, "projectRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -273,18 +225,12 @@ class ITestGridProjectRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TestGridProject.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TestGridProject.'''
 
     @builtins.property
     @jsii.member(jsii_name="testGridProjectRef")
     def test_grid_project_ref(self) -> "TestGridProjectReference":
-        '''(experimental) A reference to a TestGridProject resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TestGridProject resource.'''
         ...
 
 
@@ -292,20 +238,14 @@ class _ITestGridProjectRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a TestGridProject.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a TestGridProject.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_devicefarm.ITestGridProjectRef"
 
     @builtins.property
     @jsii.member(jsii_name="testGridProjectRef")
     def test_grid_project_ref(self) -> "TestGridProjectReference":
-        '''(experimental) A reference to a TestGridProject resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a TestGridProject resource.'''
         return typing.cast("TestGridProjectReference", jsii.get(self, "testGridProjectRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -318,18 +258,12 @@ class IUploadRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Upload.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Upload.'''
 
     @builtins.property
     @jsii.member(jsii_name="uploadRef")
     def upload_ref(self) -> "UploadReference":
-        '''(experimental) A reference to a Upload resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Upload resource.'''
         ...
 
 
@@ -337,20 +271,14 @@ class _IUploadRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Upload.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Upload.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_devicefarm.IUploadRef"
 
     @builtins.property
     @jsii.member(jsii_name="uploadRef")
     def upload_ref(self) -> "UploadReference":
-        '''(experimental) A reference to a Upload resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Upload resource.'''
         return typing.cast("UploadReference", jsii.get(self, "uploadRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -365,18 +293,12 @@ class IVPCEConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VPCEConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VPCEConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="vpceConfigurationRef")
     def vpce_configuration_ref(self) -> "VPCEConfigurationReference":
-        '''(experimental) A reference to a VPCEConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VPCEConfiguration resource.'''
         ...
 
 
@@ -384,20 +306,14 @@ class _IVPCEConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a VPCEConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a VPCEConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_devicefarm.IVPCEConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="vpceConfigurationRef")
     def vpce_configuration_ref(self) -> "VPCEConfigurationReference":
-        '''(experimental) A reference to a VPCEConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a VPCEConfiguration resource.'''
         return typing.cast("VPCEConfigurationReference", jsii.get(self, "vpceConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface

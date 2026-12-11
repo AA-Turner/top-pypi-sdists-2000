@@ -69,6 +69,19 @@ CpuArch = Literal["amd64", "arm64"]
 #: An image's build status; the API may add values, so any string can appear.
 ImageStatus = Union[Literal["pending", "building", "ready", "failed"], str]
 
+#: The status of one image build; a value this release does not know is
+#: ``"unknown"`` (the wire value is on ``raw_status``).
+ImageBuildStatus = Literal["running", "succeeded", "failed", "unknown"]
+#: Who caused a failed image build: the Dockerfile's build command, the build's
+#: time limit, the image size limit, or the platform; ``"unknown"`` for a value
+#: this release does not know (the wire value is on ``raw_cause``).
+ImageBuildCause = Literal["build_command", "build_deadline", "image_too_large", "platform", "unknown"]
+#: Where an image build's charge stands; ``"unknown"`` for a value this release
+#: does not know (the wire value is on ``raw_charge_status``).
+ImageBuildChargeStatus = Literal[
+    "pending", "sent", "dry_run", "off", "not_billable", "failed", "reversed", "unknown"
+]
+
 SandboxState = Literal[
     "queued",
     "creating",
@@ -134,7 +147,26 @@ ProcessKeepLogs = Literal["until_cleanup", "on_exit_ttl", "none", "unknown"]
 ProcessStdinMode = Literal["closed", "open", "unknown"]
 ProcessReason = Literal["exited", "signaled", "timed_out", "lost", "failed", "unknown"]
 ProcessSignal = Literal["TERM", "KILL", "INT", "HUP", "QUIT", "USR1", "USR2"]
-SandboxClass = Literal["linux", "macos"]
+SandboxClass = Literal["linux", "macos", "gpu"]
+
+
+class GpuType(str, Enum):
+    """GPU types the platform offers, for :meth:`AsyncDaytona.create_gpu`.
+
+    Open: a ``str`` enum, so ``GpuType.GB10 == "gb10"``, and ``create_gpu``
+    also takes any other type name as a plain string, sent unchanged. A type
+    the platform adds later works before this SDK lists it.
+    """
+
+    GB10 = "gb10"
+    """NVIDIA DGX Spark (GB10): a whole Spark, one GPU."""
+    H100 = "h100"
+    """NVIDIA H100."""
+
+    def __str__(self) -> str:
+        return self.value
+
+
 SnapshotClass = Literal["linux", "unknown"]
 ArtifactRetention = Literal["permanent", "idle", "unknown"]
 SnapshotKind = Literal["full", "unknown"]
@@ -509,8 +541,7 @@ class OutboundProxyInput(TypedDict):
     ``username:password``, sent to the proxy as basic proxy authorization; it
     needs an ``https`` URL, and the secret's ``allowed_domains`` must include
     the proxy host (``["*"]`` for an IP address host). Omitting it, or passing
-    ``None`` or ``""``, uses the proxy without credentials. macOS sandboxes
-    refuse an outbound proxy.
+    ``None`` or ``""``, uses the proxy without credentials.
     """
 
     url: str
@@ -613,12 +644,13 @@ class _SandboxInfo:
     memory_max: Optional[float] = None
     disk: Optional[float] = None
     disk_max: Optional[float] = None
-    sandbox_class: Optional[Literal["linux", "macos", "unknown"]] = None
+    sandbox_class: Optional[Literal["linux", "macos", "gpu", "unknown"]] = None
     raw_sandbox_class: Optional[str] = None
     mac_boot_mode: Optional[MacBootMode] = None
     persistent: Optional[bool] = None
     spot: Optional[bool] = None
     spot_evicted_at: Optional[datetime] = None
+    gpu_count: Optional[int] = None
     lifecycle_policy: Optional[SandboxLifecycle] = None
     forked_from: Optional[str] = None
     reservation_id: Optional[str] = None
@@ -682,11 +714,12 @@ class SandboxHandleJSON(TypedDict, total=False):
     memoryMax: float
     disk: float
     diskMax: float
-    sandboxClass: Literal["linux", "macos", "unknown"]
+    sandboxClass: Literal["linux", "macos", "gpu", "unknown"]
     rawSandboxClass: str
     persistent: bool
     spot: bool
     spotEvictedAt: str
+    gpuCount: int
     lifecyclePolicy: SandboxLifecycleJSON
     forkedFrom: str
     reservationId: str
@@ -845,6 +878,8 @@ class MacCatalogRegion:
     #: The model a reservation that names none buys.
     default_model: str
     models: tuple[MacCatalogModel, ...]
+    #: Most periods one request can buy or add. None if the API does not report it.
+    max_reservation_periods: Optional[int] = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -884,6 +919,8 @@ class MacReservation:
     period_started_at: Optional[datetime] = None
     reissued_at: Optional[datetime] = None
     renewal_error: Optional[str] = None
+    #: Whether automatic renewal also applies when no sandbox uses the Mac.
+    auto_renew_when_empty: Optional[bool] = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1080,6 +1117,41 @@ ImageSource = Union[
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ImageBuild:
+    """One build of an image: one run of its Dockerfile on a dedicated builder.
+
+    ``status``, ``cause`` and ``charge_status`` hold the values this release
+    knows, or ``"unknown"``; the wire value is kept on the ``raw_*`` sibling.
+    ``cause`` and ``error`` are set only for a failed build; ``ended_at`` and
+    ``billable`` are ``None`` while the build runs. ``duration_seconds`` is how
+    long the build ran, or, while it runs, the time elapsed so far. A build
+    that failed because of the platform is not charged.
+    """
+
+    id: str
+    image_id: str
+    status: ImageBuildStatus
+    raw_status: str
+    #: The builder's reserved CPU, in cores.
+    cpu: float
+    #: The builder's reserved memory, in MiB.
+    memory_mib: int
+    #: The region the build ran in.
+    region: str
+    started_at: datetime
+    duration_seconds: int
+    charge_status: ImageBuildChargeStatus
+    raw_charge_status: str
+    created_at: datetime
+    updated_at: datetime
+    cause: Optional[ImageBuildCause] = None
+    raw_cause: Optional[str] = None
+    error: Optional[str] = None
+    ended_at: Optional[datetime] = None
+    billable: Optional[bool] = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Image:
     id: str
     name: Optional[str]
@@ -1120,6 +1192,11 @@ class Image:
     # the create omits `disk_mib`. Set for macOS snapshots; None for every
     # other image or when unavailable.
     disk_mib: Optional[int] = None
+    # The image's newest build; None for an image that was not built from a
+    # Dockerfile (every platform image included). In `list()` results it is
+    # read from the search index, so it can briefly lag a build that just
+    # started or ended; `get()` reads it at once.
+    last_build: Optional[ImageBuild] = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1794,6 +1871,8 @@ class CreateReservationRequest(TypedDict):
     region_id: str
     model: NotRequired[Optional[str]]
     auto_renew: NotRequired[Optional[bool]]
+    auto_renew_when_empty: NotRequired[bool]
+    periods: NotRequired[Optional[int]]
 
 
 class CreateReservationsBulkRequest(TypedDict):
@@ -1804,9 +1883,18 @@ class CreateReservationsBulkRequest(TypedDict):
     min_count: NotRequired[Optional[int]]
     model: NotRequired[Optional[str]]
     auto_renew: NotRequired[Optional[bool]]
+    auto_renew_when_empty: NotRequired[bool]
+    periods: NotRequired[Optional[int]]
+
+
+class CreateReservationRenewalRequest(TypedDict):
+    """Wire body of ``POST /reservations/{id}/renew``."""
+
+    periods: NotRequired[Optional[int]]
 
 
 class UpdateReservationRequest(TypedDict):
     """Wire body of ``PATCH /reservations/{id}`` (API schema ``UpdateReservationRequest``)."""
 
-    auto_renew: bool
+    auto_renew: NotRequired[Optional[bool]]
+    auto_renew_when_empty: NotRequired[Optional[bool]]

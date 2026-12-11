@@ -967,7 +967,7 @@ class CfnDataset(
             self,
             *,
             header_row: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
-            sheet_indexes: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            sheet_indexes: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             sheet_names: typing.Optional[typing.Sequence[builtins.str]] = None,
         ) -> None:
             '''Represents a set of options that define how DataBrew will interpret a Microsoft Excel file when creating a dataset from that file.
@@ -1020,13 +1020,13 @@ class CfnDataset(
         @builtins.property
         def sheet_indexes(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''One or more sheet numbers in the Excel file that will be included in the dataset.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-databrew-dataset-exceloptions.html#cfn-databrew-dataset-exceloptions-sheetindexes
             '''
             result = self._values.get("sheet_indexes")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def sheet_names(self) -> typing.Optional[typing.List[builtins.str]]:
@@ -6340,7 +6340,7 @@ class CfnRecipe(
             sample_type: typing.Optional[builtins.str] = None,
             secondary_inputs: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRecipe.SecondaryInputProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             second_input: typing.Optional[builtins.str] = None,
-            sheet_indexes: typing.Optional[typing.Union[typing.Sequence[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]] = None,
+            sheet_indexes: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[jsii.Number]]] = None,
             sheet_names: typing.Optional[typing.Sequence[builtins.str]] = None,
             source_column: typing.Optional[builtins.str] = None,
             source_column1: typing.Optional[builtins.str] = None,
@@ -7565,13 +7565,13 @@ class CfnRecipe(
         @builtins.property
         def sheet_indexes(
             self,
-        ) -> typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]]:
             '''One or more sheet numbers in the Excel file, which will be included in a dataset.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-databrew-recipe-recipeparameters.html#cfn-databrew-recipe-recipeparameters-sheetindexes
             '''
             result = self._values.get("sheet_indexes")
-            return typing.cast(typing.Optional[typing.Union[typing.List[jsii.Number], "_aws_cdk_0cae9daa.IResolvable"]], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[jsii.Number]]], result)
 
         @builtins.property
         def sheet_names(self) -> typing.Optional[typing.List[builtins.str]]:
@@ -9494,7 +9494,7 @@ def _typecheckingstub__c24d4957226e66eba43f6aa273ea918937aa7f660346385f592fe91ee
 def _typecheckingstub__13d6c10dc7895d6319a70c2184b768f0e783eab2de1c458cead765fe9799ff30(
     *,
     header_row: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
-    sheet_indexes: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    sheet_indexes: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     sheet_names: typing.Optional[typing.Sequence[builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -10199,7 +10199,7 @@ def _typecheckingstub__9fbdee35009db8d94ad88cdfeec39f983d439b25c333b2d2df4e01ab6
     sample_type: typing.Optional[builtins.str] = None,
     secondary_inputs: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRecipe.SecondaryInputProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     second_input: typing.Optional[builtins.str] = None,
-    sheet_indexes: typing.Optional[typing.Union[typing.Sequence[jsii.Number], _aws_cdk_0cae9daa.IResolvable]] = None,
+    sheet_indexes: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[jsii.Number]]] = None,
     sheet_names: typing.Optional[typing.Sequence[builtins.str]] = None,
     source_column: typing.Optional[builtins.str] = None,
     source_column1: typing.Optional[builtins.str] = None,

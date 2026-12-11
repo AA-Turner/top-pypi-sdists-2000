@@ -191,18 +191,12 @@ class IAdConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AdConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AdConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="adConfigurationRef")
     def ad_configuration_ref(self) -> "AdConfigurationReference":
-        '''(experimental) A reference to a AdConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AdConfiguration resource.'''
         ...
 
 
@@ -210,20 +204,14 @@ class _IAdConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a AdConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a AdConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivs.IAdConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="adConfigurationRef")
     def ad_configuration_ref(self) -> "AdConfigurationReference":
-        '''(experimental) A reference to a AdConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a AdConfiguration resource.'''
         return typing.cast("AdConfigurationReference", jsii.get(self, "adConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -236,18 +224,12 @@ class IChannelRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         ...
 
 
@@ -255,20 +237,14 @@ class _IChannelRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Channel.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Channel.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivs.IChannelRef"
 
     @builtins.property
     @jsii.member(jsii_name="channelRef")
     def channel_ref(self) -> "ChannelReference":
-        '''(experimental) A reference to a Channel resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Channel resource.'''
         return typing.cast("ChannelReference", jsii.get(self, "channelRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -281,18 +257,12 @@ class IEncoderConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EncoderConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EncoderConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="encoderConfigurationRef")
     def encoder_configuration_ref(self) -> "EncoderConfigurationReference":
-        '''(experimental) A reference to a EncoderConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EncoderConfiguration resource.'''
         ...
 
 
@@ -300,20 +270,14 @@ class _IEncoderConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a EncoderConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a EncoderConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivs.IEncoderConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="encoderConfigurationRef")
     def encoder_configuration_ref(self) -> "EncoderConfigurationReference":
-        '''(experimental) A reference to a EncoderConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a EncoderConfiguration resource.'''
         return typing.cast("EncoderConfigurationReference", jsii.get(self, "encoderConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -326,18 +290,12 @@ class IIngestConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IngestConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IngestConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="ingestConfigurationRef")
     def ingest_configuration_ref(self) -> "IngestConfigurationReference":
-        '''(experimental) A reference to a IngestConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IngestConfiguration resource.'''
         ...
 
 
@@ -345,20 +303,14 @@ class _IIngestConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a IngestConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a IngestConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivs.IIngestConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="ingestConfigurationRef")
     def ingest_configuration_ref(self) -> "IngestConfigurationReference":
-        '''(experimental) A reference to a IngestConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a IngestConfiguration resource.'''
         return typing.cast("IngestConfigurationReference", jsii.get(self, "ingestConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -371,18 +323,12 @@ class IPlaybackKeyPairRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PlaybackKeyPair.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PlaybackKeyPair.'''
 
     @builtins.property
     @jsii.member(jsii_name="playbackKeyPairRef")
     def playback_key_pair_ref(self) -> "PlaybackKeyPairReference":
-        '''(experimental) A reference to a PlaybackKeyPair resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PlaybackKeyPair resource.'''
         ...
 
 
@@ -390,20 +336,14 @@ class _IPlaybackKeyPairRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PlaybackKeyPair.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PlaybackKeyPair.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivs.IPlaybackKeyPairRef"
 
     @builtins.property
     @jsii.member(jsii_name="playbackKeyPairRef")
     def playback_key_pair_ref(self) -> "PlaybackKeyPairReference":
-        '''(experimental) A reference to a PlaybackKeyPair resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PlaybackKeyPair resource.'''
         return typing.cast("PlaybackKeyPairReference", jsii.get(self, "playbackKeyPairRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -418,18 +358,12 @@ class IPlaybackRestrictionPolicyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PlaybackRestrictionPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PlaybackRestrictionPolicy.'''
 
     @builtins.property
     @jsii.member(jsii_name="playbackRestrictionPolicyRef")
     def playback_restriction_policy_ref(self) -> "PlaybackRestrictionPolicyReference":
-        '''(experimental) A reference to a PlaybackRestrictionPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PlaybackRestrictionPolicy resource.'''
         ...
 
 
@@ -437,20 +371,14 @@ class _IPlaybackRestrictionPolicyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PlaybackRestrictionPolicy.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PlaybackRestrictionPolicy.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivs.IPlaybackRestrictionPolicyRef"
 
     @builtins.property
     @jsii.member(jsii_name="playbackRestrictionPolicyRef")
     def playback_restriction_policy_ref(self) -> "PlaybackRestrictionPolicyReference":
-        '''(experimental) A reference to a PlaybackRestrictionPolicy resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PlaybackRestrictionPolicy resource.'''
         return typing.cast("PlaybackRestrictionPolicyReference", jsii.get(self, "playbackRestrictionPolicyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -463,18 +391,12 @@ class IPublicKeyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PublicKey.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PublicKey.'''
 
     @builtins.property
     @jsii.member(jsii_name="publicKeyRef")
     def public_key_ref(self) -> "PublicKeyReference":
-        '''(experimental) A reference to a PublicKey resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PublicKey resource.'''
         ...
 
 
@@ -482,20 +404,14 @@ class _IPublicKeyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a PublicKey.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a PublicKey.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivs.IPublicKeyRef"
 
     @builtins.property
     @jsii.member(jsii_name="publicKeyRef")
     def public_key_ref(self) -> "PublicKeyReference":
-        '''(experimental) A reference to a PublicKey resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a PublicKey resource.'''
         return typing.cast("PublicKeyReference", jsii.get(self, "publicKeyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -508,18 +424,12 @@ class IRecordingConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RecordingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RecordingConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="recordingConfigurationRef")
     def recording_configuration_ref(self) -> "RecordingConfigurationReference":
-        '''(experimental) A reference to a RecordingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RecordingConfiguration resource.'''
         ...
 
 
@@ -527,20 +437,14 @@ class _IRecordingConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a RecordingConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a RecordingConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivs.IRecordingConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="recordingConfigurationRef")
     def recording_configuration_ref(self) -> "RecordingConfigurationReference":
-        '''(experimental) A reference to a RecordingConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a RecordingConfiguration resource.'''
         return typing.cast("RecordingConfigurationReference", jsii.get(self, "recordingConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -553,18 +457,12 @@ class IStageRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Stage.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Stage.'''
 
     @builtins.property
     @jsii.member(jsii_name="stageRef")
     def stage_ref(self) -> "StageReference":
-        '''(experimental) A reference to a Stage resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Stage resource.'''
         ...
 
 
@@ -572,20 +470,14 @@ class _IStageRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a Stage.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a Stage.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivs.IStageRef"
 
     @builtins.property
     @jsii.member(jsii_name="stageRef")
     def stage_ref(self) -> "StageReference":
-        '''(experimental) A reference to a Stage resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a Stage resource.'''
         return typing.cast("StageReference", jsii.get(self, "stageRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -598,18 +490,12 @@ class IStorageConfigurationRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StorageConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StorageConfiguration.'''
 
     @builtins.property
     @jsii.member(jsii_name="storageConfigurationRef")
     def storage_configuration_ref(self) -> "StorageConfigurationReference":
-        '''(experimental) A reference to a StorageConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StorageConfiguration resource.'''
         ...
 
 
@@ -617,20 +503,14 @@ class _IStorageConfigurationRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StorageConfiguration.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StorageConfiguration.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivs.IStorageConfigurationRef"
 
     @builtins.property
     @jsii.member(jsii_name="storageConfigurationRef")
     def storage_configuration_ref(self) -> "StorageConfigurationReference":
-        '''(experimental) A reference to a StorageConfiguration resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StorageConfiguration resource.'''
         return typing.cast("StorageConfigurationReference", jsii.get(self, "storageConfigurationRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
@@ -643,18 +523,12 @@ class IStreamKeyRef(
     _interfaces_8ca7e747.IEnvironmentAware,
     typing_extensions.Protocol,
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StreamKey.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StreamKey.'''
 
     @builtins.property
     @jsii.member(jsii_name="streamKeyRef")
     def stream_key_ref(self) -> "StreamKeyReference":
-        '''(experimental) A reference to a StreamKey resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StreamKey resource.'''
         ...
 
 
@@ -662,20 +536,14 @@ class _IStreamKeyRefProxy(
     jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
     jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
 ):
-    '''(experimental) Indicates that this resource can be referenced as a StreamKey.
-
-    :stability: experimental
-    '''
+    '''Indicates that this resource can be referenced as a StreamKey.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_ivs.IStreamKeyRef"
 
     @builtins.property
     @jsii.member(jsii_name="streamKeyRef")
     def stream_key_ref(self) -> "StreamKeyReference":
-        '''(experimental) A reference to a StreamKey resource.
-
-        :stability: experimental
-        '''
+        '''A reference to a StreamKey resource.'''
         return typing.cast("StreamKeyReference", jsii.get(self, "streamKeyRef"))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
