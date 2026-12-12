@@ -51,6 +51,20 @@ def test_fraction_interop() -> None:
     assert float(r) == 0.5
 
 
+def test_non_integer_arguments() -> None:
+    assert AVRational(0.5) == AVRational(1, 2)
+    assert AVRational(Decimal("0.5")) == AVRational(1, 2)
+    assert AVRational(Fraction(-3, 6)) == AVRational(-1, 2)
+    with pytest.raises(OverflowError):
+        AVRational(0.1)
+    with pytest.raises(TypeError):
+        AVRational("1")  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        AVRational(0.5, 2)  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        AVRational(1, 0.5)  # type: ignore[call-overload]
+
+
 def test_avrational_arithmetic() -> None:
     a = AVRational(1, 25)
     b = AVRational(1, 2)
@@ -142,7 +156,7 @@ def test_nonfinite_ordering() -> None:
 
 
 def test_nonfinite_ordering_is_consistent() -> None:
-    values = [
+    values: list[AVRational | Fraction | float | Decimal] = [
         AVRational(0, 0),
         AVRational(1, 0),
         AVRational(-1, 0),
@@ -210,9 +224,9 @@ def test_unorderable_types() -> None:
     for value in ("x", None, 1j, object()):
         for r in (AVRational(1, 2), AVRational(1, 0), AVRational(0, 0)):
             with pytest.raises(TypeError):
-                r < value  # noqa: B015
+                r < value  # type: ignore[operator]  # noqa: B015
             with pytest.raises(TypeError):
-                r >= value  # noqa: B015
+                r >= value  # type: ignore[operator]  # noqa: B015
 
 
 def test_fraction_on_the_left_is_asymmetric() -> None:

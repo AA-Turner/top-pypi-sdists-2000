@@ -227,14 +227,18 @@ def get_paths(env: Mapping[str, str]) -> Generator[Path, None, None]:
     if path is None:
         try:
             path = os.confstr("CS_PATH")
-        except (AttributeError, ValueError):  # pragma: no cover # Windows only (no confstr)
+        except (AttributeError, ValueError):
             path = os.defpath
     if path:
         # Relative entries can execute an interpreter supplied by the working directory.
         for entry in map(Path, filter(None, path.split(os.pathsep))):
+            if not entry.is_absolute():
+                continue
             with suppress(OSError):
-                if entry.is_absolute() and entry.is_dir() and next(entry.iterdir(), None):
-                    yield entry
+                with os.scandir(entry) as children:
+                    if next(children, None) is None:
+                        continue
+                yield entry
 
 
 class LazyPathDump:
@@ -263,7 +267,7 @@ class LazyPathDump:
         if IS_WIN:  # pragma: win32 cover
             pathext = self.env.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";")
             return any(file_path.name.upper().endswith(ext) for ext in pathext)
-        return bool(file_path.stat().st_mode & os.X_OK)
+        return bool(file_path.stat().st_mode & os.X_OK)  # pragma: posix cover
 
 
 def _resolve_shim(exe_path: str, env: Mapping[str, str]) -> str | None:

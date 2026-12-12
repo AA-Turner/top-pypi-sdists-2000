@@ -4,6 +4,7 @@ import logging
 import zipfile
 from struct import unpack
 from xml.dom.minidom import parseString
+from xml.parsers.expat import ExpatError
 
 import olefile
 
@@ -62,7 +63,15 @@ def _parseinfo_standard(ole):
 
 def _parseinfo_agile(ole):
     ole.seek(8)
-    xml = parseString(ole.read())
+    data = ole.read()
+    try:
+        return _parse_agile_xml(data)
+    except (ExpatError, IndexError, ValueError) as e:
+        raise exceptions.ParseError("Malformed agile EncryptionInfo XML") from e
+
+
+def _parse_agile_xml(data):
+    xml = parseString(data)
     keyDataSalt = base64.b64decode(
         xml.getElementsByTagName("keyData")[0].getAttribute("saltValue")
     )

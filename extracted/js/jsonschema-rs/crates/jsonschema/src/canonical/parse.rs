@@ -1,5 +1,5 @@
 //! Parsing schema documents into structural IR; anything not modeled stays `Raw`.
-use std::{borrow::Cow, collections::BTreeSet, sync::Arc};
+use std::{borrow::Cow, cell::OnceCell, collections::BTreeSet, ops::Deref, sync::Arc};
 
 use ahash::{AHashMap, AHashSet};
 
@@ -9,8 +9,8 @@ use serde_json::{json, Map, Number, Value};
 use crate::{
     canonical::{
         algebra,
-        context::CanonicalizationContext,
-        emptiness,
+        context::{CanonicalizationContext, Dialect},
+        draft4, emit, emptiness,
         ir::{
             canonicalize_value_set, type_set_schema, typed_group, ArrayLeaf, BoundCardinality,
             BoundNumber, BoundRational, CanonicalJson, ContainsFacet, Distinctness, Divisors,
@@ -20,6 +20,7 @@ use crate::{
         negate, rename, CanonicalizationError, DefinitionMap, CANONICAL_REFERENCE_PREFIX,
         ROOT_DEFINITION_KEY,
     },
+    compiler::formats_are_assertions_by_default,
     options::PatternSyntax,
     JsonType, JsonTypeSet,
 };
@@ -32,6 +33,9 @@ pub(crate) struct ParseOutput {
     /// producer of `SchemaKind::Reference`, so `false` means the emptiness pass has no graph to
     /// build.
     pub(crate) has_references: bool,
+    /// Whether some resource read is written in Draft 4 under a later document. Its `integer`
+    /// was read by the rule of the run, which a run under the document's own rule gets wrong.
+    pub(crate) reads_draft4_under_a_later_draft: bool,
     /// The choices between pointers left undecided for want of a body still being parsed.
     pub(crate) pending_choices: Vec<Vec<Schema>>,
     /// The keys naming a body written inside this document rather than a resource retrieved from
@@ -73,6 +77,8 @@ pub(crate) struct Seed {
     /// Addresses, never read through: a source is only ever compared for identity, and keeping
     /// them as references would tie the seed to the borrow that produced it.
     sources: AHashMap<Arc<str>, usize>,
+    /// Whether some body was read from a Draft 4 resource under a later document.
+    reads_draft4_under_a_later_draft: bool,
 }
 
 type Referrers = AHashMap<Arc<str>, Vec<Arc<str>>>;
@@ -86,6 +92,7 @@ impl Seed {
         parsed_root: &Schema,
         definitions: &DefinitionMap,
         sources: AHashMap<Arc<str>, usize>,
+        reads_draft4_under_a_later_draft: bool,
     ) -> Option<Seed> {
         // Only bodies the seed lacks: the ones it holds point at no `#`.
         let mut added: DefinitionMap = definitions
@@ -126,6 +133,7 @@ impl Seed {
                 definitions: added,
                 referrers,
                 sources,
+                reads_draft4_under_a_later_draft,
             });
         };
         // A seeded parse carries the seed's own keys back out, so equal counts mean nothing new.
@@ -142,6 +150,8 @@ impl Seed {
             definitions: merged,
             referrers: merged_referrers,
             sources,
+            reads_draft4_under_a_later_draft: reads_draft4_under_a_later_draft
+                || seed.reads_draft4_under_a_later_draft,
         })
     }
 
@@ -224,9 +234,16 @@ pub(crate) fn parse<'a>(
         Recording::Skip,
         seed,
     )?;
-    let grown = output
-        .as_ref()
-        .and_then(|output| Seed::grown(seed, value, &output.root, &output.definitions, sources));
+    let grown = output.as_ref().and_then(|output| {
+        Seed::grown(
+            seed,
+            value,
+            &output.root,
+            &output.definitions,
+            sources,
+            output.reads_draft4_under_a_later_draft,
+        )
+    });
     Ok((output, grown))
 }
 
@@ -435,8 +452,8 @@ pub(crate) struct Assumptions {
 
 /// [`parse`] under `assumptions`.
 ///
-/// One parse applies a whole fixpoint round's `assumptions`, so every body comes back canonicalized
-/// under them.
+/// One parse applies the `assumptions` of a whole round of settling definitions, so every body
+/// comes back canonicalized under them.
 pub(crate) fn parse_with<'a>(
     value: &'a Value,
     ctx: &CanonicalizationContext,
@@ -456,8 +473,9 @@ pub(crate) fn parse_with<'a>(
 
 /// [`parse_with`] keeping every body, including those the `assumptions` made unreachable.
 ///
-/// Folding every reference to a key is what makes it unreachable, and the fixpoint reads that body
-/// to decide whether the assumption held - so pruning here would delete the evidence.
+/// Folding every reference to a key is what makes it unreachable, and settling the definitions
+/// reads that body to decide whether the assumption held - so pruning here would delete the
+/// evidence.
 pub(crate) fn parse_hypothesis<'a>(
     value: &'a Value,
     ctx: &CanonicalizationContext,
@@ -596,7 +614,14 @@ fn parse_once<'a>(
             needs_tracking: false,
         };
     }
-    let parsed = parse_schema_in_scope(value, ctx, true, resolver, &mut state)?;
+    let scope = Scope::of_document(resolver.clone(), ctx);
+    state.facts.reads_another_draft |= scope.reads_another_draft();
+    state.facts.reads_draft4_under_a_later_draft |= scope.is_draft4_under_a_later_document();
+    let parsed = if matches!(scope.draft(), Draft::Unknown) && scope.reads_another_draft() {
+        None
+    } else {
+        parse_root(value, ctx, &scope, &mut state)?
+    };
     // An intermediate intersection the IR cannot express exactly may have produced nodes, so
     // discard the whole document rather than just that pairing site. An `allOf` outgrowing what the
     // run may write out leaves the same partial nodes behind.
@@ -615,6 +640,24 @@ fn parse_once<'a>(
             sources: state.sources,
         });
     };
+    // What a resource of another draft says may have no keyword in the draft the form is written
+    // in.
+    if state.facts.reads_another_draft
+        && !std::iter::once(&root)
+            .chain(state.definitions.values())
+            .all(|schema| {
+                emit::has_keywords_for(schema, scope.document.draft)
+                    && (scope.document.asserts_formats
+                        || emit::formats_have_an_asserting_draft(schema))
+            })
+    {
+        ctx.note_declined(std::ptr::from_ref(value) as usize);
+        return Ok(DocumentParse {
+            output: None,
+            needs_dynamic_scope: state.dynamic_scope.needs_tracking(),
+            sources: state.sources,
+        });
+    }
     state.note_parsed_node(value, Some(&root));
     let needs_dynamic_scope = state.dynamic_scope.needs_tracking();
     if pruning == Pruning::Prune {
@@ -632,6 +675,7 @@ fn parse_once<'a>(
             local_definitions,
             definitions: state.definitions,
             has_references: state.facts.has_references,
+            reads_draft4_under_a_later_draft: state.facts.reads_draft4_under_a_later_draft,
             pending_choices: state.facts.pending_choices,
             parsed_nodes: state.parsed_nodes,
             parsed_definitions: state.parsed_definitions,
@@ -654,7 +698,7 @@ struct ParseState<'a, 'b> {
     in_progress: AHashSet<Arc<str>>,
     /// The target each definition key was generated for, so a key cannot be reused for another one.
     sources: AHashMap<Arc<str>, usize>,
-    /// Empty on every parse outside the definition fixpoint.
+    /// Empty on every parse outside the rounds that settle definitions.
     assumptions: &'b Assumptions,
     dynamic_scope: DynamicScope,
     /// Entries for [`ParseOutput::parsed_nodes`].
@@ -681,6 +725,10 @@ struct DocumentFacts {
     /// `reference_to_definition` is the only producer of `Reference`, so this gates the emptiness
     /// pass.
     has_references: bool,
+    /// Whether some resource read is written in another draft than the document.
+    reads_another_draft: bool,
+    /// Whether some resource read is written in Draft 4 under a later document.
+    reads_draft4_under_a_later_draft: bool,
     /// The choices between pointers left undecided for want of a body still being parsed.
     pending_choices: Vec<Vec<Schema>>,
 }
@@ -730,7 +778,11 @@ impl<'a, 'b> ParseState<'a, 'b> {
         Self {
             root,
             root_base_uri: Arc::from(root_base_uri),
-            facts: DocumentFacts::default(),
+            facts: DocumentFacts {
+                reads_draft4_under_a_later_draft: seed
+                    .is_some_and(|seed| seed.reads_draft4_under_a_later_draft),
+                ..DocumentFacts::default()
+            },
             definitions,
             in_progress: AHashSet::new(),
             sources,
@@ -894,26 +946,11 @@ pub(crate) struct Kept<'k> {
     pub(crate) sources: &'k AHashMap<Arc<str>, usize>,
 }
 
-fn parse_schema<'a>(
-    value: &Value,
-    ctx: &CanonicalizationContext,
-    is_root: bool,
-    resolver: &Resolver<'a>,
-    state: &mut ParseState<'a, '_>,
-) -> Result<Option<Schema>, CanonicalizationError> {
-    let resolver = resolver.descend_into(ctx.draft().create_resource_ref(value))?;
-    let parsed = parse_schema_in_scope(value, ctx, is_root, &resolver, state)?;
-    if parsed.is_none() {
-        ctx.note_declined(std::ptr::from_ref(value) as usize);
-    }
-    state.note_parsed_node(value, parsed.as_ref());
-    Ok(parsed)
-}
-
 /// The dynamic-scope facts a target's parse can observe, derived from its resolver: for each
-/// dynamic-anchor name, the outermost scope resource overriding its lexical resolution, and under
-/// 2019-09 the outermost scope resource with `$recursiveAnchor: true`. Equal digests resolve
-/// every dynamic reference in the target identically, so the digest disambiguates definition keys.
+/// dynamic-anchor name, the outermost scope resource overriding its lexical resolution, and the
+/// outermost scope resource with `$recursiveAnchor: true`. The target may reach resources of any
+/// draft, so both kinds count whatever draft refers to it. Equal digests resolve every dynamic
+/// reference in the target identically, so the digest disambiguates definition keys.
 /// Sorted by name; the value set per name is finite, so recursion revisits a key and
 /// [`ParseState::in_progress`] closes the cycle.
 type DynamicEnv = Arc<[(Arc<str>, Arc<str>)]>;
@@ -926,31 +963,24 @@ fn empty_environment() -> DynamicEnv {
     Arc::clone(EMPTY.get_or_init(|| Arc::from([])))
 }
 
-fn dynamic_scope_digest(
-    resolver: &Resolver<'_>,
-    draft: Draft,
-) -> Result<DynamicEnv, CanonicalizationError> {
-    if matches!(draft, Draft::Draft201909) {
-        return recursive_anchor_digest(resolver);
-    }
-    dynamic_anchor_digest(resolver)
-}
-
-/// For each dynamic-anchor name, the outermost scope resource declaring it - the resource the
-/// resolver's overwrite walk would land on when overriding a lexical resolution.
-fn dynamic_anchor_digest(resolver: &Resolver<'_>) -> Result<DynamicEnv, CanonicalizationError> {
+fn dynamic_scope_digest(resolver: &Resolver<'_>) -> Result<DynamicEnv, CanonicalizationError> {
     let mut bindings: Vec<(Arc<str>, Arc<str>)> = Vec::new();
-    // Innermost to outermost, overwriting on every match, exactly like the resolver's walk.
+    let mut bind = |name: &str, resource: &Arc<str>| match bindings
+        .iter_mut()
+        .find(|(bound, _)| &**bound == name)
+    {
+        Some(binding) => binding.1 = Arc::clone(resource),
+        None => bindings.push((Arc::from(name), Arc::clone(resource))),
+    };
+    // Innermost to outermost, overwriting on every match, exactly like the resolver's walks:
+    // a dynamic anchor counts where the registry holds one, a recursive anchor wherever the
+    // root of a scope resource says `true`.
     for uri in &resolver.dynamic_scope() {
-        let (contents, _, resource_draft) = resolver.lookup(uri.as_str())?.into_inner();
-        let mut names = Vec::new();
-        resource_dynamic_anchor_names(contents, resource_draft, &mut names);
-        for name in names {
-            let resource: Arc<str> = Arc::from(uri.as_str());
-            match bindings.iter_mut().find(|(bound, _)| *bound == name) {
-                Some(binding) => binding.1 = resource,
-                None => bindings.push((name, resource)),
-            }
+        let resource: Arc<str> = Arc::from(uri.as_str());
+        resolver.for_each_dynamic_anchor(uri, |name| bind(name, &resource));
+        let (contents, _, _) = resolver.lookup(uri.as_str())?.into_inner();
+        if resource_root_has_recursive_anchor(contents) {
+            bind(RECURSIVE_ANCHOR_NAME, &resource);
         }
     }
     if bindings.is_empty() {
@@ -958,42 +988,6 @@ fn dynamic_anchor_digest(resolver: &Resolver<'_>) -> Result<DynamicEnv, Canonica
     }
     bindings.sort_by(|left, right| left.0.cmp(&right.0));
     Ok(Arc::from(bindings))
-}
-
-/// Every `$dynamicAnchor` name the registry attributes to this resource: its own and those of
-/// subresources, stopping where an identifier starts an embedded resource of its own.
-fn resource_dynamic_anchor_names(contents: &Value, draft: Draft, names: &mut Vec<Arc<str>>) {
-    if let Some(name) = contents
-        .as_object()
-        .and_then(|map| map.get("$dynamicAnchor"))
-        .and_then(Value::as_str)
-    {
-        names.push(Arc::from(name));
-    }
-    for subresource in draft.subresources_of(contents) {
-        if draft.create_resource_ref(subresource).id().is_none() {
-            resource_dynamic_anchor_names(subresource, draft, names);
-        }
-    }
-}
-
-/// The resource a `$recursiveRef` walk lands on: the outermost scope resource with
-/// `$recursiveAnchor: true`, mirroring [`Resolver::lookup_recursive_ref`].
-fn recursive_anchor_digest(resolver: &Resolver<'_>) -> Result<DynamicEnv, CanonicalizationError> {
-    let mut landing: Option<Arc<str>> = None;
-    for uri in &resolver.dynamic_scope() {
-        let (contents, _, _) = resolver.lookup(uri.as_str())?.into_inner();
-        if resource_root_has_recursive_anchor(contents) {
-            landing = Some(Arc::from(uri.as_str()));
-        }
-    }
-    match landing {
-        Some(resource) => Ok(Arc::from(vec![(
-            Arc::from(RECURSIVE_ANCHOR_NAME),
-            resource,
-        )])),
-        None => Ok(empty_environment()),
-    }
 }
 
 fn resource_root_has_recursive_anchor(contents: &Value) -> bool {
@@ -1059,892 +1053,1922 @@ fn specialized_key(key: &Arc<str>, env: &DynamicEnv) -> Arc<str> {
 const SPECIALIZATION_COMPONENT: &percent_encoding::AsciiSet =
     &percent_encoding::CONTROLS.add(b'%').add(b'|').add(b'@');
 
-/// Parse a root or resolved target whose resolver already carries that resource's base URI.
-fn parse_schema_in_scope<'a>(
-    value: &Value,
+/// Parse a root whose resolver already carries its base URI.
+///
+/// A schema waits on an explicit stack while one of its subschemas or a definition it refers to
+/// is parsed, so neither nesting nor a chain of references deepens the call stack.
+fn parse_root<'a>(
+    value: &'a Value,
     ctx: &CanonicalizationContext,
-    is_root: bool,
-    resolver: &Resolver<'a>,
+    scope: &Scope<'a>,
     state: &mut ParseState<'a, '_>,
 ) -> Result<Option<Schema>, CanonicalizationError> {
-    let recording = state.recording == Recording::Record;
-    let keep = recording && std::mem::take(&mut state.keep_next_parts);
-    let map = match value {
-        Value::Bool(true) => return Ok(Some(Schema::truthy())),
-        Value::Bool(false) => {
-            if recording {
-                state.pending_reason = Some(RecordedReason::Literal);
+    let written = WrittenSchemas::default();
+    let mut written_end = written.end();
+    let mut pending = vec![PendingSchema::new(
+        value,
+        true,
+        scope.clone(),
+        Recorded::ByCaller,
+    )];
+    let mut parsed = None;
+    loop {
+        let current = pending
+            .last_mut()
+            .expect("the root leaves the stack with its result");
+        match current.advance(
+            parsed.take(),
+            ctx,
+            state,
+            &mut written_end,
+            CALL_STACK_LEVELS,
+        )? {
+            Step::Parse(schema) => pending.push(schema),
+            Step::ParseBelow(schemas) => pending.extend(schemas),
+            Step::Done(result) => {
+                let finished = pending
+                    .pop()
+                    .expect("the schema that advanced is on the stack");
+                finished.record(result.as_ref(), ctx, state);
+                if pending.is_empty() {
+                    return Ok(result);
+                }
+                parsed = Some(Parsed(result));
             }
-            return Ok(Some(Schema::falsy()));
         }
-        Value::Object(map) => map,
-        // Not a schema document; the root is rejected earlier, a nested one keeps the document raw.
-        Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) => return Ok(None),
-    };
+    }
+}
 
-    // Runs before the `$ref` split below, which would hide a `$ref` from the applicator check.
-    if has_unevaluated(map, ctx.draft()) {
-        // A rewrite copies referenced bodies in place, so a node reaching itself through a
-        // reference is inside its own rewrite and would be rewritten without end.
-        if state.rewriting.iter().flatten().any(|outer| outer == map) {
-            return Ok(None);
-        }
-        let Some(degraded) = degrade_unevaluated(map, ctx.draft(), ctx, resolver)? else {
-            return Ok(None);
+/// The resource a schema node belongs to and the dialect that resource is read under.
+#[derive(Clone)]
+struct Scope<'a> {
+    resolver: Resolver<'a>,
+    dialect: Dialect,
+    /// The dialect the document itself is read under, which its canonical form is written in.
+    document: Dialect,
+    /// Whether the caller said to assert `format` or not, which then holds in every resource.
+    format_assertion: Option<bool>,
+}
+
+/// Whether the two drafts read the format `name` as the same check.
+fn is_one_format(name: &str, left: Draft, right: Draft) -> bool {
+    StringFormat::from_name(left, name) == StringFormat::from_name(right, name)
+}
+
+impl<'a> Deref for Scope<'a> {
+    type Target = Resolver<'a>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.resolver
+    }
+}
+
+impl<'a> Scope<'a> {
+    fn draft(&self) -> Draft {
+        self.dialect.draft
+    }
+
+    fn of_document(resolver: Resolver<'a>, ctx: &CanonicalizationContext) -> Self {
+        let document = ctx.root_dialect();
+        let scope = Self {
+            resolver,
+            dialect: document,
+            document,
+            format_assertion: ctx.format_assertion(),
         };
-        state.keep_next_parts = keep;
-        // Only a node inside another rewrite is kept: the outermost one is seen again one level
-        // down, and most documents nest no rewrites.
-        let nested = !state.rewriting.is_empty();
-        state.rewriting.push(nested.then(|| map.clone()));
-        let parsed =
-            ctx.over_rewritten(|| parse_schema_in_scope(&degraded, ctx, is_root, resolver, state));
-        state.rewriting.pop();
-        let parsed = parsed?;
-        if recording {
-            state.move_recorded(address(&degraded), address(value));
+        match ctx.selected_from() {
+            Some(draft) => scope.at(scope.resolver.clone(), draft),
+            None => scope,
         }
-        return Ok(parsed);
     }
 
-    // An untracked attempt stops before resolving a dynamic reference. Re-running it with the
-    // scope tracked gives every reachable target the environment-specialized key it requires.
-    if !state.dynamic_scope.tracked() && has_dynamic_reference(map, ctx.draft()) {
-        state.dynamic_scope.request_tracking();
-        return Ok(None);
+    /// Whether the resource is written in another draft than the document.
+    fn reads_another_draft(&self) -> bool {
+        self.dialect.draft != self.document.draft
     }
 
-    // The reference keywords are independent and may be written together, so each contributes a
-    // part of its own.
-    let mut references: Vec<Schema> = Vec::new();
-    if let Some(reference) = map.get("$ref").and_then(Value::as_str) {
-        let Some(schema) = resolve_reference(reference, ctx, resolver, state)? else {
+    /// Whether the resource is written in Draft 4 and the document is not. Only Draft 4 tells `1`
+    /// from `1.0`, which the form of a later document has no way to say.
+    fn is_draft4_under_a_later_document(&self) -> bool {
+        matches!(self.dialect.draft, Draft::Draft4) && !matches!(self.document.draft, Draft::Draft4)
+    }
+
+    /// The scope of `value`, a subschema of the node this one is at. Its own `$schema` names the
+    /// draft it is read under.
+    fn descend_into(&self, value: &Value) -> Result<Self, CanonicalizationError> {
+        let draft = self.draft().detect(value);
+        let resolver = self
+            .resolver
+            .descend_into(draft.create_resource_ref(value))?;
+        Ok(self.at(resolver, draft))
+    }
+
+    /// The scope of `siblings`, the keywords written beside a reference at the node this one is at.
+    /// The node is read under the draft it was reached with, whatever `$schema` it carries.
+    fn beside_reference(&self, siblings: &Value) -> Result<Self, CanonicalizationError> {
+        let resolver = self
+            .resolver
+            .descend_into(self.draft().create_resource_ref(siblings))?;
+        Ok(self.at(resolver, self.draft()))
+    }
+
+    /// The scope of `value`, a schema applied at the node this one is at, or `None` where it is
+    /// written in another draft: what is read off it would be said in this node's terms.
+    fn in_subresource(&self, value: &Value) -> Result<Option<Self>, CanonicalizationError> {
+        if self.draft().detect(value) != self.draft() {
             return Ok(None);
-        };
-        references.push(schema);
-    }
-    if ctx.draft().is_known_keyword("$dynamicRef") {
-        if let Some(reference) = map.get("$dynamicRef").and_then(Value::as_str) {
-            debug_assert!(
-                state.dynamic_scope.tracked(),
-                "a dynamic reference is only resolved with the dynamic scope tracked"
-            );
-            let Some(schema) = resolve_dynamic_reference(reference, ctx, resolver, state)? else {
-                return Ok(None);
-            };
-            references.push(schema);
         }
+        let resolver = self
+            .resolver
+            .in_subresource(self.draft().create_resource_ref(value))?;
+        Ok(Some(self.at(resolver, self.draft())))
     }
-    // 2020-12 still lists `$recursiveRef` in its metaschema as a deprecated compatibility entry,
-    // so `is_known_keyword` is true there - but the validator only compiles it under 2019-09.
-    if matches!(ctx.draft(), Draft::Draft201909) {
-        if let Some(reference) = map.get("$recursiveRef").and_then(Value::as_str) {
-            debug_assert!(
-                state.dynamic_scope.tracked(),
-                "a recursive reference is only resolved with the dynamic scope tracked"
-            );
-            // 2019-09 constrains the value to `#`; anything else is not a recursive reference.
-            if reference != "#" {
-                return Ok(None);
+
+    /// The scope a resolver reached from this one is at, in a resource written in `draft`.
+    fn at(&self, resolver: Resolver<'a>, draft: Draft) -> Self {
+        let dialect = if draft == self.document.draft {
+            self.document
+        } else {
+            Dialect {
+                draft,
+                asserts_formats: self
+                    .format_assertion
+                    .unwrap_or_else(|| formats_are_assertions_by_default(draft)),
             }
-            let Some(schema) = resolve_recursive_reference(ctx, resolver, state)? else {
-                return Ok(None);
-            };
-            references.push(schema);
-        }
-    }
-    if let Some(combined) = combine_references(references, ctx) {
-        if matches!(ctx.draft(), Draft::Draft4 | Draft::Draft6 | Draft::Draft7)
-            || !ref_has_assertion_siblings(map, ctx.draft())
-        {
-            if recording && matches!(combined.kind(), SchemaKind::False) {
-                state.pending_reason = Some(RecordedReason::Empty(RecordedCause::family(
-                    address(value),
-                    PartKind::Reference,
-                )));
-            }
-            return Ok(Some(combined));
-        }
-        let mut siblings = map.clone();
-        siblings.remove("$ref");
-        siblings.remove("$dynamicRef");
-        siblings.remove("$recursiveRef");
-        // The resolver already entered this resource; a surviving relative identifier would shift
-        // the base a second time when the clone re-enters below.
-        siblings.remove("$id");
-        siblings.remove("id");
-        let siblings = Value::Object(siblings);
-        state.keep_next_parts = recording;
-        let Some(parsed) =
-            ctx.over_rewritten(|| parse_schema(&siblings, ctx, is_root, resolver, state))?
-        else {
-            return Ok(None);
         };
-        let result = algebra::intersect(combined.clone(), parsed, ctx);
-        if recording {
-            state.record_reference_siblings(
-                address(value),
-                map,
-                &siblings,
-                combined,
-                &result,
-                keep,
-                ctx,
-            );
+        Self {
+            resolver,
+            dialect,
+            document: self.document,
+            format_assertion: self.format_assertion,
         }
-        return Ok(Some(result));
     }
+}
 
-    let mut type_set = None;
-    let mut enum_values = None;
-    let mut const_value = None;
-    let mut min_length: Option<BoundCardinality> = None;
-    let mut max_length: Option<BoundCardinality> = None;
-    let mut distinctness = Distinctness::Unconstrained;
-    let mut min_items: Option<BoundCardinality> = None;
-    let mut max_items: Option<BoundCardinality> = None;
-    let mut items: Option<Schema> = None;
-    let mut contains_schema: Option<Schema> = None;
-    let mut min_contains: Option<BoundCardinality> = None;
-    let mut max_contains: Option<BoundCardinality> = None;
-    let mut item_prefix: Option<Vec<Schema>> = None;
-    let mut additional_items: Option<&Value> = None;
-    let mut required: Vec<Arc<str>> = Vec::new();
-    let mut property_names: Option<Schema> = None;
-    let mut properties = PropertyMap::default();
-    let mut pattern_properties = PropertyMap::default();
-    let mut forbid_unmatched_keys = false;
-    let mut additional_schema: Option<Schema> = None;
-    let mut min_properties: Option<BoundCardinality> = None;
-    let mut max_properties: Option<BoundCardinality> = None;
-    let mut patterns: Vec<Arc<str>> = Vec::new();
-    let mut formats: Vec<StringFormat> = Vec::new();
-    let mut content_media_types: Vec<Arc<str>> = Vec::new();
-    let mut content_encodings: Vec<Arc<str>> = Vec::new();
-    let mut multiple_of = Divisors::default();
+/// The schemas a parse writes itself, kept until it ends: pending schemas read them by reference.
+#[derive(Default)]
+struct WrittenSchemas {
+    first: OnceCell<Box<WrittenSchema>>,
+}
+
+struct WrittenSchema {
+    value: Value,
+    next: OnceCell<Box<WrittenSchema>>,
+}
+
+impl WrittenSchemas {
+    fn end(&self) -> WrittenSchemasEnd<'_> {
+        WrittenSchemasEnd { next: &self.first }
+    }
+}
+
+impl Drop for WrittenSchemas {
+    // One at a time: dropping the first would drop the rest through nested calls.
+    fn drop(&mut self) {
+        let mut next = self.first.take();
+        while let Some(mut schema) = next {
+            next = schema.next.take();
+        }
+    }
+}
+
+/// Where the next written schema goes.
+struct WrittenSchemasEnd<'v> {
+    next: &'v OnceCell<Box<WrittenSchema>>,
+}
+
+impl<'v> WrittenSchemasEnd<'v> {
+    fn keep(&mut self, value: Value) -> &'v Value {
+        let kept = self.next.get_or_init(|| {
+            Box::new(WrittenSchema {
+                value,
+                next: OnceCell::new(),
+            })
+        });
+        self.next = &kept.next;
+        &kept.value
+    }
+}
+
+/// What a schema parsed to; `None` keeps the document raw.
+struct Parsed(Option<Schema>);
+
+/// What a pending schema needs next.
+enum Step<'v, 'a> {
+    /// Another schema parsed first; its result comes with the next [`PendingSchema::advance`].
+    Parse(PendingSchema<'v, 'a>),
+    /// Subschemas that started on the call stack wait for the last of these schemas, each for
+    /// the one after it: all go on the stack.
+    ParseBelow(Vec<PendingSchema<'v, 'a>>),
+    /// Nothing: this is its result, `None` keeping the document raw.
+    Done(Option<Schema>),
+}
+
+/// How many levels of subschemas a schema taken off the explicit stack parses on the call stack.
+/// Deeper ones, and those carrying a reference or an `unevaluated*` keyword, go on the explicit
+/// stack, so the call stack stays this shallow whatever the document nests or refers to.
+const CALL_STACK_LEVELS: u8 = 2;
+
+/// What parsing a subschema came to.
+enum Subschema<'v, 'a> {
+    Parsed(Option<Schema>),
+    /// The parent waits; the step puts the subschema on the stack.
+    Waits(Step<'v, 'a>),
+}
+
+/// Who records what a schema parsed to.
+#[derive(Clone, Copy)]
+enum Recorded {
+    /// A subschema is noted under its own node, and a decline is named after it.
+    AsSubschema,
+    /// A root, a definition body or a rewrite is recorded by whoever asked for it.
+    ByCaller,
+}
+
+/// A schema being parsed, with how far its parse has come.
+struct PendingSchema<'v, 'a> {
+    value: &'v Value,
+    is_root: bool,
+    /// Carries the base URI of the resource holding `value`.
+    scope: Scope<'a>,
+    recorded: Recorded,
+    /// Whether the caller asked for the parts of this node.
+    keep: bool,
+    stage: Stage<'v, 'a>,
+}
+
+enum Stage<'v, 'a> {
+    Start,
+    /// The rewrite of an `unevaluated*` node is parsed in its place.
+    Rewrite {
+        rewritten: &'v Value,
+        declined: Option<usize>,
+    },
+    References(References<'a>),
+    /// The assertion keywords beside a reference are parsed as a schema of their own.
+    Siblings {
+        combined: Schema,
+        siblings: &'v Value,
+        declined: Option<usize>,
+    },
+    Keywords(Box<Keywords<'v>>),
+    Finished,
+}
+
+/// The reference keywords of a schema object, resolved one after another.
+struct References<'a> {
+    /// Index into [`REFERENCE_KEYWORDS`].
+    next: usize,
+    /// What the keywords before `next` resolved to.
+    resolved: Vec<Schema>,
+    /// The definition being parsed for the keyword before `next`.
+    awaited: Option<AwaitedDefinition<'a>>,
+}
+
+#[derive(Clone, Copy)]
+enum ReferenceKeyword {
+    Ref,
+    DynamicRef,
+    RecursiveRef,
+}
+
+const REFERENCE_KEYWORDS: [ReferenceKeyword; 3] = [
+    ReferenceKeyword::Ref,
+    ReferenceKeyword::DynamicRef,
+    ReferenceKeyword::RecursiveRef,
+];
+
+struct AwaitedDefinition<'a> {
+    key: Arc<str>,
+    target: &'a Value,
+}
+
+/// What the keywords of a schema object have built so far.
+struct Keywords<'v> {
+    map: &'v Map<String, Value>,
+    /// The keywords still to read.
+    entries: serde_json::map::Iter<'v>,
+    reading: Reading<'v>,
+    type_set: Option<JsonTypeSet>,
+    enum_values: Option<&'v Vec<Value>>,
+    const_value: Option<&'v Value>,
+    items: Option<Schema>,
+    required: Vec<Arc<str>>,
+    properties: PropertyMap,
+    forbid_unmatched_keys: bool,
+    additional_schema: Option<Schema>,
+    patterns: Vec<Arc<str>>,
+    formats: Vec<StringFormat>,
+    content_media_types: Vec<Arc<str>>,
+    content_encodings: Vec<Arc<str>>,
     // The number domain keeps each end as written: on the reals an excluded bound has no successor
-    // to fold it into, unlike the integer path below.
-    let mut real_minimum: Option<BoundNumber> = None;
-    let mut real_maximum: Option<BoundNumber> = None;
+    // to fold it into, unlike the integer path.
+    real_minimum: Option<BoundNumber>,
+    real_maximum: Option<BoundNumber>,
+    parts: Vec<(PartKind, Schema)>,
+    /// Allocated when the first of its keywords is read.
+    rare: Option<Box<RareKeywords<'v>>>,
+}
+
+/// What the keywords few schema objects carry have built so far.
+#[derive(Default)]
+struct RareKeywords<'v> {
+    min_length: Option<BoundCardinality>,
+    max_length: Option<BoundCardinality>,
+    distinctness: Distinctness,
+    min_items: Option<BoundCardinality>,
+    max_items: Option<BoundCardinality>,
+    contains_schema: Option<Schema>,
+    min_contains: Option<BoundCardinality>,
+    max_contains: Option<BoundCardinality>,
+    item_prefix: Option<Vec<Schema>>,
+    additional_items: Option<&'v Value>,
+    /// The parsed `additionalItems` of a tuple.
+    tail: Option<Schema>,
+    property_names: Option<Schema>,
+    pattern_properties: PropertyMap,
+    min_properties: Option<BoundCardinality>,
+    max_properties: Option<BoundCardinality>,
+    multiple_of: Divisors,
     // Draft 4 writes exclusivity as a boolean modifier on `minimum`/`maximum`, which may be read
     // before the bound it modifies, so it is applied once the whole object has been read.
-    let mut draft4_exclusive_minimum = false;
-    let mut draft4_exclusive_maximum = false;
-    let mut if_schema: Option<Schema> = None;
-    let mut then_schema: Option<Schema> = None;
-    let mut else_schema: Option<Schema> = None;
-    let mut parts: Vec<(PartKind, Schema)> = Vec::new();
-    for (key, entry) in map {
-        match (key.as_str(), entry) {
-            ("$schema", Value::String(uri)) => {
-                let declared = Draft::from_schema_uri(uri);
-                // An unknown dialect has unknowable semantics. A nested one naming the dialect
-                // already in force is inert - every bundled `meta/*.json` writes it that way.
-                //
-                // TODO(canonical): not modeled yet - a nested `$schema` that switches dialect.
-                if matches!(declared, Draft::Unknown) || (!is_root && declared != ctx.draft()) {
-                    return Ok(None);
+    draft4_exclusive_minimum: bool,
+    draft4_exclusive_maximum: bool,
+    if_schema: Option<Schema>,
+    then_schema: Option<Schema>,
+    else_schema: Option<Schema>,
+}
+
+/// The keyword whose subschemas are being parsed, with the ones still to go.
+enum Reading<'v> {
+    Nothing,
+    AllOf(std::slice::Iter<'v, Value>),
+    AnyOf {
+        rest: std::slice::Iter<'v, Value>,
+        branches: Vec<Schema>,
+    },
+    OneOf {
+        rest: std::slice::Iter<'v, Value>,
+        branches: Vec<Schema>,
+    },
+    Items,
+    /// A tuple's per-index schemas.
+    Prefix {
+        rest: std::slice::Iter<'v, Value>,
+        prefix: Vec<Schema>,
+    },
+    Contains,
+    Properties {
+        rest: serde_json::map::Iter<'v>,
+        /// The key whose schema is being parsed.
+        key: &'v str,
+    },
+    PatternProperties {
+        rest: serde_json::map::Iter<'v>,
+        /// The pattern whose schema is being parsed.
+        pattern: Arc<str>,
+    },
+    PropertyNames,
+    AdditionalProperties,
+    If,
+    Then,
+    Else,
+    Dependencies {
+        rest: std::vec::IntoIter<(&'v String, &'v Value)>,
+        /// The key whose schema-form dependency is being parsed.
+        key: &'v str,
+    },
+    DependentSchemas {
+        rest: serde_json::map::Iter<'v>,
+        /// The key whose dependency is being parsed.
+        key: &'v str,
+    },
+    /// The body of a `not` directly under a `not`.
+    DoubleNegation,
+    Not,
+    /// The tail of a tuple, read once every keyword is.
+    AdditionalItems,
+}
+
+impl<'v> Keywords<'v> {
+    fn new(map: &'v Map<String, Value>) -> Self {
+        Self {
+            map,
+            entries: map.iter(),
+            reading: Reading::Nothing,
+            type_set: None,
+            enum_values: None,
+            const_value: None,
+            items: None,
+            required: Vec::new(),
+            properties: PropertyMap::default(),
+            forbid_unmatched_keys: false,
+            additional_schema: None,
+            patterns: Vec::new(),
+            formats: Vec::new(),
+            content_media_types: Vec::new(),
+            content_encodings: Vec::new(),
+            real_minimum: None,
+            real_maximum: None,
+            parts: Vec::new(),
+            rare: None,
+        }
+    }
+
+    /// The string keywords as one part.
+    fn fold_string_keywords(&mut self, ctx: &CanonicalizationContext) {
+        let mut lengths = LengthBounds {
+            minimum: None,
+            maximum: None,
+        };
+        if let Some(rare) = &mut self.rare {
+            // `minLength: 0` is the type-default, so drop it: the leaf then compares equal to one without it.
+            lengths.minimum = rare.min_length.take().filter(|bound| !bound.is_zero());
+            lengths.maximum = rare.max_length.take();
+        }
+        if lengths.minimum.is_some()
+            || lengths.maximum.is_some()
+            || !self.patterns.is_empty()
+            || !self.formats.is_empty()
+            || !self.content_media_types.is_empty()
+            || !self.content_encodings.is_empty()
+        {
+            let mut patterns = std::mem::take(&mut self.patterns);
+            let mut formats = std::mem::take(&mut self.formats);
+            let mut content_media_types = std::mem::take(&mut self.content_media_types);
+            let mut content_encodings = std::mem::take(&mut self.content_encodings);
+            patterns.sort();
+            patterns.dedup();
+            formats.sort();
+            formats.dedup();
+            content_media_types.sort();
+            content_media_types.dedup();
+            content_encodings.sort();
+            content_encodings.dedup();
+            let leaf = StringLeaf {
+                lengths,
+                patterns,
+                excluded_patterns: Vec::new(),
+                formats,
+                excluded_formats: Vec::new(),
+                content_media_types,
+                content_encodings,
+                excluded: Vec::new(),
+            };
+            self.parts
+                .push((PartKind::String, string_facet_schema(leaf, ctx)));
+        }
+    }
+
+    /// The `additionalItems` schema, where a tuple makes it live.
+    fn tuple_tail(&self, draft: Draft) -> Option<&'v Value> {
+        let rare = self.rare.as_deref()?;
+        if rare.item_prefix.is_some()
+            && matches!(
+                draft,
+                Draft::Draft4 | Draft::Draft6 | Draft::Draft7 | Draft::Draft201909
+            )
+        {
+            rare.additional_items
+        } else {
+            None
+        }
+    }
+
+    /// Read on until a subschema is to parse or a keyword keeps the document raw, both `Some`;
+    /// `None` once every keyword is read. `parsed` is the result of the subschema the previous
+    /// step asked for.
+    fn read<'a: 'v>(
+        &mut self,
+        parsed: Option<Parsed>,
+        is_root: bool,
+        scope: &Scope<'a>,
+        ctx: &CanonicalizationContext,
+        state: &mut ParseState<'a, '_>,
+        written: &mut WrittenSchemasEnd<'v>,
+        call_stack_levels: u8,
+    ) -> Result<Option<Step<'v, 'a>>, CanonicalizationError> {
+        let recording = state.recording == Recording::Record;
+        let keywords = self;
+        let map = keywords.map;
+        // Every keyword passes a declined subschema on.
+        let mut parsed = match parsed {
+            Some(Parsed(None)) => return Ok(Some(Step::Done(None))),
+            Some(Parsed(Some(schema))) => Some(schema),
+            None => None,
+        };
+        if matches!(keywords.reading, Reading::AdditionalItems) {
+            keywords.rare.get_or_insert_default().tail = Some(awaited(&mut parsed));
+            return Ok(None);
+        }
+        // The subschema the keyword being read parses next.
+        let mut upcoming: Option<&'v Value> = None;
+        'keywords: loop {
+            if let Some(value) = upcoming.take() {
+                match subschema(value, scope, ctx, state, written, call_stack_levels)? {
+                    Subschema::Parsed(Some(schema)) => parsed = Some(schema),
+                    Subschema::Parsed(None) => return Ok(Some(Step::Done(None))),
+                    Subschema::Waits(step) => return Ok(Some(step)),
                 }
             }
-            // A dynamic anchor names a resource for a later `$dynamicRef`; it accepts every value.
-            // Matched against its declared value shape, so a mistyped one still keeps the doc raw.
-            // A string `$recursiveRef` only reaches this loop under a draft whose validator never
-            // compiles it (2019-09 consumes it as a reference above), so it asserts nothing.
-            ("$id" | "id" | "$anchor" | "$dynamicAnchor" | "$recursiveRef", Value::String(_))
-            | ("$recursiveAnchor", Value::Bool(_))
-            | ("$defs" | "definitions", Value::Object(_)) => {}
-            ("allOf", Value::Array(branches)) => {
-                for branch in branches {
-                    state.keep_next_parts = recording;
-                    match parse_schema(branch, ctx, false, resolver, state)? {
-                        Some(schema) => parts.push((PartKind::Branch, schema)),
-                        None => return Ok(None),
+            match &mut keywords.reading {
+                Reading::Nothing => {}
+                Reading::AllOf(rest) => {
+                    if let Some(schema) = parsed.take() {
+                        keywords.parts.push((PartKind::Branch, schema));
+                    }
+                    if let Some(branch) = rest.next() {
+                        state.keep_next_parts = recording;
+                        upcoming = Some(branch);
+                        continue 'keywords;
                     }
                 }
-            }
-            ("anyOf", Value::Array(items)) => {
-                let mut branches = Vec::new();
-                for branch in items {
-                    match parse_schema(branch, ctx, false, resolver, state)? {
-                        Some(schema) => branches.push(schema),
-                        None => return Ok(None),
+                Reading::AnyOf { rest, branches } => {
+                    branches.extend(parsed.take());
+                    if let Some(branch) = rest.next() {
+                        upcoming = Some(branch);
+                        continue 'keywords;
+                    }
+                    let branches = std::mem::take(branches);
+                    keywords
+                        .parts
+                        .push((PartKind::AnyOf, algebra::union(branches, ctx)));
+                }
+                Reading::OneOf { rest, branches } => {
+                    branches.extend(parsed.take());
+                    if let Some(branch) = rest.next() {
+                        upcoming = Some(branch);
+                        continue 'keywords;
+                    }
+                    match algebra::one_of(
+                        std::mem::take(branches),
+                        &state.definitions,
+                        &state.assumptions.finished,
+                        &mut state.facts.pending_choices,
+                        ctx,
+                    ) {
+                        Some(schema) => keywords.parts.push((PartKind::OneOf, schema)),
+                        None => return Ok(Some(Step::Done(None))),
                     }
                 }
-                parts.push((PartKind::AnyOf, algebra::union(branches, ctx)));
-            }
-            ("oneOf", Value::Array(items)) => {
-                let mut branches = Vec::new();
-                for branch in items {
-                    match parse_schema(branch, ctx, false, resolver, state)? {
-                        Some(schema) => branches.push(schema),
-                        None => return Ok(None),
+                Reading::Items => keywords.items = Some(awaited(&mut parsed)),
+                Reading::Prefix { rest, prefix } => {
+                    prefix.extend(parsed.take());
+                    if let Some(schema) = rest.next() {
+                        upcoming = Some(schema);
+                        continue 'keywords;
+                    }
+                    keywords.rare.get_or_insert_default().item_prefix =
+                        Some(std::mem::take(prefix));
+                }
+                Reading::Contains => {
+                    keywords.rare.get_or_insert_default().contains_schema =
+                        Some(awaited(&mut parsed));
+                }
+                Reading::Properties { rest, key } => {
+                    if let Some(schema) = parsed.take() {
+                        keywords.properties.insert(Arc::from(*key), schema);
+                    }
+                    if let Some((next, value)) = rest.next() {
+                        *key = next;
+                        upcoming = Some(value);
+                        continue 'keywords;
                     }
                 }
-                match algebra::one_of(
-                    branches,
-                    &state.definitions,
-                    &state.assumptions.finished,
-                    &mut state.facts.pending_choices,
-                    ctx,
-                ) {
-                    Some(schema) => parts.push((PartKind::OneOf, schema)),
-                    None => return Ok(None),
-                }
-            }
-            ("type", value) => match parse_type_set(value) {
-                Some(set) => type_set = Some(set),
-                None => return Ok(None),
-            },
-            // A `const`/`enum` number too large to expand into a plain decimal has no
-            // exact runtime comparison, so such a document stays raw. Only `arbitrary-precision`
-            // reaches this: the cap is a million digits, past every other build's numeric range.
-            ("enum", Value::Array(values)) if ctx.draft().is_known_keyword("enum") => {
-                if !values.iter().all(nested_numbers_are_plain_decimals) {
-                    return Ok(None);
-                }
-                enum_values = Some(values);
-            }
-            ("const", value) if ctx.draft().is_known_keyword("const") => {
-                if !nested_numbers_are_plain_decimals(value) {
-                    return Ok(None);
-                }
-                const_value = Some(value);
-            }
-            // In the default build a length bound past `u64` has no modeled form; keep the document raw.
-            ("minLength", Value::Number(number)) if ctx.draft().is_known_keyword("minLength") => {
-                match BoundCardinality::from_number(number) {
-                    Some(bound) => min_length = Some(bound),
-                    None => return Ok(None),
-                }
-            }
-            ("maxLength", Value::Number(number)) if ctx.draft().is_known_keyword("maxLength") => {
-                match BoundCardinality::from_number(number) {
-                    Some(bound) => max_length = Some(bound),
-                    None => return Ok(None),
-                }
-            }
-            ("uniqueItems", Value::Bool(flag)) if ctx.draft().is_known_keyword("uniqueItems") => {
-                distinctness = if *flag {
-                    Distinctness::AllDistinct
-                } else {
-                    Distinctness::Unconstrained
-                };
-            }
-            ("minItems", Value::Number(number)) if ctx.draft().is_known_keyword("minItems") => {
-                match BoundCardinality::from_number(number) {
-                    Some(bound) => min_items = Some(bound),
-                    None => return Ok(None),
-                }
-            }
-            ("maxItems", Value::Number(number)) if ctx.draft().is_known_keyword("maxItems") => {
-                match BoundCardinality::from_number(number) {
-                    Some(bound) => max_items = Some(bound),
-                    None => return Ok(None),
-                }
-            }
-            // The uniform schema form constrains every element.
-            ("items", value @ (Value::Object(_) | Value::Bool(_)))
-                if ctx.draft().is_known_keyword("items") =>
-            {
-                match parse_schema(value, ctx, false, resolver, state)? {
-                    Some(schema) => items = Some(schema),
-                    None => return Ok(None),
-                }
-            }
-            // The 2020-12 tuple: each element carries the schema at its index.
-            ("prefixItems", Value::Array(schemas))
-                if ctx.draft().is_known_keyword("prefixItems") =>
-            {
-                match parse_prefix(schemas, ctx, resolver, state)? {
-                    Some(prefix) => item_prefix = Some(prefix),
-                    None => return Ok(None),
-                }
-            }
-            // Array-form `items` is the tuple in 2019-09 and earlier; 2020-12 names it `prefixItems`.
-            ("items", Value::Array(schemas))
-                if matches!(
-                    ctx.draft(),
-                    Draft::Draft4 | Draft::Draft6 | Draft::Draft7 | Draft::Draft201909
-                ) =>
-            {
-                match parse_prefix(schemas, ctx, resolver, state)? {
-                    Some(prefix) => item_prefix = Some(prefix),
-                    None => return Ok(None),
-                }
-            }
-            // `additionalItems` constrains the elements beyond an array-form `items` tuple, and is
-            // inert when `items` is a schema or absent. Its value is held raw and parsed only once
-            // a tuple makes it live. 2020-12 names the tuple `prefixItems`, which this keyword
-            // never tails, and an array-form `items` there keeps the document raw.
-            ("additionalItems", value @ (Value::Object(_) | Value::Bool(_))) => {
-                additional_items = Some(value);
-            }
-            ("contains", value @ (Value::Object(_) | Value::Bool(_)))
-                if ctx.draft().is_known_keyword("contains") =>
-            {
-                match parse_schema(value, ctx, false, resolver, state)? {
-                    Some(schema) => contains_schema = Some(schema),
-                    None => return Ok(None),
-                }
-            }
-            ("minContains", Value::Number(number))
-                if ctx.draft().is_known_keyword("minContains") =>
-            {
-                match BoundCardinality::from_number(number) {
-                    Some(bound) => min_contains = Some(bound),
-                    None => return Ok(None),
-                }
-            }
-            ("maxContains", Value::Number(number))
-                if ctx.draft().is_known_keyword("maxContains") =>
-            {
-                match BoundCardinality::from_number(number) {
-                    Some(bound) => max_contains = Some(bound),
-                    None => return Ok(None),
-                }
-            }
-            ("required", Value::Array(names))
-                if ctx.draft().is_known_keyword("required")
-                    && names.iter().all(Value::is_string) =>
-            {
-                required.extend(names.iter().filter_map(Value::as_str).map(Arc::from));
-            }
-            ("properties", Value::Object(entries))
-                if ctx.draft().is_known_keyword("properties") =>
-            {
-                for (key, value) in entries {
-                    match parse_schema(value, ctx, false, resolver, state)? {
-                        Some(schema) => {
-                            properties.insert(Arc::from(key.as_str()), schema);
+                Reading::PatternProperties { rest, pattern } => {
+                    if let Some(schema) = parsed.take() {
+                        keywords
+                            .rare
+                            .get_or_insert_default()
+                            .pattern_properties
+                            .insert(Arc::clone(pattern), schema);
+                    }
+                    if let Some((next, value)) = rest.next() {
+                        *pattern = Arc::from(next.as_str());
+                        if ctx.compile_regex(pattern).is_none() {
+                            return Err(CanonicalizationError::InvalidPattern {
+                                pattern: pattern.to_string(),
+                            });
                         }
-                        None => return Ok(None),
+                        upcoming = Some(value);
+                        continue 'keywords;
                     }
                 }
+                Reading::PropertyNames => {
+                    keywords.rare.get_or_insert_default().property_names =
+                        Some(awaited(&mut parsed));
+                }
+                // A schema accepting everything says nothing about a key, so `true`/`{}` leaves no
+                // trace; one accepting nothing forbids the unmatched keys, which the key constraint
+                // carries; anything in between exempts the named keys and constrains the rest.
+                Reading::AdditionalProperties => {
+                    let schema = awaited(&mut parsed);
+                    match schema.kind() {
+                        SchemaKind::True => {}
+                        SchemaKind::False => keywords.forbid_unmatched_keys = true,
+                        SchemaKind::MultiType(_)
+                        | SchemaKind::TypedGroup { .. }
+                        | SchemaKind::String(_)
+                        | SchemaKind::Integer(_)
+                        | SchemaKind::Number(_)
+                        | SchemaKind::Array(_)
+                        | SchemaKind::Object(_)
+                        | SchemaKind::Const(_)
+                        | SchemaKind::Enum(_)
+                        | SchemaKind::Not(_)
+                        | SchemaKind::AllOf(_)
+                        | SchemaKind::AnyOf(_)
+                        | SchemaKind::OneOf(_)
+                        | SchemaKind::Reference(_)
+                        | SchemaKind::Raw(_) => keywords.additional_schema = Some(schema),
+                    }
+                }
+                Reading::If => {
+                    keywords.rare.get_or_insert_default().if_schema = Some(awaited(&mut parsed));
+                }
+                Reading::Then => {
+                    keywords.rare.get_or_insert_default().then_schema = Some(awaited(&mut parsed));
+                }
+                Reading::Else => {
+                    keywords.rare.get_or_insert_default().else_schema = Some(awaited(&mut parsed));
+                }
+                Reading::Dependencies { rest, key } => {
+                    if let Some(schema) = parsed.take() {
+                        keywords
+                            .parts
+                            .push((PartKind::Dependencies, schema_dependency(key, schema, ctx)));
+                    }
+                    for (next, entry) in rest.by_ref() {
+                        match entry {
+                            Value::Array(names) if names.iter().all(Value::is_string) => {
+                                keywords.parts.push((
+                                    PartKind::Dependencies,
+                                    required_dependency(next, names, ctx),
+                                ));
+                            }
+                            value @ (Value::Object(_) | Value::Bool(_)) => {
+                                *key = next;
+                                upcoming = Some(value);
+                                continue 'keywords;
+                            }
+                            Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+                                return Ok(Some(Step::Done(None)))
+                            }
+                        }
+                    }
+                }
+                Reading::DependentSchemas { rest, key } => {
+                    if let Some(schema) = parsed.take() {
+                        keywords.parts.push((
+                            PartKind::DependentSchemas,
+                            schema_dependency(key, schema, ctx),
+                        ));
+                    }
+                    if let Some((next, entry)) = rest.next() {
+                        match entry {
+                            value @ (Value::Object(_) | Value::Bool(_)) => {
+                                *key = next;
+                                upcoming = Some(value);
+                                continue 'keywords;
+                            }
+                            Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+                                return Ok(Some(Step::Done(None)))
+                            }
+                        }
+                    }
+                }
+                Reading::DoubleNegation => {
+                    keywords.parts.push((PartKind::Not, awaited(&mut parsed)));
+                }
+                // The negation of the `not` body, when the IR can express it; an inexpressible
+                // negation keeps the whole document raw.
+                Reading::Not => {
+                    let child = awaited(&mut parsed);
+                    match negate::negate_in_place(&child, &state.definitions, ctx) {
+                        Some(negation) => keywords.parts.push((PartKind::Not, negation)),
+                        None => return Ok(Some(Step::Done(None))),
+                    }
+                }
+                Reading::AdditionalItems => {
+                    unreachable!("the tuple tail is read after every keyword")
+                }
             }
-            ("patternProperties", Value::Object(entries))
-                if ctx.draft().is_known_keyword("patternProperties") =>
-            {
-                for (pattern, value) in entries {
-                    let pattern: Arc<str> = Arc::from(pattern.as_str());
+            keywords.reading = Reading::Nothing;
+            let Some((key, entry)) = keywords.entries.next() else {
+                break;
+            };
+            match (key.as_str(), entry) {
+                ("$schema", Value::String(uri)) => {
+                    let declared = Draft::from_schema_uri(uri);
+                    // An unknown dialect has unknowable semantics.
+                    if matches!(declared, Draft::Unknown) || (!is_root && declared != scope.draft())
+                    {
+                        return Ok(Some(Step::Done(None)));
+                    }
+                    state.facts.reads_another_draft |= scope.reads_another_draft();
+                    state.facts.reads_draft4_under_a_later_draft |=
+                        scope.is_draft4_under_a_later_document();
+                }
+                // A dynamic anchor names a resource for a later `$dynamicRef`; it accepts every value.
+                // Matched against its declared value shape, so a mistyped one still keeps the doc raw.
+                // A string `$recursiveRef` only reaches this loop under a draft whose validator never
+                // compiles it (2019-09 consumes it as a reference above), so it asserts nothing.
+                (
+                    "$id" | "id" | "$anchor" | "$dynamicAnchor" | "$recursiveRef",
+                    Value::String(_),
+                )
+                | ("$recursiveAnchor", Value::Bool(_))
+                | ("$defs" | "definitions", Value::Object(_)) => {}
+                ("allOf", Value::Array(branches)) => {
+                    keywords.reading = Reading::AllOf(branches.iter());
+                }
+                ("anyOf", Value::Array(items)) => {
+                    keywords.reading = Reading::AnyOf {
+                        rest: items.iter(),
+                        branches: Vec::new(),
+                    };
+                }
+                ("oneOf", Value::Array(items)) => {
+                    keywords.reading = Reading::OneOf {
+                        rest: items.iter(),
+                        branches: Vec::new(),
+                    };
+                }
+                ("type", value) => match parse_type_set(value) {
+                    Some(set) => keywords.type_set = Some(set),
+                    None => return Ok(Some(Step::Done(None))),
+                },
+                // A `const`/`enum` number too large to expand into a plain decimal has no
+                // exact runtime comparison, so such a document stays raw. Only `arbitrary-precision`
+                // reaches this: the cap is a million digits, past every other build's numeric range.
+                ("enum", Value::Array(values)) if scope.draft().is_known_keyword("enum") => {
+                    if !values.iter().all(nested_numbers_are_plain_decimals) {
+                        return Ok(Some(Step::Done(None)));
+                    }
+                    keywords.enum_values = Some(values);
+                }
+                ("const", value) if scope.draft().is_known_keyword("const") => {
+                    if !nested_numbers_are_plain_decimals(value) {
+                        return Ok(Some(Step::Done(None)));
+                    }
+                    keywords.const_value = Some(value);
+                }
+                // In the default build a length bound past `u64` has no modeled form; keep the document raw.
+                ("minLength", Value::Number(number))
+                    if scope.draft().is_known_keyword("minLength") =>
+                {
+                    match BoundCardinality::from_number(number) {
+                        Some(bound) => {
+                            keywords.rare.get_or_insert_default().min_length = Some(bound);
+                        }
+                        None => return Ok(Some(Step::Done(None))),
+                    }
+                }
+                ("maxLength", Value::Number(number))
+                    if scope.draft().is_known_keyword("maxLength") =>
+                {
+                    match BoundCardinality::from_number(number) {
+                        Some(bound) => {
+                            keywords.rare.get_or_insert_default().max_length = Some(bound);
+                        }
+                        None => return Ok(Some(Step::Done(None))),
+                    }
+                }
+                ("uniqueItems", Value::Bool(flag))
+                    if scope.draft().is_known_keyword("uniqueItems") =>
+                {
+                    keywords.rare.get_or_insert_default().distinctness = if *flag {
+                        Distinctness::AllDistinct
+                    } else {
+                        Distinctness::Unconstrained
+                    };
+                }
+                ("minItems", Value::Number(number))
+                    if scope.draft().is_known_keyword("minItems") =>
+                {
+                    match BoundCardinality::from_number(number) {
+                        Some(bound) => {
+                            keywords.rare.get_or_insert_default().min_items = Some(bound);
+                        }
+                        None => return Ok(Some(Step::Done(None))),
+                    }
+                }
+                ("maxItems", Value::Number(number))
+                    if scope.draft().is_known_keyword("maxItems") =>
+                {
+                    match BoundCardinality::from_number(number) {
+                        Some(bound) => {
+                            keywords.rare.get_or_insert_default().max_items = Some(bound);
+                        }
+                        None => return Ok(Some(Step::Done(None))),
+                    }
+                }
+                // The uniform schema form constrains every element.
+                ("items", value @ (Value::Object(_) | Value::Bool(_)))
+                    if scope.draft().is_known_keyword("items") =>
+                {
+                    keywords.reading = Reading::Items;
+                    upcoming = Some(value);
+                }
+                // The 2020-12 tuple: each element carries the schema at its index.
+                ("prefixItems", Value::Array(schemas))
+                    if scope.draft().is_known_keyword("prefixItems") =>
+                {
+                    keywords.reading = Reading::Prefix {
+                        rest: schemas.iter(),
+                        prefix: Vec::with_capacity(schemas.len()),
+                    };
+                }
+                // Array-form `items` is the tuple in 2019-09 and earlier; 2020-12 names it `prefixItems`.
+                ("items", Value::Array(schemas))
+                    if matches!(
+                        scope.draft(),
+                        Draft::Draft4 | Draft::Draft6 | Draft::Draft7 | Draft::Draft201909
+                    ) =>
+                {
+                    keywords.reading = Reading::Prefix {
+                        rest: schemas.iter(),
+                        prefix: Vec::with_capacity(schemas.len()),
+                    };
+                }
+                // `additionalItems` constrains the elements beyond an array-form `items` tuple, and is
+                // inert when `items` is a schema or absent. Its value is held raw and parsed only once
+                // a tuple makes it live. 2020-12 names the tuple `prefixItems`, which this keyword
+                // never tails, and an array-form `items` there keeps the document raw.
+                ("additionalItems", value @ (Value::Object(_) | Value::Bool(_))) => {
+                    keywords.rare.get_or_insert_default().additional_items = Some(value);
+                }
+                ("contains", value @ (Value::Object(_) | Value::Bool(_)))
+                    if scope.draft().is_known_keyword("contains") =>
+                {
+                    keywords.reading = Reading::Contains;
+                    upcoming = Some(value);
+                }
+                ("minContains", Value::Number(number))
+                    if scope.draft().is_known_keyword("minContains") =>
+                {
+                    match BoundCardinality::from_number(number) {
+                        Some(bound) => {
+                            keywords.rare.get_or_insert_default().min_contains = Some(bound);
+                        }
+                        None => return Ok(Some(Step::Done(None))),
+                    }
+                }
+                ("maxContains", Value::Number(number))
+                    if scope.draft().is_known_keyword("maxContains") =>
+                {
+                    match BoundCardinality::from_number(number) {
+                        Some(bound) => {
+                            keywords.rare.get_or_insert_default().max_contains = Some(bound);
+                        }
+                        None => return Ok(Some(Step::Done(None))),
+                    }
+                }
+                ("required", Value::Array(names))
+                    if scope.draft().is_known_keyword("required")
+                        && names.iter().all(Value::is_string) =>
+                {
+                    keywords
+                        .required
+                        .extend(names.iter().filter_map(Value::as_str).map(Arc::from));
+                }
+                ("properties", Value::Object(entries))
+                    if scope.draft().is_known_keyword("properties") =>
+                {
+                    keywords.reading = Reading::Properties {
+                        rest: entries.iter(),
+                        key: "",
+                    };
+                }
+                ("patternProperties", Value::Object(entries))
+                    if scope.draft().is_known_keyword("patternProperties") =>
+                {
+                    keywords.reading = Reading::PatternProperties {
+                        rest: entries.iter(),
+                        pattern: Arc::from(""),
+                    };
+                }
+                ("propertyNames", value) if scope.draft().is_known_keyword("propertyNames") => {
+                    keywords.reading = Reading::PropertyNames;
+                    upcoming = Some(value);
+                }
+                ("additionalProperties", value @ (Value::Object(_) | Value::Bool(_)))
+                    if scope.draft().is_known_keyword("additionalProperties") =>
+                {
+                    keywords.reading = Reading::AdditionalProperties;
+                    upcoming = Some(value);
+                }
+                ("minProperties", Value::Number(number))
+                    if scope.draft().is_known_keyword("minProperties") =>
+                {
+                    match BoundCardinality::from_number(number) {
+                        Some(bound) => {
+                            keywords.rare.get_or_insert_default().min_properties = Some(bound);
+                        }
+                        None => return Ok(Some(Step::Done(None))),
+                    }
+                }
+                ("maxProperties", Value::Number(number))
+                    if scope.draft().is_known_keyword("maxProperties") =>
+                {
+                    match BoundCardinality::from_number(number) {
+                        Some(bound) => {
+                            keywords.rare.get_or_insert_default().max_properties = Some(bound);
+                        }
+                        None => return Ok(Some(Step::Done(None))),
+                    }
+                }
+                ("pattern", Value::String(text)) if scope.draft().is_known_keyword("pattern") => {
+                    let pattern: Arc<str> = Arc::from(text.as_str());
                     if ctx.compile_regex(&pattern).is_none() {
                         return Err(CanonicalizationError::InvalidPattern {
                             pattern: pattern.to_string(),
                         });
                     }
-                    match parse_schema(value, ctx, false, resolver, state)? {
-                        Some(schema) => {
-                            pattern_properties.insert(pattern, schema);
+                    // `pattern` matches anywhere in the string, so an empty one matches every string.
+                    if !pattern.is_empty() {
+                        keywords.patterns.push(pattern);
+                    }
+                }
+                // An annotation-only `format` constrains nothing, so it leaves no trace in the IR.
+                ("format", Value::String(name)) if scope.draft().is_known_keyword("format") => {
+                    if scope.dialect.asserts_formats {
+                        // Where the document's draft asserts formats too, the keyword is written as
+                        // it is and has to name the same check there. Where it does not, the
+                        // string is written as a resource of a draft that asserts them by itself.
+                        let writable = if scope.document.asserts_formats {
+                            is_one_format(name, scope.draft(), scope.document.draft)
+                        } else {
+                            matches!(scope.draft(), Draft::Draft4 | Draft::Draft6 | Draft::Draft7)
+                        };
+                        if scope.reads_another_draft() && !writable {
+                            return Ok(Some(Step::Done(None)));
                         }
-                        None => return Ok(None),
+                        keywords
+                            .formats
+                            .push(StringFormat::from_name(scope.draft(), name));
                     }
                 }
-            }
-            ("propertyNames", value) if ctx.draft().is_known_keyword("propertyNames") => {
-                match parse_schema(value, ctx, false, resolver, state)? {
-                    Some(schema) => property_names = Some(schema),
-                    None => return Ok(None),
+                // `contentEncoding`/`contentMediaType`/`contentSchema` are annotations from 2019-09 on -
+                // no draft asserts them there, so they leave no trace in the IR.
+                ("contentEncoding" | "contentMediaType" | "contentSchema", _)
+                    if matches!(
+                        scope.draft(),
+                        Draft::Draft201909 | Draft::Draft202012 | Draft::Unknown
+                    ) => {}
+                // Together the two decode-then-check the encoded string, which the leaf's independent
+                // facets cannot express - each alone checks the string it sits beside directly, so the
+                // guard only fires when both keywords share this schema object.
+                // Written under another draft, both would be annotations.
+                ("contentMediaType" | "contentEncoding", Value::String(_))
+                    if scope.draft() == Draft::Draft7 && scope.reads_another_draft() =>
+                {
+                    return Ok(Some(Step::Done(None)));
                 }
-            }
-            // A schema accepting everything says nothing about a key, so `true`/`{}` leaves no
-            // trace; one accepting nothing forbids the unmatched keys, which the key constraint
-            // carries; anything in between exempts the named keys and constrains the rest.
-            ("additionalProperties", value @ (Value::Object(_) | Value::Bool(_)))
-                if ctx.draft().is_known_keyword("additionalProperties") =>
-            {
-                match parse_schema(value, ctx, false, resolver, state)? {
-                    Some(schema) if matches!(schema.kind(), SchemaKind::True) => {}
-                    Some(schema) if matches!(schema.kind(), SchemaKind::False) => {
-                        forbid_unmatched_keys = true;
+                ("contentMediaType", Value::String(name))
+                    if scope.draft() == Draft::Draft7 && !map.contains_key("contentEncoding") =>
+                {
+                    keywords.content_media_types.push(Arc::from(name.as_str()));
+                }
+                ("contentEncoding", Value::String(name))
+                    if scope.draft() == Draft::Draft7 && !map.contains_key("contentMediaType") =>
+                {
+                    keywords.content_encodings.push(Arc::from(name.as_str()));
+                }
+                // A divisor with no `f64` form, which the validator drops, keeps the document raw.
+                ("multipleOf", Value::Number(number))
+                    if scope.draft().is_known_keyword("multipleOf") =>
+                {
+                    match BoundRational::new(number) {
+                        Some(step) => {
+                            keywords.rare.get_or_insert_default().multiple_of = Divisors::one(step);
+                        }
+                        None => return Ok(Some(Step::Done(None))),
                     }
-                    Some(schema) => additional_schema = Some(schema),
-                    None => return Ok(None),
                 }
+                ("minimum", Value::Number(number)) if scope.draft().is_known_keyword("minimum") => {
+                    keywords.real_minimum =
+                        tighter_real(keywords.real_minimum.take(), number, true, Side::Lower);
+                }
+                ("maximum", Value::Number(number)) if scope.draft().is_known_keyword("maximum") => {
+                    keywords.real_maximum =
+                        tighter_real(keywords.real_maximum.take(), number, true, Side::Upper);
+                }
+                // Draft 6+ writes an exclusive bound as its own numeric keyword.
+                ("exclusiveMinimum", Value::Number(number))
+                    if !matches!(scope.draft(), Draft::Draft4)
+                        && scope.draft().is_known_keyword("exclusiveMinimum") =>
+                {
+                    keywords.real_minimum =
+                        tighter_real(keywords.real_minimum.take(), number, false, Side::Lower);
+                }
+                ("exclusiveMaximum", Value::Number(number))
+                    if !matches!(scope.draft(), Draft::Draft4)
+                        && scope.draft().is_known_keyword("exclusiveMaximum") =>
+                {
+                    keywords.real_maximum =
+                        tighter_real(keywords.real_maximum.take(), number, false, Side::Upper);
+                }
+                ("exclusiveMinimum", Value::Bool(flag))
+                    if matches!(scope.draft(), Draft::Draft4) =>
+                {
+                    keywords
+                        .rare
+                        .get_or_insert_default()
+                        .draft4_exclusive_minimum = *flag;
+                }
+                ("exclusiveMaximum", Value::Bool(flag))
+                    if matches!(scope.draft(), Draft::Draft4) =>
+                {
+                    keywords
+                        .rare
+                        .get_or_insert_default()
+                        .draft4_exclusive_maximum = *flag;
+                }
+                ("if", value) if scope.draft().is_known_keyword("if") => {
+                    keywords.reading = Reading::If;
+                    upcoming = Some(value);
+                }
+                ("then", value) if scope.draft().is_known_keyword("then") => {
+                    keywords.reading = Reading::Then;
+                    upcoming = Some(value);
+                }
+                ("else", value) if scope.draft().is_known_keyword("else") => {
+                    keywords.reading = Reading::Else;
+                    upcoming = Some(value);
+                }
+                // Property dependencies: each key, when held by an object, demands its consequent -
+                // more required keys in the array form, a whole-value schema in the schema form. Every
+                // draft validates `dependencies`, 2019-09 onward also under its split keywords.
+                ("dependencies", Value::Object(entries)) => {
+                    keywords.reading = Reading::Dependencies {
+                        rest: linked_order(entries).into_iter(),
+                        key: "",
+                    };
+                }
+                ("dependentRequired", Value::Object(entries))
+                    if scope.draft().is_known_keyword("dependentRequired") =>
+                {
+                    for (key, entry) in linked_order(entries) {
+                        match entry {
+                            Value::Array(names) if names.iter().all(Value::is_string) => {
+                                keywords.parts.push((
+                                    PartKind::DependentRequired,
+                                    required_dependency(key, names, ctx),
+                                ));
+                            }
+                            Value::Null
+                            | Value::Bool(_)
+                            | Value::Number(_)
+                            | Value::String(_)
+                            | Value::Array(_)
+                            | Value::Object(_) => return Ok(Some(Step::Done(None))),
+                        }
+                    }
+                }
+                ("dependentSchemas", Value::Object(entries))
+                    if scope.draft().is_known_keyword("dependentSchemas") =>
+                {
+                    keywords.reading = Reading::DependentSchemas {
+                        rest: entries.iter(),
+                        key: "",
+                    };
+                }
+                // Cancel a syntactic double negation before parsing its body, so the body is never
+                // negated twice through the combinators.
+                ("not", Value::Object(inner))
+                    if scope.draft().is_known_keyword("not")
+                        && inner.len() == 1
+                        && inner.contains_key("not") =>
+                {
+                    let body = inner
+                        .get("not")
+                        .expect("the double-negation guard found its body");
+                    keywords.reading = Reading::DoubleNegation;
+                    upcoming = Some(body);
+                }
+                ("not", value) if scope.draft().is_known_keyword("not") => {
+                    keywords.reading = Reading::Not;
+                    upcoming = Some(value);
+                }
+                // TODO(canonical): not modeled yet - every other known keyword keeps the document raw.
+                (other, _) if scope.draft().is_known_keyword(other) => {
+                    return Ok(Some(Step::Done(None)))
+                }
+                _ => {}
             }
-            ("minProperties", Value::Number(number))
-                if ctx.draft().is_known_keyword("minProperties") =>
-            {
-                match BoundCardinality::from_number(number) {
-                    Some(bound) => min_properties = Some(bound),
-                    None => return Ok(None),
+        }
+
+        // Folded before the tuple tail is parsed, the order the keywords combine in.
+        keywords.fold_string_keywords(ctx);
+        if let Some(tail) = keywords.tuple_tail(scope.draft()) {
+            keywords.reading = Reading::AdditionalItems;
+            match subschema(tail, scope, ctx, state, written, call_stack_levels)? {
+                Subschema::Parsed(Some(schema)) => {
+                    keywords.rare.get_or_insert_default().tail = Some(schema);
                 }
+                Subschema::Parsed(None) => return Ok(Some(Step::Done(None))),
+                Subschema::Waits(step) => return Ok(Some(step)),
             }
-            ("maxProperties", Value::Number(number))
-                if ctx.draft().is_known_keyword("maxProperties") =>
-            {
-                match BoundCardinality::from_number(number) {
-                    Some(bound) => max_properties = Some(bound),
-                    None => return Ok(None),
-                }
-            }
-            ("pattern", Value::String(text)) if ctx.draft().is_known_keyword("pattern") => {
-                let pattern: Arc<str> = Arc::from(text.as_str());
-                if ctx.compile_regex(&pattern).is_none() {
-                    return Err(CanonicalizationError::InvalidPattern {
-                        pattern: pattern.to_string(),
-                    });
-                }
-                // `pattern` matches anywhere in the string, so an empty one matches every string.
-                if !pattern.is_empty() {
-                    patterns.push(pattern);
-                }
-            }
-            // An annotation-only `format` constrains nothing, so it leaves no trace in the IR.
-            ("format", Value::String(name)) if ctx.draft().is_known_keyword("format") => {
-                if ctx.validate_formats() {
-                    formats.push(StringFormat::from_name(ctx.draft(), name));
-                }
-            }
-            // `contentEncoding`/`contentMediaType`/`contentSchema` are annotations from 2019-09 on -
-            // no draft asserts them there, so they leave no trace in the IR.
-            ("contentEncoding" | "contentMediaType" | "contentSchema", _)
+        }
+        Ok(None)
+    }
+
+    /// Fold every keyword into the schema the object `value` stands for; `None` keeps the
+    /// document raw.
+    fn fold(
+        self,
+        value: &Value,
+        keep: bool,
+        scope: &Scope<'_>,
+        ctx: &CanonicalizationContext,
+        state: &mut ParseState<'_, '_>,
+    ) -> Option<Schema> {
+        let recording = state.recording == Recording::Record;
+        let Keywords {
+            map,
+            entries: _,
+            reading: _,
+            type_set,
+            enum_values,
+            const_value,
+            items,
+            mut required,
+            mut properties,
+            forbid_unmatched_keys,
+            mut additional_schema,
+            patterns: _,
+            formats: _,
+            content_media_types: _,
+            content_encodings: _,
+            mut real_minimum,
+            mut real_maximum,
+            mut parts,
+            rare,
+        } = self;
+        let RareKeywords {
+            min_length: _,
+            max_length: _,
+            distinctness,
+            mut min_items,
+            max_items,
+            contains_schema,
+            min_contains,
+            max_contains,
+            item_prefix,
+            additional_items: _,
+            tail: additional_items,
+            mut property_names,
+            mut pattern_properties,
+            mut min_properties,
+            max_properties,
+            multiple_of,
+            draft4_exclusive_minimum,
+            draft4_exclusive_maximum,
+            if_schema,
+            then_schema,
+            else_schema,
+        } = rare.map(|rare| *rare).unwrap_or_default();
+
+        if draft4_exclusive_minimum {
+            real_minimum = real_minimum.map(BoundNumber::excluded);
+        }
+        if draft4_exclusive_maximum {
+            real_maximum = real_maximum.map(BoundNumber::excluded);
+        }
+        // `minItems: 0` is the type-default, so drop it: the window then compares equal to one without it.
+        if min_items.as_ref().is_some_and(BoundCardinality::is_zero) {
+            min_items = None;
+        }
+        // A tuple's tail is named `additionalItems` before 2020-12 and schema-form `items` in it. A
+        // schema-form `items` with no tuple constrains every element, so it is the tail of an empty
+        // prefix, and `additionalItems` is then inert.
+        let (prefix, tail) = match item_prefix {
+            Some(prefix)
                 if matches!(
-                    ctx.draft(),
-                    Draft::Draft201909 | Draft::Draft202012 | Draft::Unknown
-                ) => {}
-            // Together the two decode-then-check the encoded string, which the leaf's independent
-            // facets cannot express - each alone checks the string it sits beside directly, so the
-            // guard only fires when both keywords share this schema object.
-            ("contentMediaType", Value::String(name))
-                if ctx.draft() == Draft::Draft7 && !map.contains_key("contentEncoding") =>
+                    scope.draft(),
+                    Draft::Draft4 | Draft::Draft6 | Draft::Draft7 | Draft::Draft201909
+                ) =>
             {
-                content_media_types.push(Arc::from(name.as_str()));
+                (prefix, additional_items)
             }
-            ("contentEncoding", Value::String(name))
-                if ctx.draft() == Draft::Draft7 && !map.contains_key("contentMediaType") =>
-            {
-                content_encodings.push(Arc::from(name.as_str()));
-            }
-            // A divisor with no `f64` form, which the validator drops, keeps the document raw.
-            ("multipleOf", Value::Number(number)) if ctx.draft().is_known_keyword("multipleOf") => {
-                match BoundRational::new(number) {
-                    Some(step) => multiple_of = Divisors::one(step),
-                    None => return Ok(None),
-                }
-            }
-            ("minimum", Value::Number(number)) if ctx.draft().is_known_keyword("minimum") => {
-                real_minimum = tighter_real(real_minimum, number, true, Side::Lower);
-            }
-            ("maximum", Value::Number(number)) if ctx.draft().is_known_keyword("maximum") => {
-                real_maximum = tighter_real(real_maximum, number, true, Side::Upper);
-            }
-            // Draft 6+ writes an exclusive bound as its own numeric keyword.
-            ("exclusiveMinimum", Value::Number(number))
-                if !matches!(ctx.draft(), Draft::Draft4)
-                    && ctx.draft().is_known_keyword("exclusiveMinimum") =>
-            {
-                real_minimum = tighter_real(real_minimum, number, false, Side::Lower);
-            }
-            ("exclusiveMaximum", Value::Number(number))
-                if !matches!(ctx.draft(), Draft::Draft4)
-                    && ctx.draft().is_known_keyword("exclusiveMaximum") =>
-            {
-                real_maximum = tighter_real(real_maximum, number, false, Side::Upper);
-            }
-            ("exclusiveMinimum", Value::Bool(flag)) if matches!(ctx.draft(), Draft::Draft4) => {
-                draft4_exclusive_minimum = *flag;
-            }
-            ("exclusiveMaximum", Value::Bool(flag)) if matches!(ctx.draft(), Draft::Draft4) => {
-                draft4_exclusive_maximum = *flag;
-            }
-            ("if", value) if ctx.draft().is_known_keyword("if") => {
-                match parse_schema(value, ctx, false, resolver, state)? {
-                    Some(schema) => if_schema = Some(schema),
-                    None => return Ok(None),
-                }
-            }
-            ("then", value) if ctx.draft().is_known_keyword("then") => {
-                match parse_schema(value, ctx, false, resolver, state)? {
-                    Some(schema) => then_schema = Some(schema),
-                    None => return Ok(None),
-                }
-            }
-            ("else", value) if ctx.draft().is_known_keyword("else") => {
-                match parse_schema(value, ctx, false, resolver, state)? {
-                    Some(schema) => else_schema = Some(schema),
-                    None => return Ok(None),
-                }
-            }
-            // Property dependencies: each key, when held by an object, demands its consequent -
-            // more required keys in the array form, a whole-value schema in the schema form. Every
-            // draft validates `dependencies`, 2019-09 onward also under its split keywords.
-            ("dependencies", Value::Object(entries)) => {
-                for (key, entry) in linked_order(entries) {
-                    match entry {
-                        Value::Array(names) if names.iter().all(Value::is_string) => {
-                            parts.push((
-                                PartKind::Dependencies,
-                                required_dependency(key, names, ctx),
-                            ));
-                        }
-                        value @ (Value::Object(_) | Value::Bool(_)) => {
-                            match parse_schema(value, ctx, false, resolver, state)? {
-                                Some(schema) => {
-                                    parts.push((
-                                        PartKind::Dependencies,
-                                        schema_dependency(key, schema, ctx),
-                                    ));
-                                }
-                                None => return Ok(None),
-                            }
-                        }
-                        Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) => {
-                            return Ok(None)
-                        }
-                    }
-                }
-            }
-            ("dependentRequired", Value::Object(entries))
-                if ctx.draft().is_known_keyword("dependentRequired") =>
-            {
-                for (key, entry) in linked_order(entries) {
-                    match entry {
-                        Value::Array(names) if names.iter().all(Value::is_string) => {
-                            parts.push((
-                                PartKind::DependentRequired,
-                                required_dependency(key, names, ctx),
-                            ));
-                        }
-                        Value::Null
-                        | Value::Bool(_)
-                        | Value::Number(_)
-                        | Value::String(_)
-                        | Value::Array(_)
-                        | Value::Object(_) => return Ok(None),
-                    }
-                }
-            }
-            ("dependentSchemas", Value::Object(entries))
-                if ctx.draft().is_known_keyword("dependentSchemas") =>
-            {
-                for (key, entry) in entries {
-                    match entry {
-                        value @ (Value::Object(_) | Value::Bool(_)) => {
-                            match parse_schema(value, ctx, false, resolver, state)? {
-                                Some(schema) => {
-                                    parts.push((
-                                        PartKind::DependentSchemas,
-                                        schema_dependency(key, schema, ctx),
-                                    ));
-                                }
-                                None => return Ok(None),
-                            }
-                        }
-                        Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) => {
-                            return Ok(None)
-                        }
-                    }
-                }
-            }
-            // Cancel a syntactic double negation before parsing its body, so the body is never
-            // negated twice through the combinators.
-            ("not", Value::Object(inner))
-                if ctx.draft().is_known_keyword("not")
-                    && inner.len() == 1
-                    && inner.contains_key("not") =>
-            {
-                let body = inner
-                    .get("not")
-                    .expect("the double-negation guard found its body");
-                match parse_schema(body, ctx, false, resolver, state)? {
-                    Some(schema) => parts.push((PartKind::Not, schema)),
-                    None => return Ok(None),
-                }
-            }
-            // The negation of the `not` body, when the IR can express it; an unsupported child or
-            // an inexpressible negation keeps the whole document raw.
-            ("not", value) if ctx.draft().is_known_keyword("not") => {
-                match parse_schema(value, ctx, false, resolver, state)? {
-                    Some(child) => match negate::negate_in_place(&child, &state.definitions, ctx) {
-                        Some(negation) => parts.push((PartKind::Not, negation)),
-                        None => return Ok(None),
-                    },
-                    None => return Ok(None),
-                }
-            }
-            // TODO(canonical): not modeled yet - every other known keyword keeps the document raw.
-            (other, _) if ctx.draft().is_known_keyword(other) => return Ok(None),
-            _ => {}
-        }
-    }
-
-    if draft4_exclusive_minimum {
-        real_minimum = real_minimum.map(BoundNumber::excluded);
-    }
-    if draft4_exclusive_maximum {
-        real_maximum = real_maximum.map(BoundNumber::excluded);
-    }
-
-    // `minLength: 0` is the type-default, so drop it: the leaf then compares equal to one without it.
-    if min_length.as_ref().is_some_and(BoundCardinality::is_zero) {
-        min_length = None;
-    }
-    if min_length.is_some()
-        || max_length.is_some()
-        || !patterns.is_empty()
-        || !formats.is_empty()
-        || !content_media_types.is_empty()
-        || !content_encodings.is_empty()
-    {
-        patterns.sort();
-        patterns.dedup();
-        formats.sort();
-        formats.dedup();
-        content_media_types.sort();
-        content_media_types.dedup();
-        content_encodings.sort();
-        content_encodings.dedup();
-        let leaf = StringLeaf {
-            lengths: LengthBounds {
-                minimum: min_length,
-                maximum: max_length,
-            },
-            patterns,
-            excluded_patterns: Vec::new(),
-            formats,
-            excluded_formats: Vec::new(),
-            content_media_types,
-            content_encodings,
-            excluded: Vec::new(),
-        };
-        parts.push((PartKind::String, string_facet_schema(leaf, ctx)));
-    }
-
-    // `minItems: 0` is the type-default, so drop it: the window then compares equal to one without it.
-    if min_items.as_ref().is_some_and(BoundCardinality::is_zero) {
-        min_items = None;
-    }
-    // A tuple's tail is named `additionalItems` before 2020-12 and schema-form `items` in it. A
-    // schema-form `items` with no tuple constrains every element, so it is the tail of an empty
-    // prefix, and `additionalItems` is then inert.
-    let (prefix, tail) = match item_prefix {
-        Some(prefix)
-            if matches!(
-                ctx.draft(),
-                Draft::Draft4 | Draft::Draft6 | Draft::Draft7 | Draft::Draft201909
-            ) =>
-        {
-            let tail = match additional_items {
-                Some(value) => match parse_schema(value, ctx, false, resolver, state)? {
-                    Some(schema) => Some(schema),
-                    None => return Ok(None),
-                },
-                None => None,
-            };
-            (prefix, tail)
-        }
-        Some(prefix) => {
-            debug_assert!(
+            Some(prefix) => {
+                debug_assert!(
                 !matches!(map.get("items"), Some(Value::Array(_))),
                 "a prefix named `prefixItems` leaves no array-form `items` for `additionalItems` to tail"
             );
-            (prefix, items)
-        }
-        None => {
-            debug_assert!(
-                !matches!(map.get("items"), Some(Value::Array(_))),
-                "an array-form `items` either builds a prefix or keeps the document raw"
-            );
-            (Vec::new(), items)
-        }
-    };
-    // `minContains`/`maxContains` constrain the `contains` count and say nothing without it.
-    let contains: Vec<ContainsFacet> = contains_schema
-        .map(|schema| ContainsFacet {
-            schema,
-            minimum: min_contains,
-            maximum: max_contains,
-        })
-        .into_iter()
-        .collect();
-    if min_items.is_some()
-        || max_items.is_some()
-        || !matches!(distinctness, Distinctness::Unconstrained)
-        || !prefix.is_empty()
-        || tail.is_some()
-        || !contains.is_empty()
-    {
-        parts.push((
-            PartKind::Array,
-            array_facet_schema(
-                ArrayLeaf {
-                    lengths: LengthBounds {
-                        minimum: min_items,
-                        maximum: max_items,
-                    },
-                    distinctness,
-                    prefix,
-                    items: tail,
-                    contains,
-                },
-                ctx,
-            ),
-        ));
-    }
-
-    // `minProperties: 0` is the type-default, so drop it: the window then compares equal to one without it.
-    if min_properties
-        .as_ref()
-        .is_some_and(BoundCardinality::is_zero)
-    {
-        min_properties = None;
-    }
-    // A pattern matching finitely many keys names them outright, so its schema moves onto them and
-    // the pattern goes. Only the patterns left pair with `additionalProperties`, which already
-    // skips a named key.
-    fold_finite_key_patterns(&mut pattern_properties, &mut properties, ctx);
-    // `additionalProperties: false` forbids every key the property map does not name and no
-    // pattern matches, which a key constraint states: the named keys and the patterns' keys,
-    // intersected into any stored constraint.
-    // e.g.  {"type": "object", "properties": {"a": {"type": "string"}}, "additionalProperties": false}
-    //       =>  {"type": "object", "propertyNames": {"const": "a"}, "properties": {"a": {"type": "string"}}}
-    if forbid_unmatched_keys {
-        let mut allowed: Vec<Schema> =
-            Vec::with_capacity(properties.len() + pattern_properties.len());
-        for key in properties.keys() {
-            allowed.push(Schema::new(SchemaKind::Const(CanonicalJson::from_value(
-                &Value::String(key.to_string()),
-            ))));
-        }
-        for pattern in pattern_properties.keys() {
-            // An empty pattern matches every key, so it names them all rather than a subset.
-            let patterns = if pattern.is_empty() {
-                Vec::new()
-            } else {
-                vec![Arc::clone(pattern)]
-            };
-            allowed.push(algebra::string_leaf(
-                StringLeaf {
-                    lengths: LengthBounds::default(),
-                    patterns,
-                    excluded_patterns: Vec::new(),
-                    formats: Vec::new(),
-                    excluded_formats: Vec::new(),
-                    content_media_types: Vec::new(),
-                    content_encodings: Vec::new(),
-                    excluded: Vec::new(),
-                },
-                ctx,
-            ));
-        }
-        let allowed = algebra::union(allowed, ctx);
-        property_names = Some(match property_names.take() {
-            Some(names) => algebra::intersect(names, allowed, ctx),
-            None => allowed,
-        });
-    }
-    if min_properties.is_some()
-        || max_properties.is_some()
-        || !required.is_empty()
-        || property_names.is_some()
-        || !properties.is_empty()
-        || !pattern_properties.is_empty()
-        || additional_schema.is_some()
-    {
-        // Every draft marks `required` as unique, so the meta-validated list only needs ordering.
-        required.sort();
-        parts.push((
-            PartKind::Object,
-            object_facet_schema(
-                ObjectLeaf {
-                    sizes: LengthBounds {
-                        minimum: min_properties,
-                        maximum: max_properties,
-                    },
-                    required,
-                    property_names,
-                    properties,
-                    pattern_properties,
-                    additional: additional_schema,
-                    violations: Vec::new(),
-                },
-                ctx,
-            ),
-        ));
-    }
-
-    if real_minimum.is_some() || real_maximum.is_some() || !multiple_of.is_empty() {
-        let leaf = NumberLeaf {
-            minimum: real_minimum,
-            maximum: real_maximum,
-            multiple_of,
-            not_multiple_of: ExcludedDivisors::default(),
-            excludes_integers: false,
+                (prefix, items)
+            }
+            None => {
+                debug_assert!(
+                    !matches!(map.get("items"), Some(Value::Array(_))),
+                    "an array-form `items` either builds a prefix or keeps the document raw"
+                );
+                (Vec::new(), items)
+            }
         };
-        // The integers in the interval must be representable: the interval may still be
-        // intersected with `integer` through an `allOf`, and there it is the only form left to
-        // express.
-        let Some(bounds) = algebra::integer_bounds_within(&leaf) else {
-            return Ok(None);
-        };
-        if type_set == Some(JsonTypeSet::from(JsonType::Integer)) {
+        // `minContains`/`maxContains` constrain the `contains` count and say nothing without it.
+        let contains: Vec<ContainsFacet> = contains_schema
+            .map(|schema| ContainsFacet {
+                schema,
+                minimum: min_contains,
+                maximum: max_contains,
+            })
+            .into_iter()
+            .collect();
+        if min_items.is_some()
+            || max_items.is_some()
+            || !matches!(distinctness, Distinctness::Unconstrained)
+            || !prefix.is_empty()
+            || tail.is_some()
+            || !contains.is_empty()
+        {
             parts.push((
-                PartKind::Number,
-                algebra::integer_leaf(
-                    IntegerLeaf {
-                        bounds,
-                        multiple_of: leaf.multiple_of,
-                        not_multiple_of: ExcludedDivisors::default(),
+                PartKind::Array,
+                array_facet_schema(
+                    ArrayLeaf {
+                        lengths: LengthBounds {
+                            minimum: min_items,
+                            maximum: max_items,
+                        },
+                        distinctness,
+                        prefix,
+                        items: tail,
+                        contains,
                     },
                     ctx,
                 ),
             ));
-        } else {
-            parts.push((PartKind::Number, number_facet_schema(leaf, ctx)));
         }
-    }
 
-    // `then`/`else` apply only beside a sibling `if`; either alone is an annotation with no effect.
-    match (if_schema, then_schema, else_schema) {
-        (None, _, _) | (Some(_), None, None) => {}
-        // `not: if` or `then`: a value the condition rejects needs nothing further.
-        (Some(condition), Some(then), None) => {
-            match negate::negate_in_place(&condition, &state.definitions, ctx) {
-                Some(negation) => parts.push((
-                    PartKind::Conditional,
-                    algebra::union(vec![negation, then], ctx),
-                )),
-                None => return Ok(None),
-            }
+        // `minProperties: 0` is the type-default, so drop it: the window then compares equal to one without it.
+        if min_properties
+            .as_ref()
+            .is_some_and(BoundCardinality::is_zero)
+        {
+            min_properties = None;
         }
-        // `if` or `else`: a value the condition accepts needs nothing further, so the negation is
-        // never needed - unlike every other arm here, this one cannot force the document raw.
-        (Some(condition), None, Some(else_branch)) => {
+        // A pattern matching finitely many keys names them outright, so its schema moves onto them and
+        // the pattern goes. Only the patterns left pair with `additionalProperties`, which already
+        // skips a named key.
+        fold_finite_key_patterns(&mut pattern_properties, &mut properties, ctx);
+        // A pattern matching every key leaves none for `additionalProperties` to apply to or
+        // forbid.
+        let forbid_unmatched_keys = !fold_patterns_matching_every_key(
+            &mut pattern_properties,
+            &mut properties,
+            &mut additional_schema,
+            ctx,
+        ) && forbid_unmatched_keys;
+        // `additionalProperties: false` forbids every key the property map does not name and no
+        // pattern matches, which a key constraint states: the named keys and the patterns' keys,
+        // intersected into any stored constraint.
+        // e.g.  {"type": "object", "properties": {"a": {"type": "string"}}, "additionalProperties": false}
+        //       =>  {"type": "object", "propertyNames": {"const": "a"}, "properties": {"a": {"type": "string"}}}
+        if forbid_unmatched_keys {
+            let mut allowed: Vec<Schema> =
+                Vec::with_capacity(properties.len() + pattern_properties.len());
+            for key in properties.keys() {
+                allowed.push(Schema::new(SchemaKind::Const(CanonicalJson::from_value(
+                    &Value::String(key.to_string()),
+                ))));
+            }
+            for pattern in pattern_properties.keys() {
+                allowed.push(algebra::string_leaf(
+                    StringLeaf {
+                        lengths: LengthBounds::default(),
+                        patterns: vec![Arc::clone(pattern)],
+                        excluded_patterns: Vec::new(),
+                        formats: Vec::new(),
+                        excluded_formats: Vec::new(),
+                        content_media_types: Vec::new(),
+                        content_encodings: Vec::new(),
+                        excluded: Vec::new(),
+                    },
+                    ctx,
+                ));
+            }
+            let allowed = algebra::union(allowed, ctx);
+            property_names = Some(match property_names.take() {
+                Some(names) => algebra::intersect(names, allowed, ctx),
+                None => allowed,
+            });
+        }
+        if min_properties.is_some()
+            || max_properties.is_some()
+            || !required.is_empty()
+            || property_names.is_some()
+            || !properties.is_empty()
+            || !pattern_properties.is_empty()
+            || additional_schema.is_some()
+        {
+            // Every draft marks `required` as unique, so the meta-validated list only needs ordering.
+            required.sort();
             parts.push((
-                PartKind::Conditional,
-                algebra::union(vec![condition, else_branch], ctx),
+                PartKind::Object,
+                object_facet_schema(
+                    ObjectLeaf {
+                        sizes: LengthBounds {
+                            minimum: min_properties,
+                            maximum: max_properties,
+                        },
+                        required,
+                        property_names,
+                        properties,
+                        pattern_properties,
+                        additional: additional_schema,
+                        violations: Vec::new(),
+                    },
+                    ctx,
+                ),
             ));
         }
-        // `if` and `then`, or `not: if` and `else`
-        (Some(condition), Some(then), Some(else_branch)) => {
-            match negate::negate_in_place(&condition, &state.definitions, ctx) {
-                Some(negation) => {
-                    let holds = algebra::intersect(condition, then, ctx);
-                    let fails = algebra::intersect(negation, else_branch, ctx);
-                    parts.push((
-                        PartKind::Conditional,
-                        algebra::union(vec![holds, fails], ctx),
-                    ));
-                }
-                None => return Ok(None),
+
+        // A draft after 4 counts `1.0` as an integer. Read where the run does not, its `integer` is
+        // every number a whole divisor accepts.
+        let integers_hold_whole_numbers = !ctx.integer_valued_numbers_are_integers()
+            && !matches!(scope.draft(), Draft::Draft4)
+            && type_set.is_some_and(|set| {
+                set.contains(JsonType::Integer) && !set.contains(JsonType::Number)
+            });
+        if real_minimum.is_some() || real_maximum.is_some() || !multiple_of.is_empty() {
+            let leaf = NumberLeaf {
+                minimum: real_minimum,
+                maximum: real_maximum,
+                multiple_of,
+                not_multiple_of: ExcludedDivisors::default(),
+                excludes_integers: false,
+            };
+            // The integers in the interval must be representable: the interval may still be
+            // intersected with `integer` through an `allOf`, and there it is the only form left to
+            // express.
+            let bounds = algebra::integer_bounds_within(&leaf)?;
+            if type_set == Some(JsonTypeSet::from(JsonType::Integer))
+                && !integers_hold_whole_numbers
+            {
+                parts.push((
+                    PartKind::Number,
+                    algebra::integer_leaf(
+                        IntegerLeaf {
+                            bounds,
+                            multiple_of: leaf.multiple_of,
+                            not_multiple_of: ExcludedDivisors::default(),
+                        },
+                        ctx,
+                    ),
+                ));
+            } else {
+                parts.push((PartKind::Number, number_facet_schema(leaf, ctx)));
             }
+        }
+
+        // `then`/`else` apply only beside a sibling `if`; either alone is an annotation with no effect.
+        match (if_schema, then_schema, else_schema) {
+            (None, _, _) | (Some(_), None, None) => {}
+            // `not: if` or `then`: a value the condition rejects needs nothing further.
+            (Some(condition), Some(then), None) => {
+                let negation = negate::negate_in_place(&condition, &state.definitions, ctx)?;
+                parts.push((
+                    PartKind::Conditional,
+                    algebra::union(vec![negation, then], ctx),
+                ));
+            }
+            // `if` or `else`: a value the condition accepts needs nothing further, so the negation is
+            // never needed - unlike every other arm here, this one cannot force the document raw.
+            (Some(condition), None, Some(else_branch)) => {
+                parts.push((
+                    PartKind::Conditional,
+                    algebra::union(vec![condition, else_branch], ctx),
+                ));
+            }
+            // `if` and `then`, or `not: if` and `else`
+            (Some(condition), Some(then), Some(else_branch)) => {
+                let negation = negate::negate_in_place(&condition, &state.definitions, ctx)?;
+                let holds = algebra::intersect(condition, then, ctx);
+                let fails = algebra::intersect(negation, else_branch, ctx);
+                parts.push((
+                    PartKind::Conditional,
+                    algebra::union(vec![holds, fails], ctx),
+                ));
+            }
+        }
+
+        let base = match (type_set, accepted_values(enum_values, const_value)) {
+            (None, None) => Schema::truthy(),
+            (Some(set), None) if integers_hold_whole_numbers => {
+                let whole = draft4::integer_valued_numbers(ctx);
+                let rest = set.remove(JsonType::Integer);
+                if rest.is_empty() {
+                    whole
+                } else {
+                    algebra::union(vec![type_set_schema(rest), whole], ctx)
+                }
+            }
+            (Some(set), None) => type_set_schema(set),
+            (None, Some(values)) => canonicalize_value_set(values),
+            (Some(set), Some(values)) if integers_hold_whole_numbers => {
+                canonicalize_value_set(values_of_types(values, set))
+            }
+            (Some(set), Some(values)) => restrict_values_to_types(values, set, ctx),
+        };
+        // A schema object's keywords all apply to the same value at once, so combine them by intersection.
+        if !recording {
+            return Some(parts.into_iter().fold(base, |result, (_, part)| {
+                algebra::intersect(result, part, ctx)
+            }));
+        }
+        Some(fold_recorded(value, map, base, parts, keep, ctx, state))
+    }
+}
+
+/// The schema a keyword being read waited for.
+fn awaited(parsed: &mut Option<Schema>) -> Schema {
+    parsed
+        .take()
+        .expect("a keyword being read has its subschema parsed")
+}
+
+fn boolean_schema(accepts: bool, state: &mut ParseState<'_, '_>) -> Schema {
+    if accepts {
+        return Schema::truthy();
+    }
+    if state.recording == Recording::Record {
+        state.pending_reason = Some(RecordedReason::Literal);
+    }
+    Schema::falsy()
+}
+
+/// Whether reading the schema object `map` starts with its keywords: it carries no reference, no
+/// `unevaluated*` keyword and no `allOf` of conditionals pinning a key, which is rewritten first.
+fn starts_with_keywords(map: &Map<String, Value>) -> bool {
+    map.iter().all(|(key, value)| match key.as_str() {
+        "$ref" | "$dynamicRef" | "$recursiveRef" | "unevaluatedProperties" | "unevaluatedItems" => {
+            false
+        }
+        "allOf" => !value
+            .as_array()
+            .is_some_and(|branches| branches.iter().any(|branch| pinned_case(branch).is_some())),
+        _ => true,
+    })
+}
+
+/// Parse a subschema of the schema `scope` is at: on the call stack while
+/// `call_stack_levels` are left and its reading starts with its keywords, else as a step for the
+/// explicit stack.
+fn subschema<'v, 'a: 'v>(
+    value: &'v Value,
+    scope: &Scope<'a>,
+    ctx: &CanonicalizationContext,
+    state: &mut ParseState<'a, '_>,
+    written: &mut WrittenSchemasEnd<'v>,
+    call_stack_levels: u8,
+) -> Result<Subschema<'v, 'a>, CanonicalizationError> {
+    let scope = scope.descend_into(value)?;
+    if scope.reads_another_draft() {
+        state.facts.reads_another_draft = true;
+        state.facts.reads_draft4_under_a_later_draft |= scope.is_draft4_under_a_later_document();
+        if matches!(scope.draft(), Draft::Unknown) {
+            ctx.note_declined(address(value));
+            state.note_parsed_node(value, None);
+            return Ok(Subschema::Parsed(None));
+        }
+    }
+    let parsed = match (call_stack_levels.checked_sub(1), value) {
+        (Some(_), Value::Bool(accepts)) => {
+            state.keep_next_parts = false;
+            Some(boolean_schema(*accepts, state))
+        }
+        (Some(call_stack_levels), Value::Object(map)) if starts_with_keywords(map) => {
+            let recording = state.recording == Recording::Record;
+            let keep = recording && std::mem::take(&mut state.keep_next_parts);
+            let mut keywords = Keywords::new(map);
+            match keywords.read(None, false, &scope, ctx, state, written, call_stack_levels)? {
+                None => keywords.fold(value, keep, &scope, ctx, state),
+                Some(Step::Done(parsed)) => parsed,
+                Some(step @ (Step::Parse(_) | Step::ParseBelow(_))) => {
+                    let waiting = PendingSchema {
+                        value,
+                        is_root: false,
+                        scope,
+                        recorded: Recorded::AsSubschema,
+                        keep,
+                        stage: Stage::Keywords(Box::new(keywords)),
+                    };
+                    let schemas = match step {
+                        Step::Parse(schema) => vec![waiting, schema],
+                        Step::ParseBelow(mut schemas) => {
+                            schemas.insert(0, waiting);
+                            schemas
+                        }
+                        Step::Done(_) => {
+                            unreachable!("a finished subschema leaves nothing waiting")
+                        }
+                    };
+                    return Ok(Subschema::Waits(Step::ParseBelow(schemas)));
+                }
+            }
+        }
+        (
+            _,
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Array(_)
+            | Value::Object(_),
+        ) => {
+            return Ok(Subschema::Waits(Step::Parse(PendingSchema::new(
+                value,
+                false,
+                scope,
+                Recorded::AsSubschema,
+            ))))
+        }
+    };
+    if parsed.is_none() {
+        ctx.note_declined(address(value));
+    }
+    state.note_parsed_node(value, parsed.as_ref());
+    Ok(Subschema::Parsed(parsed))
+}
+
+impl<'v, 'a: 'v> PendingSchema<'v, 'a> {
+    fn new(value: &'v Value, is_root: bool, scope: Scope<'a>, recorded: Recorded) -> Self {
+        Self {
+            value,
+            is_root,
+            scope,
+            recorded,
+            keep: false,
+            stage: Stage::Start,
         }
     }
 
-    let base = match (type_set, accepted_values(enum_values, const_value)) {
-        (None, None) => Schema::truthy(),
-        (Some(set), None) => type_set_schema(set),
-        (None, Some(values)) => canonicalize_value_set(values),
-        (Some(set), Some(values)) => restrict_values_to_types(values, set, ctx),
-    };
-    // A schema object's keywords all apply to the same value at once, so combine them by intersection.
-    if !recording {
-        return Ok(Some(parts.into_iter().fold(base, |result, (_, part)| {
-            algebra::intersect(result, part, ctx)
-        })));
+    fn map(&self) -> &'v Map<String, Value> {
+        self.value
+            .as_object()
+            .expect("only a schema object is read past its start")
     }
-    Ok(Some(fold_recorded(
-        value, map, base, parts, keep, ctx, state,
-    )))
+
+    /// Record the finished parse where nobody else does.
+    fn record(
+        &self,
+        parsed: Option<&Schema>,
+        ctx: &CanonicalizationContext,
+        state: &mut ParseState<'a, '_>,
+    ) {
+        match self.recorded {
+            Recorded::AsSubschema => {
+                if parsed.is_none() {
+                    ctx.note_declined(address(self.value));
+                }
+                state.note_parsed_node(self.value, parsed);
+            }
+            Recorded::ByCaller => {}
+        }
+    }
+
+    /// Parse on until another schema is needed or this one is done. `parsed` is the result of the
+    /// schema the previous step asked for.
+    fn advance(
+        &mut self,
+        parsed: Option<Parsed>,
+        ctx: &CanonicalizationContext,
+        state: &mut ParseState<'a, '_>,
+        written: &mut WrittenSchemasEnd<'v>,
+        call_stack_levels: u8,
+    ) -> Result<Step<'v, 'a>, CanonicalizationError> {
+        match &self.stage {
+            Stage::Start => self.start(ctx, state, written, call_stack_levels),
+            Stage::Rewrite { .. } => {
+                let Parsed(parsed) = parsed.expect("the rewrite is parsed");
+                Ok(self.finish_rewrite(parsed, ctx, state))
+            }
+            Stage::References(_) => self.resolve_references(parsed, ctx, state, written),
+            Stage::Siblings { .. } => {
+                let Parsed(parsed) = parsed.expect("the sibling keywords are parsed");
+                Ok(self.finish_siblings(parsed, ctx, state))
+            }
+            Stage::Keywords(_) => {
+                self.read_keywords(parsed, ctx, state, written, call_stack_levels)
+            }
+            Stage::Finished => unreachable!("a finished schema has left the stack"),
+        }
+    }
+
+    fn start(
+        &mut self,
+        ctx: &CanonicalizationContext,
+        state: &mut ParseState<'a, '_>,
+        written: &mut WrittenSchemasEnd<'v>,
+        call_stack_levels: u8,
+    ) -> Result<Step<'v, 'a>, CanonicalizationError> {
+        let recording = state.recording == Recording::Record;
+        self.keep = recording && std::mem::take(&mut state.keep_next_parts);
+        let map = match self.value {
+            Value::Bool(accepts) => return Ok(Step::Done(Some(boolean_schema(*accepts, state)))),
+            Value::Object(map) => map,
+            // Not a schema document; the root is rejected earlier, a nested one keeps the document raw.
+            Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+                return Ok(Step::Done(None))
+            }
+        };
+
+        // Runs before the `$ref` split below, which would hide a `$ref` from the applicator check.
+        if has_unevaluated(map, self.scope.draft()) {
+            // A rewrite copies referenced bodies in place, so a node reaching itself through a
+            // reference is inside its own rewrite and would be rewritten without end.
+            if state.rewriting.iter().flatten().any(|outer| outer == map) {
+                return Ok(Step::Done(None));
+            }
+            let Some(degraded) = degrade_unevaluated(map, ctx, &self.scope)? else {
+                return Ok(Step::Done(None));
+            };
+            state.keep_next_parts = self.keep;
+            // Only a node inside another rewrite is kept: the outermost one is seen again one level
+            // down, and most documents nest no rewrites.
+            let nested = !state.rewriting.is_empty();
+            state.rewriting.push(nested.then(|| map.clone()));
+            let rewritten = written.keep(degraded);
+            self.stage = Stage::Rewrite {
+                rewritten,
+                declined: ctx.enter_rewritten(),
+            };
+            return Ok(Step::Parse(PendingSchema::new(
+                rewritten,
+                self.is_root,
+                self.scope.clone(),
+                Recorded::ByCaller,
+            )));
+        }
+
+        // A node inside its own rewrite is read as written, or it would be rewritten without end.
+        if !state.rewriting.iter().flatten().any(|outer| outer == map) {
+            if let Some(split) = split_on_discriminating_key(map, &self.scope, ctx) {
+                state.keep_next_parts = self.keep;
+                let nested = !state.rewriting.is_empty();
+                state.rewriting.push(nested.then(|| map.clone()));
+                let rewritten = written.keep(split);
+                self.stage = Stage::Rewrite {
+                    rewritten,
+                    declined: ctx.enter_rewritten(),
+                };
+                return Ok(Step::Parse(PendingSchema::new(
+                    rewritten,
+                    self.is_root,
+                    self.scope.clone(),
+                    Recorded::ByCaller,
+                )));
+            }
+        }
+
+        // An untracked attempt stops before resolving a dynamic reference. Re-running it with the
+        // scope tracked gives every reachable target the environment-specialized key it requires.
+        let has_dynamic_reference = has_dynamic_reference(map, self.scope.draft());
+        if !state.dynamic_scope.tracked() && has_dynamic_reference {
+            state.dynamic_scope.request_tracking();
+            return Ok(Step::Done(None));
+        }
+
+        if has_dynamic_reference || map.get("$ref").is_some_and(Value::is_string) {
+            self.stage = Stage::References(References {
+                next: 0,
+                resolved: Vec::new(),
+                awaited: None,
+            });
+            return self.resolve_references(None, ctx, state, written);
+        }
+
+        // On the call stack until a subschema makes this schema wait.
+        let mut keywords = Keywords::new(map);
+        Ok(
+            match keywords.read(
+                None,
+                self.is_root,
+                &self.scope,
+                ctx,
+                state,
+                written,
+                call_stack_levels,
+            )? {
+                Some(step @ (Step::Parse(_) | Step::ParseBelow(_))) => {
+                    self.stage = Stage::Keywords(Box::new(keywords));
+                    step
+                }
+                Some(step @ Step::Done(_)) => step,
+                None => Step::Done(keywords.fold(self.value, self.keep, &self.scope, ctx, state)),
+            },
+        )
+    }
+
+    fn finish_rewrite(
+        &mut self,
+        parsed: Option<Schema>,
+        ctx: &CanonicalizationContext,
+        state: &mut ParseState<'a, '_>,
+    ) -> Step<'v, 'a> {
+        let Stage::Rewrite {
+            rewritten,
+            declined,
+        } = std::mem::replace(&mut self.stage, Stage::Finished)
+        else {
+            unreachable!("only a schema waiting for its rewrite finishes one")
+        };
+        ctx.leave_rewritten(declined);
+        state.rewriting.pop();
+        if state.recording == Recording::Record {
+            state.move_recorded(address(rewritten), address(self.value));
+        }
+        Step::Done(parsed)
+    }
+
+    fn resolve_references(
+        &mut self,
+        parsed: Option<Parsed>,
+        ctx: &CanonicalizationContext,
+        state: &mut ParseState<'a, '_>,
+        written: &mut WrittenSchemasEnd<'v>,
+    ) -> Result<Step<'v, 'a>, CanonicalizationError> {
+        let recording = state.recording == Recording::Record;
+        let map = self.map();
+        let Stage::References(references) = &mut self.stage else {
+            unreachable!("only a schema resolving its references gets here")
+        };
+        if let Some(definition) = references.awaited.take() {
+            let Parsed(parsed) = parsed.expect("the awaited definition is parsed");
+            if !finish_definition(&definition.key, definition.target, parsed, state) {
+                return Ok(Step::Done(None));
+            }
+            references
+                .resolved
+                .push(reference_schema(definition.key, state));
+        }
+        // The reference keywords are independent and may be written together, so each contributes a
+        // part of its own.
+        while let Some(&keyword) = REFERENCE_KEYWORDS.get(references.next) {
+            references.next += 1;
+            let resolved = match keyword {
+                ReferenceKeyword::Ref => {
+                    let Some(reference) = map.get("$ref").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    resolve_reference(reference, &self.scope, state)?
+                }
+                ReferenceKeyword::DynamicRef => {
+                    if !self.scope.draft().is_known_keyword("$dynamicRef") {
+                        continue;
+                    }
+                    let Some(reference) = map.get("$dynamicRef").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    debug_assert!(
+                        state.dynamic_scope.tracked(),
+                        "a dynamic reference is only resolved with the dynamic scope tracked"
+                    );
+                    resolve_dynamic_reference(reference, &self.scope, state)?
+                }
+                // 2020-12 still lists `$recursiveRef` in its metaschema as a deprecated compatibility
+                // entry, so `is_known_keyword` is true there - but the validator only compiles it
+                // under 2019-09.
+                ReferenceKeyword::RecursiveRef => {
+                    if !matches!(self.scope.draft(), Draft::Draft201909) {
+                        continue;
+                    }
+                    let Some(reference) = map.get("$recursiveRef").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    debug_assert!(
+                        state.dynamic_scope.tracked(),
+                        "a recursive reference is only resolved with the dynamic scope tracked"
+                    );
+                    // 2019-09 constrains the value to `#`; anything else is not a recursive reference.
+                    if reference != "#" {
+                        return Ok(Step::Done(None));
+                    }
+                    resolve_recursive_reference(&self.scope, state)?
+                }
+            };
+            match resolved {
+                ResolvedReference::Settled(Some(schema)) => references.resolved.push(schema),
+                ResolvedReference::Settled(None) => return Ok(Step::Done(None)),
+                ResolvedReference::Unparsed { key, target, scope } => {
+                    references.awaited = Some(AwaitedDefinition { key, target });
+                    return Ok(Step::Parse(PendingSchema::new(
+                        target,
+                        false,
+                        scope,
+                        Recorded::ByCaller,
+                    )));
+                }
+            }
+        }
+        let resolved = std::mem::take(&mut references.resolved);
+        let combined = combine_references(resolved, ctx)
+            .expect("a schema resolving references carries a reference keyword");
+        if matches!(
+            self.scope.draft(),
+            Draft::Draft4 | Draft::Draft6 | Draft::Draft7
+        ) || !ref_has_assertion_siblings(map, self.scope.draft())
+        {
+            if recording && matches!(combined.kind(), SchemaKind::False) {
+                state.pending_reason = Some(RecordedReason::Empty(RecordedCause::family(
+                    address(self.value),
+                    PartKind::Reference,
+                )));
+            }
+            self.stage = Stage::Finished;
+            return Ok(Step::Done(Some(combined)));
+        }
+        let mut siblings = map.clone();
+        siblings.remove("$ref");
+        siblings.remove("$dynamicRef");
+        siblings.remove("$recursiveRef");
+        // The scope already entered this resource; a surviving relative identifier would shift
+        // the base a second time when the clone re-enters below.
+        siblings.remove("$id");
+        siblings.remove("id");
+        let siblings = written.keep(Value::Object(siblings));
+        state.keep_next_parts = recording;
+        let scope = self.scope.beside_reference(siblings)?;
+        self.stage = Stage::Siblings {
+            combined,
+            siblings,
+            declined: ctx.enter_rewritten(),
+        };
+        Ok(Step::Parse(PendingSchema::new(
+            siblings,
+            self.is_root,
+            scope,
+            Recorded::AsSubschema,
+        )))
+    }
+
+    fn finish_siblings(
+        &mut self,
+        parsed: Option<Schema>,
+        ctx: &CanonicalizationContext,
+        state: &mut ParseState<'a, '_>,
+    ) -> Step<'v, 'a> {
+        let Stage::Siblings {
+            combined,
+            siblings,
+            declined,
+        } = std::mem::replace(&mut self.stage, Stage::Finished)
+        else {
+            unreachable!("only a schema waiting for its sibling keywords finishes them")
+        };
+        ctx.leave_rewritten(declined);
+        let Some(parsed) = parsed else {
+            return Step::Done(None);
+        };
+        let result = algebra::intersect(combined.clone(), parsed, ctx);
+        if state.recording == Recording::Record {
+            state.record_reference_siblings(
+                address(self.value),
+                self.map(),
+                siblings,
+                combined,
+                &result,
+                self.keep,
+                ctx,
+            );
+        }
+        Step::Done(Some(result))
+    }
+
+    fn read_keywords(
+        &mut self,
+        parsed: Option<Parsed>,
+        ctx: &CanonicalizationContext,
+        state: &mut ParseState<'a, '_>,
+        written: &mut WrittenSchemasEnd<'v>,
+        call_stack_levels: u8,
+    ) -> Result<Step<'v, 'a>, CanonicalizationError> {
+        let Stage::Keywords(keywords) = &mut self.stage else {
+            unreachable!("only a schema reading its keywords gets here")
+        };
+        if let Some(step) = keywords.read(
+            parsed,
+            self.is_root,
+            &self.scope,
+            ctx,
+            state,
+            written,
+            call_stack_levels,
+        )? {
+            return Ok(step);
+        }
+        let Stage::Keywords(keywords) = std::mem::replace(&mut self.stage, Stage::Finished) else {
+            unreachable!("only a schema reading its keywords folds them")
+        };
+        Ok(Step::Done(keywords.fold(
+            self.value,
+            self.keep,
+            &self.scope,
+            ctx,
+            state,
+        )))
+    }
 }
 
 /// The fold under `Record`: names why the first `False` was reached, and keeps the parts a caller
@@ -2151,6 +3175,44 @@ fn fold_finite_key_patterns(
     });
 }
 
+/// Move the schema of every pattern matching every key onto each other entry and into
+/// `additionalProperties`, which it replaces, and drop the pattern. Whether one was found.
+/// e.g.  {"type": "object", "properties": {"a": {"minLength": 1}},
+///        "patternProperties": {".*": {"type": "string"}}}
+///       =>  {"type": "object", "properties": {"a": {"type": "string", "minLength": 1}},
+///            "additionalProperties": {"type": "string"}}
+fn fold_patterns_matching_every_key(
+    pattern_properties: &mut PropertyMap,
+    properties: &mut PropertyMap,
+    additional: &mut Option<Schema>,
+    ctx: &CanonicalizationContext,
+) -> bool {
+    let mut every_key: Option<Schema> = None;
+    pattern_properties.retain(|pattern, schema| {
+        if !ctx.pattern_matches_every_string(pattern) {
+            return true;
+        }
+        every_key = Some(match every_key.take() {
+            Some(existing) => algebra::intersect(existing, schema.clone(), ctx),
+            None => schema.clone(),
+        });
+        false
+    });
+    let Some(every_key) = every_key else {
+        return false;
+    };
+    for entries in [properties, pattern_properties] {
+        let keys: Vec<Arc<str>> = entries.keys().cloned().collect();
+        for key in keys {
+            if let Some(existing) = entries.remove(&key) {
+                entries.insert(key, algebra::intersect(existing, every_key.clone(), ctx));
+            }
+        }
+    }
+    *additional = (!matches!(every_key.kind(), SchemaKind::True)).then_some(every_key);
+    true
+}
+
 /// The keys a pattern matches when it matches finitely many; `^` and `$` anchor the whole string,
 /// so an exact or alternation pattern names its keys outright.
 fn finite_pattern_keys(pattern: &str, ctx: &CanonicalizationContext) -> Option<Vec<Arc<str>>> {
@@ -2224,31 +3286,192 @@ enum Conditional {
     },
 }
 
-/// The key and constant an `if` of the shape `{"properties": {K: {"const": c}}, "required": [K]}`
-/// pins; such conditions on one key exclude each other on objects. Numbers alias (`1`, `1.0`).
-fn discriminator(condition: &Value) -> Option<(&str, &Value)> {
+/// An `if` pinning one key to a constant. Such conditions on one key exclude each other on the
+/// objects holding the key.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Discriminator<'a> {
+    key: &'a str,
+    constant: &'a Value,
+    /// Whether the condition also requires the key; one that does not holds for objects without it.
+    requires_key: bool,
+}
+
+/// The key and constant an `if` of the shape `{"properties": {K: {"const": c}}}` pins, with or
+/// without `"required": [K]`. Numbers alias (`1`, `1.0`).
+fn discriminator(condition: &Value) -> Option<Discriminator<'_>> {
     let map = condition.as_object()?;
-    if map.len() != 2 {
-        return None;
-    }
     let properties = map.get("properties")?.as_object()?;
-    let required = map.get("required")?.as_array()?;
-    if properties.len() != 1 || required.len() != 1 {
+    if properties.len() != 1 {
         return None;
     }
     let (key, schema) = properties.iter().next()?;
-    if required[0].as_str() != Some(key) {
-        return None;
-    }
+    let requires_key = match (map.len(), map.get("required")) {
+        (1, None) => false,
+        (2, Some(Value::Array(required))) => {
+            if required.len() != 1 || required[0].as_str() != Some(key) {
+                return None;
+            }
+            true
+        }
+        _ => return None,
+    };
     let schema = schema.as_object()?;
     if schema.len() != 1 {
         return None;
     }
     let constant = schema.get("const")?;
     match constant {
-        Value::Null | Value::Bool(_) | Value::String(_) => Some((key.as_str(), constant)),
+        Value::Null | Value::Bool(_) | Value::String(_) => Some(Discriminator {
+            key,
+            constant,
+            requires_key,
+        }),
         Value::Number(_) | Value::Array(_) | Value::Object(_) => None,
     }
+}
+
+/// The key and constant of an `if` that pins a key it also requires.
+fn required_discriminator(condition: &Value) -> Option<(&str, &Value)> {
+    discriminator(condition)
+        .filter(|pinned| pinned.requires_key)
+        .map(|pinned| (pinned.key, pinned.constant))
+}
+
+/// A schema whose `allOf` holds several `if`/`then` pairs pinning one key to distinct constants,
+/// rewritten as one alternative per constant and one for the values pinning none. Intersected as
+/// written, every pair doubles the branches; the conditions exclude each other, so the alternatives
+/// are all there is.
+/// ```text
+/// e.g.  {"type": "object", "allOf": [
+///         {"if": {"properties": {"t": {"const": "a"}}, "required": ["t"]}, "then": A},
+///         {"if": {"properties": {"t": {"const": "b"}}, "required": ["t"]}, "then": B}]}
+///       =>  anyOf: [{"type": "object", "allOf": [<t is "a">, A]},
+///                   {"type": "object", "allOf": [<t is "b">, B]},
+///                   {"type": "object", "allOf": [{"not": <t is "a" or "b">}]}]
+/// ```
+/// Conditions without `required` hold together for every value that is no object with the key:
+/// ```text
+/// e.g.  {"allOf": [
+///         {"if": {"properties": {"t": {"const": "a"}}}, "then": A},
+///         {"if": {"properties": {"t": {"const": "b"}}}, "then": B}]}
+///       =>  anyOf: [{"allOf": [<object whose t is "a">, A]},
+///                   {"allOf": [<object whose t is "b">, B]},
+///                   {"allOf": [<object whose t is neither>]},
+///                   {"allOf": [{"not": <object with t>}, A, B]}]
+/// ```
+fn split_on_discriminating_key(
+    map: &Map<String, Value>,
+    scope: &Scope<'_>,
+    ctx: &CanonicalizationContext,
+) -> Option<Value> {
+    let draft = scope.draft();
+    // A `$ref` beside other keywords overrides them before 2019-09.
+    if !draft.is_known_keyword("if")
+        || ["$ref", "$dynamicRef", "$recursiveRef"]
+            .iter()
+            .any(|keyword| map.contains_key(*keyword))
+    {
+        return None;
+    }
+    let mut shared: Option<Discriminator<'_>> = None;
+    let mut cases: Vec<(&Value, &Value)> = Vec::new();
+    let mut others = Vec::new();
+    for branch in map.get("allOf")?.as_array()? {
+        match pinned_case(branch) {
+            Some((pinned, then))
+                if shared.is_none_or(|shared| {
+                    shared.key == pinned.key && shared.requires_key == pinned.requires_key
+                }) && cases.iter().all(|(seen, _)| *seen != pinned.constant) =>
+            {
+                shared = Some(pinned);
+                cases.push((pinned.constant, then));
+            }
+            _ => others.push(branch),
+        }
+    }
+    let Discriminator {
+        key, requires_key, ..
+    } = shared?;
+    // A value that is no object meets every condition requiring the key, which their alternatives
+    // do not model.
+    if cases.len() < 2
+        || (requires_key && map.get("type").and_then(Value::as_str) != Some("object"))
+    {
+        return None;
+    }
+    let mut wrapper = Map::new();
+    let mut base = Map::new();
+    for (keyword, value) in map {
+        match keyword.as_str() {
+            "allOf" => {}
+            "$id" | "id" | "$schema" | "$anchor" | "$dynamicAnchor" | "$recursiveAnchor"
+            | "$vocabulary" | "$defs" | "definitions" => {
+                wrapper.insert(keyword.clone(), value.clone());
+            }
+            _ => {
+                base.insert(keyword.clone(), value.clone());
+            }
+        }
+    }
+    // Every alternative carries a copy of the node's other keywords and `allOf` branches.
+    base.insert(
+        "allOf".to_string(),
+        Value::Array(others.into_iter().cloned().collect()),
+    );
+    let base = Value::Object(base);
+    if !hoistable(&base, false, draft)
+        || !ctx.take_variants(u64::try_from(cases.len() + 2).unwrap_or(u64::MAX))
+    {
+        return None;
+    }
+    let pinned_to = |accepted: Value| {
+        if requires_key {
+            json!({"required": [key], "properties": {key: accepted}})
+        } else {
+            json!({"type": "object", "required": [key], "properties": {key: accepted}})
+        }
+    };
+    let alternative = |extra: Vec<Value>| {
+        let mut alternative = base.clone();
+        alternative["allOf"]
+            .as_array_mut()
+            .expect("the base holds its `allOf`")
+            .extend(extra);
+        alternative
+    };
+    let constants: Vec<Value> = cases
+        .iter()
+        .map(|(constant, _)| (*constant).clone())
+        .collect();
+    let mut alternatives: Vec<Value> = cases
+        .iter()
+        .map(|(constant, then)| {
+            alternative(vec![pinned_to(json!({"const": constant})), (*then).clone()])
+        })
+        .collect();
+    if requires_key {
+        alternatives.push(alternative(vec![
+            json!({"not": pinned_to(json!({"enum": constants}))}),
+        ]));
+    } else {
+        alternatives.push(alternative(vec![pinned_to(
+            json!({"not": {"enum": constants}}),
+        )]));
+        let mut every_consequent = vec![json!({"not": {"type": "object", "required": [key]}})];
+        every_consequent.extend(cases.iter().map(|(_, then)| (*then).clone()));
+        alternatives.push(alternative(every_consequent));
+    }
+    wrapper.insert("anyOf".to_string(), Value::Array(alternatives));
+    Some(Value::Object(wrapper))
+}
+
+/// The condition and consequent of an `allOf` branch that is one `if`/`then` pinning a key.
+fn pinned_case(branch: &Value) -> Option<(Discriminator<'_>, &Value)> {
+    let map = branch.as_object()?;
+    if map.len() != 2 {
+        return None;
+    }
+    Some((discriminator(map.get("if")?)?, map.get("then")?))
 }
 
 /// Whether a subschema can be copied onto the node being split: an identity keyword would register
@@ -2305,7 +3528,7 @@ fn body_covers(
     body: &Value,
     base: &Covers,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
 ) -> Result<Option<(PropertyCover, ItemCover)>, CanonicalizationError> {
     let hoisted = walk.hoisted;
@@ -2315,11 +3538,11 @@ fn body_covers(
     let properties = if base.property.everything {
         Ok(Some(()))
     } else {
-        property_cover(body, ctx, resolver, walk, &mut property)
+        property_cover(body, ctx, scope, walk, &mut property)
     };
     let items = match &properties {
         Ok(Some(())) if base.item.everything => Ok(Some(())),
-        Ok(Some(())) => item_cover(body, ctx.draft(), ctx, resolver, walk, &mut item),
+        Ok(Some(())) => item_cover(body, ctx, scope, walk, &mut item),
         _ => Ok(None),
     };
     walk.hoisted = hoisted;
@@ -2337,10 +3560,10 @@ fn reaches_nothing_new(
     body: &Value,
     base: &Covers,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
 ) -> Result<bool, CanonicalizationError> {
-    Ok(body_covers(body, base, ctx, resolver, walk)?
+    Ok(body_covers(body, base, ctx, scope, walk)?
         .is_some_and(|(property, item)| base.already_reaches(&property, &item)))
 }
 
@@ -2351,7 +3574,7 @@ fn reaches_nothing_new(
 fn applied_conditionals(
     map: &Map<String, Value>,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     scoped: bool,
     base: &Covers,
@@ -2361,11 +3584,11 @@ fn applied_conditionals(
 ) -> Result<Option<()>, CanonicalizationError> {
     if let Some(Value::Object(entries)) = map.get("dependentSchemas") {
         for (key, consequent) in entries {
-            if !hoistable(consequent, scoped, ctx.draft()) {
+            if !hoistable(consequent, scoped, scope.draft()) {
                 return Ok(None);
             }
             // Whether it ran cannot change the cover, so it needs no case of its own.
-            if reaches_nothing_new(consequent, base, ctx, resolver, walk)? {
+            if reaches_nothing_new(consequent, base, ctx, scope, walk)? {
                 skipped.any = true;
                 // Only the node's own conditionals are stripped from the variants; one inside a
                 // branch or a target stays where it is.
@@ -2387,7 +3610,7 @@ fn applied_conditionals(
         if !bodies
             .into_iter()
             .flatten()
-            .all(|body| hoistable(body, scoped, ctx.draft()))
+            .all(|body| hoistable(body, scoped, scope.draft()))
         {
             return Ok(None);
         }
@@ -2395,7 +3618,7 @@ fn applied_conditionals(
         // every way it can go reaches what the node already does, it needs no case of its own.
         let mut neutral = true;
         for body in bodies.into_iter().flatten() {
-            if !reaches_nothing_new(body, base, ctx, resolver, walk)? {
+            if !reaches_nothing_new(body, base, ctx, scope, walk)? {
                 neutral = false;
                 break;
             }
@@ -2425,7 +3648,7 @@ fn applied_conditionals(
         };
         let mut covers = Vec::with_capacity(branches.len());
         for branch in branches {
-            covers.push(body_covers(branch, base, ctx, resolver, walk)?);
+            covers.push(body_covers(branch, base, ctx, scope, walk)?);
         }
         // Branches reaching the same keys and indices leave the covers to read them in place.
         let agreeing =
@@ -2448,7 +3671,7 @@ fn applied_conditionals(
         }
         if !branches
             .iter()
-            .all(|branch| hoistable(branch, scoped, ctx.draft()))
+            .all(|branch| hoistable(branch, scoped, scope.draft()))
         {
             return Ok(None);
         }
@@ -2460,15 +3683,15 @@ fn applied_conditionals(
     if let Some(Value::Array(branches)) = map.get("allOf") {
         for branch in branches {
             let Some(()) =
-                branch_conditionals(branch, ctx, resolver, walk, scoped, base, skipped, out)?
+                branch_conditionals(branch, ctx, scope, walk, scoped, base, skipped, out)?
             else {
                 return Ok(None);
             };
         }
     }
     if let Some(Value::String(reference)) = map.get("$ref") {
-        let document_base = resolver.base_uri();
-        let Some(()) = fold_reference(reference, ctx, resolver, walk, |map, target, walk| {
+        let document_base = scope.base_uri();
+        let Some(()) = fold_reference(reference, scope, walk, |map, target, walk| {
             let scoped = scoped || target.base_uri().as_str() != document_base.as_str();
             applied_conditionals(map, ctx, target, walk, scoped, base, false, skipped, out)
         })?
@@ -2483,7 +3706,7 @@ fn applied_conditionals(
 fn branch_conditionals(
     branch: &Value,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     scoped: bool,
     base: &Covers,
@@ -2495,9 +3718,11 @@ fn branch_conditionals(
         Value::Object(map) => map,
         Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) => return Ok(None),
     };
-    let resolver = resolver.in_subresource(ctx.draft().create_resource_ref(branch))?;
+    let Some(scope) = scope.in_subresource(branch)? else {
+        return Ok(None);
+    };
     let scoped = scoped || map.contains_key("$id");
-    applied_conditionals(map, ctx, &resolver, walk, scoped, base, false, skipped, out)
+    applied_conditionals(map, ctx, &scope, walk, scoped, base, false, skipped, out)
 }
 
 /// A body that ran: the subschema it contributes and the conditionals inside it.
@@ -2517,7 +3742,7 @@ impl Ran {
 fn run_once(
     body: Option<&Value>,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     base: &Covers,
     skipped: &mut Skipped,
@@ -2529,12 +3754,11 @@ fn run_once(
         }));
     };
     debug_assert!(
-        hoistable(body, false, ctx.draft()),
+        hoistable(body, false, scope.draft()),
         "a body reaching a case carries no identity keyword"
     );
     let mut nested = Vec::new();
-    let Some(()) =
-        branch_conditionals(body, ctx, resolver, walk, false, base, skipped, &mut nested)?
+    let Some(()) = branch_conditionals(body, ctx, scope, walk, false, base, skipped, &mut nested)?
     else {
         return Ok(None);
     };
@@ -2550,7 +3774,7 @@ fn expand_cases(
     case: Vec<Value>,
     mut pending: Vec<Conditional>,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     base: &Covers,
     skipped: &mut Skipped,
@@ -2579,7 +3803,7 @@ fn expand_cases(
                 absent,
                 pending.clone(),
                 ctx,
-                resolver,
+                scope,
                 walk,
                 base,
                 skipped,
@@ -2588,7 +3812,7 @@ fn expand_cases(
             else {
                 return Ok(None);
             };
-            let Some(ran) = run_once(Some(&consequent), ctx, resolver, walk, base, skipped)? else {
+            let Some(ran) = run_once(Some(&consequent), ctx, scope, walk, base, skipped)? else {
                 return Ok(None);
             };
             let mut held = case;
@@ -2596,16 +3820,16 @@ fn expand_cases(
             let mut nested = Vec::new();
             ran.add_to(&mut held, &mut nested);
             nested.extend(pending);
-            expand_cases(held, nested, ctx, resolver, walk, base, skipped, out)
+            expand_cases(held, nested, ctx, scope, walk, base, skipped, out)
         }
         Conditional::Condition(first) => {
-            let Some((key, _)) = discriminator(&first.condition) else {
-                let Some(then) = run_once(first.then.as_ref(), ctx, resolver, walk, base, skipped)?
+            let Some((key, _)) = required_discriminator(&first.condition) else {
+                let Some(then) = run_once(first.then.as_ref(), ctx, scope, walk, base, skipped)?
                 else {
                     return Ok(None);
                 };
                 let Some(otherwise) =
-                    run_once(first.otherwise.as_ref(), ctx, resolver, walk, base, skipped)?
+                    run_once(first.otherwise.as_ref(), ctx, scope, walk, base, skipped)?
                 else {
                     return Ok(None);
                 };
@@ -2614,8 +3838,7 @@ fn expand_cases(
                 let mut nested = Vec::new();
                 then.add_to(&mut passed, &mut nested);
                 nested.extend(pending.iter().map(Conditional::clone));
-                let Some(()) =
-                    expand_cases(passed, nested, ctx, resolver, walk, base, skipped, out)?
+                let Some(()) = expand_cases(passed, nested, ctx, scope, walk, base, skipped, out)?
                 else {
                     return Ok(None);
                 };
@@ -2624,7 +3847,7 @@ fn expand_cases(
                 let mut nested = Vec::new();
                 otherwise.add_to(&mut failed, &mut nested);
                 nested.extend(pending);
-                return expand_cases(failed, nested, ctx, resolver, walk, base, skipped, out);
+                return expand_cases(failed, nested, ctx, scope, walk, base, skipped, out);
             };
             let key = key.to_owned();
             let mut members = vec![first];
@@ -2632,7 +3855,8 @@ fn expand_cases(
             for entry in pending {
                 match entry {
                     Conditional::Condition(other)
-                        if discriminator(&other.condition).is_some_and(|(k, _)| k == key) =>
+                        if required_discriminator(&other.condition)
+                            .is_some_and(|(k, _)| k == key) =>
                     {
                         members.push(other);
                     }
@@ -2647,24 +3871,18 @@ fn expand_cases(
             debug_assert!(
                 members
                     .iter()
-                    .all(|member| discriminator(&member.condition).is_some_and(|(k, _)| k == key)),
+                    .all(|member| required_discriminator(&member.condition)
+                        .is_some_and(|(k, _)| k == key)),
                 "every group member pins the group's key"
             );
             let mut ran = Vec::with_capacity(members.len());
             for member in &members {
-                let Some(then) =
-                    run_once(member.then.as_ref(), ctx, resolver, walk, base, skipped)?
+                let Some(then) = run_once(member.then.as_ref(), ctx, scope, walk, base, skipped)?
                 else {
                     return Ok(None);
                 };
-                let Some(otherwise) = run_once(
-                    member.otherwise.as_ref(),
-                    ctx,
-                    resolver,
-                    walk,
-                    base,
-                    skipped,
-                )?
+                let Some(otherwise) =
+                    run_once(member.otherwise.as_ref(), ctx, scope, walk, base, skipped)?
                 else {
                     return Ok(None);
                 };
@@ -2675,7 +3893,7 @@ fn expand_cases(
             let mut constants: Vec<&Value> = Vec::new();
             for constant in members
                 .iter()
-                .filter_map(|member| discriminator(&member.condition).map(|(_, c)| c))
+                .filter_map(|member| required_discriminator(&member.condition).map(|(_, c)| c))
             {
                 if !constants.contains(&constant) {
                     constants.push(constant);
@@ -2686,7 +3904,8 @@ fn expand_cases(
                 passed.push(object.clone());
                 let mut nested = Vec::new();
                 for (member, (then, otherwise)) in members.iter().zip(&ran) {
-                    let pins = discriminator(&member.condition).is_some_and(|(_, c)| c == constant);
+                    let pins = required_discriminator(&member.condition)
+                        .is_some_and(|(_, c)| c == constant);
                     let body = if pins {
                         passed.push(member.condition.clone());
                         then
@@ -2696,8 +3915,7 @@ fn expand_cases(
                     body.add_to(&mut passed, &mut nested);
                 }
                 nested.extend(pending.iter().map(Conditional::clone));
-                let Some(()) =
-                    expand_cases(passed, nested, ctx, resolver, walk, base, skipped, out)?
+                let Some(()) = expand_cases(passed, nested, ctx, scope, walk, base, skipped, out)?
                 else {
                     return Ok(None);
                 };
@@ -2709,7 +3927,7 @@ fn expand_cases(
                 otherwise.add_to(&mut failed, &mut nested);
             }
             nested.extend(pending.iter().map(Conditional::clone));
-            let Some(()) = expand_cases(failed, nested, ctx, resolver, walk, base, skipped, out)?
+            let Some(()) = expand_cases(failed, nested, ctx, scope, walk, base, skipped, out)?
             else {
                 return Ok(None);
             };
@@ -2721,7 +3939,7 @@ fn expand_cases(
                 then.add_to(&mut other, &mut nested);
             }
             nested.extend(pending);
-            expand_cases(other, nested, ctx, resolver, walk, base, skipped, out)
+            expand_cases(other, nested, ctx, scope, walk, base, skipped, out)
         }
         Conditional::Alternatives {
             exclusive,
@@ -2740,7 +3958,7 @@ fn expand_cases(
             }
             let mut ran = Vec::with_capacity(count);
             for branch in &branches {
-                let Some(body) = run_once(Some(branch), ctx, resolver, walk, base, skipped)? else {
+                let Some(body) = run_once(Some(branch), ctx, scope, walk, base, skipped)? else {
                     return Ok(None);
                 };
                 ran.push(body);
@@ -2763,8 +3981,7 @@ fn expand_cases(
                     }
                 }
                 nested.extend(pending.iter().map(Conditional::clone));
-                let Some(()) =
-                    expand_cases(passed, nested, ctx, resolver, walk, base, skipped, out)?
+                let Some(()) = expand_cases(passed, nested, ctx, scope, walk, base, skipped, out)?
                 else {
                     return Ok(None);
                 };
@@ -2787,7 +4004,7 @@ fn expand_cases(
 fn split_conditionals(
     map: &Map<String, Value>,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
 ) -> Result<Split, CanonicalizationError> {
     // Read off the node's own keywords and its siblings - never off the `unevaluated*` being split,
@@ -2814,14 +4031,14 @@ fn split_conditionals(
     }
     {
         let mut reading = ReferenceWalk::hoisted();
-        if let Some(cover) = sibling_property_cover(map, ctx, resolver, &mut reading)? {
+        if let Some(cover) = sibling_property_cover(map, ctx, scope, &mut reading)? {
             base.property.everything |= cover.everything;
             base.property.keys.extend(cover.keys);
             base.property.patterns.extend(cover.patterns);
         }
         let mut reading = ReferenceWalk::hoisted();
-        if let Some(cover) = sibling_item_cover(map, ctx.draft(), ctx, resolver, &mut reading)? {
-            base.item.absorb(&cover);
+        if let Some(cover) = sibling_item_cover(map, ctx, scope, &mut reading)? {
+            base.item.merge(&cover);
         }
     }
     // Without its `unevaluated*` a side has nothing left over, so no case changes it.
@@ -2833,7 +4050,7 @@ fn split_conditionals(
     let Some(()) = applied_conditionals(
         map,
         ctx,
-        resolver,
+        scope,
         walk,
         false,
         &base,
@@ -2854,7 +4071,7 @@ fn split_conditionals(
         Vec::new(),
         conditionals,
         ctx,
-        resolver,
+        scope,
         walk,
         &base,
         &mut skipped,
@@ -2932,7 +4149,7 @@ impl PropertyCover {
         }
     }
 
-    fn absorb(&mut self, other: Self) {
+    fn merge(&mut self, other: Self) {
         self.everything |= other.everything;
         self.keys.extend(other.keys);
         self.patterns.extend(other.patterns);
@@ -2993,12 +4210,11 @@ impl ReferenceWalk {
 /// on a non-schema.
 fn fold_reference(
     reference: &str,
-    ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     fold: impl FnOnce(
         &Map<String, Value>,
-        &Resolver<'_>,
+        &Scope<'_>,
         &mut ReferenceWalk,
     ) -> Result<Option<()>, CanonicalizationError>,
 ) -> Result<Option<()>, CanonicalizationError> {
@@ -3006,20 +4222,20 @@ fn fold_reference(
         return Ok(None);
     };
     walk.budget = remaining;
-    let location = resolver.resolve_uri(&resolver.base_uri().borrow(), reference)?;
+    let location = scope.resolve_uri(&scope.base_uri().borrow(), reference)?;
     let key: Arc<str> = Arc::from(location.as_str());
     if !walk.visited.insert(Arc::clone(&key)) {
         return Ok(None);
     }
     let result = (|| {
-        let (target, target_resolver, target_draft) = resolver.lookup(reference)?.into_inner();
-        if target_draft != ctx.draft() {
+        let (target, target_resolver, target_draft) = scope.lookup(reference)?.into_inner();
+        if target_draft != scope.draft() {
             return Ok(None);
         }
         match target {
             // No keywords, so nothing is annotated.
             Value::Bool(_) => Ok(Some(())),
-            Value::Object(map) => fold(map, &target_resolver, walk),
+            Value::Object(map) => fold(map, &scope.at(target_resolver, target_draft), walk),
             Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) => Ok(None),
         }
     })();
@@ -3031,7 +4247,7 @@ fn fold_reference(
 fn property_cover(
     branch: &Value,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     cover: &mut PropertyCover,
 ) -> Result<Option<()>, CanonicalizationError> {
@@ -3042,17 +4258,19 @@ fn property_cover(
         Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) => return Ok(None),
     };
     // A branch may carry its own `$id`, shifting the base for a `$ref` inside it - same shift
-    // `parse_schema` performs for every node it visits.
-    let resolver = resolver.in_subresource(ctx.draft().create_resource_ref(branch))?;
-    property_cover_in_scope(map, ctx, &resolver, walk, cover)
+    // the parse performs for every subschema it reads.
+    let Some(scope) = scope.in_subresource(branch)? else {
+        return Ok(None);
+    };
+    property_cover_in_scope(map, ctx, &scope, walk, cover)
 }
 
 /// [`property_cover`]'s body, once scope is settled - also used for a resolved `$ref` target, whose
-/// resolver `resolver.lookup` already scoped.
+/// scope `resolver.lookup` already scoped.
 fn property_cover_in_scope(
     map: &Map<String, Value>,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     cover: &mut PropertyCover,
 ) -> Result<Option<()>, CanonicalizationError> {
@@ -3067,7 +4285,7 @@ fn property_cover_in_scope(
     if map.contains_key("unevaluatedProperties") {
         // Not yet degraded, so crediting it outright would let a $ref cycle through this node credit
         // itself before `walk` catches the cycle. Recurse instead - a cycle fails via `walk`.
-        let Some(_) = sibling_property_cover(map, ctx, resolver, walk)? else {
+        let Some(_) = sibling_property_cover(map, ctx, scope, walk)? else {
             return Ok(None);
         };
         cover.everything = true;
@@ -3081,18 +4299,17 @@ fn property_cover_in_scope(
     }
     if let Some(Value::Array(nested)) = map.get("allOf") {
         for branch in nested {
-            let Some(()) = property_cover(branch, ctx, resolver, walk, cover)? else {
+            let Some(()) = property_cover(branch, ctx, scope, walk, cover)? else {
                 return Ok(None);
             };
         }
     }
     if let Some(Value::String(reference)) = map.get("$ref") {
-        let Some(()) = fold_referenced_property_cover(reference, ctx, resolver, walk, cover)?
-        else {
+        let Some(()) = fold_referenced_property_cover(reference, ctx, scope, walk, cover)? else {
             return Ok(None);
         };
     }
-    alternative_property_cover(map, ctx, resolver, walk, cover)
+    alternative_property_cover(map, ctx, scope, walk, cover)
 }
 
 /// The keys every branch of an alternative reaches, where they agree; otherwise which branch
@@ -3100,7 +4317,7 @@ fn property_cover_in_scope(
 fn agreed_property_cover(
     branches: &[Value],
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
 ) -> Result<Option<PropertyCover>, CanonicalizationError> {
     let hoisted = walk.hoisted;
@@ -3109,7 +4326,7 @@ fn agreed_property_cover(
         let mut agreed: Option<PropertyCover> = None;
         for branch in branches {
             let mut reached = PropertyCover::default();
-            let Some(()) = property_cover(branch, ctx, resolver, walk, &mut reached)? else {
+            let Some(()) = property_cover(branch, ctx, scope, walk, &mut reached)? else {
                 return Ok(None);
             };
             reached.normalize();
@@ -3131,7 +4348,7 @@ fn agreed_property_cover(
 fn alternative_property_cover(
     map: &Map<String, Value>,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     cover: &mut PropertyCover,
 ) -> Result<Option<()>, CanonicalizationError> {
@@ -3139,8 +4356,8 @@ fn alternative_property_cover(
         let Some(Value::Array(branches)) = map.get(keyword) else {
             continue;
         };
-        match agreed_property_cover(branches, ctx, resolver, walk)? {
-            Some(agreed) => cover.absorb(agreed),
+        match agreed_property_cover(branches, ctx, scope, walk)? {
+            Some(agreed) => cover.merge(agreed),
             None if walk.hoisted => {}
             None => return Ok(None),
         }
@@ -3154,12 +4371,12 @@ fn alternative_property_cover(
 fn fold_referenced_property_cover(
     reference: &str,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     cover: &mut PropertyCover,
 ) -> Result<Option<()>, CanonicalizationError> {
-    fold_reference(reference, ctx, resolver, walk, |map, resolver, walk| {
-        property_cover_in_scope(map, ctx, resolver, walk, cover)
+    fold_reference(reference, scope, walk, |map, scope, walk| {
+        property_cover_in_scope(map, ctx, scope, walk, cover)
     })
 }
 
@@ -3173,7 +4390,7 @@ struct ItemCover {
 }
 
 impl ItemCover {
-    fn absorb(&mut self, other: &Self) {
+    fn merge(&mut self, other: &Self) {
         self.everything |= other.everything;
         self.prefix = self.prefix.max(other.prefix);
     }
@@ -3198,9 +4415,8 @@ fn pad_tuple(degraded: &mut Map<String, Value>, prefix_items: bool, prefix: usiz
 /// Accumulate the indexes `branch` evaluates; `None` when the instance decides them.
 fn item_cover(
     branch: &Value,
-    draft: Draft,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     cover: &mut ItemCover,
 ) -> Result<Option<()>, CanonicalizationError> {
@@ -3210,19 +4426,21 @@ fn item_cover(
         Value::Object(map) => map,
         Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) => return Ok(None),
     };
-    let resolver = resolver.in_subresource(ctx.draft().create_resource_ref(branch))?;
-    item_cover_in_scope(map, draft, ctx, &resolver, walk, cover)
+    let Some(scope) = scope.in_subresource(branch)? else {
+        return Ok(None);
+    };
+    item_cover_in_scope(map, ctx, &scope, walk, cover)
 }
 
 /// [`item_cover`]'s body - same split, same reason, as [`property_cover_in_scope`].
 fn item_cover_in_scope(
     map: &Map<String, Value>,
-    draft: Draft,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     cover: &mut ItemCover,
 ) -> Result<Option<()>, CanonicalizationError> {
+    let draft = scope.draft();
     if has_unresolved_applicator(map) || (!walk.hoisted && has_conditional(map)) {
         return Ok(None);
     }
@@ -3232,7 +4450,7 @@ fn item_cover_in_scope(
     }
     // Same reasoning as the property-cover twin's `unevaluatedProperties` branch.
     if map.contains_key("unevaluatedItems") {
-        let Some(_) = sibling_item_cover(map, draft, ctx, resolver, walk)? else {
+        let Some(_) = sibling_item_cover(map, ctx, scope, walk)? else {
             return Ok(None);
         };
         cover.everything = true;
@@ -3262,26 +4480,24 @@ fn item_cover_in_scope(
     }
     if let Some(Value::Array(nested)) = map.get("allOf") {
         for branch in nested {
-            let Some(()) = item_cover(branch, draft, ctx, resolver, walk, cover)? else {
+            let Some(()) = item_cover(branch, ctx, scope, walk, cover)? else {
                 return Ok(None);
             };
         }
     }
     if let Some(Value::String(reference)) = map.get("$ref") {
-        let Some(()) = fold_referenced_item_cover(reference, draft, ctx, resolver, walk, cover)?
-        else {
+        let Some(()) = fold_referenced_item_cover(reference, ctx, scope, walk, cover)? else {
             return Ok(None);
         };
     }
-    alternative_item_cover(map, draft, ctx, resolver, walk, cover)
+    alternative_item_cover(map, ctx, scope, walk, cover)
 }
 
 /// The item-cover twin of [`agreed_property_cover`].
 fn agreed_item_cover(
     branches: &[Value],
-    draft: Draft,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
 ) -> Result<Option<ItemCover>, CanonicalizationError> {
     let hoisted = walk.hoisted;
@@ -3290,7 +4506,7 @@ fn agreed_item_cover(
         let mut agreed: Option<ItemCover> = None;
         for branch in branches {
             let mut reached = ItemCover::default();
-            let Some(()) = item_cover(branch, draft, ctx, resolver, walk, &mut reached)? else {
+            let Some(()) = item_cover(branch, ctx, scope, walk, &mut reached)? else {
                 return Ok(None);
             };
             match &agreed {
@@ -3308,9 +4524,8 @@ fn agreed_item_cover(
 /// The item-cover twin of [`alternative_property_cover`].
 fn alternative_item_cover(
     map: &Map<String, Value>,
-    draft: Draft,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     cover: &mut ItemCover,
 ) -> Result<Option<()>, CanonicalizationError> {
@@ -3318,8 +4533,8 @@ fn alternative_item_cover(
         let Some(Value::Array(branches)) = map.get(keyword) else {
             continue;
         };
-        match agreed_item_cover(branches, draft, ctx, resolver, walk)? {
-            Some(agreed) => cover.absorb(&agreed),
+        match agreed_item_cover(branches, ctx, scope, walk)? {
+            Some(agreed) => cover.merge(&agreed),
             None if walk.hoisted => {}
             None => return Ok(None),
         }
@@ -3330,14 +4545,13 @@ fn alternative_item_cover(
 /// The item-cover twin of [`fold_referenced_property_cover`].
 fn fold_referenced_item_cover(
     reference: &str,
-    draft: Draft,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
     cover: &mut ItemCover,
 ) -> Result<Option<()>, CanonicalizationError> {
-    fold_reference(reference, ctx, resolver, walk, |map, resolver, walk| {
-        item_cover_in_scope(map, draft, ctx, resolver, walk, cover)
+    fold_reference(reference, scope, walk, |map, scope, walk| {
+        item_cover_in_scope(map, ctx, scope, walk, cover)
     })
 }
 
@@ -3348,24 +4562,24 @@ fn fold_referenced_item_cover(
 fn sibling_property_cover(
     map: &Map<String, Value>,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
 ) -> Result<Option<PropertyCover>, CanonicalizationError> {
     let mut cover = PropertyCover::default();
     if let Some(Value::String(reference)) = map.get("$ref") {
-        let Some(()) = fold_referenced_property_cover(reference, ctx, resolver, walk, &mut cover)?
+        let Some(()) = fold_referenced_property_cover(reference, ctx, scope, walk, &mut cover)?
         else {
             return Ok(None);
         };
     }
     if let Some(Value::Array(branches)) = map.get("allOf") {
         for branch in branches {
-            let Some(()) = property_cover(branch, ctx, resolver, walk, &mut cover)? else {
+            let Some(()) = property_cover(branch, ctx, scope, walk, &mut cover)? else {
                 return Ok(None);
             };
         }
     }
-    let Some(()) = alternative_property_cover(map, ctx, resolver, walk, &mut cover)? else {
+    let Some(()) = alternative_property_cover(map, ctx, scope, walk, &mut cover)? else {
         return Ok(None);
     };
     Ok(Some(cover))
@@ -3375,27 +4589,24 @@ fn sibling_property_cover(
 /// the key cover.
 fn sibling_item_cover(
     map: &Map<String, Value>,
-    draft: Draft,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
 ) -> Result<Option<ItemCover>, CanonicalizationError> {
     let mut cover = ItemCover::default();
     if let Some(Value::String(reference)) = map.get("$ref") {
-        let Some(()) =
-            fold_referenced_item_cover(reference, draft, ctx, resolver, walk, &mut cover)?
-        else {
+        let Some(()) = fold_referenced_item_cover(reference, ctx, scope, walk, &mut cover)? else {
             return Ok(None);
         };
     }
     if let Some(Value::Array(branches)) = map.get("allOf") {
         for branch in branches {
-            let Some(()) = item_cover(branch, draft, ctx, resolver, walk, &mut cover)? else {
+            let Some(()) = item_cover(branch, ctx, scope, walk, &mut cover)? else {
                 return Ok(None);
             };
         }
     }
-    let Some(()) = alternative_item_cover(map, draft, ctx, resolver, walk, &mut cover)? else {
+    let Some(()) = alternative_item_cover(map, ctx, scope, walk, &mut cover)? else {
         return Ok(None);
     };
     Ok(Some(cover))
@@ -3419,9 +4630,8 @@ fn has_unevaluated(map: &Map<String, Value>, draft: Draft) -> bool {
 /// evaluates all of them, leaving it inert and dropped. `None` keeps the document raw.
 fn degrade_unevaluated(
     map: &Map<String, Value>,
-    draft: Draft,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
 ) -> Result<Option<Value>, CanonicalizationError> {
     let mut no_op_stripped = map.clone();
     for key in ["unevaluatedProperties", "unevaluatedItems"] {
@@ -3436,7 +4646,7 @@ fn degrade_unevaluated(
         return Ok(None);
     }
     let mut walk = ReferenceWalk::new();
-    let split = split_conditionals(map, ctx, resolver, &mut walk)?;
+    let split = split_conditionals(map, ctx, scope, &mut walk)?;
     debug_assert!(
         walk.visited.is_empty(),
         "every reference fold leaves the walk as it found it"
@@ -3448,7 +4658,7 @@ fn degrade_unevaluated(
             } else {
                 ReferenceWalk::new()
             };
-            degrade_plain(map, draft, ctx, resolver, &mut walk)
+            degrade_plain(map, ctx, scope, &mut walk)
         }
         Split::Declined => Ok(None),
         Split::Variants {
@@ -3458,7 +4668,7 @@ fn degrade_unevaluated(
             let mut degraded = Vec::with_capacity(variants.len());
             for variant in &variants {
                 let mut walk = ReferenceWalk::hoisted();
-                let Some(variant) = degrade_plain(variant, draft, ctx, resolver, &mut walk)? else {
+                let Some(variant) = degrade_plain(variant, ctx, scope, &mut walk)? else {
                     return Ok(None);
                 };
                 degraded.push(variant);
@@ -3472,11 +4682,11 @@ fn degrade_unevaluated(
 /// [`degrade_unevaluated`] past the split, reading the covers through `walk`.
 fn degrade_plain(
     map: &Map<String, Value>,
-    draft: Draft,
     ctx: &CanonicalizationContext,
-    resolver: &Resolver<'_>,
+    scope: &Scope<'_>,
     walk: &mut ReferenceWalk,
 ) -> Result<Option<Value>, CanonicalizationError> {
+    let draft = scope.draft();
     let mut degraded = map.clone();
     // A local `additionalProperties` leaves nothing unevaluated, so the sibling is inert - and
     // hoisting would change which keys that `additionalProperties` reaches, so it must not run.
@@ -3486,7 +4696,7 @@ fn degrade_plain(
     {
         // Naming a covered key here is all `additionalProperties` needs to skip it; the branch
         // that named it still carries the constraint.
-        let Some(cover) = sibling_property_cover(map, ctx, resolver, walk)? else {
+        let Some(cover) = sibling_property_cover(map, ctx, scope, walk)? else {
             return Ok(None);
         };
         if !cover.everything {
@@ -3517,7 +4727,7 @@ fn degrade_plain(
             }
             None => value,
         };
-        let Some(cover) = sibling_item_cover(map, draft, ctx, resolver, walk)? else {
+        let Some(cover) = sibling_item_cover(map, ctx, scope, walk)? else {
             return Ok(None);
         };
         if !cover.everything {
@@ -3589,40 +4799,49 @@ fn combine_references(references: Vec<Schema>, ctx: &CanonicalizationContext) ->
 /// `$recursiveAnchor: true` when the resource holding it has one. Absent or `false` there, it
 /// behaves as `$ref: "#"`.
 fn resolve_recursive_reference<'a>(
-    ctx: &CanonicalizationContext,
-    resolver: &Resolver<'a>,
+    scope: &Scope<'a>,
     state: &mut ParseState<'a, '_>,
-) -> Result<Option<Schema>, CanonicalizationError> {
-    let base_uri = resolver.base_uri();
-    let location = resolver.resolve_uri(&base_uri.borrow(), "#")?;
-    let resolved = resolver.lookup_recursive_ref()?;
-    reference_to_definition("#", location.as_str(), resolved, ctx, state)
+) -> Result<ResolvedReference<'a>, CanonicalizationError> {
+    let base_uri = scope.base_uri();
+    let location = scope.resolve_uri(&base_uri.borrow(), "#")?;
+    let resolved = scope.lookup_recursive_ref()?;
+    reference_to_definition("#", location.as_str(), resolved, scope, state)
 }
 
 fn resolve_reference<'a>(
     reference: &str,
-    ctx: &CanonicalizationContext,
-    resolver: &Resolver<'a>,
+    scope: &Scope<'a>,
     state: &mut ParseState<'a, '_>,
-) -> Result<Option<Schema>, CanonicalizationError> {
-    let base_uri = resolver.base_uri();
-    let location = resolver.resolve_uri(&base_uri.borrow(), reference)?;
-    let resolved = resolver.lookup(reference)?;
-    reference_to_definition(reference, location.as_str(), resolved, ctx, state)
+) -> Result<ResolvedReference<'a>, CanonicalizationError> {
+    let base_uri = scope.base_uri();
+    let location = scope.resolve_uri(&base_uri.borrow(), reference)?;
+    let resolved = scope.lookup(reference)?;
+    reference_to_definition(reference, location.as_str(), resolved, scope, state)
 }
 
 /// A `$dynamicRef`: a fragment naming a `$dynamicAnchor` resolves against the outermost resource
 /// in scope declaring it, any other reference as `$ref`.
 fn resolve_dynamic_reference<'a>(
     reference: &str,
-    ctx: &CanonicalizationContext,
-    resolver: &Resolver<'a>,
+    scope: &Scope<'a>,
     state: &mut ParseState<'a, '_>,
-) -> Result<Option<Schema>, CanonicalizationError> {
-    let base_uri = resolver.base_uri();
-    let location = resolver.resolve_uri(&base_uri.borrow(), reference)?;
-    let resolved = resolver.lookup_dynamic_ref(reference)?;
-    reference_to_definition(reference, location.as_str(), resolved, ctx, state)
+) -> Result<ResolvedReference<'a>, CanonicalizationError> {
+    let base_uri = scope.base_uri();
+    let location = scope.resolve_uri(&base_uri.borrow(), reference)?;
+    let resolved = scope.lookup_dynamic_ref(reference)?;
+    reference_to_definition(reference, location.as_str(), resolved, scope, state)
+}
+
+/// What a reference keyword comes to before the definition it names is parsed.
+enum ResolvedReference<'a> {
+    /// The schema standing for the reference; `None` keeps the document raw.
+    Settled(Option<Schema>),
+    /// The target is still to parse, as the body of the definition `key`.
+    Unparsed {
+        key: Arc<str>,
+        target: &'a Value,
+        scope: Scope<'a>,
+    },
 }
 
 /// Turn a resolved target into a symbolic reference plus the definition it names.
@@ -3633,13 +4852,23 @@ fn reference_to_definition<'a>(
     reference: &str,
     location: &str,
     resolved: referencing::Resolved<'a>,
-    ctx: &CanonicalizationContext,
+    scope: &Scope<'a>,
     state: &mut ParseState<'a, '_>,
-) -> Result<Option<Schema>, CanonicalizationError> {
+) -> Result<ResolvedReference<'a>, CanonicalizationError> {
     state.facts.has_references = true;
     let (target, target_resolver, target_draft) = resolved.into_inner();
+    let target_scope = scope.at(target_resolver, target_draft);
+    if scope.reads_another_draft() || target_scope.reads_another_draft() {
+        state.facts.reads_another_draft = true;
+        state.facts.reads_draft4_under_a_later_draft |=
+            target_scope.is_draft4_under_a_later_document();
+        if matches!(target_draft, Draft::Unknown) {
+            return Ok(ResolvedReference::Settled(None));
+        }
+    }
+    let target_resolver = &target_scope.resolver;
     let env = if state.dynamic_scope.tracked() {
-        dynamic_scope_digest(&target_resolver, ctx.draft())?
+        dynamic_scope_digest(target_resolver)?
     } else {
         empty_environment()
     };
@@ -3651,26 +4880,30 @@ fn reference_to_definition<'a>(
             .iter()
             .all(|(_, resource)| *resource == state.root_base_uri)
     {
-        // The root is never keyed, so the fixpoint names it by the key emitted here.
-        if state.assumes_empty(ROOT_DEFINITION_KEY) {
-            return Ok(Some(Schema::falsy()));
-        }
-        if state.assumes_accepts_all(ROOT_DEFINITION_KEY) {
-            return Ok(Some(Schema::truthy()));
-        }
-        return Ok(Some(Schema::new(SchemaKind::Reference(Arc::from(
-            ROOT_DEFINITION_KEY,
-        )))));
-    }
-    if target_draft != ctx.draft() {
-        return Ok(None);
+        // The root is never keyed, so settling the definitions names it by the key emitted here.
+        let schema = if state.assumes_empty(ROOT_DEFINITION_KEY) {
+            Schema::falsy()
+        } else if state.assumes_accepts_all(ROOT_DEFINITION_KEY) {
+            Schema::truthy()
+        } else {
+            Schema::new(SchemaKind::Reference(Arc::from(ROOT_DEFINITION_KEY)))
+        };
+        return Ok(ResolvedReference::Settled(Some(schema)));
     }
     let raw_key = canonical_reference_uri(reference, location, &state.root_base_uri);
-    if !ensure_definition(&raw_key, target, ctx, &target_resolver, &env, state)? {
-        return Ok(None);
-    }
-    // `ensure_definition` inserted under the specialized key; the reference must name that one.
-    let key = specialized_key(&raw_key, &env);
+    Ok(match register_definition(&raw_key, target, &env, state) {
+        Registered::Taken => ResolvedReference::Settled(None),
+        Registered::Known(key) => ResolvedReference::Settled(Some(reference_schema(key, state))),
+        Registered::Unparsed(key) => ResolvedReference::Unparsed {
+            key,
+            target,
+            scope: target_scope,
+        },
+    })
+}
+
+/// The schema a reference to the registered definition `key` stands for.
+fn reference_schema(key: Arc<str>, state: &ParseState<'_, '_>) -> Schema {
     debug_assert!(
         state.definitions.contains_key(&key) || state.in_progress.contains(&key),
         "a resolved reference target is complete or actively being canonicalized"
@@ -3678,10 +4911,10 @@ fn reference_to_definition<'a>(
     // Unlike the fold below, canonical URIs are not exempt: a cycle closed through an `$id`-bearing
     // subresource is keyed by a generated URI, and exempting it would leave it live once proven empty.
     if state.assumes_empty(&key) {
-        return Ok(Some(Schema::falsy()));
+        return Schema::falsy();
     }
     if state.assumes_accepts_all(&key) {
-        return Ok(Some(Schema::truthy()));
+        return Schema::truthy();
     }
     // Folding an empty target lets the surrounding leaf normalization see the contradiction:
     // `required: ["a"]` beside `properties: {"a": false}` collapses, a symbolic `Reference` does
@@ -3692,9 +4925,9 @@ fn reference_to_definition<'a>(
             .get(&key)
             .is_some_and(|body| matches!(body.kind(), SchemaKind::False))
     {
-        return Ok(Some(Schema::falsy()));
+        return Schema::falsy();
     }
-    Ok(Some(Schema::new(SchemaKind::Reference(key))))
+    Schema::new(SchemaKind::Reference(key))
 }
 
 fn canonical_reference_uri(reference: &str, location: &str, root_base_uri: &str) -> Arc<str> {
@@ -3768,14 +5001,22 @@ fn resource_uri(uri: &str) -> &str {
     uri.split_once('#').map_or(uri, |(resource, _)| resource)
 }
 
-fn ensure_definition<'a>(
+/// How a reference target stands among the definitions, by its specialized key.
+enum Registered {
+    /// The key names another target.
+    Taken,
+    /// Parsed, or waiting for a schema its own body reaches.
+    Known(Arc<str>),
+    /// Registered by this call; its body is still to parse.
+    Unparsed(Arc<str>),
+}
+
+fn register_definition(
     key: &Arc<str>,
-    target: &'a Value,
-    ctx: &CanonicalizationContext,
-    resolver: &Resolver<'a>,
+    target: &Value,
     env: &DynamicEnv,
-    state: &mut ParseState<'a, '_>,
-) -> Result<bool, CanonicalizationError> {
+    state: &mut ParseState<'_, '_>,
+) -> Registered {
     debug_assert!(
         state.dynamic_scope.tracked() || env.is_empty(),
         "an untracked parse keeps the digest empty"
@@ -3787,35 +5028,43 @@ fn ensure_definition<'a>(
     // it encodes generates, so without this the early return below would alias the two targets.
     if let Some(existing) = state.sources.get(&key) {
         if *existing != std::ptr::from_ref(target) as usize {
-            return Ok(false);
+            return Registered::Taken;
         }
     }
     if state.definitions.contains_key(&key) || state.in_progress.contains(&key) {
-        return Ok(true);
+        return Registered::Known(key);
     }
     state
         .sources
         .insert(Arc::clone(&key), std::ptr::from_ref(target) as usize);
     state.in_progress.insert(Arc::clone(&key));
     state.keep_next_parts = state.recording == Recording::Record;
-    let parsed = parse_schema_in_scope(target, ctx, false, resolver, state);
-    // Removed before the `?`, keeping the restore-on-error contract.
-    let was_in_progress = state.in_progress.remove(&key);
+    Registered::Unparsed(key)
+}
+
+/// Store the parsed body of the definition `key`; `false` when it declined.
+fn finish_definition(
+    key: &Arc<str>,
+    target: &Value,
+    parsed: Option<Schema>,
+    state: &mut ParseState<'_, '_>,
+) -> bool {
+    let was_in_progress = state.in_progress.remove(key);
     debug_assert!(
         was_in_progress,
         "definition parsing balances its in-progress marker"
     );
-    let Some(parsed) = parsed? else {
-        return Ok(false);
+    let Some(parsed) = parsed else {
+        return false;
     };
     state.note_parsed_node(target, Some(&parsed));
-    state.note_parsed_definition(&key, &parsed);
-    let previous = state.definitions.insert(key, parsed);
+    state.note_parsed_definition(key, &parsed);
+    let previous = state.definitions.insert(Arc::clone(key), parsed);
     debug_assert!(
         previous.is_none(),
         "a canonical definition target is inserted once"
     );
-    Ok(true)
+    true
 }
 
 /// Retain definitions referenced by the final IR. The registry resolves source references before algebra, but cannot know which
@@ -3963,18 +5212,23 @@ fn accepted_values(
     values
 }
 
+/// The values whose type is in the set.
+fn values_of_types(values: Vec<CanonicalJson>, set: JsonTypeSet) -> Vec<CanonicalJson> {
+    let cover = SchemaKind::semantic_cover(set);
+    values
+        .into_iter()
+        .filter(|value| cover.contains(value.json_type()))
+        .collect()
+}
+
 /// Intersect accepted values with a `type` set: drop values outside it, then pack the rest.
 pub(crate) fn restrict_values_to_types(
     values: Vec<CanonicalJson>,
     set: JsonTypeSet,
     ctx: &CanonicalizationContext,
 ) -> Schema {
-    let cover = SchemaKind::semantic_cover(set);
-    let filtered: Vec<CanonicalJson> = values
-        .into_iter()
-        .filter(|value| cover.contains(value.json_type()))
-        .collect();
-    if !keeps_draft4_integer_guard(set, ctx.draft()) {
+    let filtered = values_of_types(values, set);
+    if !keeps_draft4_integer_guard(set, ctx) {
         return canonicalize_value_set(filtered);
     }
     // Draft 4 cannot tell `1` from `1.0` by value equality, so integer members keep the integer type
@@ -4062,24 +5316,6 @@ fn string_facet_schema(leaf: StringLeaf, ctx: &CanonicalizationContext) -> Schem
     algebra::union(vec![non_string, algebra::string_leaf(leaf, ctx)], ctx)
 }
 
-/// Parse a tuple's per-index schemas; `Ok(None)` when any element is unsupported, keeping the document raw.
-fn parse_prefix<'a>(
-    schemas: &[Value],
-    ctx: &CanonicalizationContext,
-    resolver: &Resolver<'a>,
-    state: &mut ParseState<'a, '_>,
-) -> Result<Option<Vec<Schema>>, CanonicalizationError> {
-    let mut prefix = Vec::with_capacity(schemas.len());
-    for schema in schemas {
-        match parse_schema(schema, ctx, false, resolver, state)? {
-            Some(schema) => prefix.push(schema),
-            None => return Ok(None),
-        }
-    }
-    Ok(Some(prefix))
-}
-
-/// An array facet constrains only arrays, so `{"minItems": 1}` becomes
 /// `anyOf: [<non-array types>, {"type": "array", "minItems": 1}]`.
 fn array_facet_schema(leaf: ArrayLeaf, ctx: &CanonicalizationContext) -> Schema {
     let non_array = Schema::new(SchemaKind::MultiType(
@@ -4098,8 +5334,8 @@ fn object_facet_schema(leaf: ObjectLeaf, ctx: &CanonicalizationContext) -> Schem
 }
 
 /// Draft 4 says `1.0` is not an integer, so its `integer` check cannot fold into value equality.
-fn keeps_draft4_integer_guard(set: JsonTypeSet, draft: Draft) -> bool {
-    matches!(draft, Draft::Draft4)
+fn keeps_draft4_integer_guard(set: JsonTypeSet, ctx: &CanonicalizationContext) -> bool {
+    !ctx.integer_valued_numbers_are_integers()
         && set.contains(JsonType::Integer)
         && !set.contains(JsonType::Number)
 }

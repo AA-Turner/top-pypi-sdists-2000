@@ -1,4 +1,5 @@
 import io
+from fractions import Fraction
 from typing import cast
 
 import av
@@ -32,7 +33,7 @@ class TestSubtitle:
         with av.open(path) as container:
             subs = container.streams.subtitles[0]
             for packet in container.demux(subs):
-                subset = subs.decode2(packet)
+                subset = subs.cctx.decode2(packet)
                 if subset is not None:
                     assert not isinstance(subset, Subtitle)
                     assert isinstance(subset, SubtitleSet)
@@ -62,7 +63,7 @@ class TestSubtitle:
 
         bms = sub.planes
         assert len(bms) == 1
-        assert len(memoryview(bms[0])) == 4800  # type: ignore
+        assert len(memoryview(bms[0])) == 4800
 
     def test_subtitle_flush(self) -> None:
         path = fate_suite("sub/MovText_capability_tester.mp4")
@@ -76,13 +77,38 @@ class TestSubtitle:
 
         assert len(subs) == 3
 
+    def test_codec_context_flush_returns_delayed_subtitles(self) -> None:
+        def cc_pair(b1: int, b2: int) -> bytes:
+            # EIA-608 bytes carry odd parity in the high bit.
+            def odd(b: int) -> int:
+                return b if b.bit_count() % 2 else b | 0x80
+
+            return bytes([0xFC, odd(b1), odd(b2)])
+
+        ctx = CodecContext.create("eia_608", "r")
+        ctx.pkt_timebase = Fraction(1, 1000)
+
+        # A pop-on caption: resume caption loading, "HI", end of caption.
+        subs: list[AssSubtitle | BitmapSubtitle] = []
+        for i, pair in enumerate([(0x14, 0x20), (ord("H"), ord("I")), (0x14, 0x2F)]):
+            packet = av.Packet(cc_pair(*pair))
+            packet.pts = i * 33
+            subs.extend(ctx.decode(packet))
+        assert subs == []
+
+        # cc_dec holds the displayed caption until flushed.
+        flushed = ctx.decode(None)
+        assert len(flushed) == 1
+        assert isinstance(flushed[0], AssSubtitle)
+        assert flushed[0].dialogue.endswith(b"HI")
+
     def test_subtitle_header_read(self) -> None:
         """Test reading subtitle_header from a decoded subtitle stream."""
         path = fate_suite("sub/MovText_capability_tester.mp4")
 
         with av.open(path) as container:
             stream = container.streams.subtitles[0]
-            ctx = stream.codec_context
+            ctx = stream.cctx
             header = ctx.subtitle_header
             assert header is None or isinstance(header, bytes)
 
@@ -128,6 +154,31 @@ class TestSubtitleEncoding(TestCase):
 
         assert sub.dialogue == "♪ Hey, hey, hey ♪".encode()
 
+    def test_subtitle_dialogue(self) -> None:
+        from av.subtitles.subtitle import SubtitleSet
+
+        def dialogue(text: bytes) -> bytes:
+            subtitle = SubtitleSet.create(text=text, start=0, end=2000)
+            return cast(AssSubtitle, subtitle[0]).dialogue
+
+        prefix = b"0,0,Default,,0,0,0,,"
+        # Override tags and comments are stripped.
+        assert dialogue(prefix + b"{\\b1}bold{\\b0}") == b"bold"
+        assert dialogue(prefix + b"{\\an8}top") == b"top"
+        assert dialogue(prefix + b"{\\fnArial}hi") == b"hi"
+        assert dialogue(prefix + b"a{comment}b") == b"ab"
+        # Text escapes: \N -> newline, \n and \h -> space.
+        assert dialogue(prefix + b"a\\Nb") == b"a\nb"
+        assert dialogue(prefix + b"a\\nb") == b"a b"
+        assert dialogue(prefix + b"a\\hb") == b"a b"
+        # Escaped braces are literal and don't open a block.
+        assert dialogue(prefix + b"a\\{b\\}c") == b"a{b}c"
+        assert dialogue(prefix + b"\\{x{\\i1}y") == b"{xy"
+        # A stray '{' with no closing '}' is literal text.
+        assert dialogue(prefix + b"cost is {5") == b"cost is {5"
+        # Commas in the Text field are kept.
+        assert dialogue(prefix + b"x, y, z") == b"x, y, z"
+
     def test_subtitle_encode_mp4(self) -> None:
         """Test encoding subtitles to MP4 container."""
         from av.subtitles.subtitle import SubtitleSet
@@ -149,12 +200,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         with av.open(output, "w", format="mp4") as container:
             # MP4 requires video for subtitles
             video_stream = container.add_stream("libx264", rate=30)
-            video_stream.width = 640
-            video_stream.height = 480
-            video_stream.pix_fmt = "yuv420p"
+            video_stream.cctx.width = 640
+            video_stream.cctx.height = 480
+            video_stream.cctx.pix_fmt = "yuv420p"
 
             sub_stream = container.add_stream("mov_text")
-            sub_ctx = sub_stream.codec_context
+            sub_ctx = sub_stream.cctx
             sub_ctx.subtitle_header = ass_header
 
             container.start_encoding()
@@ -172,9 +223,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 end=int(2 / time_base),
                 pts=0,
             )
-            packet = sub_ctx.encode_subtitle(subtitle)
-            packet.stream = sub_stream
-            container.mux(packet)
+            sub_packet = sub_ctx.encode_subtitle(subtitle)
+            sub_packet.stream = sub_stream
+            container.mux(sub_packet)
 
             for packet in video_stream.encode():
                 container.mux(packet)
@@ -192,7 +243,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         output = io.BytesIO()
         with av.open(output, "w", format="matroska") as container:
             sub_stream = container.add_stream("srt")
-            sub_ctx = sub_stream.codec_context
+            sub_ctx = sub_stream.cctx
             sub_ctx.subtitle_header = minimal_header
 
             container.start_encoding()

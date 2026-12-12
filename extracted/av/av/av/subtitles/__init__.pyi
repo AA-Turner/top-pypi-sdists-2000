@@ -1,7 +1,7 @@
 from typing import Literal
 
-# FFmpeg 8.1 encoders and the codec descriptor aliases that resolve to them.
-_SubtitleCodecName = Literal[
+# FFmpeg 9.0 encoders and the codec descriptor aliases that resolve to them.
+type _SubtitleCodecName = Literal[
     "ass",
     "dvb_subtitle",
     "dvbsub",
@@ -13,6 +13,41 @@ _SubtitleCodecName = Literal[
     "subrip",
     "text",
     "ttml",
+    "webvtt",
+    "xsub",
+]
+
+# FFmpeg 9.0 decoders and the codec descriptor aliases that resolve to them.
+type _SubtitleDecoderName = Literal[
+    "arib_caption",
+    "ass",
+    "cc_dec",
+    "dvb_subtitle",
+    "dvb_teletext",
+    "dvbsub",
+    "dvd_subtitle",
+    "dvdsub",
+    "eia_608",
+    "hdmv_pgs_subtitle",
+    "jacosub",
+    "libaribb24",
+    "libaribcaption",
+    "libzvbi_teletextdec",
+    "microdvd",
+    "mov_text",
+    "mpl2",
+    "pgssub",
+    "pjs",
+    "realtext",
+    "sami",
+    "srt",
+    "ssa",
+    "stl",
+    "subrip",
+    "subviewer",
+    "subviewer1",
+    "text",
+    "vplayer",
     "webvtt",
     "xsub",
 ]

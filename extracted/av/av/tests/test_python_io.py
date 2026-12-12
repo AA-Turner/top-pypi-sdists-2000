@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import functools
+import gc
 import io
+import os
 import types
+import weakref
 from io import BytesIO
 from re import escape
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -15,7 +18,7 @@ from .common import TestCase, fate_png, fate_suite, has_pillow
 from .test_encode import assert_rgb_rotate, write_rgb_rotate
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Buffer, Callable
 
 
 class MethodLogger:
@@ -24,7 +27,9 @@ class MethodLogger:
         self._log: list[tuple[str, object]] = []
 
     def __getattr__(self, name: str) -> object:
-        def _method(name: str, meth: Callable, *args, **kwargs) -> object:
+        def _method(
+            name: str, meth: Callable[..., object], *args: Any, **kwargs: Any
+        ) -> object:
             self._log.append((name, args))
             return meth(*args, **kwargs)
 
@@ -54,7 +59,7 @@ class BrokenBuffer(BytesIO):
 
     broken = False
 
-    def write(self, data):
+    def write(self, data: Buffer) -> int:
         if self.broken:
             raise OSError("It's broken")
         else:
@@ -66,10 +71,10 @@ class ReadOnlyBuffer:
     Minimal buffer which *only* implements the read() method.
     """
 
-    def __init__(self, data) -> None:
+    def __init__(self, data: bytes) -> None:
         self.data = data
 
-    def read(self, n):
+    def read(self, n: int) -> bytes:
         data = self.data[0:n]
         self.data = self.data[n:]
         return data
@@ -107,12 +112,21 @@ class WriteOnlyPipe(BytesIO):
         return False
 
 
+class ShortWritePipe(WriteOnlyPipe):
+    """
+    Writable pipe that, like a socket, may take only part of each write.
+    """
+
+    def write(self, data: Buffer) -> int:
+        return super().write(bytes(data)[:7])
+
+
 def read(
     fh: io.BufferedReader | BytesIO | ReadOnlyBuffer, seekable: bool = True
 ) -> None:
     wrapped = MethodLogger(fh)
 
-    with av.open(wrapped, "r") as container:
+    with av.open(wrapped, "r") as container:  # type: ignore[call-overload]
         assert container.format.name == "mpegts"
         assert container.format.long_name == "MPEG-TS (MPEG-2 Transport Stream)"
         assert len(container.streams) == 1
@@ -128,7 +142,7 @@ def read(
 def write(fh: io.BufferedWriter | BytesIO) -> None:
     wrapped = MethodLogger(fh)
 
-    with av.open(wrapped, "w", "mp4") as container:
+    with av.open(wrapped, "w", "mp4") as container:  # type: ignore[call-overload]
         write_rgb_rotate(container)
 
     # Check method calls.
@@ -145,15 +159,15 @@ class CustomIOLogger:
     """Log calls to open a file as well as method calls on the files"""
 
     def __init__(self) -> None:
-        self._log: list[tuple[object, dict]] = []
+        self._log: list[tuple[object, dict[str, Any]]] = []
         self._method_log: list[MethodLogger] = []
 
-    def __call__(self, *args, **kwargs) -> MethodLogger:
+    def __call__(self, *args: Any, **kwargs: Any) -> MethodLogger:
         self._log.append((args, kwargs))
         self._method_log.append(self.io_open(*args, **kwargs))
         return self._method_log[-1]
 
-    def io_open(self, url: str, flags, options: object) -> MethodLogger:
+    def io_open(self, url: str, flags: int, options: object) -> MethodLogger:
         # Remove the protocol prefix to reveal the local filename
         if CUSTOM_IO_PROTOCOL in url:
             url = url.split(CUSTOM_IO_PROTOCOL, 1)[1]
@@ -179,6 +193,35 @@ class TestPythonIO(TestCase):
         with open(fate_suite("mpeg2/mpeg2_field_encoding.ts"), "rb") as fh:
             buf = BytesIO(fh.read())
         read(buf, seekable=True)
+
+    def test_close_while_reading(self) -> None:
+        class Closing(BytesIO):
+            container: av.container.InputContainer | None = None
+
+            def read(self, n: int | None = -1) -> bytes:
+                if self.container is not None:
+                    self.container.close()
+                return super().read(n)
+
+        with open(fate_suite("h264/interlaced_crop.mp4"), "rb") as fh:
+            buf = Closing(fh.read())
+        container = av.open(buf, "r", buffer_size=4096)
+        buf.container = container
+        with pytest.raises(RuntimeError, match="while it is reading"):
+            for _ in container.demux():
+                pass
+
+        buf.container = None
+        container.close()
+
+    def test_read_returning_too_much(self) -> None:
+        class Greedy:
+            def read(self, n: int) -> bytes:
+                return bytes(n + 1)
+
+        # This used to overflow FFmpeg's I/O buffer.
+        with pytest.raises(ValueError, match="expected at most"):
+            av.open(Greedy(), format="mpegts")
 
     def test_reading_from_buffer_no_seek(self) -> None:
         with open(fate_suite("mpeg2/mpeg2_field_encoding.ts"), "rb") as fh:
@@ -236,6 +279,109 @@ class TestPythonIO(TestCase):
             with pytest.raises(OSError):
                 container.close()
 
+    def test_custom_io_closed_by_gc(self) -> None:
+        # A container left open is in a cycle with its streams; collecting it
+        # must still close the files io_open gave it.
+        files: list[io.BufferedReader] = []
+
+        def io_open(url: str, flags: int, options: object) -> io.BufferedReader:
+            files.append(open(url, "rb"))
+            return files[-1]
+
+        gc.disable()
+        try:
+            container = av.open(fate_suite("h264/interlaced_crop.mp4"), io_open=io_open)
+            stream = container.streams.video[0]
+            next(container.decode(stream))
+            del container, stream
+            gc.collect()
+        finally:
+            gc.enable()
+
+        assert files
+        assert all(f.closed for f in files)
+
+    def test_file_container_collected_by_gc(self) -> None:
+        # Collecting a container opened on a Python file must not free the
+        # file's AVIOContext before the container is done with it.
+        with open(fate_suite("h264/interlaced_crop.mp4"), "rb") as fh:
+            buf = BytesIO(fh.read())
+
+        gc.disable()
+        try:
+            container = av.open(buf, "r")
+            stream = container.streams.video[0]
+            next(container.decode(stream))
+            del container, stream
+            gc.collect()
+        finally:
+            gc.enable()
+
+        assert not buf.closed
+
+    def test_file_referencing_container_collected(self) -> None:
+        class Referencing(BytesIO):
+            container: object = None
+
+        with open(fate_suite("h264/interlaced_crop.mp4"), "rb") as fh:
+            data = fh.read()
+
+        for close in (False, True):
+            buf = Referencing(data)
+            buf.container = av.open(buf, "r")
+            if close:
+                buf.container.close()
+            ref = weakref.ref(buf)
+            del buf
+            gc.collect()
+            assert ref() is None
+
+    def test_io_open_file_referencing_container_collected(self) -> None:
+        refs: list[weakref.ref[BytesIO]] = []
+
+        class Referencing(BytesIO):
+            container: object = None
+
+        def io_open(url: str, flags: int, options: object) -> BytesIO:
+            with open(url, "rb") as fh:
+                f = Referencing(fh.read())
+            refs.append(weakref.ref(f))
+            f.container = container_ref
+            return f
+
+        container_ref: list[object] = []
+        container = av.open(fate_suite("h264/interlaced_crop.mp4"), io_open=io_open)
+        container_ref.append(container)
+        del container, container_ref
+        gc.collect()
+        assert refs
+        assert all(r() is None for r in refs)
+
+    def test_io_open_file_closed_after_failed_open(self) -> None:
+        files: list[BytesIO] = []
+
+        def io_open(url: str, flags: int, options: object) -> BytesIO:
+            files.append(BytesIO(b"not a video" * 10))
+            return files[-1]
+
+        with pytest.raises(av.InvalidDataError):
+            av.open("custom://x", io_open=io_open, format="mp4")
+        assert files
+        assert all(f.closed for f in files)
+
+    def test_unclosed_output_closes_file(self) -> None:
+        path = self.sandboxed("unclosed.ts")
+        output = av.open(path, "w")
+        stream = output.add_stream("mpeg4", width=64, height=64)
+        frame = av.VideoFrame(64, 64, "yuv420p")
+        frame.pts = 0
+        output.mux(stream.encode(frame))
+        del output, stream
+        gc.collect()
+
+        # Closing the file flushed what FFmpeg still had buffered.
+        assert os.path.getsize(path) > 0
+
     def test_writing_to_custom_io_image2(self) -> None:
         if not has_pillow:
             pytest.skip()
@@ -258,9 +404,9 @@ class TestPythonIO(TestCase):
             sequence_filename, "w", "image2", io_open=wrapped_custom_io
         ) as output:
             stream = output.add_stream("png")
-            stream.width = width
-            stream.height = height
-            stream.pix_fmt = "rgb24"
+            stream.cctx.width = width
+            stream.cctx.height = height
+            stream.cctx.pix_fmt = "rgb24"
 
             for _ in range(frame_count):
                 for packet in stream.encode(input_frame):
@@ -292,10 +438,11 @@ class TestPythonIO(TestCase):
             assert stream.type == "video"
 
             # codec context properties
-            assert stream.codec.name == "png"
-            assert stream.format.name == "rgb24"
-            assert stream.format.width == width
-            assert stream.format.height == height
+            assert stream.cctx.codec.name == "png"
+            assert stream.cctx.format is not None
+            assert stream.cctx.format.name == "rgb24"
+            assert stream.cctx.format.width == width
+            assert stream.cctx.format.height == height
 
     def test_writing_to_file(self) -> None:
         path = self.sandboxed("writing.mp4")
@@ -316,6 +463,26 @@ class TestPythonIO(TestCase):
             ),
         ) as cm:
             write(buf)
+
+    def test_writing_to_pipe_short_writes(self) -> None:
+        def mux(buf: BytesIO) -> bytes:
+            with av.open(
+                buf, "w", format="matroska", options={"fflags": "+bitexact"}
+            ) as output:
+                stream = output.add_stream("mpeg4", rate=24)
+                stream.cctx.width = stream.cctx.height = 64
+                stream.cctx.pix_fmt = "yuv420p"
+                for i in range(5):
+                    frame = av.VideoFrame(64, 64, "yuv420p")
+                    for plane in frame.planes:  # Allocated uninitialized
+                        plane.update(bytes(plane.buffer_size))
+                    frame.pts = i
+                    output.mux(stream.encode(frame))
+                output.mux(stream.encode(None))
+            return buf.getvalue()
+
+        # Every byte the file didn't take must be offered again.
+        assert mux(ShortWritePipe()) == mux(WriteOnlyPipe())
 
     def test_writing_to_pipe_writeonly(self) -> None:
         av.logging.set_level(av.logging.VERBOSE)

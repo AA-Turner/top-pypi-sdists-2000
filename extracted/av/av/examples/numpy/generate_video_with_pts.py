@@ -23,9 +23,9 @@ container = av.open(
 )
 
 stream = container.add_stream("mpeg4", rate=fps)  # alibi frame rate
-stream.width = width
-stream.height = height
-stream.pix_fmt = "yuv420p"
+stream.cctx.width = width
+stream.cctx.height = height
+stream.cctx.pix_fmt = "yuv420p"
 
 # ffmpeg time is complicated
 # more at https://github.com/PyAV-Org/PyAV/blob/main/docs/api/time.rst
@@ -89,9 +89,8 @@ for packet in stream.encode(frame):
 # without that last black frame, the real last frame gets shown for 1/30
 # so that video would have been 14.5 + 1/30 = 14.533 seconds long
 
-# Flush stream
-for packet in stream.encode():
-    container.mux(packet)
+# Mux what the encoder still holds
+container.mux(stream.drain())
 
 # Close the file
 container.close()

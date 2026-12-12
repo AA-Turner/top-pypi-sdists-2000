@@ -35,12 +35,12 @@ use uv_distribution_filename::{
 use uv_distribution_types::{
     ArchiveHashOptions, BuiltDist, CanonicalFileLocation, DependencyMetadata, DirectUrlBuiltDist,
     DirectUrlSourceDist, DirectorySourceDist, Dist, ExcludeNewerOverride, ExcludeNewerSpan,
-    ExcludeNewerValue, ExpectedHashes, FirstParty, GitDirectorySourceDist, GitPathBuiltDist,
-    GitPathSourceDist, Identifier, IndexLocations, IndexMetadata, IndexUrl, MinimumLibcVersion,
-    Name, NameRequirementSpecification, PYPI_URL, PathBuiltDist, PathSourceDist, RegistryBuiltDist,
-    RegistryBuiltWheel, RegistrySourceDist, RemoteSource, Requirement, RequirementSource,
-    RequiresPython, ResolvedDist, SimplifiedMarkerTree, StaticMetadata, ToUrlError, UrlString,
-    VersionId,
+    ExcludeNewerValue, ExpectedHashes, FileLocation, FirstParty, GitDirectorySourceDist,
+    GitPathBuiltDist, GitPathSourceDist, Identifier, IndexLocations, IndexMetadata, IndexUrl,
+    MinimumLibcVersion, Name, NameRequirementSpecification, PYPI_URL, PathBuiltDist,
+    PathSourceDist, RegistryBuiltDist, RegistryBuiltWheel, RegistrySourceDist, RemoteSource,
+    Requirement, RequirementSource, RequiresPython, ResolvedDist, SimplifiedMarkerTree,
+    StaticMetadata, ToUrlError, UrlString, VersionId,
 };
 use uv_errors::{Hinted, Hints};
 use uv_fs::{PortablePath, PortablePathBuf, Simplified, normalize_path, try_relative_to_if};
@@ -524,6 +524,23 @@ impl DependencyContext<'_> {
         marker.for_dependency_extra(extra)
     }
 
+    /// Return the environments where this section requests the given package extra.
+    fn requested_extra_marker(
+        self,
+        requirements: &BTreeSet<Requirement>,
+        package: &PackageName,
+        extra: &ExtraName,
+    ) -> MarkerTree {
+        requirements
+            .iter()
+            .filter(|requirement| {
+                &requirement.name == package && requirement.extras.contains(extra)
+            })
+            .fold(MarkerTree::FALSE, |marker, requirement| {
+                marker.or(self.requirement_marker(requirement.marker))
+            })
+    }
+
     /// Return the conflict item selected by this extra or dependency-group node, if any.
     fn selected_conflict(
         self,
@@ -685,14 +702,8 @@ impl<'a> LockedDependencyBuilder<'a> {
                     })
                 })
             {
-                let selected_marker = requirements
-                    .iter()
-                    .filter(|candidate| {
-                        candidate.name == requirement.name && candidate.extras.contains(selected)
-                    })
-                    .fold(MarkerTree::FALSE, |marker, candidate| {
-                        marker.or(context.requirement_marker(candidate.marker))
-                    });
+                let selected_marker =
+                    context.requested_extra_marker(requirements, &requirement.name, selected);
                 requirement_marker = requirement_marker.and(selected_marker.negate());
             }
 
@@ -2239,20 +2250,17 @@ impl<'lock> ExpectedPackageDependencies<'lock> {
             {
                 forbidden_conflict.or(self.conflicting_alternatives(&selected));
             }
-            for extra in &dependency.extra {
-                if self
-                    .lock
-                    .conflicts
-                    .contains(&dependency.package_id.name, extra)
-                {
-                    forbidden_conflict.or(self.conflicting_alternatives(&ConflictItem::from((
-                        dependency.package_id.name.clone(),
-                        extra.clone(),
-                    ))));
-                }
+            let mut marker = dependency.complexified_marker;
+            let package = &dependency.package_id.name;
+            for extra in dependency
+                .extra
+                .iter()
+                .filter(|extra| self.lock.conflicts.contains(package, *extra))
+            {
+                let selected = ConflictItem::from((package.clone(), extra.clone()));
+                forbidden_conflict.or(self.conflicting_alternatives(&selected));
             }
 
-            let mut marker = dependency.complexified_marker;
             marker.and(activation);
             let target = self.lock.package(self.lock.by_id[&dependency.package_id]);
             for alternative in self
@@ -9474,38 +9482,12 @@ impl Wheel {
         wheel: &RegistryBuiltWheel,
         index_locations: &IndexLocations,
     ) -> Result<Self, LockError> {
-        let url = match &wheel.index {
-            IndexUrl::Pypi(_) | IndexUrl::Url(_) => {
-                let url = normalize_file_location(&wheel.file.location)
-                    .map_err(LockErrorKind::InvalidUrl)
-                    .map_err(LockError::from)?;
-                WheelWireSource::Url { url }
-            }
-            IndexUrl::Path(path) => {
-                let index_path = path.to_file_path().map_err(|()| LockErrorKind::UrlToPath {
-                    url: path.to_url().into_url(),
-                })?;
-                let wheel_url = wheel
-                    .file
-                    .location
-                    .to_url()
-                    .map_err(LockErrorKind::InvalidUrl)?;
-
-                if wheel_url.scheme() == "file" {
-                    let wheel_path = wheel_url
-                        .to_file_path()
-                        .map_err(|()| LockErrorKind::UrlToPath { url: wheel_url })?;
-                    let path = try_relative_to_if(&wheel_path, index_path, path.prefers_relative())
-                        .map_err(LockErrorKind::DistributionRelativePath)?
-                        .into_boxed_path();
-                    WheelWireSource::Path { path }
-                } else {
-                    let url = normalize_file_location(&wheel.file.location)
-                        .map_err(LockErrorKind::InvalidUrl)
-                        .map_err(LockError::from)?;
-                    WheelWireSource::Url { url }
-                }
-            }
+        let url = if let Some(path) = registry_file_path(&wheel.index, &wheel.file.location)? {
+            WheelWireSource::Path { path }
+        } else {
+            let url =
+                normalize_file_location(&wheel.file.location).map_err(LockErrorKind::InvalidUrl)?;
+            WheelWireSource::Url { url }
         };
         let filename = wheel.filename.clone();
         let hash = select_registry_hash(
@@ -9959,6 +9941,31 @@ where
     let hash: Option<String> = serde::Deserialize::deserialize(deserializer)?;
     hash.map(|hash| HashDigest::from_str(&hash).map_err(serde::de::Error::custom))
         .transpose()
+}
+
+/// Local indexes can link to remote files. Only store a path for files on disk.
+fn registry_file_path<P>(
+    index: &IndexUrl,
+    location: &FileLocation<P>,
+) -> Result<Option<Box<Path>>, LockError> {
+    let IndexUrl::Path(index) = index else {
+        return Ok(None);
+    };
+    let base = index
+        .to_file_path()
+        .map_err(|()| LockErrorKind::UrlToPath {
+            url: index.to_url().into_url(),
+        })?;
+    let url = location.to_url().map_err(LockErrorKind::InvalidUrl)?;
+    if url.scheme() != "file" {
+        return Ok(None);
+    }
+    let path = url
+        .to_file_path()
+        .map_err(|()| LockErrorKind::UrlToPath { url })?;
+    let path = try_relative_to_if(&path, base, index.prefers_relative())
+        .map_err(LockErrorKind::DistributionRelativePath)?;
+    Ok(Some(path.into_boxed_path()))
 }
 
 /// Convert a [`CanonicalFileLocation`] into a normalized [`UrlString`].

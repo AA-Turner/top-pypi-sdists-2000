@@ -1,6 +1,6 @@
-Metadata-Version: 2.1
+Metadata-Version: 2.4
 Name: flatbuffers
-Version: 25.9.23
+Version: 26.12.11
 Summary: The FlatBuffers serialization format for Python
 Home-page: https://google.github.io/flatbuffers/
 Author: Derek Bailey
@@ -9,12 +9,19 @@ License: Apache 2.0
 Project-URL: Documentation, https://google.github.io/flatbuffers/
 Project-URL: Source, https://github.com/google/flatbuffers
 Classifier: Intended Audience :: Developers
-Classifier: License :: OSI Approved :: Apache Software License
 Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python
-Classifier: Programming Language :: Python :: 2
 Classifier: Programming Language :: Python :: 3
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
-License-File: ../LICENSE
+License-File: LICENSE
+Dynamic: author
+Dynamic: author-email
+Dynamic: classifier
+Dynamic: description
+Dynamic: home-page
+Dynamic: license
+Dynamic: license-file
+Dynamic: project-url
+Dynamic: summary
 
 Python runtime library for use with the `Flatbuffers <https://google.github.io/flatbuffers/>`_ serialization format.

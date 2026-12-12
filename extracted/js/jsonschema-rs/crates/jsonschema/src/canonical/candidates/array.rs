@@ -73,7 +73,7 @@ fn demanded_element<'a>(
     let ctx = walk.ctx();
     let accepted = |schema: &Schema, value: &Value| {
         holds(ctx, || {
-            algebra::accepts_value(schema, value, UncheckableFacet::Undecided, ctx)
+            algebra::accepts_written_value(schema, value, UncheckableFacet::Undecided, ctx)
                 == Verdict::Accepts
         })
     };
@@ -232,10 +232,14 @@ mod tests {
         )
         .resolving(Arc::new(definitions), BTreeSet::new());
         let budget = Cell::new(super::super::NODES);
+        let first = super::super::FirstInstances::default();
         let walk = Walk {
             target: &|uri| ctx.definition(uri),
             depth: super::super::DEPTH,
+            in_place: super::super::IN_PLACE_STEPS,
+            keys: super::super::Keys::Demanded,
             budget: &budget,
+            first: &first,
             ctx: &ctx,
         };
         assert_eq!(bars_type(&node, value, &walk), expected);

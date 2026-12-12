@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from fractions import Fraction
-from typing import TypedDict, overload
+from typing import Any, TypedDict, overload
 
 import pytest
 
@@ -101,42 +101,59 @@ class TestCodecContext(TestCase):
         changed_generic = {option.name: option for option in changed_supported.generic}
         assert changed_generic["b"].default == bit_rate.default
 
-    def test_global_quality(self):
+    def test_global_quality(self) -> None:
         ctx = Codec("mpeg4", "w").create()
         ctx.global_quality = 5
         assert ctx.global_quality == 5
 
-    def test_level(self):
+    def test_level(self) -> None:
         with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
-            assert container.streams.video[0].codec_context.level == 41
+            assert container.streams.video[0].cctx.level == 41
 
         ctx = Codec("mpeg4", "w").create()
         ctx.level = 5
         assert ctx.level == 5
 
-    def test_field_order(self):
+    def test_field_order(self) -> None:
         with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
-            assert container.streams.video[0].codec_context.field_order == 2
+            assert container.streams.video[0].cctx.field_order == 2
 
-        ctx = Codec("mpeg4", "w").create()
+        ctx = Codec("mpeg4", "w").create("video")
         ctx.field_order = 1
         assert ctx.field_order == 1
 
-    def test_skip_frame_default(self):
+    def test_skip_frame_default(self) -> None:
         ctx = Codec("png", "w").create()
         assert ctx.skip_frame == "DEFAULT"
 
     def test_codec_delay(self) -> None:
         with av.open(fate_suite("mkv/codec_delay_opus.mkv")) as container:
-            assert container.streams.audio[0].codec_context.delay == 312
+            cctx = container.streams.audio[0].cctx
+            assert cctx.initial_padding == 312
+            # Since FFmpeg 9.1 the decoder sets delay itself when opened.
+            cctx.open()
+            assert cctx.delay == 312
         with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
-            assert container.streams.video[0].codec_context.delay == 0
+            assert container.streams.video[0].cctx.delay == 0
 
-    def test_codec_tag(self):
+    def test_codec_tag(self) -> None:
         ctx = Codec("mpeg4", "w").create()
         assert ctx.codec_tag == "\x00\x00\x00\x00"
         ctx.codec_tag = "xvid"
         assert ctx.codec_tag == "xvid"
+
+        # Tags need not be ASCII, e.g. WAV's 0x00FF for AAC.
+        ctx.codec_tag = "\xff\x00\x00\x00"
+        assert ctx.codec_tag == "\xff\x00\x00\x00"
+        with pytest.raises(ValueError, match="U\\+0000..U\\+00FF"):
+            ctx.codec_tag = "\u0100abc"
+
+        ctx.codec_tag = b"hev1"
+        assert ctx.codec_tag == "hev1"
+        ctx.codec_tag = bytearray(b"\xff\x00\x00\x00")
+        assert ctx.codec_tag == "\xff\x00\x00\x00"
+        with pytest.raises(ValueError, match="or 4 bytes"):
+            ctx.codec_tag = b"abc"
 
         # wrong length
         with pytest.raises(
@@ -148,12 +165,12 @@ class TestCodecContext(TestCase):
         with pytest.raises(
             ValueError, match="Codec tag should be a 4 character string"
         ):
-            ctx.codec_tag = 123
+            ctx.codec_tag = 123  # type: ignore[assignment]
 
         with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
-            assert container.streams[0].codec_tag == "avc1"
+            assert container.streams.video[0].cctx.codec_tag == "avc1"
 
-    def test_decoder_extradata(self):
+    def test_decoder_extradata(self) -> None:
         ctx = av.codec.Codec("h264", "r").create()
         assert ctx.extradata is None
         assert ctx.extradata_size == 0
@@ -209,20 +226,20 @@ class TestCodecContext(TestCase):
         assert str(cm.exception) == "not a pixel format: '__unknown_pix_fmt'"
         assert ctx.pix_fmt == "yuv420p"
 
-    def test_bits_per_coded_sample(self):
+    def test_bits_per_coded_sample(self) -> None:
         with av.open(fate_suite("qtrle/aletrek-rle.mov")) as container:
             stream = container.streams.video[0]
-            stream.bits_per_coded_sample = 32
+            stream.cctx.bits_per_coded_sample = 32
 
             for packet in container.demux(stream):
                 for frame in packet.decode():
                     pass
                 assert isinstance(packet.stream, av.VideoStream)
-                assert packet.stream.bits_per_coded_sample == 32
+                assert packet.stream.cctx.bits_per_coded_sample == 32
 
         with av.open(fate_suite("qtrle/aletrek-rle.mov")) as container:
             stream = container.streams.video[0]
-            stream.bits_per_coded_sample = 31
+            stream.cctx.bits_per_coded_sample = 31
 
             with pytest.raises(av.error.InvalidDataError):
                 for _ in container.decode(stream):
@@ -232,7 +249,7 @@ class TestCodecContext(TestCase):
             stream = output.add_stream("qtrle")
 
             with pytest.raises(ValueError):
-                stream.codec_context.bits_per_coded_sample = 32
+                stream.cctx.bits_per_coded_sample = 32
 
     def test_decode_keeps_frames_before_error(self) -> None:
         # Regression test for #2044: a single packet may contain a valid frame
@@ -249,8 +266,8 @@ class TestCodecContext(TestCase):
         with av.open(buf, "w", format="flac") as output:
             stream = output.add_stream("flac", rate=44100)
             assert isinstance(stream, AudioStream)
-            stream.format = "s16"
-            stream.layout = "mono"
+            stream.cctx.format = "s16"
+            stream.cctx.layout = "mono"
             n = 0
             for _ in range(8):
                 samples = 4096
@@ -271,7 +288,7 @@ class TestCodecContext(TestCase):
         buf.seek(0)
         with av.open(buf, "r") as container:
             audio = container.streams.audio[0]
-            extradata = audio.codec_context.extradata
+            extradata = audio.cctx.extradata
             packets = [bytes(p) for p in container.demux(audio) if p.size]
 
         assert len(packets) >= 3
@@ -316,7 +333,7 @@ class TestCodecContext(TestCase):
 
     def _assert_parse(self, codec_name: str, path: str) -> None:
         fh = av.open(path)
-        packets = []
+        packets: list[av.Packet[Any]] = []
         for packet in fh.demux(video=0):
             packets.append(packet)
 
@@ -350,6 +367,30 @@ class TestCodecContext(TestCase):
         # The parser is able to determine the byte position for this stream,
         # so at least some packets should carry it through.
         assert any(p.pos is not None for p in packets)
+
+    def test_failed_open_preserves_codec(self) -> None:
+        # A failed avcodec_open2() runs FFmpeg's cleanup, which clears
+        # avctx->codec. open() must restore it so the context stays usable.
+        ctx = av.AudioCodecContext.create("aac", "w")
+        ctx.format = av.AudioFormat("s16")  # AAC wants fltp, so open() fails.
+        ctx.layout = "stereo"
+        ctx.sample_rate = 44100
+
+        with pytest.raises(av.error.FFmpegError):
+            ctx.open()
+
+        # The selected codec is still known after the failure.
+        assert ctx.codec is not None
+        assert ctx.codec.name == "aac"
+        assert ctx.is_encoder and not ctx.is_decoder
+        assert not ctx.is_open
+
+        # Fixing the offending parameters and retrying works on the same context.
+        ctx.format = av.AudioFormat("fltp")
+        ctx.layout = "stereo"
+        ctx.sample_rate = 44100
+        ctx.open()
+        assert ctx.is_open
 
 
 class TestEncoding(TestCase):
@@ -666,7 +707,7 @@ class TestNewlyExposedFields(TestCase):
 
     def test_audio_padding(self) -> None:
         with av.open(fate_suite("mkv/codec_delay_opus.mkv")) as container:
-            ctx = container.streams.audio[0].codec_context
+            ctx = container.streams.audio[0].cctx
             assert ctx.initial_padding == 312
             assert ctx.seek_preroll == 3840
             assert ctx.block_align == 0
@@ -674,7 +715,7 @@ class TestNewlyExposedFields(TestCase):
     def test_coded_side_data(self) -> None:
         with av.open(fate_suite("mov/displaymatrix.mov")) as container:
             stream = container.streams.video[0]
-            ctx = stream.codec_context
+            ctx = stream.cctx
             assert ctx.bits_per_raw_sample == 8
             assert len(ctx.coded_side_data["display_matrix"]) == 36
 

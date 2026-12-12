@@ -78,6 +78,52 @@ def test_out_of_range_weekday_tokens(weekday: str, *, one_based: bool) -> None:
         ExpressionDescriptor(f"0 0 * * {weekday}", locale_code="en_US", day_of_week_start_index_zero=not one_based)
 
 
+@pytest.mark.parametrize("weekday", ["1#0", "1#6", "1#9", "MON#0", "5#7", "1#", "1#a", "1#-1", "1#2,3#0", "1#10"])  # type: ignore[untyped-decorator]
+def test_out_of_range_weekday_occurrence(weekday: str) -> None:
+    with pytest.raises(FormatError, match=r"Weekday occurrence '.*' is out of range"):
+        ExpressionDescriptor(f"0 0 * * {weekday}", locale_code="en_US")
+
+
+@pytest.mark.parametrize(("weekday", "expected"), [("1#1", "first"), ("MON#2", "second"), ("1#5", "fifth"), ("1#3,2#4", "third"), ("1#02", "second")])  # type: ignore[untyped-decorator]
+def test_weekday_occurrence_one_to_five(weekday: str, expected: str) -> None:
+    assert expected in ExpressionDescriptor(f"0 0 * * {weekday}", locale_code="en_US").get_description()
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "day",
+    ["W", "0W", "32W", "100W", "W0", "W32", "L-31", "L-32", "L-x", "L-3W", "15W-20", "1,W", "W,1", "15W,32W", "L-"],
+)
+def test_invalid_day_of_month_special_tokens(day: str) -> None:
+    descriptor = ExpressionDescriptor(f"0 0 {day} * *", locale_code="en_US")
+    with pytest.raises(FormatError, match=r"Day of month '.*' is not valid"):
+        descriptor.get_description()
+    with pytest.raises(FormatError, match=r"Day of month '.*' is not valid"):
+        descriptor.get_description(DescriptionTypeEnum.DAYOFMONTH)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("day", "expected"),
+    [
+        ("LW", "last weekday"),
+        ("lw", "last weekday"),
+        ("L-0", "on the last day of the month"),
+        ("L-1", "1 days before"),
+        ("L-30", "30 days before"),
+        ("1W", "first weekday"),
+        ("15W", "nearest day 15"),
+        ("W15", "nearest day 15"),
+        ("31W", "nearest day 31"),
+        ("1,L", "last day"),
+        ("1,LW", "on day 1 of the month and on the last weekday of the month"),
+        ("20,15W", "on day 20 of the month and on the weekday nearest day 15 of the month"),
+        ("15W,20", "on day 20 of the month and on the weekday nearest day 15 of the month"),
+        ("1W,15W", "on the first weekday of the month and on the weekday nearest day 15 of the month"),
+    ],
+)
+def test_valid_day_of_month_special_tokens(day: str, expected: str) -> None:
+    assert expected in ExpressionDescriptor(f"0 0 {day} * *", locale_code="en_US").get_description()
+
+
 @pytest.mark.parametrize(  # type: ignore[untyped-decorator]
     ("expression", "description_type", "cause"),
     [

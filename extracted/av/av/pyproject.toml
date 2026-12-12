@@ -6,7 +6,9 @@ name = "av"
 description = "Pythonic bindings for FFmpeg's libraries."
 readme = "README.md"
 license = "BSD-3-Clause"
+license-files = ["LICENSE.txt", "AUTHORS.rst"]
 authors = [
+    {name = "PyAV Authors", email = "noreply@pyav.org"},
     {name = "WyattBlue", email = "wyattblue@auto-editor.com"},
     {name = "Jeremy Lainé", email = "jeremy.laine@m4x.org"},
 ]
@@ -38,6 +40,11 @@ zip-safe = false
 [tool.setuptools.packages.find]
 include = ["av*"]
 
+# MANIFEST.in puts the Nim sources and the .pxd files in the sdist; a wheel has
+# no use for them, as cimporting av from another project is not supported.
+[tool.setuptools.exclude-package-data]
+"*" = ["*.nim", "*.pxd"]
+
 [tool.setuptools.dynamic]
 version = {attr = "av.about.__version__"}
 
@@ -54,9 +61,12 @@ profile = "black"
 known_first_party = ["av"]
 skip = ["av/__init__.py"]
 
+[tool.mypy]
+strict = true
+
 [tool.uv]
 prerelease = "allow"
 
 [dependency-groups]
 test = ["cython>=3.3.0,<4", "numpy", "pillow", "pytest"]
-lint = ["ruff", "isort", "mypy==2.1.0", {include-group = "test"}]
+lint = ["ruff", "isort", "mypy==2.4.0", {include-group = "test"}]

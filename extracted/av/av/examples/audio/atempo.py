@@ -1,12 +1,13 @@
 import av
+import av.datasets
 
 av.logging.set_level(av.logging.VERBOSE)
 
-input_file = av.open("input.wav")
+input_file = av.open(av.datasets.fate("audio-reference/chorusnoise_2ch_44kHz_s16.wav"))
 output_file = av.open("output.wav", mode="w")
 
 input_stream = input_file.streams.audio[0]
-output_stream = output_file.add_stream("pcm_s16le", rate=input_stream.rate)
+output_stream = output_file.add_stream("pcm_s16le", rate=input_stream.cctx.rate)
 
 graph = av.filter.Graph()
 graph.link_nodes(
@@ -24,9 +25,8 @@ for frame in input_file.decode(input_stream):
         except (av.BlockingIOError, av.EOFError):
             break
 
-# Flush the stream
-for packet in output_stream.encode(None):
-    output_file.mux(packet)
+# Mux what the encoder still holds
+output_file.mux(output_stream.drain())
 
 input_file.close()
 output_file.close()

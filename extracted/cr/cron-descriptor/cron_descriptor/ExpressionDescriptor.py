@@ -55,6 +55,7 @@ class ExpressionDescriptor:
 
     _special_characters = ("/", "-", ",", "*")
     _last_day_offset = re.compile(r"L-(\d{1,2})")
+    _nearest_weekday = re.compile(r"(\d{1,2})W|W(\d{1,2})")
 
     _twelve_hour_locales = (
          "en_US",  # United States
@@ -211,6 +212,8 @@ class ExpressionDescriptor:
 
             description = self.transform_verbosity(description, use_verbose_format=self._verbose)
             description = ExpressionDescriptor.transform_case(description, self._casing_type)
+        except FormatError:
+            raise
         except Exception as e:
             raise FormatError(self._get_format_error_message()) from e
 
@@ -450,7 +453,7 @@ class ExpressionDescriptor:
             special = [s for s in segments if re.fullmatch(r"\d+(#0*[1-5]|L)", s)]
             plain = [s for s in segments if "#" not in s and "L" not in s]
             if special and (plain or "#" in dow_expression) and len(special) + len(plain) == len(segments):
-                description = self.get_segment_description(
+                description = self._day_of_week_list_prefix(",".join(plain), dow_expression, self.get_segment_description(
                     ",".join(plain),
                     self.translate(", every day"),
                     get_day_name,
@@ -458,7 +461,7 @@ class ExpressionDescriptor:
                     lambda _: self.translate(", {0} through {1}"),
                     get_format,
                     lambda _: self.translate(", {0} through {1}"),
-                )
+                ))
                 groups = [description] if description else []
                 for s in special:
                     _, separator, ordinal = s.partition("#")
@@ -478,22 +481,29 @@ class ExpressionDescriptor:
             get_format,
             lambda _: self.translate(", {0} through {1}"),
         )
-        return self._day_of_week_list_prefix(dow_expression, description)
+        return self._day_of_week_list_prefix(dow_expression, dow_expression, description)
 
-    def _day_of_week_list_prefix(self, dow_expression: str, description: str) -> str:
-        """Puts "only on" or "or on" before a day-of-week list that starts with a step.
+    def _day_of_week_list_prefix(self, dow_expression: str, dow_field: str, description: str) -> str:
+        """Puts "only on" or "or on" before a day-of-week list that starts with a step, or a lone range or step.
 
         Its days are only named in the list, so the word goes before the whole list.
+        dow_expression is the part being described, dow_field the whole day-of-week field:
+        cron decides between AND and OR by the first character of the whole field.
         """
         if not description or self._expression_parts[3].startswith("*"):
             return description
         # A day-of-week field starting with "*" (e.g. "*/2,4") makes cron AND it with a
         # restricted day-of-month, the same "asterisk bug" as above, so say "only on"
-        if dow_expression.startswith("*/"):
+        if dow_expression.startswith("*/") and dow_field.startswith("*"):
             prefix = self.translate(", only on {0}")
-        # Another leading step followed by a day (e.g. "1-5/2,0") is ORed with it, so say "or on"
-        elif self._starts_with_step_then_day(dow_expression):
+        # The same step after a leading "5L" or "1#2" (e.g. "5L,*/2") is ORed, and so is
+        # another leading step followed by a day (e.g. "1-5/2,0"), so say "or on"
+        elif dow_expression.startswith("*/") or self._starts_with_step_then_day(dow_expression):
             prefix = self.translate(", or on {0}") or self.translate(", only on {0}")
+        # So is a lone range or step (e.g. "1-5", "1-5/2"); without an "or on" translation keep it as is,
+        # since "only on" would read even more like both fields had to match
+        elif re.fullmatch(r"\d+(-\d+)?/\d+|\d+-\d+", dow_expression) and self.translate(", or on {0}"):
+            prefix = self.translate(", or on {0}")
         else:
             return description
         return prefix.format(description[len(self._leading_separator(description)):])
@@ -529,30 +539,58 @@ class ExpressionDescriptor:
 
         """
         expression = self._expression_parts[3]
+        items = expression.split(",")
+        for item in items:
+            self._check_day_of_month_item(item)
         if "," not in expression:
             return self._describe_day_of_month(expression)
 
-        # Keep ordinary days together and describe each month-end item separately.
+        # Keep ordinary days together and describe each month-end or weekday item separately.
         ordinary_days = []
         last_days = []
         offsets = []
-        for item in expression.split(","):
+        weekdays = []
+        for item in items:
             if item == "L":
                 last_days.append(item)
             elif self._last_day_offset.fullmatch(item):
                 offsets.append(item)
+            elif item in ("LW", "WL") or self._nearest_weekday.fullmatch(item):
+                weekdays.append(item)
             else:
                 ordinary_days.append(item)
 
-        if not (last_days or offsets):
+        if not (last_days or offsets or weekdays):
             return self._describe_day_of_month(expression)
 
-        groups = ([",".join(ordinary_days)] if ordinary_days else []) + last_days + offsets
+        groups = ([",".join(ordinary_days)] if ordinary_days else []) + last_days + offsets + weekdays
         descriptions = [description for group in groups if (description := self._describe_day_of_month(group))]
         if not descriptions:
             return ""
         first, *rest = descriptions
         return self.translate(" and ").join([first, *(part.removeprefix(self._leading_separator(part)) for part in rest)])
+
+    def _check_day_of_month_item(self, item: str) -> None:
+        """Raise FormatError for an L or W item that is not LW, WL, L-n, nW or Wn.
+
+        W refers to a day number, from 1 to 31. The offset of L-n is from 0 (L-0 is the last
+        day of the month, as in Quartz) to 30.
+        """
+        if "W" not in item and not item.startswith("L-"):
+            return
+        if item in ("LW", "WL"):
+            return
+        offset = self._last_day_offset.fullmatch(item)
+        if offset and int(offset[1]) <= 30:
+            return
+        weekday = self._nearest_weekday.fullmatch(item)
+        if weekday and 1 <= int(weekday[1] or weekday[2]) <= 31:
+            return
+        msg = (
+            f"Error: Day of month '{item}' is not valid.  "
+            "Expected LW, L-n with n from 0 to 30, nW or Wn with n from 1 to 31."
+        )
+        raise FormatError(msg)
 
     def _describe_day_of_month(self, expression: str) -> str:
         if expression == "L":
@@ -560,9 +598,9 @@ class ExpressionDescriptor:
         if expression in ("LW", "WL"):
             return self.translate(", on the last weekday of the month")
 
-        weekday = re.match(r"(\d{1,2}W)|(W\d{1,2})", expression)
+        weekday = self._nearest_weekday.fullmatch(expression)
         if weekday:
-            day_number = int(weekday.group().replace("W", ""))
+            day_number = int(weekday[1] or weekday[2])
             day_string = self.translate("first weekday") if day_number == 1 else self.translate("weekday nearest day {0}").format(day_number)
             return self.translate(", on the {0} of the month").format(day_string)
 
@@ -572,6 +610,8 @@ class ExpressionDescriptor:
 
         offset = self._last_day_offset.fullmatch(expression)
         if offset:
+            if int(offset[1]) == 0:
+                return self.translate(", on the last day of the month")
             return self.translate(", {0} days before the last day of the month").format(offset[1])
 
         return self.get_segment_description(
@@ -722,7 +762,7 @@ class ExpressionDescriptor:
                     get_between_description_format,
                     get_single_item_description,
                 )
-                if not between_segment_description.startswith(", "):
+                if not self._leading_separator(between_segment_description):
                     description += ", "
 
                 description += between_segment_description
@@ -730,7 +770,7 @@ class ExpressionDescriptor:
                 range_item_description = get_description_format(segments[0]).format(
                     get_single_item_description(segments[0]),
                 )
-                range_item_description = range_item_description.replace(", ", "")
+                range_item_description = range_item_description.removeprefix(self._leading_separator(range_item_description))
 
                 description += self.translate(", starting {0}").format(range_item_description)
             return description

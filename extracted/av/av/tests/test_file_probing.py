@@ -1,4 +1,7 @@
+import io
 from fractions import Fraction
+
+import numpy as np
 
 import av
 
@@ -6,12 +9,13 @@ from .common import TestCase, fate_suite
 
 
 class TestAudioProbe(TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.file = av.open(fate_suite("aac/latm_stereo_to_51.ts"))
 
     def test_container_probing(self) -> None:
         assert self.file.bit_rate == 269558
         assert self.file.duration == 6165333
+        assert self.file.duration_estimation_method == "pts"
         assert str(self.file.format) == "<av.ContainerFormat 'mpegts'>"
         assert self.file.format.name == "mpegts"
         assert self.file.format.long_name == "MPEG-TS (MPEG-2 Transport Stream)"
@@ -43,15 +47,19 @@ class TestAudioProbe(TestCase):
         assert stream.type == "audio"
 
         # codec context properties
-        assert stream.bit_rate is None
-        assert stream.channels == 2
-        assert stream.codec.name == "aac_latm"
-        assert stream.codec.long_name == "AAC LATM (Advanced Audio Coding LATM syntax)"
-        assert stream.format.bits == 32
-        assert stream.format.name == "fltp"
-        assert stream.layout.name == "stereo"
-        assert stream.max_bit_rate is None
-        assert stream.sample_rate == 48000
+        assert stream.cctx.bit_rate is None
+        assert stream.cctx.channels == 2
+        assert stream.cctx.codec.name == "aac_latm"
+        assert (
+            stream.cctx.codec.long_name
+            == "AAC LATM (Advanced Audio Coding LATM syntax)"
+        )
+        assert stream.cctx.format is not None
+        assert stream.cctx.format.bits == 32
+        assert stream.cctx.format.name == "fltp"
+        assert stream.cctx.layout.name == "stereo"
+        assert stream.cctx.max_bit_rate is None
+        assert stream.cctx.sample_rate == 48000
 
 
 class TestAudioProbeCorrupt(TestCase):
@@ -95,14 +103,14 @@ class TestAudioProbeCorrupt(TestCase):
         assert stream.type == "audio"
 
         # codec context properties
-        assert stream.bit_rate is None
-        assert stream.codec.name == "flac"
-        assert stream.codec.long_name == "FLAC (Free Lossless Audio Codec)"
-        assert stream.channels == 0
-        assert stream.format is None
-        assert stream.layout.name == "0 channels"
-        assert stream.max_bit_rate is None
-        assert stream.sample_rate == 0
+        assert stream.cctx.bit_rate is None
+        assert stream.cctx.codec.name == "flac"
+        assert stream.cctx.codec.long_name == "FLAC (Free Lossless Audio Codec)"
+        assert stream.cctx.channels == 0
+        assert stream.cctx.format is None
+        assert stream.cctx.layout.name == "0 channels"
+        assert stream.cctx.max_bit_rate is None
+        assert stream.cctx.sample_rate == 0
 
 
 class TestDataProbe(TestCase):
@@ -169,6 +177,7 @@ class TestSubtitleProbe(TestCase):
     def test_container_probing(self) -> None:
         assert self.file.bit_rate == 810
         assert self.file.duration == 8140000
+        assert self.file.duration_estimation_method == "stream"
         assert str(self.file.format) == "<av.ContainerFormat 'mov,mp4,m4a,3gp,3g2,mj2'>"
         assert self.file.format.name == "mov,mp4,m4a,3gp,3g2,mj2"
         assert self.file.format.long_name == "QuickTime / MOV"
@@ -183,7 +192,7 @@ class TestSubtitleProbe(TestCase):
         assert len(self.file.streams) == 1
 
     def test_stream_probing(self) -> None:
-        stream = self.file.streams[0]
+        stream = self.file.streams.subtitles[0]
 
         assert str(stream).startswith("<av.SubtitleStream #0 subtitle/mov_text at ")
 
@@ -204,8 +213,8 @@ class TestSubtitleProbe(TestCase):
         assert stream.type == "subtitle"
 
         # codec context properties
-        assert stream.codec.name == "mov_text"
-        assert stream.codec.long_name == "3GPP Timed Text subtitle"
+        assert stream.cctx.codec.name == "mov_text"
+        assert stream.cctx.codec.long_name == "3GPP Timed Text subtitle"
 
 
 class TestVideoProbe(TestCase):
@@ -221,6 +230,8 @@ class TestVideoProbe(TestCase):
         assert self.file.metadata == {}
         assert self.file.size == 800000
         assert self.file.start_time == 22953408322
+        # The mpegts prober scores this file 100 on FFmpeg 9.0 but 50 on 8.1.
+        assert self.file.probe_score >= 50
         assert len(self.file.streams) == 1
 
     def test_stream_probing(self) -> None:
@@ -233,6 +244,8 @@ class TestVideoProbe(TestCase):
 
         # actual stream properties
         assert stream.average_rate == Fraction(25, 1)
+        assert stream.codec_rate == Fraction(25, 1)
+        assert stream.video_delay == 0
         assert stream.duration == 145800
         assert stream.frames == 0
         assert stream.id == 4131
@@ -245,18 +258,19 @@ class TestVideoProbe(TestCase):
         assert stream.type == "video"
 
         # codec context properties
-        assert stream.bit_rate == 3364800
-        assert stream.codec.long_name == "MPEG-2 video"
-        assert stream.codec.name == "mpeg2video"
+        assert stream.cctx.bit_rate == 3364800
+        assert stream.cctx.codec.long_name == "MPEG-2 video"
+        assert stream.cctx.codec.name == "mpeg2video"
         assert stream.display_aspect_ratio == Fraction(4, 3)
-        assert stream.format.name == "yuv420p"
-        assert not stream.has_b_frames
-        assert stream.height == 576
-        assert stream.max_bit_rate is None
+        assert stream.cctx.format is not None
+        assert stream.cctx.format.name == "yuv420p"
+        assert not stream.cctx.has_b_frames
+        assert stream.cctx.height == 576
+        assert stream.cctx.max_bit_rate is None
         assert stream.sample_aspect_ratio == Fraction(16, 15)
-        assert stream.width == 720
-        assert stream.coded_width == 0
-        assert stream.coded_height == 0
+        assert stream.cctx.width == 720
+        assert stream.cctx.coded_width == 0
+        assert stream.cctx.coded_height == 0
 
         assert not hasattr(stream, "framerate")
         assert not hasattr(stream, "rate")
@@ -301,16 +315,55 @@ class TestVideoProbeCorrupt(TestCase):
         assert stream.time_base == Fraction(1, 1200000)
 
         # codec context properties
-        assert stream.bit_rate is None
-        assert stream.codec.long_name == "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10"
-        assert stream.codec.name == "h264"
-        assert not stream.display_aspect_ratio
-        assert stream.format is None
-        assert not stream.has_b_frames
-        assert stream.height == 0
-        assert stream.max_bit_rate is None
+        assert stream.cctx.bit_rate is None
+        assert (
+            stream.cctx.codec.long_name == "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10"
+        )
+        assert stream.cctx.codec.name == "h264"
+        assert not stream.cctx.display_aspect_ratio
+        assert stream.cctx.format is None
+        assert not stream.cctx.has_b_frames
+        assert stream.cctx.height == 0
+        assert stream.cctx.max_bit_rate is None
         assert not stream.sample_aspect_ratio
-        assert stream.width == 0
+        assert stream.cctx.width == 0
 
-        assert stream.coded_width == 0
-        assert stream.coded_height == 0
+        assert stream.cctx.coded_width == 0
+        assert stream.cctx.coded_height == 0
+
+
+def _adts_bytes() -> bytes:
+    buf = io.BytesIO()
+    with av.open(buf, "w", format="adts") as out:
+        stream = out.add_stream("aac", rate=48000)
+        for i in range(50):
+            frame = av.AudioFrame.from_ndarray(
+                np.zeros((2, 1024), dtype=np.float32), format="fltp", layout="stereo"
+            )
+            frame.sample_rate = 48000
+            frame.pts = i * 1024
+            out.mux(stream.encode(frame))
+        out.mux(stream.encode(None))
+    return buf.getvalue()
+
+
+class _Pipe:
+    def __init__(self, data: bytes) -> None:
+        self._buf = io.BytesIO(data)
+
+    def read(self, n: int) -> bytes:
+        return self._buf.read(n)
+
+
+def test_duration_estimation_method_bitrate() -> None:
+    # Raw ADTS has no duration, so it is guessed from the file size.
+    with av.open(io.BytesIO(_adts_bytes()), "r") as container:
+        assert container.duration is not None
+        assert container.duration_estimation_method == "bitrate"
+
+
+def test_duration_estimation_method_unknown() -> None:
+    # A pipe has no size to estimate from.
+    with av.open(_Pipe(_adts_bytes()), "r") as container:
+        assert container.duration is None
+        assert container.duration_estimation_method is None

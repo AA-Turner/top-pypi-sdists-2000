@@ -31,7 +31,7 @@ def generate_audio_frame(
         data = np.zeros(frame_size, dtype=format_dtypes[input_format])
         for j in range(frame_size):
             data[j] = np.sin(2 * np.pi * (frame_num + j) * (i + 1) / float(frame_size))
-        frame.planes[i].update(data)  # type: ignore
+        frame.planes[i].update(data)
 
     return frame
 
@@ -61,7 +61,11 @@ class TestFilters(TestCase):
         with pytest.raises(ValueError, match="Unknown hardware device type"):
             av.codec.hwaccel.HWDevice("definitely-not-a-hardware-device")
 
-    def test_generator_graph(self):
+    def test_hwaccel_rejects_unknown_type(self) -> None:
+        with pytest.raises(ValueError, match="Unknown hardware device type"):
+            av.codec.hwaccel.HWAccel("definitely-not-a-hardware-device")
+
+    def test_generator_graph(self) -> None:
         graph = Graph()
         src = graph.add("testsrc")
         lutrgb = graph.add(
@@ -74,8 +78,11 @@ class TestFilters(TestCase):
         lutrgb.link_to(sink)
 
         # pads and links
-        assert src.outputs[0].link.output == lutrgb.inputs[0]
-        assert lutrgb.inputs[0].link.input == src.outputs[0]
+        src_link = src.outputs[0].link
+        lutrgb_link = lutrgb.inputs[0].link
+        assert src_link is not None and lutrgb_link is not None
+        assert src_link.output == lutrgb.inputs[0]
+        assert lutrgb_link.input == src.outputs[0]
 
         frame = sink.pull()
         assert isinstance(frame, VideoFrame)
@@ -154,7 +161,7 @@ class TestFilters(TestCase):
         if has_pillow:
             frame.to_image().save(self.sandboxed("mandelbrot4.png"))
 
-    def test_audio_buffer_sink(self):
+    def test_audio_buffer_sink(self) -> None:
         graph = Graph()
         audio_buffer = graph.add_abuffer(
             format="fltp",
@@ -198,7 +205,7 @@ class TestFilters(TestCase):
         assert out_frame.layout.name == "stereo"
         assert out_frame.sample_rate == 44100
 
-    def test_audio_buffer_frame_size(self):
+    def test_audio_buffer_frame_size(self) -> None:
         graph = Graph()
         graph.link_nodes(
             graph.add_abuffer(
@@ -220,10 +227,11 @@ class TestFilters(TestCase):
             )
         )
         out_frame = graph.pull()
+        assert isinstance(out_frame, av.AudioFrame)
         assert out_frame.sample_rate == 48000
         assert out_frame.samples == 256
 
-    def test_audio_buffer_volume_filter(self):
+    def test_audio_buffer_volume_filter(self) -> None:
         graph = Graph()
         graph.link_nodes(
             graph.add_abuffer(
@@ -242,6 +250,7 @@ class TestFilters(TestCase):
         graph.push(input_frame)
 
         out_frame = graph.pull()
+        assert isinstance(out_frame, av.AudioFrame)
         assert out_frame.format.name == "fltp"
         assert out_frame.layout.name == "stereo"
         assert out_frame.sample_rate == 48000
@@ -285,7 +294,7 @@ class TestFilters(TestCase):
         metadata.clear()
         assert "lavfi.r128.I" in output.metadata
 
-    def _test_video_buffer(self, graph):
+    def _test_video_buffer(self, graph: Graph) -> None:
         input_container = av.open(format="lavfi", file="color=c=pink:duration=1:r=30")
         input_video_stream = input_container.streams.video[0]
 
@@ -301,6 +310,7 @@ class TestFilters(TestCase):
             graph.vpush(frame)
             filtered_frames = pull_until_blocked(graph)
 
+            assert frame.pts is not None
             if frame.pts == 0:
                 # no output for the first input frame
                 assert len(filtered_frames) == 0
@@ -314,10 +324,10 @@ class TestFilters(TestCase):
                 assert filtered_frames[1].pts == (frame.pts - 1) * 2 + 1
                 assert filtered_frames[1].time_base == Fraction(1, 60)
 
-    def test_video_buffer(self):
+    def test_video_buffer(self) -> None:
         self._test_video_buffer(av.filter.Graph())
 
-    def test_video_buffer_threading(self):
+    def test_video_buffer_threading(self) -> None:
         graph = av.filter.Graph()
         graph.threads = 4
         self._test_video_buffer(graph)
@@ -401,3 +411,77 @@ class TestFilters(TestCase):
 
         with self.assertRaises(RuntimeError):
             graph.threads = 2
+
+    def test_link_across_graphs(self) -> None:
+        a = Graph().add("null")
+        b = Graph().add("null")
+
+        with pytest.raises(ValueError, match="different graphs"):
+            a.link_to(b)
+
+    def test_add_after_configure(self) -> None:
+        graph = Graph()
+        graph.configure()
+        assert graph.configured
+
+        src = graph.add_buffer(
+            width=64, height=64, format="rgb24", time_base=Fraction(1, 24)
+        )
+        sink = graph.add("buffersink")
+        assert not graph.configured
+        src.link_to(sink)
+
+        frame = VideoFrame(64, 64, "rgb24")
+        frame.pts = 0
+        src.push(frame)
+        assert graph.configured
+        out = sink.pull()
+        assert (out.width, out.height, out.pts) == (64, 64, 0)
+
+    def test_process_command_before_configure(self) -> None:
+        graph = Graph()
+        src = graph.add_buffer(
+            width=64, height=64, format="rgb24", time_base=Fraction(1, 24)
+        )
+        scale = graph.add("scale", "32:32")
+        sink = graph.add("buffersink")
+        src.link_to(scale)
+        scale.link_to(sink)
+
+        scale.process_command("width", "16")
+        assert graph.configured
+
+    def test_pull_unlinked_sink_after_configure(self) -> None:
+        graph = Graph()
+        graph.configure()
+        sink = graph.add("buffersink")
+
+        with pytest.raises(av.FFmpegError):
+            sink.pull()
+
+    def test_extend_running_graph(self) -> None:
+        graph = Graph()
+        src = graph.add_buffer(
+            width=32, height=32, format="rgb24", time_base=Fraction(1, 24)
+        )
+        sink = graph.add("buffersink")
+        src.link_to(sink)
+        frame = VideoFrame(32, 32, "rgb24")
+        frame.pts = 0
+        src.push(frame)
+        assert sink.pull().pts == 0
+
+        src2 = graph.add_buffer(
+            width=16, height=16, format="gray", time_base=Fraction(1, 24)
+        )
+        sink2 = graph.add("buffersink")
+        src2.link_to(sink2)
+        frame2 = VideoFrame(16, 16, "gray")
+        frame2.pts = 0
+        src2.push(frame2)
+        out = sink2.pull()
+        assert isinstance(out, VideoFrame) and out.format.name == "gray"
+
+        frame.pts = 1
+        src.push(frame)
+        assert sink.pull().pts == 1

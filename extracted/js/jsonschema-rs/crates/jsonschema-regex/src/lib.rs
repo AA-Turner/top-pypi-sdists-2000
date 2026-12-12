@@ -13,7 +13,7 @@ use regex_syntax::{
     hir::{Class, Hir, HirKind},
 };
 
-pub use lengths::SearchLengths;
+pub use lengths::{matches_every_string, SearchLengths};
 pub use repetition::{search_form, RepeatedClass, Search};
 pub use sequence::Sequence;
 pub use syntax::is_valid_ecma_regex;
@@ -535,9 +535,41 @@ pub fn analyze_pattern(pattern: &str) -> Option<PatternAnalysis<'_>> {
 /// here, and the caller checks the result against the pattern anyway.
 #[must_use]
 pub fn pattern_witness(pattern: &str) -> Option<String> {
+    witness_of(pattern, WitnessShape::SHORTEST)
+}
+
+/// A string `pattern` matches that goes through its optional parts once and holds a space wherever
+/// a class allows one: a string that a pattern barring whitespace, or one without those parts,
+/// tends to reject. `None` as for [`pattern_witness`].
+#[must_use]
+pub fn pattern_witness_through_optional_parts(pattern: &str) -> Option<String> {
+    witness_of(pattern, WitnessShape::THROUGH_OPTIONAL_PARTS)
+}
+
+fn witness_of(pattern: &str, shape: WitnessShape) -> Option<String> {
     let hir = regex_syntax::parse(&to_rust_regex(pattern).ok()?).ok()?;
     let mut witness = String::new();
-    write_witness(&hir, &mut witness).then_some(witness)
+    write_witness(&hir, shape, &mut witness).then_some(witness)
+}
+
+/// Which of the strings a pattern matches a witness is.
+#[derive(Clone, Copy)]
+struct WitnessShape {
+    /// The character taken from every class that holds it.
+    preferred: char,
+    /// Whether a part that may be left out is written once.
+    optional_parts: bool,
+}
+
+impl WitnessShape {
+    const SHORTEST: Self = Self {
+        preferred: 'a',
+        optional_parts: false,
+    };
+    const THROUGH_OPTIONAL_PARTS: Self = Self {
+        preferred: ' ',
+        optional_parts: true,
+    };
 }
 
 /// The most repetitions of one sub-expression written out.
@@ -548,7 +580,7 @@ const WITNESS_LENGTH: usize = 256;
 
 /// Appends a string matching `hir`, reporting whether one was found. On failure `witness` keeps a
 /// partial string, so a caller trying another branch truncates back to its own length first.
-fn write_witness(hir: &Hir, witness: &mut String) -> bool {
+fn write_witness(hir: &Hir, shape: WitnessShape, witness: &mut String) -> bool {
     if witness.len() > WITNESS_LENGTH {
         return false;
     }
@@ -563,12 +595,16 @@ fn write_witness(hir: &Hir, witness: &mut String) -> bool {
         },
         HirKind::Class(class) => {
             let character = match class {
-                Class::Unicode(class) => pick(class.ranges().iter().map(|r| (r.start(), r.end()))),
+                Class::Unicode(class) => pick(
+                    class.ranges().iter().map(|r| (r.start(), r.end())),
+                    shape.preferred,
+                ),
                 Class::Bytes(class) => pick(
                     class
                         .ranges()
                         .iter()
                         .map(|r| (char::from(r.start()), char::from(r.end()))),
+                    shape.preferred,
                 ),
             };
             character.is_some_and(|character| {
@@ -580,26 +616,32 @@ fn write_witness(hir: &Hir, witness: &mut String) -> bool {
             if repetition.min > WITNESS_REPETITIONS {
                 return false;
             }
-            (0..repetition.min).all(|_| write_witness(&repetition.sub, witness))
+            let optional = repetition.min == 0 && repetition.max != Some(0);
+            let count = if shape.optional_parts && optional {
+                1
+            } else {
+                repetition.min
+            };
+            (0..count).all(|_| write_witness(&repetition.sub, shape, witness))
         }
-        HirKind::Capture(capture) => write_witness(&capture.sub, witness),
-        HirKind::Concat(parts) => parts.iter().all(|part| write_witness(part, witness)),
+        HirKind::Capture(capture) => write_witness(&capture.sub, shape, witness),
+        HirKind::Concat(parts) => parts.iter().all(|part| write_witness(part, shape, witness)),
         HirKind::Alternation(branches) => {
             let start = witness.len();
             branches.iter().any(|branch| {
                 witness.truncate(start);
-                write_witness(branch, witness)
+                write_witness(branch, shape, witness)
             })
         }
     }
 }
 
-/// A character from a class, preferring `a` over whatever the class starts with.
-fn pick(ranges: impl Iterator<Item = (char, char)>) -> Option<char> {
+/// A character from a class, preferring `preferred` over whatever the class starts with.
+fn pick(ranges: impl Iterator<Item = (char, char)>, preferred: char) -> Option<char> {
     let mut first = None;
     for (start, end) in ranges {
-        if (start..=end).contains(&'a') {
-            return Some('a');
+        if (start..=end).contains(&preferred) {
+            return Some(preferred);
         }
         first.get_or_insert(start);
     }
@@ -921,19 +963,26 @@ mod tests {
         assert_eq!(analyze_pattern(pattern), None);
     }
 
-    #[test_case("=", "="; "bare literal")]
-    #[test_case("b$", "b"; "tail anchored literal")]
-    #[test_case("^abc", "abc"; "prefix")]
-    #[test_case("^abc$", "abc"; "exact")]
-    #[test_case("^(red|green)$", "red"; "alternation")]
-    #[test_case(r"^\S*$", ""; "star repetition")]
-    #[test_case("", ""; "empty pattern")]
-    #[test_case("a.b", "aab"; "wildcard")]
-    #[test_case("a+", "a"; "plus repetition")]
-    #[test_case(r"\d{3}", "000"; "counted character class")]
-    #[test_case("^[a-z]+-[0-9]+$", "a-0"; "classes around a literal")]
-    fn test_pattern_witness(pattern: &str, expected: &str) {
-        let witness = pattern_witness(pattern).expect("has a witness");
+    #[test_case(pattern_witness, "=", "="; "bare literal")]
+    #[test_case(pattern_witness, "b$", "b"; "tail anchored literal")]
+    #[test_case(pattern_witness, "^abc", "abc"; "prefix")]
+    #[test_case(pattern_witness, "^abc$", "abc"; "exact")]
+    #[test_case(pattern_witness, "^(red|green)$", "red"; "alternation")]
+    #[test_case(pattern_witness, r"^\S*$", ""; "star repetition")]
+    #[test_case(pattern_witness, "", ""; "empty pattern")]
+    #[test_case(pattern_witness, "a.b", "aab"; "wildcard")]
+    #[test_case(pattern_witness, "a+", "a"; "plus repetition")]
+    #[test_case(pattern_witness, r"\d{3}", "000"; "counted character class")]
+    #[test_case(pattern_witness, "^[a-z]+-[0-9]+$", "a-0"; "classes around a literal")]
+    #[test_case(pattern_witness, "(?-u:[a-z])x", "ax"; "class of bytes")]
+    #[test_case(pattern_witness_through_optional_parts, "^a?b$", "ab"; "optional literal")]
+    #[test_case(pattern_witness_through_optional_parts, "^(-[0-9]+)*$", "-0"; "optional group")]
+    #[test_case(pattern_witness_through_optional_parts, "^[a-z ]+$", " "; "class with a space")]
+    #[test_case(pattern_witness_through_optional_parts, "^[a-z]+$", "a"; "class without a space")]
+    #[test_case(pattern_witness_through_optional_parts, "^a{0}b$", "b"; "part repeated zero times")]
+    #[test_case(pattern_witness_through_optional_parts, "^a{2,}$", "aa"; "required repetitions")]
+    fn test_pattern_witness(witness: fn(&str) -> Option<String>, pattern: &str, expected: &str) {
+        let witness = witness(pattern).expect("has a witness");
         assert_eq!(witness, expected);
         let regex = regex::Regex::new(&to_rust_regex(pattern).expect("translates")).expect("valid");
         assert!(

@@ -45,6 +45,28 @@ def test_manual_fltp_stereo_constructor() -> None:
     assert frame.samples == 160
 
 
+def test_manual_fltp_7_1_constructor() -> None:
+    # With 8 planes, extended_data points at the frame's data[8] array, which
+    # is not NULL-terminated: the next field is linesize[0].
+    frame = AudioFrame(format="fltp", layout="7.1", samples=160)
+    assert len(frame.planes) == 8
+
+    array = np.arange(8 * 160, dtype="f4").reshape(8, 160)
+    frame = AudioFrame.from_ndarray(array, format="fltp", layout="7.1")
+    assertNdarraysEqual(frame.to_ndarray(), array)
+
+
+def test_manual_fltp_22_2_constructor() -> None:
+    # More than 8 planes: extended_data is a separate heap array of exactly
+    # nb_channels pointers, so reading past it would be out of bounds.
+    frame = AudioFrame(format="fltp", layout="22.2", samples=160)
+    assert len(frame.planes) == 24
+
+    array = np.arange(24 * 160, dtype="f4").reshape(24, 160)
+    frame = AudioFrame.from_ndarray(array, format="fltp", layout="22.2")
+    assertNdarraysEqual(frame.to_ndarray(), array)
+
+
 def test_manual_s16_mono_constructor() -> None:
     frame = AudioFrame(format="s16", layout="mono", samples=160)
     assert frame.format.name == "s16"
@@ -87,6 +109,28 @@ def test_basic_to_ndarray() -> None:
     array = frame.to_ndarray()
     assert array.dtype == "i2"
     assert array.shape == (2, 160)
+
+
+def test_ndarray_copy() -> None:
+    frame = AudioFrame("s16", "stereo", samples=16)
+    frame.planes[0].update(bytes(frame.planes[0].buffer_size))
+
+    # The default is an array of its own.
+    frame.to_ndarray()[0, 0] = 1
+    assert np.frombuffer(frame.planes[0], np.int16)[0] == 0
+
+    # Packed audio is one plane, so it can be viewed.
+    view = frame.to_ndarray(copy=False)
+    assert view.shape == (1, 32)
+    view[0, 0] = 2
+    assert np.frombuffer(frame.planes[0], np.int16)[0] == 2
+
+    assert AudioFrame("s16p", "mono", samples=16).to_ndarray(copy=False).shape == (
+        1,
+        16,
+    )
+    with pytest.raises(ValueError, match="2 planes"):
+        AudioFrame("s16p", "stereo", samples=16).to_ndarray(copy=False)
 
 
 def test_ndarray_dbl() -> None:

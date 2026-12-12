@@ -5,7 +5,9 @@ av.logging.set_level(av.logging.VERBOSE)
 
 """
 This is written for MacOS. Other platforms will need to init `input_` differently.
-You may need to change the file "0". Use this API to list all devices:
+Replace "0" with the AVFoundation video device index for your camera.
+
+List the available devices with:
 
  av.enumerate_input_devices("avfoundation")
 
@@ -25,9 +27,9 @@ except av.FFmpegError:
     encoder = "h264_videotoolbox"
 
 output_stream = output.add_stream(encoder, rate=30)
-output_stream.width = input_.streams.video[0].width
-output_stream.height = input_.streams.video[0].height
-output_stream.pix_fmt = "yuv420p"
+output_stream.cctx.width = input_.streams.video[0].cctx.width
+output_stream.cctx.height = input_.streams.video[0].cctx.height
+output_stream.cctx.pix_fmt = "yuv420p"
 
 try:
     while True:
@@ -40,8 +42,7 @@ try:
 except KeyboardInterrupt:
     print("Recording stopped by user")
 
-packet = output_stream.encode(None)
-output.mux(packet)
+output.mux(output_stream.drain())
 
 input_.close()
 output.close()

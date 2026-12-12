@@ -1,5 +1,5 @@
 from fractions import Fraction
-from typing import Any
+from typing import Self, final
 
 from av.audio.format import AudioFormat
 from av.audio.frame import AudioFrame
@@ -14,17 +14,19 @@ from av.video.stream import VideoStream
 from .context import FilterContext
 from .filter import Filter
 
+@final
 class Graph:
-    configured: bool
+    @property
+    def configured(self) -> bool: ...
     threads: int
 
-    def __init__(self, hw_device: HWDevice | None = None) -> None: ...
+    def __new__(cls, hw_device: HWDevice | None = None) -> Self: ...
     @property
     def hw_device(self) -> HWDevice | None: ...
     def configure(self, auto_buffer: bool = True, force: bool = False) -> None: ...
     def link_nodes(self, *nodes: FilterContext) -> Graph: ...
     def add(
-        self, filter: str | Filter, args: Any = None, **kwargs: str
+        self, filter: str | Filter, args: str | None = None, **kwargs: str
     ) -> FilterContext: ...
     def add_buffer(
         self,

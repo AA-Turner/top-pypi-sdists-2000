@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: jupyter_builder
-Version: 1.3.1
+Version: 1.4.0
 Summary: JupyterLab build tools
 Project-URL: Homepage, https://jupyter.org
 Project-URL: Source, https://github.com/jupyterlab/jupyter-builder
@@ -33,7 +33,7 @@ Requires-Dist: build; extra == 'dev'
 Requires-Dist: hatch; extra == 'dev'
 Requires-Dist: mypy; extra == 'dev'
 Requires-Dist: pre-commit; extra == 'dev'
-Requires-Dist: ruff==0.17.3; extra == 'dev'
+Requires-Dist: ruff==0.17.6; extra == 'dev'
 Provides-Extra: test
 Requires-Dist: copier<10,>=9.3; extra == 'test'
 Requires-Dist: coverage[toml]>=7.10.6; extra == 'test'
@@ -96,6 +96,8 @@ jupyter-builder watch <path/to/extension>
 jlpm install
 jlpm build
 ```
+
+`jlpm dedupe --strategy fewerHighest` locks fewer versions of each package than `yarn dedupe`, as the `fewerHighest` strategy of [yarn-berry-deduplicate](https://www.npmjs.com/package/yarn-berry-deduplicate) does. It keeps the versions that satisfy the most ranges and gives each range the highest of them that satisfies it, so a range can move to a lower version that another range already uses. Aliases and tags keep their version. It takes the options of `yarn dedupe`, such as `--check`, but no package patterns.
 
 ## Advanced
 

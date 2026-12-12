@@ -3,10 +3,12 @@ use std::{
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet},
     hash::{Hash, Hasher},
+    iter,
     ops::ControlFlow,
     sync::Arc,
 };
 
+use ahash::AHashMap;
 use referencing::Draft;
 use serde_json::Value;
 use strum::{IntoStaticStr, VariantArray};
@@ -14,14 +16,15 @@ use strum::{IntoStaticStr, VariantArray};
 use crate::{
     canonical::{
         algebra, candidates, containment,
-        context::CanonicalizationContext,
-        emit, emptiness,
+        context::{CanonicalizationContext, IntegerRule},
+        draft4, emit, emptiness,
         error::OperandMismatch,
         ir::{
-            BoundCardinality, Distinctness, ObjectLeaf, PropertyMap, Schema, SchemaKind,
+            ArrayLeaf, BoundCardinality, Distinctness, ObjectLeaf, PropertyMap, Schema, SchemaKind,
             UncheckableFacet, Verdict,
         },
-        negate, parse, rename, CanonicalizationError, ROOT_DEFINITION_KEY,
+        negate, parse, rename, CanonicalizationError, CANONICAL_REFERENCE_PREFIX,
+        ROOT_DEFINITION_KEY,
     },
     options::PatternEngineOptions,
 };
@@ -29,19 +32,53 @@ use crate::{
 pub(crate) type DefinitionMap = BTreeMap<Arc<str>, Schema>;
 
 /// Whether one schema accepts every value another does, as [`CanonicalSchema::covers`] reports it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, IntoStaticStr, VariantArray)]
-#[strum(serialize_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Containment {
     /// Every value the argument accepts, the receiver accepts too.
     Yes,
     /// Some value the argument accepts, the receiver rejects.
     No,
-    /// Neither was established.
-    Unknown,
+    /// Neither was established, for the reason it carries.
+    Unknown(UnknownContainmentReason),
 }
 
 impl Containment {
-    /// Stable `snake_case` label of this answer (e.g. `"yes"`).
+    /// Stable `snake_case` label of this answer (e.g. `"yes"`); `"unknown"` whatever the reason.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Yes => "yes",
+            Self::No => "no",
+            Self::Unknown(_) => "unknown",
+        }
+    }
+}
+
+/// Why [`CanonicalSchema::covers`] left a question undecided.
+///
+/// Exhaustive on purpose: a new reason must break every consumer that reads it, the bindings
+/// included, rather than reaching a runtime fallback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, IntoStaticStr, VariantArray)]
+#[strum(serialize_all = "snake_case")]
+pub enum UnknownContainmentReason {
+    /// The schemas refer to themselves in more ways than a comparison follows.
+    TooManyRecursiveReferences,
+    /// The schemas combine more alternatives than a comparison works through.
+    TooManyCombinations,
+    /// Two keywords combine into a restriction with no exact form, or a pattern match did not
+    /// finish.
+    InexactKeywordCombination,
+    /// The values the argument accepts and the receiver rejects take more work to describe than a
+    /// comparison spends.
+    DifferenceTooLarge,
+    /// The values the argument accepts and the receiver rejects cannot be written as a schema.
+    DifferenceNotExpressible,
+    /// No value the argument accepts and the receiver rejects was found, and none was ruled out.
+    CounterexampleNotFound,
+}
+
+impl UnknownContainmentReason {
+    /// Stable `snake_case` label of this reason (e.g. `"counterexample_not_found"`).
     #[must_use]
     pub fn as_str(self) -> &'static str {
         self.into()
@@ -49,19 +86,45 @@ impl Containment {
 }
 
 /// Whether any value satisfies a schema, as [`CanonicalSchema::satisfiability`] answers it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, IntoStaticStr, VariantArray)]
-#[strum(serialize_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Satisfiability {
     /// Some value satisfies the schema.
     Yes,
     /// No value does.
     No,
-    /// Neither was established.
-    Unknown,
+    /// Neither was established, for the reason it carries.
+    Unknown(UnknownSatisfiabilityReason),
 }
 
 impl Satisfiability {
-    /// Stable `snake_case` label of this answer (e.g. `"yes"`).
+    /// Stable `snake_case` label of this answer (e.g. `"yes"`); `"unknown"` whatever the reason.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Yes => "yes",
+            Self::No => "no",
+            Self::Unknown(_) => "unknown",
+        }
+    }
+}
+
+/// Why [`CanonicalSchema::satisfiability`] left a question undecided.
+///
+/// Exhaustive on purpose: a new reason must break every consumer that reads it, the bindings
+/// included, rather than reaching a runtime fallback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, IntoStaticStr, VariantArray)]
+#[strum(serialize_all = "snake_case")]
+pub enum UnknownSatisfiabilityReason {
+    /// The schema is kept as written because the canonical form cannot express it.
+    UnsupportedSchema,
+    /// The search for a value the schema accepts stopped at its size limit.
+    ExampleSearchTooLarge,
+    /// None of the values tried is one the schema accepts, and nothing proves that no value is.
+    ExampleNotFound,
+}
+
+impl UnknownSatisfiabilityReason {
+    /// Stable `snake_case` label of this reason (e.g. `"example_not_found"`).
     #[must_use]
     pub fn as_str(self) -> &'static str {
         self.into()
@@ -121,6 +184,8 @@ const COVERS_DIFFERENCE_BUDGET: u64 = 20_000;
 const COVERS_RESTRICTION_BUDGET: u64 = 2_000;
 /// How many properties deep `covers` looks for a single restriction to refute with.
 const RESTRICTION_DEPTH: usize = 4;
+/// How many objects deep `satisfiability` looks for the values required keys need.
+const REQUIRED_DEPTH: usize = 64;
 
 /// Object schemas that each keep one restriction of `schema`: its required keys, or one property
 /// down to one restriction of that property. Each accepts every object `schema` accepts.
@@ -166,15 +231,140 @@ fn single_restrictions(
     restrictions
 }
 
-/// `Yes` when the leaf's own size or value window is enough to pick a value out of, `Unknown` when
-/// something else narrows which values are left. `Unknown` is not `No`: such a leaf usually does
-/// hold values, but saying so needs a value nothing here found.
-fn holds_a_value(window_is_enough: bool) -> Satisfiability {
-    if window_is_enough {
-        Satisfiability::Yes
-    } else {
-        Satisfiability::Unknown
+/// Schemas that each keep one restriction of `covering`, taken where `covered` differs from it: a
+/// property, the array elements, or a subschema of `allOf` or `anyOf` both describe differently,
+/// down to the innermost such place. Each accepts every value `covering` accepts. Empty where the
+/// two are equal.
+// e.g.  covering {"properties": {"a": {"properties": {"b": {"type": "string"}}}, "c": {"type": "null"}}}
+//       covered  {"properties": {"a": {"properties": {"b": {}}}, "c": {"type": "null"}}}
+//       =>  [{"properties": {"a": {"properties": {"b": {"type": "string"}}}}}]
+fn restrictions_where_differing(
+    covering: &Schema,
+    covered: &Schema,
+    ctx: &CanonicalizationContext,
+    depth: usize,
+) -> Vec<Schema> {
+    if covering == covered {
+        return Vec::new();
     }
+    let this = algebra::resolved(covering.clone(), ctx);
+    let other = algebra::resolved(covered.clone(), ctx);
+    if this == other {
+        return Vec::new();
+    }
+    let mut restrictions = Vec::new();
+    // The arms are guarded on the depth, so they cannot be enumerated.
+    #[allow(clippy::wildcard_enum_match_arm)]
+    match (this.kind(), other.kind()) {
+        (SchemaKind::Object(this), SchemaKind::Object(other)) if depth > 0 => {
+            for (key, child) in this.get().properties.as_slice() {
+                let nested = match other.get().properties.get(key) {
+                    Some(counterpart) => {
+                        restrictions_where_differing(child, counterpart, ctx, depth - 1)
+                    }
+                    None => vec![child.clone()],
+                };
+                restrictions.extend(nested.into_iter().map(|nested| {
+                    algebra::object_leaf(
+                        ObjectLeaf {
+                            properties: PropertyMap::from_sorted(vec![(Arc::clone(key), nested)]),
+                            ..ObjectLeaf::default()
+                        },
+                        ctx,
+                    )
+                }));
+            }
+        }
+        (SchemaKind::Array(this), SchemaKind::Array(other)) => {
+            if let (Some(items), Some(counterpart)) = (&this.get().items, &other.get().items) {
+                let nested = restrictions_where_differing(items, counterpart, ctx, depth);
+                restrictions.extend(nested.into_iter().map(|nested| {
+                    algebra::array_leaf(
+                        ArrayLeaf {
+                            items: Some(nested),
+                            ..ArrayLeaf::default()
+                        },
+                        ctx,
+                    )
+                }));
+            }
+        }
+        (SchemaKind::AllOf(these), SchemaKind::AllOf(others))
+            if these.as_slice().len() == others.as_slice().len() =>
+        {
+            restrictions.push(covering.clone());
+            let pairs = || these.as_slice().iter().zip(others.as_slice());
+            // What both sides demand alike stays beside each restriction, unless it names a
+            // target: negating a whole target costs more than the restriction saves.
+            let shared: Vec<&Schema> = pairs()
+                .filter(|(conjunct, counterpart)| {
+                    conjunct == counterpart && !algebra::contains_reference(conjunct)
+                })
+                .map(|(conjunct, _)| conjunct)
+                .collect();
+            for (conjunct, counterpart) in pairs() {
+                if conjunct == counterpart {
+                    continue;
+                }
+                for nested in restrictions_where_differing(conjunct, counterpart, ctx, depth) {
+                    if nested == *conjunct && matches!(conjunct.kind(), SchemaKind::Reference(_)) {
+                        continue;
+                    }
+                    restrictions.push(shared.iter().fold(nested, |restriction, conjunct| {
+                        algebra::intersect(restriction, (*conjunct).clone(), ctx)
+                    }));
+                }
+            }
+        }
+        (SchemaKind::AnyOf(these), SchemaKind::AnyOf(others))
+            if these.as_slice().len() == others.as_slice().len() =>
+        {
+            restrictions.push(covering.clone());
+            let mut differing = false;
+            let branches: Vec<Schema> = these
+                .as_slice()
+                .iter()
+                .zip(others.as_slice())
+                .map(|(branch, counterpart)| {
+                    let nested = restrictions_where_differing(branch, counterpart, ctx, depth)
+                        .into_iter()
+                        .find(|nested| nested != branch);
+                    if let Some(nested) = nested {
+                        differing = true;
+                        return nested;
+                    }
+                    // A branch the other side shares keeps what it demands without naming a
+                    // target.
+                    let SchemaKind::AllOf(conjuncts) = branch.kind() else {
+                        return branch.clone();
+                    };
+                    conjuncts
+                        .as_slice()
+                        .iter()
+                        .filter(|conjunct| !algebra::contains_reference(conjunct))
+                        .cloned()
+                        .reduce(|left, right| algebra::intersect(left, right, ctx))
+                        .unwrap_or_else(|| branch.clone())
+                })
+                .collect();
+            if differing {
+                restrictions.push(algebra::union(branches, ctx));
+            }
+        }
+        _ => {}
+    }
+    if restrictions.is_empty() {
+        // The two differ in something other than a shared property or the elements.
+        restrictions.push(covering.clone());
+    }
+    restrictions
+}
+
+/// `Some(true)` when the leaf's own size or value window is enough to pick a value out of, `None`
+/// when something else narrows which values are left. `None` is not "no value": such a leaf
+/// usually does hold values, but saying so needs a value nothing here found.
+fn holds_a_value(window_is_enough: bool) -> Option<bool> {
+    window_is_enough.then_some(true)
 }
 
 /// Whether `#` is reachable from `schema`, named there or in a target it reads. Such a node reads
@@ -252,6 +442,9 @@ impl PartialOrd for Document {
 pub struct CanonicalSchema {
     inner: Schema,
     draft: Draft,
+    /// Which numbers an `integer` of this schema accepts. A document of a later draft reading a
+    /// Draft 4 resource keeps what Draft 4 says.
+    integers: IntegerRule,
     pattern_options: PatternEngineOptions,
     validate_formats: bool,
     /// Shared with every child handle.
@@ -263,6 +456,7 @@ pub struct CanonicalSchema {
 impl PartialEq for CanonicalSchema {
     fn eq(&self, other: &Self) -> bool {
         self.draft == other.draft
+            && self.integers == other.integers
             && self.validate_formats == other.validate_formats
             && self.pattern_options == other.pattern_options
             && self.inner == other.inner
@@ -283,6 +477,7 @@ impl Ord for CanonicalSchema {
         self.inner
             .cmp(&other.inner)
             .then_with(|| self.draft.cmp(&other.draft))
+            .then_with(|| self.integers.cmp(&other.integers))
             .then_with(|| self.validate_formats.cmp(&other.validate_formats))
             .then_with(|| self.pattern_options.cmp(&other.pattern_options))
             // A node is told apart by the part of its document it can read, so two written the same
@@ -303,6 +498,7 @@ impl Hash for CanonicalSchema {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.inner.hash(state);
         self.draft.hash(state);
+        self.integers.hash(state);
         self.validate_formats.hash(state);
         self.pattern_options.hash(state);
     }
@@ -313,6 +509,7 @@ impl CanonicalSchema {
     pub(crate) fn new(
         inner: Schema,
         draft: Draft,
+        integers: IntegerRule,
         pattern_options: PatternEngineOptions,
         validate_formats: bool,
         definitions: Arc<DefinitionMap>,
@@ -326,6 +523,7 @@ impl CanonicalSchema {
         Self {
             inner,
             draft,
+            integers,
             pattern_options,
             validate_formats,
             document,
@@ -336,6 +534,7 @@ impl CanonicalSchema {
     fn within(
         inner: Schema,
         draft: Draft,
+        integers: IntegerRule,
         pattern_options: PatternEngineOptions,
         validate_formats: bool,
         document: Document,
@@ -343,26 +542,67 @@ impl CanonicalSchema {
         Self {
             inner,
             draft,
+            integers,
             pattern_options,
             validate_formats,
             document,
         }
     }
 
+    /// This schema reading its document root under a definition key in place of `#`, a key neither
+    /// its own map nor `taken` holds. It accepts the same values.
+    fn with_root_under_a_key(&self, taken: &DefinitionMap) -> Self {
+        let definitions = &self.document.definitions;
+        // One more suffix than there are keys in play always leaves one free.
+        let key = (0..=taken.len() + definitions.len())
+            .map(|suffix| Arc::<str>::from(format!("{CANONICAL_REFERENCE_PREFIX}root-{suffix}")))
+            .find(|key| !taken.contains_key(key) && !definitions.contains_key(key))
+            .expect("more suffixes than keys to avoid");
+        let renames = AHashMap::from_iter([(Arc::from(ROOT_DEFINITION_KEY), Arc::clone(&key))]);
+        let root = rename::rename_references(&self.document.root, &renames);
+        let inner = if self.inner == self.document.root {
+            Schema::new(SchemaKind::Reference(Arc::clone(&key)))
+        } else {
+            rename::rename_references(&self.inner, &renames)
+        };
+        let mut definitions = rename::rename_definitions(definitions, &renames);
+        definitions.insert(Arc::clone(&key), root.clone());
+        let mut local = (*self.document.local).clone();
+        local.insert(key);
+        Self::within(
+            inner,
+            self.draft,
+            self.integers,
+            self.pattern_options,
+            self.validate_formats,
+            Document {
+                root,
+                definitions: Arc::new(definitions),
+                local: Arc::new(local),
+            },
+        )
+    }
+
     /// Emit this canonical schema back to JSON Schema.
     #[must_use]
     pub fn to_json_schema(&self) -> Value {
+        let resources = emit::OtherDrafts::new(self.validate_formats, self.integers);
         if self.inner == self.document.root {
             // Parsing already drops what the document never names, so the whole map belongs here.
-            return emit::to_json_schema(&self.inner, self.draft, &self.document.definitions);
+            return emit::to_json_schema(
+                &self.inner,
+                self.draft,
+                &self.document.definitions,
+                &resources,
+            );
         }
         let definitions = emit::reachable_definitions(
             &self.inner,
             &self.document.root,
             &self.document.definitions,
         );
-        let value = emit::to_json_schema(&self.inner, self.draft, &definitions);
-        emit::rebind_document_root(value, &self.document.root, self.draft)
+        let value = emit::to_json_schema(&self.inner, self.draft, &definitions, &resources);
+        emit::rebind_document_root(value, &self.document.root, self.draft, &resources)
     }
 
     /// Whether any instance satisfies this schema.
@@ -371,35 +611,88 @@ impl CanonicalSchema {
     /// `No`, and treat `Unknown` like `Yes`.
     #[must_use]
     pub fn satisfiability(&self) -> Satisfiability {
-        // A pointer and the schema it names accept the same values, so the answer is the target's.
-        let mut node = &self.inner;
-        let mut walked: Vec<&Arc<str>> = Vec::new();
-        while let SchemaKind::Reference(uri) = node.kind() {
-            // A chain returning to a pointer it followed would not terminate.
-            if walked.contains(&uri) {
-                return Satisfiability::Unknown;
-            }
-            let target = if uri.as_ref() == ROOT_DEFINITION_KEY {
-                &self.document.root
-            } else {
-                match self.document.definitions.get(uri.as_ref() as &str) {
-                    Some(target) => target,
-                    None => return Satisfiability::Unknown,
-                }
-            };
-            walked.push(uri);
-            node = target;
+        let mut walked = Vec::new();
+        let Some(node) = self.followed(&self.inner, &mut walked) else {
+            return Satisfiability::Unknown(UnknownSatisfiabilityReason::ExampleNotFound);
+        };
+        match Self::held_outright(node) {
+            Some(true) => return Satisfiability::Yes,
+            Some(false) => return Satisfiability::No,
+            None => {}
         }
+        // No value found is not the same as none existing: a required key or a divisor needs one
+        // the arms above do not build. Build it and check it, on a walk that stayed exact.
+        let context = self.context_reading(
+            &[&self.inner],
+            &[&self.document.root],
+            &self.document.definitions,
+        );
+        // Each attempt counts the nodes it visits on its own.
+        let required = Cell::new(candidates::NODES);
+        if let SchemaKind::Object(leaf) = node.kind() {
+            if self.holds_required(leaf.get(), &mut walked, REQUIRED_DEPTH, &context, &required) {
+                return Satisfiability::Yes;
+            }
+        }
+        if let SchemaKind::Array(leaf) = node.kind() {
+            if self.holds_elements(leaf.get(), &mut walked, REQUIRED_DEPTH, &context, &required) {
+                return Satisfiability::Yes;
+            }
+        }
+        let demanded = Cell::new(candidates::NODES);
+        if self.exhibited(node, &context, &demanded) {
+            return Satisfiability::Yes;
+        }
+        // A key a schema declares without demanding it is what tells two objects apart where only
+        // one of them allows it. Objects holding one are tried last.
+        let optional = Cell::new(candidates::NODES);
+        if self.accepts_candidate(node, candidates::Keys::WithOptional, &context, &optional) {
+            return Satisfiability::Yes;
+        }
+        let stopped_early = context.outgrew_distribution()
+            || [&required, &demanded, &optional]
+                .iter()
+                .any(|left| left.get() == 0);
+        Satisfiability::Unknown(if matches!(node.kind(), SchemaKind::Raw(_)) {
+            UnknownSatisfiabilityReason::UnsupportedSchema
+        } else if stopped_early {
+            UnknownSatisfiabilityReason::ExampleSearchTooLarge
+        } else {
+            UnknownSatisfiabilityReason::ExampleNotFound
+        })
+    }
+
+    /// The schema `node` stands for once every pointer is followed, with the pointers followed
+    /// added to `walked`. `None` where a pointer names nothing or the chain returns to a pointer
+    /// in `walked`, which would not terminate.
+    fn followed<'a>(
+        &'a self,
+        mut node: &'a Schema,
+        walked: &mut Vec<&'a Arc<str>>,
+    ) -> Option<&'a Schema> {
+        // A pointer and the schema it names accept the same values, so the answer is the target's.
+        while let SchemaKind::Reference(uri) = node.kind() {
+            if walked.contains(&uri) {
+                return None;
+            }
+            node = self.document.target(uri)?;
+            walked.push(uri);
+        }
+        Some(node)
+    }
+
+    /// What the form of `node` says on its own, without building a value.
+    fn held_outright(node: &Schema) -> Option<bool> {
         // Canonicalization reduces what it proves empty to `False`. Every other answer here names a
         // value the schema takes: a member it lists, or the shortest value of its type.
-        let answer = match node.kind() {
-            SchemaKind::False => Satisfiability::No,
+        match node.kind() {
+            SchemaKind::False => Some(false),
             // `Enum` carries at least two members by construction, so it names one outright, and a
             // type set constrains nothing beyond the type, which has values of its own.
             SchemaKind::True
             | SchemaKind::Const(_)
             | SchemaKind::Enum(_)
-            | SchemaKind::MultiType(_) => Satisfiability::Yes,
+            | SchemaKind::MultiType(_) => Some(true),
             // A group carries the value set its constructor packed, whose members are all of the
             // group's type; one that kept none of them folded to `false` instead.
             SchemaKind::TypedGroup { ty, body } => {
@@ -409,7 +702,7 @@ impl CanonicalSchema {
                         .is_some_and(|values| values.iter().any(|value| value.json_type() == *ty)),
                     "a typed group holds a value of its own type"
                 );
-                Satisfiability::Yes
+                Some(true)
             }
             // A leaf whose window is non-empty by construction holds a value of its own type, as
             // long as nothing beyond that window narrows which values those are.
@@ -436,10 +729,14 @@ impl CanonicalSchema {
                         && leaf.distinctness != Distinctness::SomeRepeated,
                 )
             }
+            // An object nothing but its size constrains takes as many keys as the size asks for.
             SchemaKind::Object(leaf) => {
                 let leaf = leaf.get();
+                let any_key = leaf.property_names.is_none()
+                    && leaf.additional.is_none()
+                    && leaf.pattern_properties.is_empty();
                 holds_a_value(
-                    leaf.sizes.contains(&BoundCardinality::from(0))
+                    (any_key || leaf.sizes.contains(&BoundCardinality::from(0)))
                         && leaf.required.is_empty()
                         && leaf.violations.is_empty(),
                 )
@@ -454,43 +751,158 @@ impl CanonicalSchema {
             | SchemaKind::AnyOf(_)
             | SchemaKind::OneOf(_)
             | SchemaKind::Reference(_)
-            | SchemaKind::Raw(_) => Satisfiability::Unknown,
-        };
-        if answer != Satisfiability::Unknown {
-            return answer;
+            | SchemaKind::Raw(_) => None,
         }
-        // No value found is not the same as none existing: a required key or a divisor needs one
-        // the arms above do not build. Build it and check it, on a walk that stayed exact.
-        let context = self.context_reading(
-            &[&self.inner],
-            &[&self.document.root],
-            &self.document.definitions,
-        );
+    }
+
+    /// Whether the object holding exactly the required keys of `leaf` is accepted: each key needs
+    /// a value of its own schema, and nothing else may constrain which keys an object carries.
+    fn holds_required<'a>(
+        &'a self,
+        leaf: &'a ObjectLeaf,
+        walked: &mut Vec<&'a Arc<str>>,
+        depth: usize,
+        context: &CanonicalizationContext,
+        budget: &Cell<u32>,
+    ) -> bool {
+        if depth == 0
+            || !leaf.violations.is_empty()
+            || leaf.property_names.is_some()
+            || !leaf.pattern_properties.is_empty()
+            || !leaf
+                .sizes
+                .contains(&BoundCardinality::from(leaf.required.len() as u64))
+        {
+            return false;
+        }
+        let properties = leaf.properties.as_slice();
+        leaf.required.iter().all(|key| {
+            let named = properties
+                .binary_search_by(|(name, _)| name.cmp(key))
+                .ok()
+                .map(|index| &properties[index].1);
+            // A key no keyword describes takes any value.
+            named
+                .or(leaf.additional.as_ref())
+                .is_none_or(|child| self.holds_value(child, walked, depth - 1, context, budget))
+        })
+    }
+
+    /// Whether an array of any length in the window of `leaf` is accepted: each index needs a
+    /// value of its own schema, repeated past the prefix, and nothing else may constrain which
+    /// elements an array carries.
+    fn holds_elements<'a>(
+        &'a self,
+        leaf: &'a ArrayLeaf,
+        walked: &mut Vec<&'a Arc<str>>,
+        depth: usize,
+        context: &CanonicalizationContext,
+        budget: &Cell<u32>,
+    ) -> bool {
+        if depth == 0
+            || !leaf.contains.is_empty()
+            || leaf.distinctness != Distinctness::Unconstrained
+        {
+            return false;
+        }
+        leaf.prefix
+            .iter()
+            .chain(&leaf.items)
+            .all(|child| self.holds_value(child, walked, depth - 1, context, budget))
+    }
+
+    /// Whether `node` accepts some value, decided one object level at a time.
+    fn holds_value<'a>(
+        &'a self,
+        node: &'a Schema,
+        walked: &mut Vec<&'a Arc<str>>,
+        depth: usize,
+        context: &CanonicalizationContext,
+        budget: &Cell<u32>,
+    ) -> bool {
+        // A schema read through several keys is decided once per key, so the count bounds the walk.
+        let Some(left) = budget.get().checked_sub(1) else {
+            return false;
+        };
+        budget.set(left);
+        let followed = walked.len();
+        let held = self.followed(node, walked).is_some_and(|node| {
+            match (Self::held_outright(node), node.kind()) {
+                (Some(held), _) => held,
+                (None, SchemaKind::Object(leaf)) => {
+                    self.holds_required(leaf.get(), walked, depth, context, budget)
+                        || self.exhibited(node, context, budget)
+                }
+                (None, SchemaKind::Array(leaf)) => {
+                    self.holds_elements(leaf.get(), walked, depth, context, budget)
+                        || self.exhibited(node, context, budget)
+                }
+                (None, _) => self.exhibited(node, context, budget),
+            }
+        });
+        // Only the pointers on the way down to this key can lead back to it.
+        walked.truncate(followed);
+        held
+    }
+
+    /// Whether a value built for `node` is one it accepts.
+    fn exhibited(
+        &self,
+        node: &Schema,
+        context: &CanonicalizationContext,
+        budget: &Cell<u32>,
+    ) -> bool {
+        if self.accepts_candidate(node, candidates::Keys::Demanded, context, budget) {
+            return true;
+        }
+        // A key checked against a name schema holding a pointer decides nothing. The node with each
+        // target in place of its pointer accepts the same values.
+        if algebra::contains_reference(node) {
+            let read = algebra::computed_exactly(context, || {
+                containment::read_through_pointers(node, context)
+            });
+            return read.is_some_and(|read| {
+                read != *node
+                    && self.accepts_candidate(&read, candidates::Keys::Demanded, context, budget)
+            });
+        }
+        false
+    }
+
+    /// Whether some value built for `node` is one it accepts.
+    fn accepts_candidate(
+        &self,
+        node: &Schema,
+        keys: candidates::Keys,
+        context: &CanonicalizationContext,
+        budget: &Cell<u32>,
+    ) -> bool {
         // Each candidate is checked as it is built, so the walk stops at the first one accepted.
-        let mut answer = Satisfiability::Unknown;
+        let mut accepted = false;
         let _ = candidates::search(
             node,
             &|uri| self.document.target(uri),
             candidates::DEPTH,
-            &Cell::new(candidates::NODES),
-            &context,
+            keys,
+            budget,
+            context,
             &mut |candidate| {
                 let (verdict, inexact) = context.probe(|| {
                     algebra::accepts_written_value(
                         node,
                         &candidate,
                         UncheckableFacet::Undecided,
-                        &context,
+                        context,
                     )
                 });
                 if verdict == Verdict::Accepts && !inexact && !context.outgrew_distribution() {
-                    answer = Satisfiability::Yes;
+                    accepted = true;
                     return ControlFlow::Break(());
                 }
                 ControlFlow::Continue(())
             },
         );
-        answer
+        accepted
     }
 
     /// Whether this node contains no `$ref` at all, so nothing of its document can be seen through
@@ -538,11 +950,20 @@ impl CanonicalSchema {
         self.draft
     }
 
+    /// Whether an `integer` of this schema rejects a whole number written with a fraction, like
+    /// `1.0`. Draft 4 says so, and a schema of a later draft that reads a Draft 4 resource keeps
+    /// it.
+    #[must_use]
+    pub fn excludes_integer_valued_floats(&self) -> bool {
+        self.integers == IntegerRule::WrittenWithoutFraction
+    }
+
     /// Wrap a child IR node in a handle sharing this schema's draft, options, and document.
     pub(crate) fn wrap_child(&self, child: &Schema) -> Self {
         Self::within(
             child.clone(),
             self.draft,
+            self.integers,
             self.pattern_options,
             self.validate_formats,
             self.document.clone(),
@@ -621,13 +1042,26 @@ impl CanonicalSchema {
     /// `old.subtract(&new)` accepts the values `old` accepts and `new` rejects, so it accepts
     /// nothing iff `new` accepts everything `old` does.
     ///
+    /// Schemas of different drafts are read each under its own, and the result is written under the
+    /// earlier of the two.
+    ///
     /// # Errors
     ///
-    /// [`CanonicalizationError::IncompatibleOperands`] when the operands cannot be combined,
+    /// [`CanonicalizationError::IncompatibleOperands`] when two schemas of one draft disagree on
+    /// asserting `format`, or any two on the pattern engine,
     /// [`CanonicalizationError::UnsupportedOperand`] when either side is unsupported, and
     /// [`CanonicalizationError::UnsupportedResult`] when the canonical form cannot express `other`'s
-    /// negation, or the intersection with it, exactly.
+    /// negation, or the intersection with it, exactly, or the earlier draft has no keyword for it.
     pub fn subtract(&self, other: &Self) -> Result<Self, CanonicalizationError> {
+        if let Some((this, other)) = self.under_shared_draft(other) {
+            let difference = this.subtract(&other)?;
+            // The earlier draft may lack a keyword for what the later operand holds.
+            return if difference.has_keywords_for_its_draft() {
+                Ok(difference)
+            } else {
+                Err(CanonicalizationError::UnsupportedResult)
+            };
+        }
         self.check_operands(other)?;
         let merged = self.merged_definitions(other)?;
         let reachable = merged.reachable();
@@ -641,18 +1075,29 @@ impl CanonicalSchema {
             Err(CanonicalizationError::UnsupportedResult) => {}
             _ => return difference,
         }
-        // Told apart by name, two names for one target read as two schemas, which leaves a
-        // difference where `other` holds this schema. Asked again with every group of equal
-        // targets under one name - on a copy, so a difference that stays keeps the names its
-        // operands hold.
-        let covered = merged
-            .sharing_names(&reachable, &cyclic)
-            .is_some_and(|(shared, cyclic)| {
-                let context = self.context_over(&shared.definitions, cyclic);
-                containment::covers(&shared.right, &shared.left, &context) == Verdict::Accepts
-                    && !context.saw_inexact_intersection()
-                    && !context.outgrew_distribution()
-            });
+        // Operands that read no pointer compare the same way however their pointers are read, and
+        // taking nothing away leaves this schema as it stands.
+        if reachable.is_empty() || matches!(merged.right.kind(), SchemaKind::False) {
+            return difference;
+        }
+        // Told apart by name, two names for one target read as two schemas, and a pointer reads
+        // as another schema than a copy of its target, which leaves a difference where `other`
+        // holds this schema. Asked again with every group of equal targets under one name, then
+        // with every pointer read as its target - on a copy, so a difference that stays keeps the
+        // names its operands hold.
+        let shared = merged.sharing_names(&reachable, &cyclic);
+        let renamed = shared.is_some();
+        let (operands, cyclic_under_names) = match &shared {
+            Some((shared, cyclic)) => (shared, cyclic.clone()),
+            None => (&merged, cyclic.clone()),
+        };
+        let context = self.context_over(&operands.definitions, cyclic_under_names);
+        let (removed, taken) = (&operands.right, &operands.left);
+        let covered = ((renamed
+            && containment::covers(removed, taken, &context) == Verdict::Accepts)
+            || containment::covers_through_pointers(removed, taken, &context) == Verdict::Accepts)
+            && !context.saw_inexact_intersection()
+            && !context.outgrew_distribution();
         if covered {
             return self.combined(&merged, cyclic, |_, _, _, _| Some(Schema::falsy()));
         }
@@ -726,6 +1171,16 @@ impl CanonicalSchema {
         other: &Self,
         op: impl FnOnce(&Schema, &Schema, &CanonicalizationContext, &DefinitionMap) -> Option<Schema>,
     ) -> Result<Self, CanonicalizationError> {
+        // One draft, two integer rules: the rule that tells `1` from `1.0` says what both accept.
+        if self.draft == other.draft && self.integers != other.integers {
+            let integers = self.integers.max(other.integers);
+            return self
+                .read_under(self.draft, integers, self.validate_formats)
+                .combine(
+                    &other.read_under(other.draft, integers, other.validate_formats),
+                    op,
+                );
+        }
         self.check_operands(other)?;
         let merged = self.merged_definitions(other)?;
         let cyclic = emptiness::cyclic_definition_keys(&merged.definitions, &merged.reachable());
@@ -751,6 +1206,15 @@ impl CanonicalSchema {
             return Err(CanonicalizationError::UnsupportedResult);
         }
         let document = Self::combined_document(merged, &inner, definitions);
+        // Formats two resources read under different drafts may have met on one string, which
+        // no single draft asserting them reads as the string holds them.
+        if !self.validate_formats
+            && !iter::once(&inner)
+                .chain(document.definitions.values())
+                .all(emit::formats_have_an_asserting_draft)
+        {
+            return Err(CanonicalizationError::UnsupportedResult);
+        }
         let inner = if merged.root_as_pointer && is_root_pointer(&inner) {
             // A root read as `#` that comes back alone is that root again.
             document.root.clone()
@@ -767,6 +1231,7 @@ impl CanonicalSchema {
         Ok(Self::within(
             inner,
             self.draft,
+            self.integers,
             self.pattern_options,
             self.validate_formats,
             document,
@@ -775,21 +1240,38 @@ impl CanonicalSchema {
 
     /// Whether this schema accepts every value `other` accepts.
     ///
-    /// Only `Yes` proves containment; `Unknown` means undecided, not disproved. Test for `Yes`,
-    /// and treat `Unknown` like `No`.
+    /// Only `Yes` proves containment; `Unknown` means undecided, not disproved, and carries why.
+    /// Test for `Yes`, and treat `Unknown` like `No`.
+    ///
+    /// Schemas of different drafts are compared by the values each accepts under its own draft, so
+    /// a Draft 4 `integer`, which rejects `1.0`, does not cover a later draft's.
     ///
     /// # Errors
     ///
-    /// [`CanonicalizationError::IncompatibleOperands`] when the operands cannot be combined, and
+    /// [`CanonicalizationError::IncompatibleOperands`] when two schemas of one draft disagree on
+    /// asserting `format`, or any two on the pattern engine, and
     /// [`CanonicalizationError::UnsupportedOperand`] when either side is unsupported.
     pub fn covers(&self, other: &Self) -> Result<Containment, CanonicalizationError> {
+        if let Some((this, other)) = self.under_shared_draft(other) {
+            return this.covers(&other);
+        }
         self.check_operands(other)?;
+        // The answer names no target, so where both sides read a root of their own, each reads
+        // its root under a key instead: a containment proof assumes keys, and `#` is none.
+        if self.document != other.document
+            && reads_document_root(&self.inner, &self.document.definitions)
+            && reads_document_root(&other.inner, &other.document.definitions)
+        {
+            let receiver = self.with_root_under_a_key(&other.document.definitions);
+            let argument = other.with_root_under_a_key(&receiver.document.definitions);
+            return receiver.covers(&argument);
+        }
         // References resolve through one map, so distinct maps make the two sides incomparable for
         // the same reason they cannot be intersected.
         let merged = self.merged_definitions(other)?;
         let same_document = self.document.definitions.as_ref() == merged.definitions.as_ref();
         let reachable = merged.reachable();
-        let cyclic = emptiness::cyclic_definition_keys(&merged.definitions, &reachable);
+        let mut cyclic = emptiness::cyclic_definition_keys(&merged.definitions, &reachable);
         Self::check_document_roots(&merged, &merged.definitions)?;
         let mut context = self.context_over(&merged.definitions, cyclic.clone());
         let mut contained = containment::covers(&merged.left, &merged.right, &context);
@@ -805,19 +1287,30 @@ impl CanonicalSchema {
             merged.sharing_names(&reachable, &cyclic)
         };
         let merged = match shared {
-            Some((shared, cyclic)) => {
-                context = self.context_over(&shared.definitions, cyclic);
+            Some((shared, shared_cyclic)) => {
+                cyclic = shared_cyclic;
+                context = self.context_over(&shared.definitions, cyclic.clone());
                 contained = containment::covers(&shared.left, &shared.right, &context);
                 shared
             }
             None => merged,
         };
+        if contained != Verdict::Accepts {
+            contained = containment::covers_through_pointers(&merged.left, &merged.right, &context);
+        }
         let definitions = &merged.definitions;
         // A walk that approximated, or that ran out of intersections and left whatever it had
         // reached, carries no verdict - each answer below is read only where its own walk finished.
         let decided = |verdict: Verdict, decided: Containment| {
-            if context.saw_inexact_intersection() || context.outgrew_distribution() {
-                return Some(Containment::Unknown);
+            if context.outgrew_distribution() {
+                return Some(Containment::Unknown(
+                    UnknownContainmentReason::TooManyCombinations,
+                ));
+            }
+            if context.saw_inexact_intersection() {
+                return Some(Containment::Unknown(
+                    UnknownContainmentReason::InexactKeywordCombination,
+                ));
             }
             (verdict == Verdict::Accepts).then_some(decided)
         };
@@ -829,8 +1322,8 @@ impl CanonicalSchema {
         // listing its members hands them over; every other one leaves the difference to say whether
         // any value is left over at all.
         if let Some(values) = merged.right.kind().finite_values() {
-            // A member counts against coverage only when this schema accepts nothing of its
-            // equality class (`1` and `1.0`): under Draft 4 the intersection narrows `1` to the
+            // A member counts against coverage only when this schema accepts no value equal to
+            // it (neither `1` nor `1.0`): under Draft 4 the intersection narrows `1` to the
             // integer type, which still accepts `1`.
             // Probed, so what the scan approximated does not decide the answers after it.
             let (refuted, inexact) =
@@ -858,48 +1351,103 @@ impl CanonicalSchema {
         // Bounded: the difference is a side question, and one over two wide schemas costs more than
         // the answer is worth. Out of allowance it says `Unknown`, where the long walk almost always
         // lands anyway.
-        let left_over = |removed: &Schema, budget: u64| {
+        // Why the whole difference said `Unknown`: the walks over single restrictions that follow
+        // it are a second attempt, and what ends them says nothing about the first.
+        let reason = Cell::new(UnknownContainmentReason::CounterexampleNotFound);
+        // Whether a value is left over once `removed` is taken away; `None` where undecided.
+        let left_over = |context: &CanonicalizationContext, removed: &Schema, budget: u64| {
             let ((difference, inexact), outgrew) = context.capped(budget, || {
                 context.probe(|| {
-                    Self::difference(&merged.right, removed, &context, definitions, same_document)
+                    Self::difference(&merged.right, removed, context, definitions, same_document)
                 })
             });
-            if inexact || outgrew || context.outgrew_distribution() {
-                return Satisfiability::Unknown;
+            if outgrew || context.outgrew_distribution() {
+                reason.set(UnknownContainmentReason::DifferenceTooLarge);
+                return None;
             }
-            difference.map_or(Satisfiability::Unknown, |difference| {
-                let document = Self::combined_document(&flipped, &difference, definitions);
-                Self::within(
-                    difference,
-                    self.draft,
-                    self.pattern_options,
-                    self.validate_formats,
-                    document,
-                )
-                .satisfiability()
-            })
+            if inexact {
+                reason.set(UnknownContainmentReason::InexactKeywordCombination);
+                return None;
+            }
+            let Some(difference) = difference else {
+                reason.set(UnknownContainmentReason::DifferenceNotExpressible);
+                return None;
+            };
+            reason.set(UnknownContainmentReason::CounterexampleNotFound);
+            let document = Self::combined_document(&flipped, &difference, definitions);
+            let left_over = Self::within(
+                difference,
+                self.draft,
+                self.integers,
+                self.pattern_options,
+                self.validate_formats,
+                document,
+            );
+            match left_over.satisfiability() {
+                Satisfiability::Yes => Some(true),
+                Satisfiability::No => Some(false),
+                Satisfiability::Unknown(_) => None,
+            }
         };
-        Ok(match left_over(&merged.left, COVERS_DIFFERENCE_BUDGET) {
-            Satisfiability::Yes => Containment::No,
-            // Nothing left over is the coverage itself, proven the other way round.
-            Satisfiability::No => Containment::Yes,
-            // A value that breaks one restriction of this schema is a value it rejects, whatever
-            // the restrictions that stayed undecided say.
-            Satisfiability::Unknown => {
-                let (refuted, _) = context.capped(COVERS_DIFFERENCE_BUDGET, || {
-                    single_restrictions(&merged.left, &context, RESTRICTION_DEPTH)
+        // The restrictions `other` does not share are tried before the whole difference: in two
+        // versions of one document they are few, and each costs far less to take away. They run on
+        // a context of their own, so what they approximate within their allowance is not
+        // remembered for the walks after them.
+        let early = self.context_over(definitions, cyclic);
+        let (refuted, _) = early.capped(COVERS_DIFFERENCE_BUDGET, || {
+            restrictions_where_differing(&merged.left, &merged.right, &early, RESTRICTION_DEPTH)
+                .iter()
+                .filter(|restriction| **restriction != merged.left)
+                .any(|restriction| {
+                    left_over(&early, restriction, COVERS_RESTRICTION_BUDGET) == Some(true)
+                })
+        });
+        if refuted {
+            return Ok(Containment::No);
+        }
+        Ok(
+            match left_over(&context, &merged.left, COVERS_DIFFERENCE_BUDGET) {
+                Some(true) => Containment::No,
+                // Nothing left over is the coverage itself, proven the other way round.
+                Some(false) => Containment::Yes,
+                // A value that breaks one restriction of this schema is a value it rejects, whatever
+                // the restrictions that stayed undecided say.
+                None => {
+                    // A proof that ran out may still hold, which no failed refutation tells.
+                    let reason = if context.proof_outgrew() {
+                        UnknownContainmentReason::TooManyRecursiveReferences
+                    } else {
+                        reason.get()
+                    };
+                    let (refuted, _) = context.capped(COVERS_DIFFERENCE_BUDGET, || {
+                        // The restrictions `other` does not share come first: in two versions of one
+                        // document they are few, and the rest cannot tell the versions apart.
+                        restrictions_where_differing(
+                            &merged.left,
+                            &merged.right,
+                            &context,
+                            RESTRICTION_DEPTH,
+                        )
                         .iter()
+                        .filter(|restriction| **restriction != merged.left)
+                        .chain(&single_restrictions(
+                            &merged.left,
+                            &context,
+                            RESTRICTION_DEPTH,
+                        ))
                         .any(|restriction| {
-                            left_over(restriction, COVERS_RESTRICTION_BUDGET) == Satisfiability::Yes
+                            left_over(&context, restriction, COVERS_RESTRICTION_BUDGET)
+                                == Some(true)
                         })
-                });
-                if refuted {
-                    Containment::No
-                } else {
-                    Containment::Unknown
+                    });
+                    if refuted {
+                        Containment::No
+                    } else {
+                        Containment::Unknown(reason)
+                    }
                 }
-            }
-        })
+            },
+        )
     }
 
     /// Every value this schema rejects. Negating a schema that accepts nothing returns `true`.
@@ -939,6 +1487,7 @@ impl CanonicalSchema {
         Ok(Self::new(
             inner,
             self.draft,
+            self.integers,
             self.pattern_options,
             self.validate_formats,
             Arc::new(definitions),
@@ -1021,7 +1570,76 @@ impl CanonicalSchema {
         cyclic: BTreeSet<Arc<str>>,
     ) -> CanonicalizationContext {
         CanonicalizationContext::new(self.draft, self.pattern_options, self.validate_formats)
+            .reading_integers(self.integers)
             .resolving(Arc::clone(definitions), cyclic)
+    }
+
+    /// Whether this schema's draft has a keyword for everything the schema and the definitions it
+    /// reaches hold.
+    fn has_keywords_for_its_draft(&self) -> bool {
+        let definitions = emit::reachable_definitions(
+            &self.inner,
+            &self.document.root,
+            &self.document.definitions,
+        );
+        iter::once(&self.inner)
+            .chain(definitions.values())
+            .all(|schema| emit::has_keywords_for(schema, self.draft))
+    }
+
+    /// Two modeled schemas of different drafts or integer rules, each accepting the same values
+    /// under the earlier draft of the two. Where either tells `1` from `1.0`, both do: no other
+    /// rule says what both accept.
+    fn under_shared_draft(&self, other: &Self) -> Option<(Self, Self)> {
+        let modeled = |schema: &Self| !matches!(schema.schema_kind(), SchemaKind::Raw(_));
+        if (self.draft == other.draft && self.integers == other.integers)
+            || !modeled(self)
+            || !modeled(other)
+        {
+            return None;
+        }
+        let shared = self.draft.min(other.draft);
+        let integers = self.integers.max(other.integers);
+        // A draft that leaves `format` unasserted wrote no format into its schema, so asserting
+        // them reads both sides as written.
+        let validate_formats = self.validate_formats || other.validate_formats;
+        Some((
+            self.read_under(shared, integers, validate_formats),
+            other.read_under(shared, integers, validate_formats),
+        ))
+    }
+
+    /// This schema accepting the same values under `draft`, which is its own or an earlier one,
+    /// with `integers` saying which numbers are integers.
+    fn read_under(&self, draft: Draft, integers: IntegerRule, validate_formats: bool) -> Self {
+        if self.integers == integers {
+            return Self {
+                draft,
+                validate_formats,
+                ..self.clone()
+            };
+        }
+        let context = CanonicalizationContext::new(draft, self.pattern_options, validate_formats)
+            .reading_integers(integers);
+        let read = |schema: &Schema| draft4::under_draft4(schema, &context);
+        Self {
+            inner: read(&self.inner),
+            draft,
+            integers,
+            pattern_options: self.pattern_options,
+            validate_formats,
+            document: Document {
+                root: read(&self.document.root),
+                definitions: Arc::new(
+                    self.document
+                        .definitions
+                        .iter()
+                        .map(|(key, body)| (Arc::clone(key), read(body)))
+                        .collect(),
+                ),
+                local: Arc::clone(&self.document.local),
+            },
+        }
     }
 
     fn check_operands(&self, other: &Self) -> Result<(), CanonicalizationError> {

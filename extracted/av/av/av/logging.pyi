@@ -1,5 +1,5 @@
-from collections.abc import Callable
-from typing import Any
+from types import TracebackType
+from typing import final
 
 PANIC: int
 FATAL: int
@@ -21,14 +21,15 @@ def set_skip_repeated(v: bool) -> None: ...
 def get_last_error() -> tuple[int, tuple[int, str, str] | None]: ...
 def log(level: int, name: str, message: str) -> None: ...
 
+@final
 class Capture:
-    logs: list[tuple[int, str, str]]
-
+    @property
+    def logs(self) -> list[tuple[int, str, str]]: ...
     def __init__(self, local: bool = True) -> None: ...
     def __enter__(self) -> list[tuple[int, str, str]]: ...
     def __exit__(
         self,
-        type_: type | None,
-        value: Exception | None,
-        traceback: Callable[..., Any] | None,
+        type_: type[BaseException] | None,
+        value: BaseException | None,
+        traceback: TracebackType | None,
     ) -> None: ...

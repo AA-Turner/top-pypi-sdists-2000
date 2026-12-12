@@ -961,6 +961,11 @@ class CanonicalSchema:
         ...
 
     @property
+    def excludes_integer_valued_floats(self) -> bool:
+        """Whether an ``integer`` of this schema rejects a whole number written with a fraction, like ``1.0``."""
+        ...
+
+    @property
     def kind(self) -> canonical.CanonicalKind:
         """Structural kind of this node."""
         ...
@@ -984,11 +989,12 @@ class CanonicalSchema:
         """
         ...
 
-    def covers(self, other: CanonicalSchema) -> canonical.Containment:
+    def covers(self, other: CanonicalSchema) -> canonical.Containment | canonical.UnknownContainmentReason:
         """Whether this schema accepts every value ``other`` accepts.
 
-        Only ``YES`` proves containment; ``UNKNOWN`` means undecided, not disproved. Test for
-        ``YES``, and treat ``UNKNOWN`` like ``NO``.
+        ``Containment.YES`` or ``Containment.NO`` where that is decided, and otherwise the
+        ``UnknownContainmentReason`` member saying why it is not. Only ``YES`` proves containment: test for it,
+        and treat an ``UnknownContainmentReason`` answer like ``NO``.
         """
         ...
 
@@ -1019,11 +1025,12 @@ class CanonicalSchema:
         """
         ...
 
-    def satisfiability(self) -> canonical.Satisfiability:
+    def satisfiability(self) -> canonical.Satisfiability | canonical.UnknownSatisfiabilityReason:
         """Whether any value satisfies this schema.
 
-        Only ``NO`` proves the schema accepts nothing; ``UNKNOWN`` means undecided, not empty. Test
-        for ``NO``, and treat ``UNKNOWN`` like ``YES``.
+        ``Satisfiability.YES`` or ``Satisfiability.NO`` where that is decided, and otherwise the
+        ``UnknownSatisfiabilityReason`` member saying why it is not. Only ``NO`` proves the schema
+        accepts nothing: test for it, and treat an ``UnknownSatisfiabilityReason`` answer like ``YES``.
         """
         ...
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 import av
@@ -9,7 +11,7 @@ from av.bitstream import BitStreamFilterContext, bitstream_filters_available
 from .common import fate_suite
 
 
-def is_annexb(packet: Packet | bytes | None) -> bool:
+def is_annexb(packet: Packet[Any] | bytes | None) -> bool:
     if packet is None:
         return False
 
@@ -24,7 +26,7 @@ def test_filters_available() -> None:
 def test_filter_chomp() -> None:
     ctx = BitStreamFilterContext("chomp")
 
-    src_packets: tuple[Packet, None] = (Packet(b"\x0012345\0\0\0"), None)
+    src_packets: tuple[Packet[Any], None] = (Packet(b"\x0012345\0\0\0"), None)
     assert bytes(src_packets[0]) == b"\x0012345\0\0\0"
 
     result_packets = []
@@ -33,6 +35,23 @@ def test_filter_chomp() -> None:
 
     assert len(result_packets) == 1
     assert bytes(result_packets[0]) == b"\x0012345"
+
+
+def test_filter_keeps_input_packet() -> None:
+    # The filter gets its own reference to the packet, so the caller's packet,
+    # and a buffer view of it, still hold the data afterwards.
+    ctx = BitStreamFilterContext("chomp")
+    packet = Packet(b"\x0012345\0\0\0")
+    view = memoryview(packet)
+
+    assert [bytes(p) for p in ctx.filter(packet)] == [b"\x0012345"]
+    assert bytes(packet) == b"\x0012345\0\0\0"
+    assert bytes(view) == b"\x0012345\0\0\0"
+
+    # An empty packet still means the end of the stream.
+    assert ctx.filter(Packet()) == []
+    with pytest.raises(av.ArgumentError):
+        ctx.filter(Packet(b"more"))
 
 
 def test_filter_setts() -> None:
@@ -47,7 +66,7 @@ def test_filter_setts() -> None:
     p2.pts = 50
     src_packets = [p1, p2, None]
 
-    result_packets: list[Packet] = []
+    result_packets: list[Packet[Any]] = []
     for p in src_packets:
         result_packets.extend(ctx.filter(p))
 
@@ -68,8 +87,24 @@ def test_filter_h264_mp4toannexb() -> None:
 
         assert len(res_packets) == stream.frames
 
-        for p in res_packets:
-            assert is_annexb(p)
+        for res_packet in res_packets:
+            assert is_annexb(res_packet)
+
+
+def test_filter_setts_uses_stream_time_base() -> None:
+    with av.open(fate_suite("h264/interlaced_crop.mp4"), "r") as container:
+        stream = container.streams.video[0]
+        ctx = BitStreamFilterContext("setts=pts=PTS+10/TB", stream)
+
+        offset = int(10 / stream.time_base)
+        expected = []
+        res_packets = []
+        for p in container.demux(stream):
+            if p.pts is not None:
+                expected.append(p.pts + offset)
+            res_packets.extend(ctx.filter(p))
+
+        assert [p.pts for p in res_packets] == expected
 
 
 def test_filter_in_stream_codec_and_name() -> None:
@@ -92,13 +127,13 @@ def test_filter_output_parameters() -> None:
     with av.open(fate_suite("h264/interlaced_crop.mp4"), "r") as container:
         stream = container.streams.video[0]
 
-        assert not is_annexb(stream.codec_context.extradata)
+        assert not is_annexb(stream.cctx.extradata)
         ctx = BitStreamFilterContext("h264_mp4toannexb", stream)
-        assert not is_annexb(stream.codec_context.extradata)
+        assert not is_annexb(stream.cctx.extradata)
         del ctx
 
         _ = BitStreamFilterContext("h264_mp4toannexb", stream, out_stream=stream)
-        assert is_annexb(stream.codec_context.extradata)
+        assert is_annexb(stream.cctx.extradata)
 
 
 def test_filter_flush() -> None:

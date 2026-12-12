@@ -14,7 +14,9 @@ from .common import fate_suite, sandboxed
 
 
 class TestDataStreams:
-    def generate_container_with_data_packets(self):
+    def generate_container_with_data_packets(
+        self,
+    ) -> tuple[av.container.InputContainer, dict[fractions.Fraction, bytes]]:
         file = io.BytesIO()
         packet_datas_expected = dict[fractions.Fraction, bytes]()
 
@@ -43,10 +45,9 @@ class TestDataStreams:
 
         container.close()
 
-        container = av.open(file, format="mp4", mode="r")
-        return container, packet_datas_expected
+        return av.open(file, format="mp4", mode="r"), packet_datas_expected
 
-    def test_data_packet_bytes(self):
+    def test_data_packet_bytes(self) -> None:
         container, packet_datas_expected = self.generate_container_with_data_packets()
 
         packet_datas = dict[fractions.Fraction, bytes]()
@@ -64,6 +65,43 @@ class TestDataStreams:
 
 
 class TestProperties:
+    def test_bytearray_input_is_locked(self) -> None:
+        # The packet references the bytearray's memory, so resizing it while
+        # the packet is alive would leave the packet pointing at freed memory.
+        data = bytearray(b"abc")
+        packet = av.Packet(data)
+        with pytest.raises(BufferError):
+            data.extend(b"d")
+        assert bytes(packet) == b"abc"
+
+        del packet
+        data.extend(b"d")
+
+    def test_init_again(self) -> None:
+        # Calling __init__ again replaces the data, and drops the read-only
+        # state of data borrowed from bytes.
+        packet = av.Packet(b"abc")
+        assert memoryview(packet).readonly
+        packet.__init__(4)
+        assert packet.size == 4
+        assert not memoryview(packet).readonly
+
+    def test_init_again_with_buffer_view(self) -> None:
+        # Calling __init__ again would free the old data, which a view still uses.
+        packet = av.Packet(4)
+        view = memoryview(packet)
+        with pytest.raises(BufferError):
+            packet.__init__(b"abc")
+        assert packet.size == 4
+        view[:] = b"abcd"
+        view.release()
+
+        packet.__init__(b"xyz")
+        assert bytes(packet) == b"xyz"
+
+    def test_str_input_is_utf8(self) -> None:
+        assert bytes(av.Packet("né")) == "né".encode()
+
     def test_rescale_ts(self) -> None:
         packet = av.Packet()
         packet.time_base = fractions.Fraction(1, 1000)
@@ -221,6 +259,34 @@ class TestPacketSideData:
                     return
 
         raise AssertionError("No packet with new_extradata side data found")
+
+    def test_move_with_buffer_view(self) -> None:
+        # Moving the side data hands it to the packet, which frees it, so a
+        # view of it could outlive it.
+        ctx = av.CodecContext.create("mpeg4", "w")
+        ctx.width = ctx.height = 16
+        ctx.pix_fmt = "yuv420p"
+        ctx.time_base = fractions.Fraction(1, 25)
+        frame = av.VideoFrame(16, 16, "yuv420p")
+        frame.pts = 0
+        (pkt,) = ctx.encode(frame)
+        sdata = pkt.get_sidedata("quality_stats")
+        assert sdata
+
+        target = av.Packet(b"x")
+        view = memoryview(sdata)
+        with pytest.raises(BufferError):
+            target.set_sidedata(sdata, move=True)
+        assert sdata and not target.has_sidedata("quality_stats")
+
+        # Copying leaves the data with the side data object.
+        target.set_sidedata(sdata)
+        assert bytes(view) == bytes(target.get_sidedata("quality_stats"))
+        view.release()
+
+        target.set_sidedata(sdata, move=True)
+        assert not sdata
+        assert target.has_sidedata("quality_stats")
 
     def test_skip_samples_remux(self) -> None:
         # Source file has skip_end=706 on last packet. Setting to 0 should

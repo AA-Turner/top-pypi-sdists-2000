@@ -3,6 +3,7 @@ import pytest
 from av import AudioFormat, Codec, VideoFormat, codecs_available
 from av.codec import PixFmtLoss, find_best_pix_fmt_of_list
 from av.codec.codec import UnknownCodecError
+from av.codec.hwaccel import HWConfigMethod
 
 
 def test_codec_bogus() -> None:
@@ -22,6 +23,8 @@ def test_codec_mpeg4_decoder() -> None:
     assert c.is_decoder
     assert not c.is_encoder
     assert c.delay
+    assert c.wrapper_name is None
+    assert c.max_lowres == 3
 
     assert c.audio_formats is None and c.audio_rates is None
 
@@ -88,6 +91,12 @@ def test_codec_opus_encoder() -> None:
     assert c.video_formats is None and c.frame_rates is None
 
 
+def test_codec_wrapper_name() -> None:
+    if "aac_at" not in codecs_available:
+        pytest.skip("aac_at not available")
+    assert Codec("aac_at").wrapper_name == "at"
+
+
 def test_codecs_available() -> None:
     assert codecs_available
 
@@ -113,7 +122,11 @@ def test_find_best_pix_fmt_of_list_empty() -> None:
         ),
     ],
 )
-def test_find_best_pix_fmt_of_list_best(pix_fmts, src_pix_fmt, expected_best) -> None:
+def test_find_best_pix_fmt_of_list_best(
+    pix_fmts: list[str | VideoFormat],
+    src_pix_fmt: str | VideoFormat,
+    expected_best: str,
+) -> None:
     best, loss = find_best_pix_fmt_of_list(pix_fmts, src_pix_fmt)
     assert best is not None
     assert best.name == expected_best
@@ -127,7 +140,9 @@ def test_find_best_pix_fmt_of_list_best(pix_fmts, src_pix_fmt, expected_best) ->
         (["rgb24"], "__unknown_pix_fmt"),
     ],
 )
-def test_find_best_pix_fmt_of_list_unknown_pix_fmt(pix_fmts, src_pix_fmt) -> None:
+def test_find_best_pix_fmt_of_list_unknown_pix_fmt(
+    pix_fmts: list[str], src_pix_fmt: str
+) -> None:
     with pytest.raises(ValueError, match="not a pixel format"):
         find_best_pix_fmt_of_list(pix_fmts, src_pix_fmt)
 
@@ -140,7 +155,9 @@ def test_find_best_pix_fmt_of_list_unknown_pix_fmt(pix_fmts, src_pix_fmt) -> Non
         (["rgb24", "rgba", "bgra", "rgb24", "gray"], "yuv420p"),
     ],
 )
-def test_find_best_pix_fmt_of_list_picks_from_list(pix_fmts, src_pix_fmt) -> None:
+def test_find_best_pix_fmt_of_list_picks_from_list(
+    pix_fmts: list[str], src_pix_fmt: str
+) -> None:
     best, loss = find_best_pix_fmt_of_list(pix_fmts, src_pix_fmt)
     assert best is not None
     assert best.name in set(pix_fmts)
@@ -165,3 +182,16 @@ def test_find_best_pix_fmt_of_list_loss_flags() -> None:
     _, loss = find_best_pix_fmt_of_list(["gray"], "rgb24")
     assert isinstance(loss, PixFmtLoss)
     assert loss & PixFmtLoss.CHROMA
+
+
+def test_codec_hardware_config_methods() -> None:
+    # methods is a bitmask; a config supporting several of them must not raise.
+    for name in codecs_available:
+        for mode in ("r", "w"):
+            try:
+                codec = Codec(name, mode)
+            except UnknownCodecError:
+                continue
+            assert isinstance(codec.hardware_configs, tuple)
+            for config in codec.hardware_configs:
+                assert isinstance(config.methods, HWConfigMethod)

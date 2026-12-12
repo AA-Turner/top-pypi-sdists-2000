@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pinecone
-Version: 10.3.0
+Version: 11.0.0
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Intended Audience :: Developers
 Classifier: Intended Audience :: Information Technology
@@ -37,7 +37,7 @@ Author-email: "Pinecone Systems, Inc." <support@pinecone.io>
 License-Expression: Apache-2.0
 Requires-Python: >=3.10
 Description-Content-Type: text/markdown; charset=UTF-8; variant=GFM
-Project-URL: Changelog, https://sdk.pinecone.io/python/migration/v10-migration.html
+Project-URL: Changelog, https://sdk.pinecone.io/python/migration/v11-migration.html
 Project-URL: Documentation, https://sdk.pinecone.io/python/
 Project-URL: Homepage, https://www.pinecone.io
 Project-URL: Issues, https://github.com/pinecone-io/python-sdk/issues
@@ -50,6 +50,8 @@ The Pinecone Python SDK provides a client for the [Pinecone](https://www.pinecon
 Requires Python 3.10+.
 
 Upgrading from 9.x? `create` and `configure` moved from `spec=`/`dimension=` to `schema=`/`deployment=`; see the [v10 migration guide](https://sdk.pinecone.io/python/migration/v10-migration.html) for the field-by-field mapping.
+
+Upgrading from 10.x? See the [v11 migration guide](https://sdk.pinecone.io/python/migration/v11-migration.html) for what changes with API version 2026-10.
 
 ## Installation
 
@@ -96,7 +98,7 @@ results = index.documents.search(
     include_fields=["title"],
 )
 for doc in results.matches:
-    print(doc.id, doc.score)
+    print(doc.id, doc.score, doc.title)  # or doc["title"], doc.get("title")
 ```
 
 Upserts apply asynchronously, so a document may not be visible to the next search
@@ -132,7 +134,7 @@ async def main():
                 include_fields=["title"],
             )
             for doc in results.matches:
-                print(doc.id, doc.score)
+                print(doc.id, doc.score, doc.title)
 
 
 asyncio.run(main())

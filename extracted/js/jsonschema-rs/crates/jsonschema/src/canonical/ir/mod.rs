@@ -41,7 +41,7 @@ pub(crate) use property_map::PropertyMap;
 pub(crate) use raw::RawJson;
 pub use raw::RawReason;
 pub(crate) use string_leaves::StringLeaves;
-pub(crate) use verdict::{Spelling, UncheckableFacet, Verdict};
+pub(crate) use verdict::{NumberForm, UncheckableFacet, Verdict};
 
 /// A format name kept inline for the built-in set and shared only when the draft does not recognize
 /// it. Canonicalization preserves the latter because it cannot decide its assertion semantics.
@@ -87,6 +87,15 @@ impl StringFormat {
         match self {
             Self::Builtin(format) => Some(format.is_valid(text)),
             Self::Unknown(_) => None,
+        }
+    }
+
+    /// Whether every string this format accepts is one `other` accepts too.
+    #[must_use]
+    pub(crate) fn is_within(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Builtin(format), Self::Builtin(other)) => format.is_within(*other),
+            _ => false,
         }
     }
 }
@@ -876,9 +885,9 @@ pub(crate) fn tighter<T>(
     }
 }
 
-/// Drop every leaf whose values another already accepts, where `subsumes(outer, inner)` says the
+/// Drop every leaf whose values another already accepts, where `covers(outer, inner)` says the
 /// values of `inner` all lie in `outer`. A leaf already dropped neither drops nor saves another.
-pub(crate) fn drop_subsumed<T>(leaves: &mut Vec<T>, subsumes: impl Fn(&T, &T) -> bool) {
+pub(crate) fn drop_covered<T>(leaves: &mut Vec<T>, covers: impl Fn(&T, &T) -> bool) {
     if leaves.len() < 2 {
         return;
     }
@@ -888,7 +897,7 @@ pub(crate) fn drop_subsumed<T>(leaves: &mut Vec<T>, subsumes: impl Fn(&T, &T) ->
             if index == other_index || !keep[other_index] || !keep[index] {
                 continue;
             }
-            if subsumes(other, leaf) {
+            if covers(other, leaf) {
                 keep[index] = false;
             }
         }

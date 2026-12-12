@@ -127,6 +127,8 @@
 //! A result reads `#` as its operands did, so chained calls such as `a.union(&b)?.covers(&a)`
 //! work.
 //!
+//! `covers` returns no schema, so it compares two such operands all the same.
+//!
 //! # Unsupported schemas
 //!
 //! A schema the canonical form cannot model exactly still canonicalizes: the result has kind
@@ -161,7 +163,9 @@
 //! `Unknown` means the canonicalizer could not decide. Read it as the answer that keeps you safe:
 //!
 //! - [`satisfiability`](CanonicalSchema::satisfiability) - test for `No`, treat `Unknown` like `Yes`.
-//! - [`covers`](CanonicalSchema::covers) - test for `Yes`, treat `Unknown` like `No`.
+//!   It carries an [`UnknownSatisfiabilityReason`] reason.
+//! - [`covers`](CanonicalSchema::covers) - test for `Yes`, treat `Unknown` like `No`. It carries an
+//!   [`UnknownContainmentReason`] reason.
 //!
 //! Neither method returns an error on `Unknown`, so a caller that reads it the other way acts on a
 //! conclusion nobody proved.
@@ -174,6 +178,7 @@ pub(crate) mod algebra;
 mod candidates;
 pub(crate) mod containment;
 pub(crate) mod context;
+mod draft4;
 pub(crate) mod emit;
 pub(crate) mod emptiness;
 pub(crate) mod error;
@@ -188,7 +193,10 @@ pub(crate) mod view;
 
 pub use error::{CanonicalizationError, OperandMismatch};
 pub use options::{options, CanonicalizeOptions, Cause, PreparedDocument, UnsatisfiableReason};
-pub use schema::{CanonicalSchema, Containment, Satisfiability};
+pub use schema::{
+    CanonicalSchema, Containment, Satisfiability, UnknownContainmentReason,
+    UnknownSatisfiabilityReason,
+};
 pub use view::{
     ArrayView, CanonicalKind, CanonicalView, ContainsView, Distinctness, IntegerView, NumberView,
     ObjectView, ObjectViolationView, RawReason, RawView, StringView, TypedGroupView,

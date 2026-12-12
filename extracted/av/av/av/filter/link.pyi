@@ -1,13 +1,22 @@
+from typing import final
+
+from typing_extensions import disjoint_base
+
 from av.filter.context import FilterContext
 from av.filter.filter import Filter
 from av.filter.graph import Graph
 
+@disjoint_base
 class FilterPad:
-    filter: Filter
-    context: FilterContext
-    is_input: bool
-    index: int
-    def __eq__(self, other: object) -> bool: ...
+    @property
+    def filter(self) -> Filter: ...
+    @property
+    def context(self) -> FilterContext | None: ...
+    @property
+    def is_input(self) -> bool: ...
+    @property
+    def index(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
     @property
     def is_output(self) -> bool: ...
@@ -16,12 +25,16 @@ class FilterPad:
     @property
     def type(self) -> str: ...
 
+@final
 class FilterContextPad(FilterPad):
+    @property
+    def context(self) -> FilterContext: ...
     @property
     def link(self) -> FilterLink | None: ...
     @property
     def linked(self) -> FilterContextPad | None: ...
 
+@final
 class FilterLink:
     @property
     def graph(self) -> Graph: ...

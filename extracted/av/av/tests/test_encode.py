@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import io
 import math
-import os
 from fractions import Fraction
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -14,7 +14,7 @@ from av import AudioFrame, VideoFrame
 from av.audio.stream import AudioStream
 from av.video.stream import VideoStream
 
-from .common import TestCase, fate_suite, has_pillow
+from .common import TestCase, fate_suite, has_pillow, hwaccel_device_type
 
 WIDTH = 320
 HEIGHT = 240
@@ -31,9 +31,9 @@ def write_rgb_rotate(output: av.container.OutputContainer) -> None:
     output.metadata["key"] = "value"
 
     stream = output.add_stream("mpeg4", 24)
-    stream.width = WIDTH
-    stream.height = HEIGHT
-    stream.pix_fmt = "yuv420p"
+    stream.cctx.width = WIDTH
+    stream.cctx.height = HEIGHT
+    stream.cctx.pix_fmt = "yuv420p"
 
     for frame_i in range(DURATION):
         frame = VideoFrame(WIDTH, HEIGHT, "rgb24")
@@ -70,7 +70,7 @@ def write_rgb_rotate(output: av.container.OutputContainer) -> None:
 
 
 def assert_rgb_rotate(
-    self, input_: av.container.InputContainer, is_dash: bool = False
+    self: object, input_: av.container.InputContainer, is_dash: bool = False
 ) -> None:
     # Now inspect it a little.
     assert len(input_.streams) == 1
@@ -108,11 +108,12 @@ def assert_rgb_rotate(
     assert stream.type == "video"
 
     # codec context properties
-    assert stream.codec.name == "mpeg4"
-    assert stream.codec.long_name == "MPEG-4 part 2"
-    assert stream.format.name == "yuv420p"
-    assert stream.format.width == WIDTH
-    assert stream.format.height == HEIGHT
+    assert stream.cctx.codec.name == "mpeg4"
+    assert stream.cctx.codec.long_name == "MPEG-4 part 2"
+    assert stream.cctx.format is not None
+    assert stream.cctx.format.name == "yuv420p"
+    assert stream.cctx.format.width == WIDTH
+    assert stream.cctx.format.height == HEIGHT
 
 
 class TestBasicVideoEncoding(TestCase):
@@ -124,12 +125,13 @@ class TestBasicVideoEncoding(TestCase):
             assert not stream.time_base
 
             # codec context properties
-            assert stream.format.height == 480
-            assert stream.format.name == "yuv420p"
-            assert stream.format.width == 640
-            assert stream.height == 480
-            assert stream.pix_fmt == "yuv420p"
-            assert stream.width == 640
+            assert stream.cctx.format is not None
+            assert stream.cctx.format.height == 480
+            assert stream.cctx.format.name == "yuv420p"
+            assert stream.cctx.format.width == 640
+            assert stream.cctx.height == 480
+            assert stream.cctx.pix_fmt == "yuv420p"
+            assert stream.cctx.width == 640
 
     def test_encoding(self) -> None:
         path = self.sandboxed("rgb_rotate.mov")
@@ -145,9 +147,9 @@ class TestBasicVideoEncoding(TestCase):
         with av.open(path, "w") as output:
             stream = output.add_stream("h264", 24)
             assert stream in output.streams.video
-            stream.width = WIDTH
-            stream.height = HEIGHT
-            stream.pix_fmt = "yuv420p"
+            stream.cctx.width = WIDTH
+            stream.cctx.height = HEIGHT
+            stream.cctx.pix_fmt = "yuv420p"
 
             for i in range(DURATION):
                 frame = VideoFrame(WIDTH, HEIGHT, "rgb24")
@@ -167,9 +169,9 @@ class TestBasicVideoEncoding(TestCase):
 
         with av.open(path, "w") as output:
             stream = output.add_stream("mpeg4")
-            stream.codec_context.framerate = Fraction(30, 1)
-            stream.width = 16
-            stream.height = 16
+            stream.cctx.framerate = Fraction(30, 1)
+            stream.cctx.width = 16
+            stream.cctx.height = 16
 
             for i in range(30):
                 frame = VideoFrame(16, 16, "yuv420p")
@@ -199,8 +201,9 @@ class TestBasicAudioEncoding(TestCase):
             assert not stream.time_base
 
             # codec context properties
-            assert stream.format.name == "s16"
-            assert stream.sample_rate == 48000
+            assert stream.cctx.format is not None
+            assert stream.cctx.format.name == "s16"
+            assert stream.cctx.sample_rate == 48000
 
     def test_transcode(self) -> None:
         path = self.sandboxed("audio_transcode.mov")
@@ -216,9 +219,9 @@ class TestBasicAudioEncoding(TestCase):
             stream = output.add_stream("mp2", sample_rate)
             assert stream in output.streams.audio
 
-            ctx = stream.codec_context
+            ctx = stream.cctx
             ctx.sample_rate = sample_rate
-            stream.format = sample_fmt
+            stream.cctx.format = sample_fmt
             ctx.layout = channel_layout
 
             with av.open(
@@ -240,8 +243,9 @@ class TestBasicAudioEncoding(TestCase):
             stream = container.streams[0]
 
             # codec context properties
-            assert stream.format.name == "s16p"
-            assert stream.sample_rate == sample_rate
+            assert stream.cctx.format is not None
+            assert stream.cctx.format.name == "s16p"
+            assert stream.cctx.sample_rate == sample_rate
 
 
 class TestSubtitleEncoding:
@@ -274,7 +278,7 @@ class TestEncodeStreamSemantics(TestCase):
             first = output.add_stream("ffv1", rate=30)
             second = output.add_stream("ffv1", rate=30)
 
-            first.format = av.VideoFormat("bgr0", width=16, height=16)
+            first.cctx.format = av.VideoFormat("bgr0", width=16, height=16)
             frame = VideoFrame(16, 16, "bgr0")
             frame.pts = 0
             frame.time_base = Fraction(1, 30)
@@ -282,28 +286,28 @@ class TestEncodeStreamSemantics(TestCase):
 
             # Muxing the first packet writes the header and opens every stream.
             # Changing the second encoder now used to corrupt FFV1 state and crash.
-            assert second.codec_context.is_open
+            assert second.cctx.is_open
             with pytest.raises(RuntimeError, match="Cannot change format"):
-                second.format = av.VideoFormat("bgr0", width=16, height=16)
+                second.cctx.format = av.VideoFormat("bgr0", width=16, height=16)
             with pytest.raises(RuntimeError, match="Cannot change width"):
-                second.width = 16
+                second.cctx.width = 16
             with pytest.raises(RuntimeError, match="Cannot change height"):
-                second.height = 16
+                second.cctx.height = 16
             with pytest.raises(RuntimeError, match="Cannot change pix_fmt"):
-                second.pix_fmt = "bgr0"
+                second.cctx.pix_fmt = "bgr0"
 
     def test_stream_index(self) -> None:
         with av.open(self.sandboxed("output.mov"), "w") as output:
             vstream = output.add_stream("mpeg4", 24)
             assert vstream in output.streams.video
-            vstream.pix_fmt = "yuv420p"
-            vstream.width = 320
-            vstream.height = 240
+            vstream.cctx.pix_fmt = "yuv420p"
+            vstream.cctx.width = 320
+            vstream.cctx.height = 240
 
             astream = output.add_stream("mp2", 48000)
             assert astream in output.streams.audio
-            astream.layout = "stereo"
-            astream.format = "s16"
+            astream.cctx.layout = "stereo"
+            astream.cctx.format = "s16"
 
             assert vstream.index == 0
             assert astream.index == 1
@@ -315,8 +319,8 @@ class TestEncodeStreamSemantics(TestCase):
             assert vpacket.stream_index == 0
 
             for i in range(10):
-                if astream.frame_size != 0:
-                    frame_size = astream.frame_size
+                if astream.cctx.frame_size != 0:
+                    frame_size = astream.cctx.frame_size
                 else:
                     # decoder didn't indicate constant frame size
                     frame_size = 1000
@@ -330,12 +334,81 @@ class TestEncodeStreamSemantics(TestCase):
             assert apacket.stream is astream
             assert apacket.stream_index == 1
 
+    def test_stream_index_lazy(self) -> None:
+        with av.open(self.sandboxed("output_lazy.mov"), "w") as output:
+            astream = output.add_stream("mp2", 48000)
+            astream.cctx.layout = "stereo"
+            astream.cctx.format = "s16"
+
+            vstream = output.add_stream("mpeg4", 24)
+            vstream.cctx.pix_fmt = "yuv420p"
+            vstream.cctx.width = 320
+            vstream.cctx.height = 240
+
+            assert astream.index == 0
+            assert vstream.index == 1
+
+            vpackets = list(vstream.encode_lazy(VideoFrame(320, 240, "yuv420p")))
+            vpackets += list(vstream.encode_lazy(None))
+            assert vpackets
+            for vpacket in vpackets:
+                assert vpacket.stream is vstream
+                assert vpacket.stream_index == 1
+
+            apackets = []
+            for i in range(10):
+                aframe = AudioFrame(
+                    "s16", "stereo", samples=astream.cctx.frame_size or 1000
+                )
+                aframe.sample_rate = 48000
+                apackets += list(astream.encode_lazy(aframe))
+            apackets += list(astream.encode_lazy(None))
+            assert apackets
+            for apacket in apackets:
+                assert apacket.stream is astream
+                assert apacket.stream_index == 0
+
+    def test_drain(self) -> None:
+        with av.open(self.sandboxed("drain.mov"), "w") as output:
+            vstream = output.add_stream("mpeg4", 24)
+            vstream.cctx.pix_fmt = "yuv420p"
+            vstream.cctx.width = 320
+            vstream.cctx.height = 240
+            # B-frames make the encoder hold frames back until it is drained.
+            vstream.cctx.max_b_frames = 2
+
+            astream = output.add_stream("aac", sample_rate=8000, layout="mono")
+
+            vpackets = []
+            for i in range(10):
+                vframe = VideoFrame(320, 240, "yuv420p")
+                vframe.pts = i
+                vpackets += vstream.encode(vframe)
+            vdrained = vstream.drain()
+            assert vdrained, "the encoder held nothing back"
+            assert len(vpackets) + len(vdrained) == 10
+
+            apackets = []
+            for i in range(4):
+                aframe = AudioFrame("s16", "mono", samples=1024)
+                aframe.sample_rate = 8000
+                aframe.pts = i * 1024
+                apackets += astream.encode(aframe)
+            adrained = astream.drain()
+            assert adrained, "the encoder held nothing back"
+
+            for packets, stream in ((vdrained, vstream), (adrained, astream)):
+                for packet in packets:
+                    assert packet.stream is stream
+                    assert packet.stream_index == stream.index
+            output.mux(vpackets + vdrained + apackets + adrained)
+
     def test_stream_audio_resample(self) -> None:
         with av.open(self.sandboxed("output.mov"), "w") as output:
             vstream = output.add_stream("mpeg4", 24)
-            vstream.pix_fmt = "yuv420p"
-            vstream.width = 320
-            vstream.height = 240
+            vstream.cctx.pix_fmt = "yuv420p"
+            vstream.cctx.width = 320
+            vstream.cctx.height = 240
 
             astream = output.add_stream("aac", sample_rate=8000, layout="mono")
             frame_size = 512
@@ -392,14 +465,14 @@ def encode_file_with_max_b_frames(max_b_frames: int) -> io.BytesIO:
     file = io.BytesIO()
     container = av.open(file, mode="w", format="mp4")
     stream = container.add_stream("h264", rate=30)
-    stream.width = 640
-    stream.height = 480
-    stream.pix_fmt = "yuv420p"
-    stream.codec_context.gop_size = 15
-    stream.codec_context.max_b_frames = max_b_frames
+    stream.cctx.width = 160
+    stream.cctx.height = 120
+    stream.cctx.pix_fmt = "yuv420p"
+    stream.cctx.gop_size = 15
+    stream.cctx.max_b_frames = max_b_frames
 
     for i in range(50):
-        array = np.empty((stream.height, stream.width, 3), dtype=np.uint8)
+        array = np.empty((stream.cctx.height, stream.cctx.width, 3), dtype=np.uint8)
         # This appears to hit a complexity "sweet spot" that makes the codec
         # want to use B frames.
         array[:, :] = (i, 0, 255 - i)
@@ -477,10 +550,10 @@ def encode_frames_with_qminmax(
     file = io.BytesIO()
     container = av.open(file, mode="w", format="mp4")
     stream = container.add_stream("h264", rate=30)
-    stream.height, stream.width, _ = shape
-    stream.pix_fmt = "yuv420p"
-    stream.codec_context.gop_size = 15
-    stream.codec_context.qmin, stream.codec_context.qmax = qminmax
+    stream.cctx.height, stream.cctx.width, _ = shape
+    stream.cctx.pix_fmt = "yuv420p"
+    stream.cctx.gop_size = 15
+    stream.cctx.qmin, stream.cctx.qmax = qminmax
 
     bytes_encoded = 0
     for frame in frames:
@@ -508,7 +581,7 @@ class TestQminQmaxEncoding(TestCase):
         # Make a random - but repeatable - 10 frame video sequence.
         np.random.seed(0)
         frames = []
-        shape = (480, 640, 3)
+        shape = (120, 160, 3)
         for _ in range(10):
             frames.append(
                 av.VideoFrame.from_ndarray(
@@ -547,7 +620,7 @@ class TestProfiles(TestCase):
             # It should be enough to test setting and retrieving the code. That means
             # libav has recognised the profile and set it correctly.
             for profile in stream.profiles:
-                stream.profile = profile
+                stream.cctx.profile = profile
                 print("Set", profile, "got", stream.profile)
                 assert stream.profile == profile
 
@@ -569,15 +642,7 @@ def get_hwaccel_format(encoder: str, device_type: str) -> str:
 
 
 def test_hardware_encode() -> None:
-    hwdevices_available = av.codec.hwaccel.hwdevices_available()
-    if "HWACCEL_DEVICE_TYPE" not in os.environ:
-        pytest.skip(
-            "Set the HWACCEL_DEVICE_TYPE to run this test. "
-            f"Options are {' '.join(hwdevices_available)}"
-        )
-
-    device_type = os.environ["HWACCEL_DEVICE_TYPE"]
-    assert device_type in hwdevices_available, f"{device_type} not available"
+    device_type = hwaccel_device_type()
 
     encoder = _HWACCEL_ENCODERS.get(device_type)
     if encoder is None:
@@ -592,9 +657,9 @@ def test_hardware_encode() -> None:
     container = av.open(file, mode="w", format="mp4")
     stream = container.add_stream(encoder, rate=30, hwaccel=hwaccel)
     assert isinstance(stream, VideoStream)
-    stream.width = width
-    stream.height = height
-    stream.pix_fmt = "nv12"
+    stream.cctx.width = width
+    stream.cctx.height = height
+    stream.cctx.pix_fmt = "nv12"
 
     # Feed plain software frames; PyAV uploads them to the device for us.
     muxed = 0
@@ -606,7 +671,7 @@ def test_hardware_encode() -> None:
             muxed += 1
 
     # The hardware frames context must have been set up during open().
-    assert stream.codec_context.is_hwaccel
+    assert stream.cctx.is_hwaccel
 
     for packet in stream.encode():
         container.mux(packet)
@@ -623,15 +688,7 @@ def test_hardware_encode() -> None:
 
 
 def test_hardware_encode_honors_sw_format() -> None:
-    hwdevices_available = av.codec.hwaccel.hwdevices_available()
-    if "HWACCEL_DEVICE_TYPE" not in os.environ:
-        pytest.skip(
-            "Set the HWACCEL_DEVICE_TYPE to run this test. "
-            f"Options are {' '.join(hwdevices_available)}"
-        )
-
-    device_type = os.environ["HWACCEL_DEVICE_TYPE"]
-    assert device_type in hwdevices_available, f"{device_type} not available"
+    device_type = hwaccel_device_type()
 
     encoder = _HWACCEL_ENCODERS.get(device_type)
     if encoder is None:
@@ -644,27 +701,27 @@ def test_hardware_encode_honors_sw_format() -> None:
     container = av.open(io.BytesIO(), mode="w", format="mp4")
     stream = container.add_stream(encoder, rate=30, hwaccel=hwaccel)
     assert isinstance(stream, VideoStream)
-    stream.width = 320
-    stream.height = 240
-    stream.pix_fmt = hw_format
-    stream.codec_context.sw_format = "yuv420p"
+    stream.cctx.width = 320
+    stream.cctx.height = 240
+    stream.cctx.pix_fmt = hw_format
+    stream.cctx.sw_format = "yuv420p"
 
-    assert stream.codec_context.sw_format is not None
-    assert stream.codec_context.sw_format.name == "yuv420p"
+    assert stream.cctx.sw_format is not None
+    assert stream.cctx.sw_format.name == "yuv420p"
 
     frame = VideoFrame(320, 240, "rgb24")
     for packet in stream.encode(frame):
         container.mux(packet)
 
-    assert stream.codec_context.pix_fmt == hw_format
-    assert stream.codec_context.sw_format is not None
-    assert stream.codec_context.sw_format.name == "yuv420p"
+    assert stream.cctx.pix_fmt == hw_format
+    assert stream.cctx.sw_format is not None
+    assert stream.cctx.sw_format.name == "yuv420p"
     for packet in stream.encode():
         container.mux(packet)
     container.close()
 
 
-def test_metadata_survives_non_utf8_bytes(tmp_path) -> None:
+def test_metadata_survives_non_utf8_bytes(tmp_path: Path) -> None:
     # FFmpeg hands tags back as bytes with no declared encoding, so PyAV reads
     # them as UTF-8 with surrogateescape. That has to be byte exact both ways,
     # or a tag written in some other encoding is destroyed by a round trip.
@@ -675,8 +732,8 @@ def test_metadata_survives_non_utf8_bytes(tmp_path) -> None:
     with av.open(path, "w") as output:
         stream = output.add_stream("mpeg4", rate=24)
         assert isinstance(stream, VideoStream)
-        stream.width = stream.height = 64
-        stream.pix_fmt = "yuv420p"
+        stream.cctx.width = stream.cctx.height = 64
+        stream.cctx.pix_fmt = "yuv420p"
         output.metadata["title"] = tag
         stream.metadata["note"] = tag
         output.mux(stream.encode(VideoFrame(64, 64, "yuv420p")))
@@ -693,7 +750,7 @@ def test_metadata_survives_non_utf8_bytes(tmp_path) -> None:
 
 
 @pytest.mark.parametrize("method", ["add_stream", "add_mux_stream"])
-def test_rejected_stream_leaves_container_usable(tmp_path, method: str) -> None:
+def test_rejected_stream_leaves_container_usable(tmp_path: Path, method: str) -> None:
     # A stream cannot be removed from an AVFormatContext, so anything that can
     # raise has to be checked before one is created. Otherwise the orphan
     # desynchronises container.streams and the next valid call fails.
@@ -708,7 +765,7 @@ def test_rejected_stream_leaves_container_usable(tmp_path, method: str) -> None:
         assert len(output.streams) == 1
 
 
-def test_rejected_time_base_leaves_container_usable(tmp_path) -> None:
+def test_rejected_time_base_leaves_container_usable(tmp_path: Path) -> None:
     with av.open(str(tmp_path / "out.mkv"), "w") as output:
         with pytest.raises(AttributeError):
             output.add_stream("mpeg4", rate=24, time_base="not-a-rational")

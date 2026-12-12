@@ -2,17 +2,18 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    iter,
     sync::{Arc, Mutex},
 };
 
 use ahash::{AHashMap, AHashSet};
-use referencing::{Draft, Registry, Retrieve, Uri};
+use referencing::{Draft, Registry, Resolver, Retrieve, Uri};
 use serde_json::Value;
 
 use crate::{
     canonical::{
-        context::{CanonicalizationContext, SharedRegexes},
-        emptiness,
+        context::{CanonicalizationContext, IntegerRule, SharedRegexes},
+        draft4, emptiness,
         ir::{RawJson, RawReason, Schema, SchemaKind},
         parse::{self, Seed},
         refold,
@@ -187,6 +188,8 @@ pub struct PreparedDocument<'a> {
     draft: Draft,
     pattern_options: PatternEngineOptions,
     validate_formats: bool,
+    /// What the caller said about asserting `format`, if anything.
+    format_assertion: Option<bool>,
     // `None` when the draft is unknown: nothing resolves, and every selection stays verbatim.
     resolution: Option<(Registry<'a>, Uri<String>)>,
     regexes: SharedRegexes,
@@ -196,6 +199,20 @@ pub struct PreparedDocument<'a> {
 }
 
 impl PreparedDocument<'_> {
+    fn context(&self) -> CanonicalizationContext {
+        CanonicalizationContext::new(self.draft, self.pattern_options, self.validate_formats)
+            .asserting_formats_as_told(self.format_assertion)
+            .sharing_regexes(Arc::clone(&self.regexes))
+    }
+
+    /// A context for reading a schema of this document out of a resource written in `draft`.
+    fn selecting(&self, draft: Option<Draft>) -> CanonicalizationContext {
+        match draft {
+            Some(draft) => self.context().selecting_from(draft),
+            None => self.context(),
+        }
+    }
+
     /// The draft the document was read under.
     #[must_use]
     pub fn draft(&self) -> Draft {
@@ -208,7 +225,7 @@ impl PreparedDocument<'_> {
     ///
     /// Same as [`crate::canonicalize`].
     pub fn canonicalize(&self) -> Result<CanonicalSchema, CanonicalizationError> {
-        self.reduce(self.document)
+        self.reduce(self.document, None)
     }
 
     /// Canonicalize the subschema at `pointer`, in the document's context.
@@ -221,11 +238,29 @@ impl PreparedDocument<'_> {
         let target = referencing::pointer(self.document, pointer)
             .ok_or_else(|| CanonicalizationError::PointerNotFound(pointer.to_string()))?;
         match target {
-            Value::Bool(_) | Value::Object(_) => self.reduce(target),
+            Value::Bool(_) | Value::Object(_) => {
+                self.reduce(target, self.resource_of(pointer, target))
+            }
             other @ (Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_)) => {
                 Err(CanonicalizationError::InvalidSchemaType(other.to_string()))
             }
         }
+    }
+
+    /// Where `target`, the schema at `pointer`, resolves its references from, and the draft of the
+    /// resource it belongs to. A resource embedded in the document has its own of both.
+    fn resource_of(&self, pointer: &str, target: &Value) -> Option<(Resolver<'_>, Draft)> {
+        let (registry, base_uri) = self.resolution.as_ref()?;
+        let fragment = format!(
+            "#{}",
+            percent_encoding::utf8_percent_encode(pointer, POINTER_IN_FRAGMENT)
+        );
+        let (found, resolver, draft) = registry
+            .resolver(base_uri.clone())
+            .lookup(&fragment)
+            .ok()?
+            .into_inner();
+        std::ptr::eq(found, target).then_some((resolver, draft))
     }
 
     /// The subschemas that accept no value, by pointer, each with why.
@@ -243,13 +278,23 @@ impl PreparedDocument<'_> {
             return Ok(BTreeMap::new());
         };
         let resolver = registry.resolver(base_uri.clone());
-        let context =
-            CanonicalizationContext::new(self.draft, self.pattern_options, self.validate_formats)
-                .sharing_regexes(Arc::clone(&self.regexes));
+        let mut context = self.context();
         let Some(mut parsed) = parse::parse_tracking_nodes(self.document, &context, &resolver)?
         else {
             return Ok(BTreeMap::new());
         };
+        // A Draft 4 resource may accept `1.0` alone, which the document's own rule reads as
+        // nothing.
+        if parsed.reads_draft4_under_a_later_draft {
+            context = self
+                .context()
+                .reading_integers(IntegerRule::WrittenWithoutFraction);
+            let Some(reread) = parse::parse_tracking_nodes(self.document, &context, &resolver)?
+            else {
+                return Ok(BTreeMap::new());
+            };
+            parsed = reread;
+        }
         // A node holding a reference may still fold to nothing once every body is known, as
         // `canonicalize` folds it; it is settled and named the same way here.
         let mut settled_reasons = AHashMap::default();
@@ -324,7 +369,11 @@ impl PreparedDocument<'_> {
         }
     }
 
-    fn reduce(&self, target: &Value) -> Result<CanonicalSchema, CanonicalizationError> {
+    fn reduce(
+        &self,
+        target: &Value,
+        resource: Option<(Resolver<'_>, Draft)>,
+    ) -> Result<CanonicalSchema, CanonicalizationError> {
         let opaque = |target: &Value, reason: RawReason, pointer: Option<Arc<str>>| {
             CanonicalSchema::new(
                 Schema::new(SchemaKind::Raw(RawJson::new(
@@ -333,6 +382,7 @@ impl PreparedDocument<'_> {
                     pointer,
                 ))),
                 self.draft,
+                IntegerRule::of(self.draft),
                 self.pattern_options,
                 self.validate_formats,
                 Arc::new(DefinitionMap::new()),
@@ -342,28 +392,59 @@ impl PreparedDocument<'_> {
         let Some((registry, base_uri)) = &self.resolution else {
             return Ok(opaque(target, RawReason::UnknownDialect, None));
         };
-        let resolver = registry.resolver(base_uri.clone());
-        let context =
-            CanonicalizationContext::new(self.draft, self.pattern_options, self.validate_formats)
-                .sharing_regexes(Arc::clone(&self.regexes));
-        let seed = self.seed();
-        let (parsed, grown) = parse::parse(target, &context, &resolver, seed.as_deref())?;
-        if let Some(grown) = grown {
-            self.grow_seed(grown);
-        }
-        let Some(parsed) = parsed else {
-            let reason = raw_reason(&context);
+        let (resolver, selected_from) = match resource {
+            Some((resolver, draft)) => (resolver, Some(draft)),
+            None => (registry.resolver(base_uri.clone()), None),
+        };
+        let unmodeled = |context: &CanonicalizationContext| {
+            let reason = raw_reason(context);
             // Only an unmodeled construct sits at one node; a run out of allowance gave up on the
             // document as a whole.
             let pointer = (reason == RawReason::Unmodeled)
                 .then(|| context.declined_at())
                 .flatten()
                 .and_then(|address| pointer_to(target, &mut String::new(), address));
-            return Ok(opaque(target, reason, pointer));
+            opaque(target, reason, pointer)
         };
-        let parsed = emptiness::fold_definitions(parsed, target, &context, &resolver)?;
-        // Folded now every body is known, so this entry point and the set operations agree.
-        let parsed = refold::through_targets(parsed, &context);
+        let folded = |parsed: parse::ParseOutput, context: &CanonicalizationContext| {
+            let parsed = emptiness::fold_definitions(parsed, target, context, &resolver)?;
+            // Folded now every body is known, so this entry point and the set operations agree.
+            Ok::<_, CanonicalizationError>(refold::through_targets(parsed, context))
+        };
+        let context = self.selecting(selected_from);
+        let seed = self.seed();
+        let (parsed, grown) = parse::parse(target, &context, &resolver, seed.as_deref())?;
+        if let Some(grown) = grown {
+            self.grow_seed(grown);
+        }
+        let Some(parsed) = parsed else {
+            return Ok(unmodeled(&context));
+        };
+        let mut integers = IntegerRule::of(self.draft);
+        let parsed = if parsed.reads_draft4_under_a_later_draft {
+            // The run read `integer` in the Draft 4 resource as the document's draft does. Read
+            // as Draft 4 does, the document either tells `1` from `1.0` somewhere and holds that
+            // rule, or accepts both alike, which is what the first run made of it.
+            let as_draft4 = self
+                .selecting(selected_from)
+                .reading_integers(IntegerRule::WrittenWithoutFraction);
+            let (reread, _) = parse::parse(target, &as_draft4, &resolver, None)?;
+            let Some(reread) = reread else {
+                return Ok(unmodeled(&as_draft4));
+            };
+            let reread = folded(reread, &as_draft4)?;
+            if iter::once(&reread.root)
+                .chain(reread.definitions.values())
+                .any(draft4::tells_integers_apart_anywhere)
+            {
+                integers = IntegerRule::WrittenWithoutFraction;
+                reread
+            } else {
+                folded(parsed, &context)?
+            }
+        } else {
+            folded(parsed, &context)?
+        };
         let (inner, definitions, local) = (
             parsed.root,
             Arc::new(parsed.definitions),
@@ -372,6 +453,7 @@ impl PreparedDocument<'_> {
         Ok(CanonicalSchema::new(
             inner,
             self.draft,
+            integers,
             self.pattern_options,
             self.validate_formats,
             definitions,
@@ -379,6 +461,9 @@ impl PreparedDocument<'_> {
         ))
     }
 }
+
+/// What a JSON Pointer escapes to stand in a URI fragment a lookup decodes.
+const POINTER_IN_FRAGMENT: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS.add(b'%');
 
 /// Validate the document and index it for reference resolution.
 fn prepare<'a, 'r: 'a>(
@@ -400,6 +485,7 @@ fn prepare<'a, 'r: 'a>(
             draft,
             pattern_options,
             validate_formats: options.validate_formats.unwrap_or(false),
+            format_assertion: options.validate_formats,
             resolution: None,
             regexes: SharedRegexes::default(),
             seed: Mutex::new(None),
@@ -425,6 +511,7 @@ fn prepare<'a, 'r: 'a>(
         draft,
         pattern_options,
         validate_formats,
+        format_assertion: options.validate_formats,
         resolution: Some((registry, base_uri)),
         regexes: SharedRegexes::default(),
         seed: Mutex::new(None),
@@ -870,7 +957,7 @@ mod tests {
                 },
                 "properties": {"a": {"$ref": "#/$defs/Outer"}}
             }),
-            // A cycle, which the definition fixpoint has to settle.
+            // A cycle, which takes rounds over the definitions to settle.
             json!({
                 "$defs": {"Node": {
                     "type": "object",

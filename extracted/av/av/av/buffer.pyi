@@ -1,8 +1,16 @@
-# When Python 3.12 becomes our lowest supported version, we could make this
-# class inherit `collections.abc.Buffer`.
+from collections.abc import Buffer as _Buffer
+from typing import final
 
-class Buffer:
-    buffer_size: int
-    buffer_ptr: int
-    def update(self, input: bytes) -> None: ...
-    def __buffer__(self, flags: int) -> memoryview: ...
+from typing_extensions import disjoint_base
+
+@final
+class ByteSource: ...
+
+@disjoint_base
+class Buffer(_Buffer):
+    @property
+    def buffer_size(self) -> int: ...
+    @property
+    def buffer_ptr(self) -> int: ...
+    def update(self, input: _Buffer) -> None: ...
+    def __buffer__(self, flags: int, /) -> memoryview: ...

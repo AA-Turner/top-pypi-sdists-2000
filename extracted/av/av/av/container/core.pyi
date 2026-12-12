@@ -1,11 +1,23 @@
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from enum import Flag, IntEnum
 from fractions import Fraction
 from pathlib import Path
 from types import TracebackType
-from typing import Any, ClassVar, Literal, Self, TypedDict, cast, overload
+from typing import (
+    Any,
+    Literal,
+    NotRequired,
+    Protocol,
+    Self,
+    TypedDict,
+    overload,
+    type_check_only,
+)
+
+from typing_extensions import disjoint_base
 
 from av.codec.hwaccel import HWAccel
+from av.dictionary import OptionValue
 from av.format import ContainerFormat
 from av.rational import AVRational
 
@@ -13,82 +25,103 @@ from .input import InputContainer
 from .output import OutputContainer
 from .streams import StreamContainer
 
-Real = int | float | Fraction | AVRational
+type _Real = int | float | Fraction | AVRational
+type _IOOpen = Callable[[str, int, dict[str, str]], object]
+
+@type_check_only
+class _ReadableFile(Protocol):
+    def read(self, size: int, /) -> bytes: ...
+
+@type_check_only
+class _WritableFile(Protocol):
+    def write(self, data: bytes, /) -> object: ...
 
 class Flags(Flag):
-    gen_pts = cast(ClassVar[Flags], ...)
-    ign_idx = cast(ClassVar[Flags], ...)
-    non_block = cast(ClassVar[Flags], ...)
-    ign_dts = cast(ClassVar[Flags], ...)
-    no_fillin = cast(ClassVar[Flags], ...)
-    no_parse = cast(ClassVar[Flags], ...)
-    no_buffer = cast(ClassVar[Flags], ...)
-    custom_io = cast(ClassVar[Flags], ...)
-    discard_corrupt = cast(ClassVar[Flags], ...)
-    flush_packets = cast(ClassVar[Flags], ...)
-    bitexact = cast(ClassVar[Flags], ...)
-    sort_dts = cast(ClassVar[Flags], ...)
-    fast_seek = cast(ClassVar[Flags], ...)
-    shortest = cast(ClassVar[Flags], ...)
-    auto_bsf = cast(ClassVar[Flags], ...)
+    _value_: int
+    gen_pts = ...
+    ign_idx = ...
+    non_block = ...
+    ign_dts = ...
+    no_fillin = ...
+    no_parse = ...
+    no_buffer = ...
+    custom_io = ...
+    discard_corrupt = ...
+    flush_packets = ...
+    bitexact = ...
+    sort_dts = ...
+    fast_seek = ...
+    auto_bsf = ...
 
 class AudioCodec(IntEnum):
-    none = cast(int, ...)
-    pcm_alaw = cast(int, ...)
-    pcm_bluray = cast(int, ...)
-    pcm_dvd = cast(int, ...)
-    pcm_f16le = cast(int, ...)
-    pcm_f24le = cast(int, ...)
-    pcm_f32be = cast(int, ...)
-    pcm_f32le = cast(int, ...)
-    pcm_f64be = cast(int, ...)
-    pcm_f64le = cast(int, ...)
-    pcm_lxf = cast(int, ...)
-    pcm_mulaw = cast(int, ...)
-    pcm_s16be = cast(int, ...)
-    pcm_s16be_planar = cast(int, ...)
-    pcm_s16le = cast(int, ...)
-    pcm_s16le_planar = cast(int, ...)
-    pcm_s24be = cast(int, ...)
-    pcm_s24daud = cast(int, ...)
-    pcm_s24le = cast(int, ...)
-    pcm_s24le_planar = cast(int, ...)
-    pcm_s32be = cast(int, ...)
-    pcm_s32le = cast(int, ...)
-    pcm_s32le_planar = cast(int, ...)
-    pcm_s64be = cast(int, ...)
-    pcm_s64le = cast(int, ...)
-    pcm_s8 = cast(int, ...)
-    pcm_s8_planar = cast(int, ...)
-    pcm_u16be = cast(int, ...)
-    pcm_u16le = cast(int, ...)
-    pcm_u24be = cast(int, ...)
-    pcm_u24le = cast(int, ...)
-    pcm_u32be = cast(int, ...)
-    pcm_u32le = cast(int, ...)
-    pcm_u8 = cast(int, ...)
-    pcm_vidc = cast(int, ...)
+    none = ...
+    pcm_alaw = ...
+    pcm_bluray = ...
+    pcm_dvd = ...
+    pcm_f16le = ...
+    pcm_f24le = ...
+    pcm_f32be = ...
+    pcm_f32le = ...
+    pcm_f64be = ...
+    pcm_f64le = ...
+    pcm_lxf = ...
+    pcm_mulaw = ...
+    pcm_s16be = ...
+    pcm_s16be_planar = ...
+    pcm_s16le = ...
+    pcm_s16le_planar = ...
+    pcm_s24be = ...
+    pcm_s24daud = ...
+    pcm_s24le = ...
+    pcm_s24le_planar = ...
+    pcm_s32be = ...
+    pcm_s32le = ...
+    pcm_s32le_planar = ...
+    pcm_s64be = ...
+    pcm_s64le = ...
+    pcm_s8 = ...
+    pcm_s8_planar = ...
+    pcm_u16be = ...
+    pcm_u16le = ...
+    pcm_u24be = ...
+    pcm_u24le = ...
+    pcm_u32be = ...
+    pcm_u32le = ...
+    pcm_u8 = ...
+    pcm_vidc = ...
 
+@type_check_only
 class Chapter(TypedDict):
     id: int
     start: int
     end: int
-    time_base: AVRational
-    metadata: dict[str, str]
+    time_base: AVRational | Fraction
+    metadata: NotRequired[dict[str, str]]
 
+@disjoint_base
 class Container:
-    name: str
-    file: Any
-    buffer_size: int
-    io_open: Any
-    open_files: Any
-    format: ContainerFormat
-    options: dict[str, str]
-    container_options: dict[str, str]
-    streams: StreamContainer
-    metadata: dict[str, str]
-    open_timeout: Real | None
-    read_timeout: Real | None
+    @property
+    def name(self) -> str: ...
+    @property
+    def file(self) -> Any: ...
+    @property
+    def io_open(self) -> _IOOpen | None: ...
+    @property
+    def open_files(self) -> Any: ...
+    @property
+    def format(self) -> ContainerFormat: ...
+    @property
+    def options(self) -> dict[str, str]: ...
+    @property
+    def container_options(self) -> dict[str, str]: ...
+    @property
+    def streams(self) -> StreamContainer: ...
+    @property
+    def metadata(self) -> dict[str, str]: ...
+    @property
+    def open_timeout(self) -> _Real | None: ...
+    @property
+    def read_timeout(self) -> _Real | None: ...
     flags: int
     video_codec_id: int
     def dumps_format(self) -> str: ...
@@ -107,14 +140,14 @@ class Container:
 
 @overload
 def open(
-    file: Any,
+    file: str | Path | _ReadableFile,
     mode: Literal["r"],
     format: str | None = None,
-    options: dict[str, str] | None = None,
-    container_options: dict[str, str] | None = None,
+    options: Mapping[str, OptionValue] | None = None,
+    container_options: Mapping[str, OptionValue] | None = None,
     buffer_size: int = 32768,
-    timeout: Real | None | tuple[Real | None, Real | None] = None,
-    io_open: Callable[..., Any] | None = None,
+    timeout: _Real | None | tuple[_Real | None, _Real | None] = None,
+    io_open: _IOOpen | None = None,
     hwaccel: HWAccel | None = None,
 ) -> InputContainer: ...
 @overload
@@ -122,34 +155,34 @@ def open(
     file: str | Path,
     mode: Literal["r"] | None = None,
     format: str | None = None,
-    options: dict[str, str] | None = None,
-    container_options: dict[str, str] | None = None,
+    options: Mapping[str, OptionValue] | None = None,
+    container_options: Mapping[str, OptionValue] | None = None,
     buffer_size: int = 32768,
-    timeout: Real | None | tuple[Real | None, Real | None] = None,
-    io_open: Callable[..., Any] | None = None,
+    timeout: _Real | None | tuple[_Real | None, _Real | None] = None,
+    io_open: _IOOpen | None = None,
     hwaccel: HWAccel | None = None,
 ) -> InputContainer: ...
 @overload
 def open(
-    file: Any,
+    file: str | Path | _WritableFile,
     mode: Literal["w"],
     format: str | None = None,
-    options: dict[str, str] | None = None,
-    container_options: dict[str, str] | None = None,
+    options: Mapping[str, OptionValue] | None = None,
+    container_options: Mapping[str, OptionValue] | None = None,
     buffer_size: int = 32768,
-    timeout: Real | None | tuple[Real | None, Real | None] = None,
-    io_open: Callable[..., Any] | None = None,
+    timeout: _Real | None | tuple[_Real | None, _Real | None] = None,
+    io_open: _IOOpen | None = None,
     hwaccel: HWAccel | None = None,
 ) -> OutputContainer: ...
 @overload
 def open(
-    file: Any,
+    file: str | Path | _ReadableFile | _WritableFile,
     mode: Literal["r", "w"] | None = None,
     format: str | None = None,
-    options: dict[str, str] | None = None,
-    container_options: dict[str, str] | None = None,
+    options: Mapping[str, OptionValue] | None = None,
+    container_options: Mapping[str, OptionValue] | None = None,
     buffer_size: int = 32768,
-    timeout: Real | None | tuple[Real | None, Real | None] = None,
-    io_open: Callable[..., Any] | None = None,
+    timeout: _Real | None | tuple[_Real | None, _Real | None] = None,
+    io_open: _IOOpen | None = None,
     hwaccel: HWAccel | None = None,
 ) -> InputContainer | OutputContainer: ...

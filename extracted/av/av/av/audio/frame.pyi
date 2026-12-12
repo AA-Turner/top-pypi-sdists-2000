@@ -1,6 +1,7 @@
-from typing import Any
+from typing import Self, final
 
 import numpy as np
+import numpy.typing as npt
 
 from av.frame import Frame
 
@@ -9,41 +10,37 @@ from .layout import AudioLayout
 from .plane import AudioPlane
 
 format_dtypes: dict[str, str]
-_SupportedNDarray = (
-    np.ndarray[Any, np.dtype[np.float64]]  # f8
-    | np.ndarray[Any, np.dtype[np.float32]]  # f4
-    | np.ndarray[Any, np.dtype[np.int32]]  # i4
-    | np.ndarray[Any, np.dtype[np.int16]]  # i2
-    | np.ndarray[Any, np.dtype[np.uint8]]  # u1
+type _SupportedNDarray = (
+    npt.NDArray[np.float64]
+    | npt.NDArray[np.float32]
+    | npt.NDArray[np.int32]
+    | npt.NDArray[np.int16]
+    | npt.NDArray[np.uint8]
 )
 
-class _Format:
-    def __get__(self, i: object | None, owner: type | None = None) -> AudioFormat: ...
-    def __set__(self, instance: object, value: AudioFormat | str) -> None: ...
-
-class _Layout:
-    def __get__(self, i: object | None, owner: type | None = None) -> AudioLayout: ...
-    def __set__(self, instance: object, value: AudioLayout | str) -> None: ...
-
+@final
 class AudioFrame(Frame):
-    planes: tuple[AudioPlane, ...]
-    samples: int
+    @property
+    def planes(self) -> tuple[AudioPlane, ...]: ...
+    @property
+    def samples(self) -> int: ...
     sample_rate: int
     rate: int
-    format: _Format
-    layout: _Layout
-
-    def __init__(
-        self,
+    @property
+    def format(self) -> AudioFormat: ...
+    @property
+    def layout(self) -> AudioLayout: ...
+    def __new__(
+        cls,
         format: AudioFormat | str = "s16",
         layout: AudioLayout | str = "stereo",
         samples: int = 0,
         align: int = 1,
-    ) -> None: ...
+    ) -> Self: ...
     @staticmethod
     def from_ndarray(
         array: _SupportedNDarray,
         format: AudioFormat | str = "s16",
         layout: AudioLayout | str = "stereo",
     ) -> AudioFrame: ...
-    def to_ndarray(self) -> _SupportedNDarray: ...
+    def to_ndarray(self, copy: bool | None = None) -> _SupportedNDarray: ...

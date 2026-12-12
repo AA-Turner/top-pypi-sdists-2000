@@ -1,19 +1,25 @@
 import gc
+import io
 import weakref
 from fractions import Fraction
+from pathlib import Path
 
 import numpy
 import pytest
 
 import av
+import av.filter
 from av import VideoFrame
+from av.frame import DecodeError
 from av.video.frame import supported_np_pix_fmts
 from av.video.reformatter import Colorspace, Interpolation
 
-from .common import assertNdarraysEqual, fate_png, fate_suite
+from .common import assertNdarraysEqual, fate_png, fate_suite, has_pillow
 
 
-def assertPixelValue16(plane, expected, byteorder: str) -> None:
+def assertPixelValue16(
+    plane: av.video.plane.VideoPlane, expected: int, byteorder: str
+) -> None:
     view = memoryview(plane)
     if byteorder == "big":
         assert view[0] == (expected >> 8 & 0xFF)
@@ -110,6 +116,43 @@ def test_rgb24_planes() -> None:
     assert frame.planes[0].buffer_size == 640 * 480 * 3
 
 
+@pytest.mark.parametrize(
+    "format", ["rgb24", "bgr0", "gbrp", "yuv420p", "nv12", "yuyv422", "yuv420p10le"]
+)
+def test_solid(format: str) -> None:
+    # Odd sizes check the last row and column of subsampled planes get filled.
+    frame = VideoFrame.solid(33, 17, "#ff8000", format)
+    assert (frame.width, frame.height, frame.format.name) == (33, 17, format)
+
+    rgb = frame.to_ndarray(format="rgb24").astype(int)
+    assert numpy.abs(rgb - (255, 128, 0)).max() <= 2
+
+
+def test_solid_matches_reformat() -> None:
+    rgb = VideoFrame.solid(16, 16, (30, 140, 220), "rgb24")
+    expected = rgb.reformat(format="yuv420p")
+    frame = VideoFrame.solid(16, 16, (30, 140, 220), "yuv420p")
+    assertNdarraysEqual(frame.to_ndarray(), expected.to_ndarray())
+
+
+def test_solid_alpha() -> None:
+    frame = VideoFrame.solid(8, 8, "white@0.5", "rgba")
+    assert bytes(frame.planes[0])[:4] == b"\xff\xff\xff\x7f"
+    frame = VideoFrame.solid(8, 8, (0, 0, 255, 64), "rgba")
+    assert bytes(frame.planes[0])[:4] == b"\x00\x00\xff\x40"
+
+
+def test_solid_invalid() -> None:
+    with pytest.raises(ValueError, match="Invalid color"):
+        VideoFrame.solid(8, 8, "notacolor")
+    with pytest.raises(ValueError):
+        VideoFrame.solid(8, 8, (255, 0))  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        VideoFrame.solid(8, 8, (256, 0, 0))
+    with pytest.raises(ValueError, match="pal8"):
+        VideoFrame.solid(8, 8, "red", "pal8")
+
+
 def test_memoryview_read() -> None:
     frame = VideoFrame(640, 480, "rgb24")
     frame.planes[0].update(b"01234" + (b"x" * (640 * 480 * 3 - 5)))
@@ -118,9 +161,9 @@ def test_memoryview_read() -> None:
     assert mem.shape == (640 * 480 * 3,)
     assert not mem.readonly
     assert mem[1] == 49
-    assert mem[:7] == b"01234xx"
+    assert bytes(mem[:7]) == b"01234xx"
     mem[1] = 46
-    assert mem[:7] == b"0.234xx"
+    assert bytes(mem[:7]) == b"0.234xx"
 
 
 def test_opaque() -> None:
@@ -233,6 +276,55 @@ def test_negative_linesize_to_ndarray(format: str) -> None:
     assertNdarraysEqual(result, array[::-1])
     # Fully materializing the array used to segfault on a bottom-up frame.
     assert result.copy().sum() == int(array.sum())
+
+
+@pytest.mark.skipif(not has_pillow, reason="Pillow is not installed")
+def test_to_image_padded_and_bottom_up() -> None:
+    # 33 pixels wide leaves padding at the end of each row.
+    array = numpy.random.randint(0, 256, size=(17, 33, 3), dtype=numpy.uint8)
+    frame = VideoFrame.from_ndarray(array, format="rgb24")
+    assert frame.planes[0].line_size > 33 * 3
+    assertNdarraysEqual(numpy.asarray(frame.to_image()), array)
+
+    frame = _vflip(frame)
+    assert frame.planes[0].line_size < 0
+    assertNdarraysEqual(numpy.asarray(frame.to_image()), array[::-1])
+
+
+def test_ndarray_copy() -> None:
+    frame = VideoFrame(64, 48, "rgb24")
+    frame.planes[0].update(bytes(frame.planes[0].buffer_size))
+
+    # The default views the frame when the format allows it.
+    frame.to_ndarray()[0, 0, 0] = 1
+    assert bytes(frame.planes[0])[0] == 1
+
+    copied = frame.to_ndarray(copy=True)
+    copied[0, 0, 0] = 2
+    assert bytes(frame.planes[0])[0] == 1
+
+    frame.to_ndarray(copy=False)[0, 0, 0] = 3
+    assert bytes(frame.planes[0])[0] == 3
+
+    # Formats and options that need the data converted cannot be views.
+    with pytest.raises(ValueError, match="copy=None or copy=True"):
+        VideoFrame(64, 48, "yuv420p").to_ndarray(copy=False)
+    with pytest.raises(ValueError):
+        frame.to_ndarray(copy=False, format="bgr24")
+    assert VideoFrame(64, 48, "yuv420p").to_ndarray(copy=True).shape == (72, 64)
+
+
+def test_ndarray_copy_pal8() -> None:
+    frame = VideoFrame(8, 8, "pal8")
+    frame.planes[0].update(bytes(frame.planes[0].buffer_size))
+
+    image, _ = frame.to_ndarray(copy=True)
+    image[0, 0] = 1
+    assert bytes(frame.planes[0])[0] == 0
+
+    # The palette is always byteswapped into a new array.
+    with pytest.raises(ValueError):
+        frame.to_ndarray(copy=False)
 
 
 def test_ndarray_gray() -> None:
@@ -1029,14 +1121,14 @@ def test_ndarray_bgr8() -> None:
     assertNdarraysEqual(frame.to_ndarray(), array)
 
 
-def test_ndarray_pal8():
+def test_ndarray_pal8() -> None:
     array = numpy.random.randint(0, 256, size=(480, 640), dtype=numpy.uint8)
     palette = numpy.random.randint(0, 256, size=(256, 4), dtype=numpy.uint8)
     frame = VideoFrame.from_ndarray((array, palette), format="pal8")
     assert frame.width == 640 and frame.height == 480
     assert frame.format.name == "pal8"
     assert frame.format.name in supported_np_pix_fmts
-    returned = frame.to_ndarray()
+    returned: object = frame.to_ndarray()
     assert type(returned) is tuple and len(returned) == 2
     assertNdarraysEqual(returned[0], array)
     assertNdarraysEqual(returned[1], palette)
@@ -1057,6 +1149,47 @@ def test_ndarray_nv12_align() -> None:
     assert frame.width == 318 and frame.height == 238
     assert frame.format.name == "nv12"
     assertNdarraysEqual(frame.to_ndarray(), array)
+
+
+def test_make_writable_with_plane_views() -> None:
+    array = numpy.arange(64, dtype=numpy.uint8).reshape(8, 8)
+    array.flags.writeable = False
+    frame = VideoFrame.from_numpy_buffer(array, "gray")
+
+    # Making a read-only frame writable copies its data, which would leave a
+    # view of a plane pointing at the old data.
+    view = memoryview(frame.planes[0])
+    with pytest.raises(BufferError):
+        frame.make_writable()
+    view.release()
+
+    frame.make_writable()
+    assertNdarraysEqual(frame.to_ndarray(), array)
+
+    # A writable frame is not copied, so views do not stop it.
+    with memoryview(frame.planes[0]):
+        frame.make_writable()
+
+
+def test_plane_view_collected_with_plane() -> None:
+    array = numpy.zeros((8, 8), dtype=numpy.uint8)
+    array.flags.writeable = False
+    frame = VideoFrame.from_numpy_buffer(array, "gray")
+
+    class Holder:
+        pass
+
+    def make_cycle() -> None:
+        # The plane is tracked before the holder, so the GC clears it
+        # before the view it exports.
+        plane = frame.planes[0]
+        holder = Holder()
+        holder.view = memoryview(plane)  # type: ignore[attr-defined]
+        holder.cycle = holder  # type: ignore[attr-defined]
+
+    make_cycle()
+    gc.collect()
+    frame.make_writable()
 
 
 def test_shares_memory_gray() -> None:
@@ -1306,6 +1439,14 @@ def test_shares_memory_yuvj420p() -> None:
     )
 
 
+@pytest.mark.parametrize("format", ["yuv420p", "yuvj420p", "nv12"])
+def test_from_numpy_buffer_yuv420_height_not_multiple_of_4(format: str) -> None:
+    array = numpy.random.randint(0, 256, size=(6 * 3 // 2, 8), dtype=numpy.uint8)
+    frame = VideoFrame.from_numpy_buffer(array, format)
+    assert frame.height == 6
+    assertNdarraysEqual(frame.to_ndarray(), array)
+
+
 def test_shares_memory_nv12() -> None:
     array = numpy.random.randint(0, 256, size=(512 * 6 // 4, 256), dtype=numpy.uint8)
     frame = VideoFrame.from_numpy_buffer(array, "nv12")
@@ -1453,7 +1594,31 @@ def test_reformat_pixel_format_align() -> None:
         assert numpy.abs(result.astype(int) - expected_rgb.astype(int)).max() <= 1
 
 
-def test_save_options(tmp_path) -> None:
+@pytest.mark.parametrize("format", ["yuv422p10le", "yuv444p10le", "gray16le"])
+def test_reformat_threaded_high_bit_depth(format: str) -> None:
+    # On x86, swscale's SIMD output can write past the row width. With too little
+    # row padding that spills into the first pixels of the next row, which is
+    # raced by another slice thread (#2431).
+    width, height = 2388, 1486
+    t = numpy.linspace(0, 1, height)[:, None]
+    col = numpy.stack([255 * t, 255 * (1 - t), numpy.full_like(t, 128)], axis=-1)
+    rgb = numpy.repeat(col, width, axis=1).astype(numpy.uint8)
+
+    def planes(frame: VideoFrame) -> list[numpy.ndarray]:
+        return [
+            numpy.frombuffer(p, dtype=numpy.uint16).reshape(p.height, -1)[:, : p.width]
+            for p in frame.planes
+        ]
+
+    frame = VideoFrame.from_ndarray(rgb, format="rgb24")
+    expected = planes(frame.reformat(format=format, threads=1))
+    for threads in (4, 16):
+        result = planes(frame.reformat(format=format, threads=threads))
+        for result_plane, expected_plane in zip(result, expected):
+            assertNdarraysEqual(result_plane, expected_plane)
+
+
+def test_save_options(tmp_path: Path) -> None:
     y, x = numpy.mgrid[0:240, 0:320]
     array = numpy.dstack([x % 256, y % 256, (x + y) % 256]).astype(numpy.uint8)
     frame = VideoFrame.from_ndarray(array, format="rgb24")
@@ -1466,6 +1631,191 @@ def test_save_options(tmp_path) -> None:
     # pred="none" skips the row filter: much faster, much bigger.
     assert unfiltered.stat().st_size > 4 * default.stat().st_size
 
-    # Non-str values are coerced.
-    frame.save(tmp_path / "q.jpg", qscale=2)
-    assert (tmp_path / "q.jpg").stat().st_size > 0
+    # Non-str values are coerced. The coarsest quantizer makes a smaller file.
+    frame.save(tmp_path / "default.jpg")
+    frame.save(tmp_path / "q.jpg", qmin=31, qmax=31)
+    assert (tmp_path / "q.jpg").stat().st_size < (
+        tmp_path / "default.jpg"
+    ).stat().st_size
+
+
+def test_crop_fields_from_decoder() -> None:
+    path = fate_suite("h264/interlaced_crop.mp4")
+    with av.open(path) as container:
+        ref = next(container.decode(video=0))
+    assert ref.crop_top == ref.crop_bottom == ref.crop_left == ref.crop_right == 0
+
+    with av.open(path) as container:
+        stream = container.streams.video[0]
+        stream.cctx.options = {"apply_cropping": "0"}
+        frame = next(container.decode(stream))
+
+    assert frame.height == ref.height + 24
+    assert frame.crop_bottom == 24
+
+    frame.apply_cropping()
+    assert (frame.width, frame.height) == (ref.width, ref.height)
+    assert frame.crop_bottom == 0
+    assert frame.format.height == ref.height
+    assertNdarraysEqual(frame.to_ndarray(format="gray"), ref.to_ndarray(format="gray"))
+
+
+def test_apply_cropping_unaligned() -> None:
+    array = numpy.arange(48 * 64 * 3, dtype=numpy.uint8).reshape(48, 64, 3)
+    frame = VideoFrame.from_ndarray(array, format="rgb24")
+    frame.crop_top = 4
+    frame.crop_left = 10
+    frame.crop_right = 6
+    frame.apply_cropping(unaligned=True)
+
+    assert (frame.width, frame.height) == (48, 44)
+    assertNdarraysEqual(frame.to_ndarray(), array[4:, 10:58])
+
+
+def test_apply_cropping_plane_stays_in_buffer() -> None:
+    array = numpy.arange(48 * 64 * 3, dtype=numpy.uint8).reshape(48, 64, 3)
+    frame = VideoFrame.from_numpy_buffer(array, format="rgb24")
+    frame.crop_left = 10
+    frame.apply_cropping(unaligned=True)
+
+    # The last row ends 30 bytes before linesize * height would reach.
+    assert frame.planes[0].buffer_size == array.nbytes - 30
+    assertNdarraysEqual(frame.to_ndarray(), array[:, 10:])
+
+
+def test_crop_setters_reject_invalid() -> None:
+    frame = VideoFrame(64, 48, "yuv420p")
+    with pytest.raises(ValueError):
+        frame.crop_left = 64
+    with pytest.raises(ValueError):
+        frame.crop_top = -1
+
+    frame.crop_left = 40
+    with pytest.raises(ValueError, match="crop_right"):
+        frame.crop_right = 24
+    frame.crop_right = 23
+
+    frame.crop_bottom = 47
+    with pytest.raises(ValueError, match="crop_top"):
+        frame.crop_top = 1
+    assert (frame.crop_left, frame.crop_right) == (40, 23)
+    assert (frame.crop_top, frame.crop_bottom) == (0, 47)
+
+    # Zero is always allowed, even on a frame with no pixels.
+    empty = VideoFrame()
+    empty.crop_left = 0
+    with pytest.raises(ValueError):
+        empty.crop_left = 1
+
+
+def _encode_m2v() -> bytearray:
+    buf = io.BytesIO()
+    with av.open(buf, "w", format="mpeg2video") as out:
+        stream = out.add_stream("mpeg2video", rate=25)
+        stream.cctx.width = 64
+        stream.cctx.height = 48
+        stream.cctx.pix_fmt = "yuv420p"
+        for i in range(6):
+            frame = VideoFrame.solid(64, 48, (i * 40, 0, 0))
+            frame.pts = i
+            out.mux(stream.encode(frame))
+        out.mux(stream.encode(None))
+    return bytearray(buf.getvalue())
+
+
+def _decode_m2v(data: bytearray) -> list[VideoFrame]:
+    with av.open(io.BytesIO(bytes(data)), "r", format="mpeg2video") as container:
+        return list(container.decode(video=0))
+
+
+def test_repeat_pict() -> None:
+    data = _encode_m2v()
+    assert all(frame.repeat_pict == 0 for frame in _decode_m2v(data))
+
+    # Set repeat_first_field and clear top_field_first in every picture coding
+    # extension. On a progressive sequence, that doubles each frame.
+    i = data.find(b"\x00\x00\x01\xb5")
+    while i != -1:
+        if data[i + 4] >> 4 == 8:
+            data[i + 7] = (data[i + 7] | 0x02) & ~0x80
+        i = data.find(b"\x00\x00\x01\xb5", i + 4)
+
+    frames = _decode_m2v(data)
+    assert frames
+    assert all(frame.repeat_pict == 2 for frame in frames)
+
+
+def test_decode_error_flags() -> None:
+    data = _encode_m2v()
+    for frame in _decode_m2v(data):
+        assert frame.decode_error_flags == DecodeError(0)
+        assert not frame.is_corrupt
+
+    # Garble the start of every slice after the first frame's.
+    slices = [
+        i
+        for i in range(len(data) - 3)
+        if data[i : i + 3] == b"\x00\x00\x01" and 0x01 <= data[i + 3] <= 0xAF
+    ]
+    for i in slices[2:]:
+        for j in range(i + 5, min(i + 12, len(data))):
+            data[j] ^= 0xFF
+
+    frames = _decode_m2v(data)
+    assert any(DecodeError.concealment_active in f.decode_error_flags for f in frames)
+    assert any(frame.is_corrupt for frame in frames)
+
+
+def test_apply_cropping_updates_existing_planes() -> None:
+    array = numpy.arange(48 * 64, dtype=numpy.uint8).reshape(48, 64)
+    frame = VideoFrame.from_numpy_buffer(array, format="gray")
+    plane = frame.planes[0]
+    frame.crop_top = 40
+    frame.crop_left = 8
+    frame.apply_cropping(unaligned=True)
+
+    # A plane made before cropping must not pair the shifted data pointer with
+    # its old size, or reading it runs past the end of the array.
+    assert (plane.width, plane.height) == (56, 8)
+    assert plane.buffer_size == 64 * 7 + 56
+    assert bytes(plane) == array.tobytes()[40 * 64 + 8 :]
+
+
+@pytest.mark.parametrize("format", ["monob", "monow"])
+def test_apply_cropping_bitstream(format: str) -> None:
+    frame = VideoFrame(64, 48, format)
+    plane = frame.planes[0]
+    line_size = plane.line_size
+    frame.crop_left = 8
+    frame.crop_top = 4
+    frame.crop_right = 3
+    frame.crop_bottom = 5
+    frame.apply_cropping()
+
+    # FFmpeg cannot move a data pointer by a fraction of a byte, so only the
+    # right and bottom crops apply.
+    assert (frame.width, frame.height) == (61, 43)
+    assert (frame.crop_left, frame.crop_top) == (8, 4)
+    assert (frame.crop_right, frame.crop_bottom) == (0, 0)
+    assert plane.buffer_size == line_size * 43
+    assert frame.to_ndarray(format="rgb24").shape == (43, 61, 3)
+
+
+def test_reformat_crop() -> None:
+    frame = VideoFrame(64, 48, "yuv420p")
+    frame.crop_left = 40
+    frame.crop_top = 30
+    frame.crop_bottom = 2
+
+    # Same size: the crop still describes the same pixels.
+    rgb = frame.reformat(format="rgb24")
+    assert (rgb.crop_left, rgb.crop_top, rgb.crop_bottom) == (40, 30, 2)
+    rgb.apply_cropping(unaligned=True)
+    assert (rgb.width, rgb.height) == (24, 16)
+
+    # Resized: the source crop no longer fits, so it is dropped.
+    small = frame.reformat(width=32, height=24, format="rgb24")
+    assert small.crop_left == small.crop_top == small.crop_bottom == 0
+    assert small.crop_right == 0
+    small.apply_cropping()
+    assert (small.width, small.height) == (32, 24)

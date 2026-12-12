@@ -20,14 +20,14 @@ def test_penguin_joke() -> None:
     )
     stream = container.streams.video[0]
 
-    assert stream.codec_context.color_range == 2
-    assert stream.codec_context.color_range == ColorRange.JPEG
+    assert stream.cctx.color_range == 2
+    assert stream.cctx.color_range == ColorRange.JPEG
 
-    assert stream.codec_context.color_primaries == 2
-    assert stream.codec_context.color_trc == 2
+    assert stream.cctx.color_primaries == 2
+    assert stream.cctx.color_trc == 2
 
-    assert stream.codec_context.colorspace == 5
-    assert stream.codec_context.colorspace == Colorspace.ITU601
+    assert stream.cctx.colorspace == 5
+    assert stream.cctx.colorspace == Colorspace.ITU601
 
     for frame in container.decode(stream):
         assert frame.color_range == ColorRange.JPEG  # a.k.a "pc"
@@ -43,11 +43,11 @@ def test_sky_timelapse() -> None:
 
     assert stream.disposition == av.stream.Disposition.default
 
-    assert stream.codec_context.color_range == 1
-    assert stream.codec_context.color_range == ColorRange.MPEG
-    assert stream.codec_context.color_primaries == 1
-    assert stream.codec_context.color_trc == 1
-    assert stream.codec_context.colorspace == 1
+    assert stream.cctx.color_range == 1
+    assert stream.cctx.color_range == ColorRange.MPEG
+    assert stream.cctx.color_primaries == 1
+    assert stream.cctx.color_trc == 1
+    assert stream.cctx.colorspace == 1
 
 
 def test_frame_color_trc_property() -> None:
@@ -67,7 +67,7 @@ def test_frame_color_primaries_property() -> None:
 
     frame.color_primaries = ColorPrimaries.BT709
     assert frame.color_primaries == ColorPrimaries.BT709
-    assert frame.color_primaries == 1  # AVCOL_PRI_BT709
+    assert int(frame.color_primaries) == 1  # AVCOL_PRI_BT709
 
 
 def test_frame_chroma_location_property() -> None:
@@ -76,7 +76,7 @@ def test_frame_chroma_location_property() -> None:
 
     frame.chroma_location = ChromaLocation.LEFT
     assert frame.chroma_location == ChromaLocation.LEFT
-    assert frame.chroma_location == 1  # AVCHROMA_LOC_LEFT
+    assert int(frame.chroma_location) == 1  # AVCHROMA_LOC_LEFT
 
     frame.chroma_location = ChromaLocation.TOPLEFT
     assert frame.chroma_location == ChromaLocation.TOPLEFT
@@ -89,7 +89,7 @@ def test_codec_context_chroma_sample_location_property() -> None:
 
     ctx.chroma_sample_location = ChromaLocation.CENTER
     assert ctx.chroma_sample_location == ChromaLocation.CENTER
-    assert ctx.chroma_sample_location == 2  # AVCHROMA_LOC_CENTER
+    assert int(ctx.chroma_sample_location) == 2  # AVCHROMA_LOC_CENTER
 
 
 def test_chroma_location_round_trip() -> None:
@@ -97,10 +97,10 @@ def test_chroma_location_round_trip() -> None:
     buf = io.BytesIO()
     with av.open(buf, "w", format="matroska") as output:
         out_stream = output.add_stream("ffv1", rate=30)
-        out_stream.width = 64
-        out_stream.height = 64
-        out_stream.pix_fmt = "yuv420p"
-        out_stream.codec_context.chroma_sample_location = ChromaLocation.TOPLEFT
+        out_stream.cctx.width = 64
+        out_stream.cctx.height = 64
+        out_stream.cctx.pix_fmt = "yuv420p"
+        out_stream.cctx.chroma_sample_location = ChromaLocation.TOPLEFT
 
         for i in range(5):
             frame = av.VideoFrame(width=64, height=64, format="yuv420p")
@@ -111,7 +111,7 @@ def test_chroma_location_round_trip() -> None:
     buf.seek(0)
     with av.open(buf, "r") as input_:
         in_stream = input_.streams.video[0]
-        assert in_stream.chroma_sample_location == ChromaLocation.TOPLEFT
+        assert in_stream.cctx.chroma_sample_location == ChromaLocation.TOPLEFT
 
         frames = list(input_.decode(in_stream))
         assert frames
@@ -155,6 +155,33 @@ def test_reformat_preserves_color_primaries() -> None:
     frame.color_primaries = ColorPrimaries.BT709
     rgb = frame.reformat(format="rgb24")
     assert rgb.color_primaries == ColorPrimaries.BT709
+
+
+def test_failed_reformat_keeps_source_metadata() -> None:
+    frame = av.VideoFrame(width=64, height=64, format="yuv420p")
+    frame.colorspace = Colorspace.ITU709
+    frame.color_trc = ColorTrc.BT709
+    frame.color_primaries = ColorPrimaries.BT709
+
+    # Allocating a frame with negative dimensions fails after the source frame's
+    # tags were changed for swscale; they must still be put back.
+    with pytest.raises(av.ArgumentError):
+        frame.reformat(format="rgb24", width=-2, height=-2)
+
+    assert frame.colorspace == Colorspace.ITU709
+    assert frame.color_trc == ColorTrc.BT709
+    assert frame.color_primaries == ColorPrimaries.BT709
+
+
+@pytest.mark.parametrize("colorspace", [1, 4, 5, 6, 7, 9])
+def test_reformat_preserves_colorspace(colorspace: int) -> None:
+    # Without dst_colorspace, the frame's AVColorSpace must be kept as is.
+    # bt470bg (5) shares its value with SWS_CS_ITU601, which maps to smpte170m.
+    frame = av.VideoFrame(width=64, height=64, format="yuv420p")
+    frame.colorspace = colorspace
+    assert frame.reformat(format="rgb24").colorspace == colorspace
+    assert frame.reformat(width=32, height=32).colorspace == colorspace
+    assert frame.colorspace == colorspace
 
 
 @pytest.mark.parametrize(

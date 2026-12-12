@@ -1,17 +1,18 @@
 //! IR -> JSON Schema emit.
 
-use std::{borrow::Cow, sync::Arc};
+use std::{borrow::Cow, cell::Cell, iter::Zip, sync::Arc, vec::Drain};
 
 use referencing::Draft;
 use serde_json::{json, Map, Value};
 
 use crate::{
     canonical::{
-        emptiness,
+        context::IntegerRule,
+        draft4, emptiness,
         ir::{
             ArrayLeaf, BoundCardinality, BoundRational, CanonicalJson, ContainsFacet, Distinctness,
             Divisors, ExcludedDivisors, IntegerLeaf, NumberLeaf, ObjectLeaf, ObjectViolation,
-            Schema, SchemaKind, StringLeaf,
+            Schema, SchemaKind, StringFormat, StringLeaf,
         },
         DefinitionMap, CANONICAL_REFERENCE_PREFIX, ROOT_DEFINITION_KEY,
     },
@@ -54,22 +55,387 @@ pub(crate) fn reachable_definitions<'a>(
     )
 }
 
-pub(crate) fn to_json_schema(root: &Schema, draft: Draft, definitions: &DefinitionMap) -> Value {
-    let value = emit(root.kind(), draft);
+/// Whether `draft` has a keyword for everything `schema` holds. Written out all the same, what it
+/// lacks would be a keyword the draft ignores.
+// e.g.  Draft 7 has no `minContains`, and Draft 4 no way to say "every key is at most 3 long"
+pub(crate) fn has_keywords_for(schema: &Schema, draft: Draft) -> bool {
+    let holds = |schema: &Schema| has_keywords_for(schema, draft);
+    let names_keys =
+        |names: &Schema| !matches!(draft, Draft::Draft4) || draft4_key_clauses(names).is_some();
+    match schema.kind() {
+        SchemaKind::Not(inner) | SchemaKind::TypedGroup { body: inner, .. } => holds(inner),
+        SchemaKind::AllOf(branches) | SchemaKind::AnyOf(branches) => {
+            branches.as_slice().iter().all(holds)
+        }
+        SchemaKind::OneOf(branches) => branches.iter().all(holds),
+        SchemaKind::Array(leaf) => {
+            let leaf = leaf.get();
+            let counts_matches = !matches!(draft, Draft::Draft4 | Draft::Draft6 | Draft::Draft7);
+            leaf.contains
+                .iter()
+                .all(|facet| counts_matches || (facet.minimum.is_none() && facet.maximum.is_none()))
+                && leaf
+                    .prefix
+                    .iter()
+                    .chain(&leaf.items)
+                    .chain(leaf.contains.iter().map(|facet| &facet.schema))
+                    .all(holds)
+        }
+        SchemaKind::Object(leaf) => {
+            let leaf = leaf.get();
+            leaf.property_names.iter().all(names_keys)
+                && leaf.violations.iter().all(|violation| match violation {
+                    ObjectViolation::NameFails(names) => names_keys(names) && holds(names),
+                    ObjectViolation::PatternValueFails { schema, .. } => holds(schema),
+                    ObjectViolation::UndeclaredValueFails { additional, .. } => holds(additional),
+                })
+                && leaf
+                    .property_names
+                    .iter()
+                    .chain(leaf.properties.values())
+                    .chain(leaf.pattern_properties.values())
+                    .chain(&leaf.additional)
+                    .all(holds)
+        }
+        SchemaKind::MultiType(_)
+        | SchemaKind::String(_)
+        | SchemaKind::Integer(_)
+        | SchemaKind::Number(_)
+        | SchemaKind::Const(_)
+        | SchemaKind::Enum(_)
+        | SchemaKind::Reference(_)
+        | SchemaKind::True
+        | SchemaKind::False
+        | SchemaKind::Raw(_) => true,
+    }
+}
+
+/// How a form writes what its own draft has no keyword for: as a resource of a draft that has.
+pub(crate) struct OtherDrafts {
+    /// Whether the draft the form is written in asserts `format`.
+    asserted: bool,
+    /// Which numbers an `integer` of the schema accepts.
+    integers: IntegerRule,
+    /// How many resources of another draft were written. Names the next one.
+    resources: Cell<u32>,
+}
+
+impl OtherDrafts {
+    pub(crate) fn new(asserted: bool, integers: IntegerRule) -> Self {
+        Self {
+            asserted,
+            integers,
+            resources: Cell::new(0),
+        }
+    }
+
+    /// `written` as a resource of `draft` named after `prefix`.
+    fn resource(&self, mut written: Map<String, Value>, prefix: &str, draft: Draft) -> Value {
+        let resource = self.resources.get();
+        self.resources.set(resource + 1);
+        written.insert("$id".into(), Value::String(format!("{prefix}{resource}")));
+        if let Some(uri) = schema_uri(draft) {
+            written.insert("$schema".into(), Value::String(uri.into()));
+        }
+        Value::Object(written)
+    }
+
+    /// `written`, the keywords of a number `leaf` holding whole numbers only, under `integer`.
+    /// A draft after 4 means the same by both, and its own documents say `integer`.
+    // e.g.  2020-12: {"type": "number", "multipleOf": 1, "minimum": 0}
+    //       =>  {"type": "integer", "minimum": 0}
+    fn naming_integers(&self, written: Value, leaf: &NumberLeaf, draft: Draft) -> Value {
+        let whole_only = leaf
+            .multiple_of
+            .sole()
+            .is_some_and(BoundRational::accepts_only_whole);
+        let Value::Object(mut map) = written else {
+            return written;
+        };
+        if !matches!(draft, Draft::Draft4)
+            && self.integers == IntegerRule::WrittenWithoutFraction
+            && whole_only
+        {
+            map.insert("type".into(), Value::String("integer".into()));
+            if map.get("multipleOf").and_then(Value::as_u64) == Some(1) {
+                map.remove("multipleOf");
+            }
+        }
+        Value::Object(map)
+    }
+
+    /// `kind` as a Draft 4 resource where it tells `1` from `1.0` and the draft around it cannot.
+    // e.g.  2020-12: an integer that excludes `1.0`
+    //       =>  {"$id": "urn:jsonschema:draft4-integer:0",
+    //            "$schema": "http://json-schema.org/draft-04/schema#",
+    //            "type": "integer"}
+    fn telling_integers_apart(&self, kind: &SchemaKind, draft: Draft) -> Option<Value> {
+        if matches!(draft, Draft::Draft4)
+            || self.integers == IntegerRule::WholeNumbers
+            || !draft4::tells_integers_apart(kind)
+        {
+            return None;
+        }
+        match emit(kind, Draft::Draft4, self) {
+            Value::Object(written) => {
+                Some(self.resource(written, DRAFT4_INTEGER_PREFIX, Draft::Draft4))
+            }
+            other @ (Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Array(_)) => unreachable!("a typed schema emits an object: {other:?}"),
+        }
+    }
+
+    /// `written`, the keywords of `leaf`, as a resource of a draft that asserts the formats it
+    /// holds, where the draft around it reads `format` as an annotation.
+    // e.g.  2020-12: {"type": "string", "format": "ipv4"}
+    //       =>  {"$id": "urn:jsonschema:asserted-format:0",
+    //            "$schema": "http://json-schema.org/draft-07/schema#",
+    //            "type": "string", "format": "ipv4"}
+    fn asserting(&self, written: Value, leaf: &StringLeaf) -> Value {
+        if self.asserted || (leaf.formats.is_empty() && leaf.excluded_formats.is_empty()) {
+            return written;
+        }
+        let Value::Object(map) = written else {
+            return written;
+        };
+        let draft = asserting_draft(leaf);
+        debug_assert!(
+            draft.is_some(),
+            "a document whose strings no asserting draft reads alike stays unmodeled"
+        );
+        self.resource(map, ASSERTED_FORMAT_PREFIX, draft.unwrap_or(Draft::Draft7))
+    }
+}
+
+/// The draft asserting `format` by default that reads every format of `leaf` as the leaf holds
+/// it. A name one draft checks may be unknown to another, or checked differently.
+fn asserting_draft(leaf: &StringLeaf) -> Option<Draft> {
+    [Draft::Draft7, Draft::Draft6, Draft::Draft4]
+        .into_iter()
+        .find(|draft| {
+            leaf.formats
+                .iter()
+                .chain(&leaf.excluded_formats)
+                .all(|format| StringFormat::from_name(*draft, format.as_str()) == *format)
+        })
+}
+
+/// Whether each string at or below `schema` holds only formats that one draft asserting `format`
+/// reads as the string does, so a form whose own draft does not assert them can write it.
+pub(crate) fn formats_have_an_asserting_draft(schema: &Schema) -> bool {
+    let mut pending = vec![schema];
+    while let Some(schema) = pending.pop() {
+        if let SchemaKind::String(leaf) = schema.kind() {
+            if asserting_draft(leaf.get()).is_none() {
+                return false;
+            }
+        }
+        list_subschemas(schema.kind(), &mut pending);
+    }
+    true
+}
+
+/// Starts the `$id` of a schema written as a Draft 4 resource to tell `1` from `1.0`.
+const DRAFT4_INTEGER_PREFIX: &str = "urn:jsonschema:draft4-integer:";
+
+/// Starts the `$id` of a string written as a resource of a draft that asserts `format`.
+const ASSERTED_FORMAT_PREFIX: &str = "urn:jsonschema:asserted-format:";
+
+pub(crate) fn to_json_schema(
+    root: &Schema,
+    draft: Draft,
+    definitions: &DefinitionMap,
+    resources: &OtherDrafts,
+) -> Value {
+    let value = emit(root.kind(), draft, resources);
     if matches!(root.kind(), SchemaKind::Raw(_)) {
         return value;
     }
-    let value = attach_definitions(value, definitions, draft);
+    // The root takes the `$schema` of the form, so a resource of another draft goes below it.
+    let value = if value.get("$schema").is_some() {
+        keyed("allOf", Value::Array(vec![value]))
+    } else {
+        value
+    };
+    let value = attach_definitions(value, definitions, draft, resources);
     match schema_uri(draft) {
         Some(uri) => with_schema_uri(value, uri),
         None => value,
     }
 }
 
-fn emit(kind: &SchemaKind, draft: Draft) -> Value {
+/// How many levels of subschemas are emitted on the call stack. Deeper ones are emitted from a
+/// list, so the call stack stays this shallow however deep the schema nests.
+const CALL_STACK_LEVELS: u8 = 16;
+
+fn emit(root: &SchemaKind, draft: Draft, resources: &OtherDrafts) -> Value {
+    emit_holder(
+        root,
+        draft,
+        resources,
+        Subschemas::Called {
+            draft,
+            resources,
+            levels: CALL_STACK_LEVELS,
+        },
+    )
+}
+
+/// Where the values of a schema's subschemas come from.
+enum Subschemas<'a, 'b> {
+    /// Each is emitted by a call, under which `levels` more may nest.
+    Called {
+        draft: Draft,
+        resources: &'b OtherDrafts,
+        levels: u8,
+    },
+    /// All are emitted already, in the order they are listed.
+    Listed(Zip<Drain<'b, &'a Schema>, Drain<'b, Value>>),
+}
+
+impl Subschemas<'_, '_> {
+    fn take(&mut self, schema: &Schema) -> Value {
+        match self {
+            Self::Called {
+                draft,
+                resources,
+                levels,
+            } => match levels.checked_sub(1) {
+                Some(levels) => emit_holder(
+                    schema.kind(),
+                    *draft,
+                    resources,
+                    Subschemas::Called {
+                        draft: *draft,
+                        resources,
+                        levels,
+                    },
+                ),
+                None => emit_listed(schema.kind(), *draft, resources),
+            },
+            // A schema may leave a listed subschema unplaced, so the ones ahead are passed over.
+            Self::Listed(listed) => listed
+                .find(|(listed, _)| std::ptr::eq(*listed, schema))
+                .map(|(_, value)| value)
+                .expect("a schema places its subschemas in the order they are listed"),
+        }
+    }
+}
+
+/// A schema whose subschemas are being emitted.
+struct Holder<'a> {
+    kind: &'a SchemaKind,
+    /// Where its subschemas start among the listed ones.
+    first_subschema: usize,
+    /// Where their values start among the emitted ones.
+    first_value: usize,
+}
+
+/// Emit `root`, keeping the schemas still waiting for their subschemas in a list instead of on the
+/// call stack.
+fn emit_listed(root: &SchemaKind, draft: Draft, resources: &OtherDrafts) -> Value {
+    let mut subschemas = Vec::new();
+    let mut values = Vec::new();
+    list_subschemas(root, &mut subschemas);
+    let mut holders = vec![Holder {
+        kind: root,
+        first_subschema: 0,
+        first_value: 0,
+    }];
+    loop {
+        let holder = holders.last().expect("the root is emitted last");
+        let next = holder.first_subschema + (values.len() - holder.first_value);
+        if let Some(subschema) = subschemas.get(next) {
+            let kind = subschema.kind();
+            let first_subschema = subschemas.len();
+            list_subschemas(kind, &mut subschemas);
+            holders.push(Holder {
+                kind,
+                first_subschema,
+                first_value: values.len(),
+            });
+            continue;
+        }
+        let listed = Subschemas::Listed(
+            subschemas
+                .drain(holder.first_subschema..)
+                .zip(values.drain(holder.first_value..)),
+        );
+        let value = emit_holder(holder.kind, draft, resources, listed);
+        holders.pop();
+        if holders.is_empty() {
+            return value;
+        }
+        values.push(value);
+    }
+}
+
+/// Append the subschemas `kind` holds, in the order emitting it places them.
+pub(crate) fn list_subschemas<'a>(kind: &'a SchemaKind, listed: &mut Vec<&'a Schema>) {
     match kind {
-        SchemaKind::True if matches!(draft, Draft::Draft4) => Value::Object(Map::new()),
-        SchemaKind::True => Value::Bool(true),
+        SchemaKind::True
+        | SchemaKind::False
+        | SchemaKind::Const(_)
+        | SchemaKind::Enum(_)
+        | SchemaKind::String(_)
+        | SchemaKind::Integer(_)
+        | SchemaKind::Number(_)
+        | SchemaKind::MultiType(_)
+        | SchemaKind::Reference(_)
+        | SchemaKind::Raw(_) => {}
+        SchemaKind::TypedGroup { body, .. } => listed.push(body),
+        SchemaKind::Not(schema) => listed.push(schema),
+        SchemaKind::AllOf(branches) | SchemaKind::AnyOf(branches) => {
+            listed.extend(branches.as_slice());
+        }
+        SchemaKind::OneOf(branches) => listed.extend(branches.iter()),
+        SchemaKind::Array(leaf) => {
+            let leaf = leaf.get();
+            listed.extend(&leaf.prefix);
+            listed.extend(&leaf.items);
+            listed.extend(leaf.contains.iter().map(|facet| &facet.schema));
+        }
+        SchemaKind::Object(leaf) => {
+            let leaf = leaf.get();
+            listed.extend(&leaf.property_names);
+            listed.extend(leaf.properties.values());
+            listed.extend(leaf.pattern_properties.values());
+            listed.extend(&leaf.additional);
+            listed.extend(leaf.violations.iter().map(|violation| match violation {
+                ObjectViolation::NameFails(schema)
+                | ObjectViolation::UndeclaredValueFails {
+                    additional: schema, ..
+                }
+                | ObjectViolation::PatternValueFails { schema, .. } => schema,
+            }));
+        }
+    }
+}
+
+fn emit_true(draft: Draft) -> Value {
+    if matches!(draft, Draft::Draft4) {
+        Value::Object(Map::new())
+    } else {
+        Value::Bool(true)
+    }
+}
+
+/// Emit `kind` around the values of its subschemas.
+fn emit_holder(
+    kind: &SchemaKind,
+    draft: Draft,
+    resources: &OtherDrafts,
+    mut subschemas: Subschemas<'_, '_>,
+) -> Value {
+    if let Some(resource) = resources.telling_integers_apart(kind, draft) {
+        return resource;
+    }
+    let subschemas = &mut subschemas;
+    match kind {
+        SchemaKind::True => emit_true(draft),
         SchemaKind::False if matches!(draft, Draft::Draft4) => json!({"not": {}}),
         SchemaKind::False => Value::Bool(false),
         // `{"const": null}` is identical to `{"type": "null"}` - prefer the type form.
@@ -79,16 +445,18 @@ fn emit(kind: &SchemaKind, draft: Draft) -> Value {
         }
         SchemaKind::Const(value) => keyed("const", value.to_value()),
         SchemaKind::Enum(values) => emit_enum(values.as_slice()),
-        SchemaKind::String(leaf) => emit_string(leaf.get()),
+        SchemaKind::String(leaf) => resources.asserting(emit_string(leaf.get()), leaf.get()),
         SchemaKind::Integer(leaf) => emit_integer(leaf.get()),
-        SchemaKind::Number(leaf) => emit_number(leaf.get(), draft),
-        SchemaKind::Array(leaf) => emit_array(leaf.get(), draft),
-        SchemaKind::Object(leaf) => emit_object(leaf.get(), draft),
+        SchemaKind::Number(leaf) => {
+            resources.naming_integers(emit_number(leaf.get(), draft), leaf.get(), draft)
+        }
+        SchemaKind::Array(leaf) => emit_array(leaf.get(), draft, subschemas),
+        SchemaKind::Object(leaf) => emit_object(leaf.get(), draft, subschemas),
         SchemaKind::MultiType(set) => emit_multi_type(*set),
         // The body emits a `const`/`enum` object without a `type` key, so adding `type` beside it
         // expresses "both must hold" and re-parses to the same IR.
         SchemaKind::TypedGroup { ty, body } => {
-            let mut map = match emit(body.kind(), draft) {
+            let mut map = match subschemas.take(body) {
                 Value::Object(map) => map,
                 other @ (Value::Null
                 | Value::Bool(_)
@@ -99,20 +467,24 @@ fn emit(kind: &SchemaKind, draft: Draft) -> Value {
             map.insert("type".into(), Value::String(ty.to_string()));
             Value::Object(map)
         }
-        SchemaKind::Not(schema) => keyed("not", emit(schema.kind(), draft)),
-        SchemaKind::AllOf(branches) => keyed("allOf", emit_branches(branches.as_slice(), draft)),
-        SchemaKind::AnyOf(branches) => keyed("anyOf", emit_branches(branches.as_slice(), draft)),
-        SchemaKind::OneOf(branches) => keyed("oneOf", emit_branches(branches, draft)),
+        SchemaKind::Not(schema) => keyed("not", subschemas.take(schema)),
+        SchemaKind::AllOf(branches) => {
+            keyed("allOf", emit_branches(branches.as_slice(), subschemas))
+        }
+        SchemaKind::AnyOf(branches) => {
+            keyed("anyOf", emit_branches(branches.as_slice(), subschemas))
+        }
+        SchemaKind::OneOf(branches) => keyed("oneOf", emit_branches(branches, subschemas)),
         SchemaKind::Reference(uri) => emit_reference(uri, draft),
         SchemaKind::Raw(value) => value.get().clone(),
     }
 }
 
-fn emit_branches(branches: &[Schema], draft: Draft) -> Value {
+fn emit_branches(branches: &[Schema], subschemas: &mut Subschemas<'_, '_>) -> Value {
     Value::Array(
         branches
             .iter()
-            .map(|branch| emit(branch.kind(), draft))
+            .map(|branch| subschemas.take(branch))
             .collect(),
     )
 }
@@ -131,7 +503,12 @@ fn emit_reference(uri: &str, draft: Draft) -> Value {
     keyed("$ref", Value::String(reference))
 }
 
-fn attach_definitions(mut value: Value, definitions: &DefinitionMap, draft: Draft) -> Value {
+fn attach_definitions(
+    mut value: Value,
+    definitions: &DefinitionMap,
+    draft: Draft,
+    resources: &OtherDrafts,
+) -> Value {
     if definitions.is_empty() {
         return value;
     }
@@ -143,13 +520,17 @@ fn attach_definitions(mut value: Value, definitions: &DefinitionMap, draft: Draf
         let mut entries: Map<_, _> = definitions
             .iter()
             .filter_map(|(uri, schema)| {
-                definition_name(uri, prefix).map(|name| (name, emit(schema.kind(), draft)))
+                definition_name(uri, prefix)
+                    .map(|name| (name, emit(schema.kind(), draft, resources)))
             })
             .collect();
         if keyword == generated_keyword {
             for (uri, schema) in definitions {
                 if uri.starts_with(CANONICAL_REFERENCE_PREFIX) {
-                    entries.insert(uri.as_ref().to_owned(), emit(schema.kind(), draft));
+                    entries.insert(
+                        uri.as_ref().to_owned(),
+                        emit(schema.kind(), draft, resources),
+                    );
                 }
             }
         }
@@ -173,14 +554,19 @@ const SCHEMA_MAP_KEYWORDS: [&str; 4] = ["properties", "patternProperties", "$def
 /// Give the document root a name of its own inside `value`, so the pointers a node carries keep
 /// naming that root once the node is read as a document. A node naming no root stands alone
 /// already and takes no copy of one.
-pub(crate) fn rebind_document_root(mut value: Value, root: &Schema, draft: Draft) -> Value {
+pub(crate) fn rebind_document_root(
+    mut value: Value,
+    root: &Schema,
+    draft: Draft,
+    resources: &OtherDrafts,
+) -> Value {
     let keyword = definition_keyword(draft);
     let name = free_definition_name(value.get(keyword));
     let pointer = format!("#/{keyword}/{name}");
     if !rebind_root_pointers(&mut value, &pointer) {
         return value;
     }
-    let mut body = emit(root.kind(), draft);
+    let mut body = emit(root.kind(), draft, resources);
     rebind_root_pointers(&mut body, &pointer);
     if let Value::Object(map) = &mut value {
         if let Some(Value::Object(entries)) = map.get_mut(keyword) {
@@ -416,7 +802,7 @@ fn emit_number(leaf: &NumberLeaf, draft: Draft) -> Value {
 /// Emit an array leaf as `{"type":"array"}` plus its length bounds, distinctness and element schemas.
 /// A tuple prefix is named `prefixItems` with an `items` tail in 2020-12, and array-form `items`
 /// with an `additionalItems` tail in 2019-09 and earlier.
-fn emit_array(leaf: &ArrayLeaf, draft: Draft) -> Value {
+fn emit_array(leaf: &ArrayLeaf, draft: Draft, subschemas: &mut Subschemas<'_, '_>) -> Value {
     let mut map = Map::new();
     map.insert("type".into(), Value::String("array".into()));
     let tuple_draft = matches!(draft, Draft::Draft202012 | Draft::Unknown);
@@ -424,7 +810,7 @@ fn emit_array(leaf: &ArrayLeaf, draft: Draft) -> Value {
         let prefix: Vec<Value> = leaf
             .prefix
             .iter()
-            .map(|schema| emit(schema.kind(), draft))
+            .map(|schema| subschemas.take(schema))
             .collect();
         let key = if tuple_draft { "prefixItems" } else { "items" };
         map.insert(key.into(), Value::Array(prefix));
@@ -435,7 +821,7 @@ fn emit_array(leaf: &ArrayLeaf, draft: Draft) -> Value {
         } else {
             "additionalItems"
         };
-        map.insert(key.into(), emit(items.kind(), draft));
+        map.insert(key.into(), subschemas.take(items));
     }
     // What cannot share a key with the leaf's own map takes a clause of its own. The clauses
     // become `allOf` branches beside it, so the leaf's `type` reaches every one of them.
@@ -456,10 +842,10 @@ fn emit_array(leaf: &ArrayLeaf, draft: Draft) -> Value {
     let mut facets = leaf.contains.iter();
     if let Some(facet) = facets.next() {
         // A demand's keyword is single-valued, so one sits inline and the rest take clauses.
-        insert_contains(&mut map, facet, draft);
+        insert_contains(&mut map, facet, draft, subschemas);
         surplus.extend(facets.map(|facet| {
             let mut entry = Map::new();
-            insert_contains(&mut entry, facet, draft);
+            insert_contains(&mut entry, facet, draft, subschemas);
             Value::Object(entry)
         }));
     }
@@ -500,8 +886,13 @@ fn emit_array(leaf: &ArrayLeaf, draft: Draft) -> Value {
 /// e.g.  a demand for a string, under Draft 4
 ///       =>  {"not": {"items": {"not": {"type": "string"}}}}
 /// ```
-fn insert_contains(map: &mut Map<String, Value>, facet: &ContainsFacet, draft: Draft) {
-    let demand = emit(facet.schema.kind(), draft);
+fn insert_contains(
+    map: &mut Map<String, Value>,
+    facet: &ContainsFacet,
+    draft: Draft,
+    subschemas: &mut Subschemas<'_, '_>,
+) {
+    let demand = subschemas.take(&facet.schema);
     if matches!(draft, Draft::Draft4) {
         // Draft 4 has no `contains`: an array holds a matching element exactly when its elements
         // do not all fail the demand, which `not` and `items` express between them.
@@ -526,7 +917,7 @@ fn insert_contains(map: &mut Map<String, Value>, facet: &ContainsFacet, draft: D
 }
 
 /// Emit an object leaf as `{"type":"object"}` plus its key constraint, required keys and bounds.
-fn emit_object(leaf: &ObjectLeaf, draft: Draft) -> Value {
+fn emit_object(leaf: &ObjectLeaf, draft: Draft, subschemas: &mut Subschemas<'_, '_>) -> Value {
     let mut map = Map::new();
     map.insert("type".into(), Value::String("object".into()));
     // Draft 4 has no `propertyNames`, so a key constraint is written as the closed maps it takes to
@@ -544,22 +935,22 @@ fn emit_object(leaf: &ObjectLeaf, draft: Draft) -> Value {
                 !matches!(draft, Draft::Draft4),
                 "a Draft 4 key constraint reached emit without a closed-map form"
             );
-            map.insert("propertyNames".into(), emit(names.kind(), draft));
+            map.insert("propertyNames".into(), subschemas.take(names));
         }
     }
     match &draft4_keys {
         // One closed map names every accepted key, so the entries sit inside it.
-        Some(Draft4Keys::Fused(clause)) => insert_fused_map(&mut map, clause, leaf, draft),
+        Some(Draft4Keys::Fused(clause)) => insert_fused_map(&mut map, clause, leaf, subschemas),
         // No single closed map names them, so the constraint gets maps of its own and the entries
         // stay beside them, saying what values the keys carry without closing anything.
         Some(Draft4Keys::Split(clauses)) => {
-            insert_entries(&mut map, leaf, draft);
+            insert_entries(&mut map, leaf, subschemas);
             map.insert(
                 "allOf".into(),
                 Value::Array(clauses.iter().map(emit_closed_clause).collect()),
             );
         }
-        None => insert_entries(&mut map, leaf, draft),
+        None => insert_entries(&mut map, leaf, subschemas),
     }
     if !leaf.required.is_empty() {
         map.insert(
@@ -583,7 +974,7 @@ fn emit_object(leaf: &ObjectLeaf, draft: Draft) -> Value {
         .iter()
         .map(|violation| match violation {
             ObjectViolation::NameFails(violated) => {
-                keyed("not", emit_every_key_holds(violated, draft))
+                keyed("not", emit_every_key_holds(violated, draft, subschemas))
             }
             ObjectViolation::UndeclaredValueFails {
                 names,
@@ -597,9 +988,7 @@ fn emit_object(leaf: &ObjectLeaf, draft: Draft) -> Value {
                         Value::Object(
                             names
                                 .iter()
-                                .map(|name| {
-                                    (name.as_ref().to_owned(), emit(&SchemaKind::True, draft))
-                                })
+                                .map(|name| (name.as_ref().to_owned(), emit_true(draft)))
                                 .collect(),
                         ),
                     );
@@ -610,17 +999,12 @@ fn emit_object(leaf: &ObjectLeaf, draft: Draft) -> Value {
                         Value::Object(
                             patterns
                                 .iter()
-                                .map(|pattern| {
-                                    (pattern.as_ref().to_owned(), emit(&SchemaKind::True, draft))
-                                })
+                                .map(|pattern| (pattern.as_ref().to_owned(), emit_true(draft)))
                                 .collect(),
                         ),
                     );
                 }
-                inner.insert(
-                    "additionalProperties".into(),
-                    emit(additional.kind(), draft),
-                );
+                inner.insert("additionalProperties".into(), subschemas.take(additional));
                 keyed("not", Value::Object(inner))
             }
             ObjectViolation::PatternValueFails { pattern, schema } => keyed(
@@ -628,7 +1012,7 @@ fn emit_object(leaf: &ObjectLeaf, draft: Draft) -> Value {
                 keyed(
                     "patternProperties",
                     Value::Object(
-                        [(pattern.as_ref().to_owned(), emit(schema.kind(), draft))]
+                        [(pattern.as_ref().to_owned(), subschemas.take(schema))]
                             .into_iter()
                             .collect(),
                     ),
@@ -661,7 +1045,7 @@ fn insert_fused_map(
     map: &mut Map<String, Value>,
     clause: &KeyClause,
     leaf: &ObjectLeaf,
-    draft: Draft,
+    subschemas: &mut Subschemas<'_, '_>,
 ) {
     let mut entries: Map<String, Value> = clause
         .keys
@@ -671,7 +1055,7 @@ fn insert_fused_map(
     entries.extend(
         leaf.properties
             .iter()
-            .map(|(key, schema)| (key.as_ref().to_owned(), emit(schema.kind(), draft))),
+            .map(|(key, schema)| (key.as_ref().to_owned(), subschemas.take(schema))),
     );
     if !entries.is_empty() {
         map.insert("properties".into(), Value::Object(entries));
@@ -684,7 +1068,7 @@ fn insert_fused_map(
     patterns.extend(
         leaf.pattern_properties
             .iter()
-            .map(|(pattern, schema)| (pattern.as_ref().to_owned(), emit(schema.kind(), draft))),
+            .map(|(pattern, schema)| (pattern.as_ref().to_owned(), subschemas.take(schema))),
     );
     if !patterns.is_empty() {
         map.insert("patternProperties".into(), Value::Object(patterns));
@@ -693,12 +1077,16 @@ fn insert_fused_map(
 }
 
 /// Emit the entries that say what a key carries without saying which keys may be present.
-fn insert_entries(map: &mut Map<String, Value>, leaf: &ObjectLeaf, draft: Draft) {
+fn insert_entries(
+    map: &mut Map<String, Value>,
+    leaf: &ObjectLeaf,
+    subschemas: &mut Subschemas<'_, '_>,
+) {
     if !leaf.properties.is_empty() {
         let entries: Map<String, Value> = leaf
             .properties
             .iter()
-            .map(|(key, schema)| (key.as_ref().to_owned(), emit(schema.kind(), draft)))
+            .map(|(key, schema)| (key.as_ref().to_owned(), subschemas.take(schema)))
             .collect();
         map.insert("properties".into(), Value::Object(entries));
     }
@@ -706,15 +1094,12 @@ fn insert_entries(map: &mut Map<String, Value>, leaf: &ObjectLeaf, draft: Draft)
         let entries: Map<String, Value> = leaf
             .pattern_properties
             .iter()
-            .map(|(pattern, schema)| (pattern.as_ref().to_owned(), emit(schema.kind(), draft)))
+            .map(|(pattern, schema)| (pattern.as_ref().to_owned(), subschemas.take(schema)))
             .collect();
         map.insert("patternProperties".into(), Value::Object(entries));
     }
     if let Some(additional) = &leaf.additional {
-        map.insert(
-            "additionalProperties".into(),
-            emit(additional.kind(), draft),
-        );
+        map.insert("additionalProperties".into(), subschemas.take(additional));
     }
 }
 
@@ -747,7 +1132,11 @@ fn emit_closed_clause(clause: &KeyClause) -> Value {
 /// e.g.  {"const": "a"}  under Draft 4
 ///       =>  {"properties": {"a": {}}, "additionalProperties": false}
 /// ```
-fn emit_every_key_holds(names: &Schema, draft: Draft) -> Value {
+fn emit_every_key_holds(
+    names: &Schema,
+    draft: Draft,
+    subschemas: &mut Subschemas<'_, '_>,
+) -> Value {
     // Draft 4 has no `propertyNames`, so the constraint is written as the closed maps it takes to
     // name exactly the keys it accepts.
     let clauses = matches!(draft, Draft::Draft4)
@@ -760,7 +1149,7 @@ fn emit_every_key_holds(names: &Schema, draft: Draft) -> Value {
             !matches!(draft, Draft::Draft4),
             "a Draft 4 key constraint reached emit without a closed-map form"
         );
-        return keyed("propertyNames", emit(names.kind(), draft));
+        return keyed("propertyNames", subschemas.take(names));
     };
     debug_assert!(
         !clauses.is_empty(),
@@ -854,18 +1243,15 @@ fn draft4_key_clauses(names: &Schema) -> Option<Vec<KeyClause>> {
         // A key matches every pattern the leaf carries, so each pattern closes the map on its own.
         SchemaKind::String(leaf) => {
             let leaf = leaf.get();
-            debug_assert!(
-                *leaf
-                    == StringLeaf {
-                        patterns: leaf.patterns.clone(),
-                        ..StringLeaf::default()
-                    },
-                "a Draft 4 key constraint's string leaf carries only patterns"
-            );
-            debug_assert!(
-                !leaf.patterns.is_empty(),
-                "a string leaf carrying no other facet carries a pattern"
-            );
+            let only_patterns = StringLeaf {
+                patterns: leaf.patterns.clone(),
+                ..StringLeaf::default()
+            };
+            // Draft 4 can list the keys an object may hold by name or by pattern, not by length or
+            // format.
+            if *leaf != only_patterns || leaf.patterns.is_empty() {
+                return None;
+            }
             Some(
                 leaf.patterns
                     .iter()

@@ -1,6 +1,7 @@
+from collections.abc import Buffer as _BufferLike
 from collections.abc import Iterator
 from fractions import Fraction
-from typing import Generic, Literal, TypeVar, overload
+from typing import Literal, final, overload
 
 from av.audio.frame import AudioFrame
 from av.audio.stream import AudioStream
@@ -61,10 +62,13 @@ PktSideDataT = Literal[
     "hevc_conf",
 ]
 
+@final
 class PacketSideData(Buffer):
     @staticmethod
-    def from_packet(packet: Packet[Stream], dtype: PktSideDataT) -> PacketSideData: ...
-    def to_packet(self, packet: Packet[Stream], move: bool = False): ...
+    def from_packet(
+        packet: Packet[Stream], data_type: PktSideDataT
+    ) -> PacketSideData: ...
+    def to_packet(self, packet: Packet[Stream], move: bool = False) -> None: ...
     @property
     def data_type(self) -> str: ...
     @property
@@ -76,29 +80,37 @@ class PacketSideData(Buffer):
 def packet_sidedata_type_to_literal(dtype: int) -> PktSideDataT: ...
 def packet_sidedata_type_from_literal(dtype: PktSideDataT) -> int: ...
 
-# TypeVar for stream types - bound to Stream so it can be any stream type
-StreamT = TypeVar("StreamT", bound=Stream)
-
-class Packet(Buffer, Generic[StreamT]):
-    stream: StreamT
-    stream_index: int
+@final
+class Packet[StreamT: Stream](Buffer):
+    @property
+    def stream(self) -> StreamT | None: ...
+    @stream.setter
+    def stream(self, value: StreamT) -> None: ...
+    @property
+    def stream_index(self) -> int: ...
     @property
     def time_base(self) -> AVRational: ...
     @time_base.setter
     def time_base(self, value: AVRational | Fraction | int) -> None: ...
     pts: int | None
     dts: int | None
-    pos: int | None
-    size: int
+    @property
+    def pos(self) -> int | None: ...
+    @property
+    def size(self) -> int: ...
     duration: int | None
     opaque: object
     is_keyframe: bool
     is_corrupt: bool
-    is_discard: bool
-    is_trusted: bool
-    is_disposable: bool
-
-    def __init__(self: Packet[Stream], input: int | bytes | None = None) -> None: ...
+    @property
+    def is_discard(self) -> bool: ...
+    @property
+    def is_trusted(self) -> bool: ...
+    @property
+    def is_disposable(self) -> bool: ...
+    def __init__(
+        self: Packet[Stream], input: int | str | _BufferLike | None = None
+    ) -> None: ...
     def rescale_ts(self, time_base: AVRational) -> None: ...
 
     # Overloads that return the same type as the stream's decode method

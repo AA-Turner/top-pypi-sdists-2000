@@ -75,7 +75,9 @@ class TestOutputBlocking(TestCase):
         self.server.close()
 
     def _push(
-        self, timeout: float, containers: list | None = None
+        self,
+        timeout: float,
+        containers: list[av.container.OutputContainer] | None = None,
     ) -> tuple[threading.Thread, list[BaseException]]:
         raised: list[BaseException] = []
 
@@ -90,9 +92,9 @@ class TestOutputBlocking(TestCase):
                 if containers is not None:
                     containers.append(container)
                 stream = container.add_stream("h264", rate=30)
-                stream.width = 320
-                stream.height = 240
-                stream.pix_fmt = "yuv420p"
+                stream.cctx.width = 320
+                stream.cctx.height = 240
+                stream.cctx.pix_fmt = "yuv420p"
                 container.start_encoding()
             except BaseException as e:
                 raised.append(e)
@@ -128,6 +130,7 @@ class TestOutputBlocking(TestCase):
         thread.join(WINDOW * 8)
         assert not thread.is_alive(), "timeout did not interrupt the handshake"
         assert raised, "the handshake returned instead of timing out"
+        assert isinstance(raised[0], TimeoutError), raised[0]
 
     def test_close_refuses_to_free_a_container_in_use(self) -> None:
         containers: list[av.container.OutputContainer] = []
@@ -142,7 +145,12 @@ class TestOutputBlocking(TestCase):
 
         with pytest.raises(RuntimeError, match="another thread"):
             containers[0].close()
+
+        # Hanging up ends the handshake, so the test need not wait out the timeout.
+        for conn in self.server.accepted:
+            conn.close()
         thread.join(WINDOW * 8)
+        assert not thread.is_alive(), "hanging up did not end the handshake"
 
 
 class TestFailedHeaderWrite(TestCase):
@@ -180,20 +188,20 @@ class TestOutputWriteTimeout(TestCase):
     def tearDown(self) -> None:
         self.server.close()
 
-    def _open(self) -> av.container.OutputContainer:
+    def _open(self, timeout: float = WINDOW) -> av.container.OutputContainer:
         container = av.open(
             f"tcp://127.0.0.1:{self.server.port}",
             "w",
             format="mpegts",
-            timeout=WINDOW,
+            timeout=timeout,
         )
-        # Closing from __del__ instead would write the trailer at collection
-        # time, where the failure surfaces as an unraisable exception.
+        # A dropped output container is freed without writing its trailer,
+        # so close it explicitly.
         self.addCleanup(self._close_quietly, container)
         stream = container.add_stream("mpeg4", rate=30)
-        stream.width = 640
-        stream.height = 480
-        stream.pix_fmt = "yuv420p"
+        stream.cctx.width = 640
+        stream.cctx.height = 480
+        stream.cctx.pix_fmt = "yuv420p"
         return container
 
     @staticmethod
@@ -217,12 +225,13 @@ class TestOutputWriteTimeout(TestCase):
     def test_mux_honours_the_timeout(self) -> None:
         container = self._open()
         start = time.monotonic()
-        with pytest.raises(av.error.ExitError):
+        with pytest.raises(TimeoutError):
             self._fill(container)
         assert time.monotonic() - start >= WINDOW, "the write gave up early"
 
     def test_close_frees_the_container_after_a_stalled_write(self) -> None:
-        container = self._open()
+        # Only the teardown is under test here, so the stall can be short.
+        container = self._open(WINDOW / 10)
         with pytest.raises(av.error.ExitError):
             self._fill(container)
 
@@ -248,9 +257,9 @@ class TestSeekableOutputIgnoresTheTimeout(TestCase):
             container_options={"movflags": "faststart"},
         ) as container:
             stream = container.add_stream("mpeg4", rate=30)
-            stream.width = 640
-            stream.height = 480
-            stream.pix_fmt = "yuv420p"
+            stream.cctx.width = 640
+            stream.cctx.height = 480
+            stream.cctx.pix_fmt = "yuv420p"
             rgb = np.random.randint(0, 256, (480, 640, 3), dtype=np.uint8)
             frame = av.VideoFrame.from_ndarray(rgb, format="rgb24")
             for i in range(120):

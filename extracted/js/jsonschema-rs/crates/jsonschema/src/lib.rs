@@ -1984,8 +1984,12 @@ pub mod meta {
         // Under `macros`, native builds dispatch to compile-time generated validators; the cached
         // runtime validator is resolved lazily by draft only for the `evaluate` path (`AsRef`).
         enum MetaValidatorInner<'a> {
+            // `accepts` answers `is_valid` and accepts the same schemas as `validator`.
             #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
-            Borrowed(&'a Validator),
+            Borrowed {
+                validator: &'a Validator,
+                accepts: &'a Validator,
+            },
             Owned(Box<Validator>, PhantomData<&'a Validator>),
             #[cfg(all(feature = "macros", not(target_family = "wasm")))]
             Generated {
@@ -2003,8 +2007,8 @@ pub mod meta {
         )]
         impl<'a> MetaValidator<'a> {
             #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
-            pub(crate) fn borrowed(validator: &'a Validator) -> Self {
-                Self(MetaValidatorInner::Borrowed(validator))
+            pub(crate) fn borrowed(validator: &'a Validator, accepts: &'a Validator) -> Self {
+                Self(MetaValidatorInner::Borrowed { validator, accepts })
             }
 
             pub(crate) fn owned(validator: Validator) -> Self {
@@ -2027,6 +2031,8 @@ pub mod meta {
                 match &self.0 {
                     #[cfg(all(feature = "macros", not(target_family = "wasm")))]
                     MetaValidatorInner::Generated { is_valid, .. } => is_valid(schema),
+                    #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
+                    MetaValidatorInner::Borrowed { accepts, .. } => accepts.is_valid(schema),
                     _ => self.as_ref().is_valid(schema),
                 }
             }
@@ -2059,7 +2065,7 @@ pub mod meta {
             fn as_ref(&self) -> &Validator {
                 match &self.0 {
                     #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
-                    MetaValidatorInner::Borrowed(validator) => validator,
+                    MetaValidatorInner::Borrowed { validator, .. } => validator,
                     MetaValidatorInner::Owned(validator, _) => validator,
                     // `evaluate` has no generated counterpart; fall back to the runtime validator.
                     #[cfg(all(feature = "macros", not(target_family = "wasm")))]
@@ -2115,6 +2121,30 @@ pub mod meta {
             build_validator(&referencing::meta::DRAFT7)
         }
 
+        // The bundled meta-schemas with their vocabularies merged into one object: they accept the
+        // same schemas and check them several times faster, while errors keep pointing into the
+        // official ones.
+        #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
+        pub(crate) static DRAFT201909_MERGED_META_VALIDATOR: LazyLock<Validator> =
+            LazyLock::new(|| {
+                build_validator(
+                    &serde_json::from_slice(include_bytes!(
+                        "../metaschemas/draft2019-09/merged.json"
+                    ))
+                    .expect("Merged meta-schema should be valid JSON"),
+                )
+            });
+        #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
+        pub(crate) static DRAFT202012_MERGED_META_VALIDATOR: LazyLock<Validator> =
+            LazyLock::new(|| {
+                build_validator(
+                    &serde_json::from_slice(include_bytes!(
+                        "../metaschemas/draft2020-12/merged.json"
+                    ))
+                    .expect("Merged meta-schema should be valid JSON"),
+                )
+            });
+
         #[cfg(not(target_family = "wasm"))]
         pub(crate) static DRAFT201909_META_VALIDATOR: LazyLock<Validator> =
             LazyLock::new(|| build_validator(&referencing::meta::DRAFT201909));
@@ -2153,14 +2183,27 @@ pub mod meta {
         #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
         {
             match draft {
-                Draft::Draft4 => MetaValidator::borrowed(&validators::DRAFT4_META_VALIDATOR),
-                Draft::Draft6 => MetaValidator::borrowed(&validators::DRAFT6_META_VALIDATOR),
-                Draft::Draft7 => MetaValidator::borrowed(&validators::DRAFT7_META_VALIDATOR),
-                Draft::Draft201909 => {
-                    MetaValidator::borrowed(&validators::DRAFT201909_META_VALIDATOR)
-                }
+                Draft::Draft4 => MetaValidator::borrowed(
+                    &validators::DRAFT4_META_VALIDATOR,
+                    &validators::DRAFT4_META_VALIDATOR,
+                ),
+                Draft::Draft6 => MetaValidator::borrowed(
+                    &validators::DRAFT6_META_VALIDATOR,
+                    &validators::DRAFT6_META_VALIDATOR,
+                ),
+                Draft::Draft7 => MetaValidator::borrowed(
+                    &validators::DRAFT7_META_VALIDATOR,
+                    &validators::DRAFT7_META_VALIDATOR,
+                ),
+                Draft::Draft201909 => MetaValidator::borrowed(
+                    &validators::DRAFT201909_META_VALIDATOR,
+                    &validators::DRAFT201909_MERGED_META_VALIDATOR,
+                ),
                 // Draft202012, Unknown, or any future draft variants
-                _ => MetaValidator::borrowed(&validators::DRAFT202012_META_VALIDATOR),
+                _ => MetaValidator::borrowed(
+                    &validators::DRAFT202012_META_VALIDATOR,
+                    &validators::DRAFT202012_MERGED_META_VALIDATOR,
+                ),
             }
         }
         #[cfg(target_family = "wasm")]
@@ -4225,6 +4268,10 @@ pub mod __private {
             ErrorIterator::from_iterator(errors.into_iter())
         }
 
+        fn parse_base(base: &str) -> referencing::Uri<String> {
+            referencing::uri::from_str(base).expect("the generator writes a URI base")
+        }
+
         /// Errors reported by generated code: all of them for `iter_errors`, or only the first
         /// one for `validate`.
         pub enum Errors<'i> {
@@ -4303,15 +4350,14 @@ pub mod __private {
                 if errors.is_empty() {
                     return;
                 }
-                let base = base.map(|base| {
-                    referencing::uri::from_str(base).expect("the generator writes a URI base")
-                });
+                let mut parsed = None;
                 let mut buffer = referencing::uri::EncodedBuffer::new();
                 let moves = !pointer.is_empty() || !site.is_empty();
                 for error in errors {
                     error.edit_all(&mut |error| {
-                        if let Some(base) = &base {
+                        if let Some(base) = base {
                             if error.is_unlocated() {
+                                let base = parsed.get_or_insert_with(|| parse_base(base));
                                 error.locate_in(Some(base), offset, &mut buffer);
                             }
                         }
@@ -4334,13 +4380,12 @@ pub mod __private {
             /// `base` (the default base for `None`), which starts `offset` bytes into their schema
             /// paths.
             pub fn within(&mut self, start: usize, base: Option<&str>, offset: usize) {
-                let base = base.map(|base| {
-                    referencing::uri::from_str(base).expect("the generator writes a URI base")
-                });
+                let mut parsed = None;
                 let mut buffer = referencing::uri::EncodedBuffer::new();
                 for error in self.since(start) {
                     error.edit_all(&mut |error| {
                         if error.is_unlocated() {
+                            let base = parsed.get_or_insert_with(|| base.map(parse_base));
                             error.locate_in(base.as_ref(), offset, &mut buffer);
                         }
                     });

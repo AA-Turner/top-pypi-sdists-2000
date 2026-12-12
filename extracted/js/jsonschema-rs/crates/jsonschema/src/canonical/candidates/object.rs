@@ -3,7 +3,7 @@ use std::ops::ControlFlow;
 
 use serde_json::{Map, Value};
 
-use super::{demanded_length, holds, keep_accepted, shortest_instance, Visit, Walk};
+use super::{demanded_length, holds, keep_accepted, shortest_instance, Keys, Visit, Walk};
 use crate::{
     canonical::{
         algebra,
@@ -21,7 +21,7 @@ const FILLER_KEY: &str = "a";
 /// left undecided.
 const CANDIDATE_KEYS_PER_SEED: usize = 8;
 
-/// Names tried per source for the entry a violation asks for. A leaf wanting more is left
+/// Names built per source for the entry a violation asks for. A leaf wanting more is left
 /// undecided.
 const VIOLATION_KEYS: usize = 8;
 
@@ -40,7 +40,7 @@ pub(super) fn object<'a>(
         return ControlFlow::Continue(());
     };
     let ctx = walk.ctx();
-    let keys = candidate_keys(leaf, size, ctx);
+    let keys = candidate_keys(leaf, size, walk);
     // Each violating entry is a key of its own, so it counts toward `minProperties`: the violating
     // object holds fewer demanded keys, which head the same sequence.
     let head: Vec<String> = if leaf.violations.is_empty() {
@@ -53,18 +53,53 @@ pub(super) fn object<'a>(
         keys[..count].to_vec()
     };
     let mut demanded = Map::new();
-    for key in keys {
+    for key in &keys {
         // Where several entries apply to one key, the caller's check turns down a value that
         // satisfies only the one taken here.
         let Some(value) =
-            governing(leaf, &key, ctx).map_or(Some(Value::Null), |schema| walk.first(schema))
+            governing(leaf, key, ctx).map_or(Some(Value::Null), |schema| walk.first(schema))
         else {
             return ControlFlow::Continue(());
         };
-        demanded.insert(key, value);
+        demanded.insert(key.clone(), value);
     }
     if leaf.violations.is_empty() {
-        return visit(Value::Object(demanded));
+        visit(Value::Object(demanded.clone()))?;
+        // The first value of a key is one of several its schema offers, and the one the caller
+        // wants may sit under another: each key takes its other values in turn.
+        for key in &keys {
+            let Some(schema) = governing(leaf, key, ctx) else {
+                continue;
+            };
+            walk.each(schema, &mut |value| {
+                if demanded.get(key) == Some(&value) {
+                    return ControlFlow::Continue(());
+                }
+                let mut varied = demanded.clone();
+                varied.insert(key.clone(), value);
+                visit(Value::Object(varied))
+            })?;
+        }
+        // A key the leaf declares without demanding it is what tells two objects apart where
+        // only one of them allows it: each joins the demanded keys in turn.
+        let room =
+            leaf.sizes.maximum.as_ref().is_none_or(|maximum| {
+                *maximum >= BoundCardinality::from(demanded.len() as u64 + 1)
+            });
+        if room && walk.keys() == Keys::WithOptional {
+            for (key, schema) in leaf.properties.as_slice() {
+                if demanded.contains_key(key.as_ref()) || !accepts_name(leaf, key, ctx) {
+                    continue;
+                }
+                let Some(value) = walk.first(schema) else {
+                    continue;
+                };
+                let mut extended = demanded.clone();
+                extended.insert(key.to_string(), value);
+                visit(Value::Object(extended))?;
+            }
+        }
+        return ControlFlow::Continue(());
     }
     let mut object: Map<String, Value> = head
         .into_iter()
@@ -133,13 +168,32 @@ fn accepts_name(leaf: &ObjectLeaf, key: &str, ctx: &CanonicalizationContext) -> 
 /// Keys to build a candidate object out of: the ones the leaf demands, then names its constraints
 /// accept, up to `minProperties`.
 ///
-/// `propertyNames` can turn down every name of the plain filler sequence, so each pattern seeds
-/// names of its own. A name already demanded is never offered twice.
-fn candidate_keys(leaf: &ObjectLeaf, size: usize, ctx: &CanonicalizationContext) -> Vec<String> {
+/// `propertyNames` can turn down every name of the plain filler sequence, so the names it offers
+/// come first and each pattern seeds names of its own. A name already demanded is never offered
+/// twice.
+fn candidate_keys<'a>(leaf: &'a ObjectLeaf, size: usize, walk: &Walk<'a, '_>) -> Vec<String> {
+    let ctx = walk.ctx();
     let mut keys: Vec<String> = leaf.required.iter().map(ToString::to_string).collect();
     let wanted = size.max(keys.len());
     if keys.len() >= wanted {
         return keys;
+    }
+    if let Some(names) = leaf.property_names.as_ref() {
+        let _ = walk.each(names, &mut |name| {
+            if let Value::String(name) = name {
+                if !keys.contains(&name) && accepts_name(leaf, &name, ctx) {
+                    keys.push(name);
+                }
+            }
+            if keys.len() >= wanted {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        });
+        if keys.len() >= wanted {
+            return keys;
+        }
     }
     let seeds = leaf
         .properties
@@ -212,14 +266,17 @@ fn violating_entry<'a>(
     });
     let fillers =
         (1..=if builds_names { VIOLATION_KEYS } else { 0 }).map(|length| FILLER_KEY.repeat(length));
-    let named = leaf.property_names.iter().flat_map(|names| {
-        let mut found = Vec::new();
+    let usable =
+        |key: &String| !taken.contains_key(key) && reaches(key) && accepts_name(leaf, key, ctx);
+    // Every name `propertyNames` offers is looked at: the one the rule reaches may be the last.
+    let named = leaf.property_names.iter().filter_map(|names| {
+        let mut found = None;
         let _ = walk.each(names, &mut |name| {
             if let Value::String(name) = name {
-                found.push(name);
-            }
-            if found.len() == VIOLATION_KEYS {
-                return ControlFlow::Break(());
+                if usable(&name) {
+                    found = Some(name);
+                    return ControlFlow::Break(());
+                }
             }
             ControlFlow::Continue(())
         });
@@ -229,8 +286,8 @@ fn violating_entry<'a>(
         .into_iter()
         .chain(seeded)
         .chain(fillers)
-        .chain(named)
-        .find(|key| !taken.contains_key(key) && reaches(key) && accepts_name(leaf, key, ctx))?;
+        .find(usable)
+        .or_else(|| named.into_iter().next())?;
     let governing = governing(leaf, &key, ctx);
     let value = match violation {
         // The name breaks the rule, so the value only has to be one the leaf takes.
@@ -274,10 +331,12 @@ fn failing_value<'a>(
     if found.is_some() {
         return found;
     }
-    // Negated against no targets: a rule reading one keeps it under `not`, which builds no
-    // candidate of its own.
+    // Negated against the targets the run reads: a pointer kept under `not` builds no candidate of
+    // its own.
+    let detached = DefinitionMap::new();
+    let definitions = ctx.definitions().unwrap_or(&detached);
     let (difference, inexact) = ctx.probe(|| {
-        let negation = negate::negate_in_place(rule, &DefinitionMap::new(), ctx)?;
+        let negation = negate::negate_in_place(rule, definitions, ctx)?;
         Some(match governing {
             Some(schema) => algebra::intersect(schema.clone(), negation, ctx),
             None => negation,
@@ -286,7 +345,14 @@ fn failing_value<'a>(
     if inexact {
         return None;
     }
-    walk.first_owned(&difference?)
+    // The first candidate of the difference may be one the rule takes: an object is offered
+    // without the entry that breaks a rule before it is offered with it.
+    let mut found = None;
+    let _ = walk.each_owned(
+        &difference?,
+        &mut keep_accepted(&mut found, FAILING_VALUE_ATTEMPTS, fails),
+    );
+    found
 }
 
 /// The literal head of a key pattern, which every key an anchored one matches carries. Empty where
@@ -334,10 +400,14 @@ mod tests {
             ..ObjectLeaf::default()
         };
         let budget = Cell::new(super::super::NODES);
+        let first = super::super::FirstInstances::default();
         let walk = Walk {
             target: &|_| None,
             depth: super::super::DEPTH,
+            in_place: super::super::IN_PLACE_STEPS,
+            keys: super::super::Keys::Demanded,
             budget: &budget,
+            first: &first,
             ctx: &ctx,
         };
         let mut found = Vec::new();

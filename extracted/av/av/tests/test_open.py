@@ -45,9 +45,9 @@ def _container_no_close() -> None:
     buf = io.BytesIO()
     container = av.open(buf, mode="w", format="mp4")
     stream = container.add_stream("mpeg4", rate=24)
-    stream.width = 320
-    stream.height = 240
-    stream.pix_fmt = "yuv420p"
+    stream.cctx.width = 320
+    stream.cctx.height = 240
+    stream.cctx.pix_fmt = "yuv420p"
     container.start_encoding()
 
 
@@ -57,12 +57,22 @@ def test_container_no_close() -> None:
     gc.collect()
 
 
-def test_output_container_is_closed_after_close(tmp_path) -> None:
+def test_decode_after_close() -> None:
+    with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
+        frames = container.decode(video=0)
+        next(frames)
+
+    # Resuming the generator used to read from the freed format context.
+    with pytest.raises(AssertionError, match="not open"):
+        next(frames)
+
+
+def test_output_container_is_closed_after_close(tmp_path: Path) -> None:
     path = str(tmp_path / "out.mp4")
     container = av.open(path, "w")
     stream = container.add_stream("mpeg4", rate=24)
-    stream.width = stream.height = 64
-    stream.pix_fmt = "yuv420p"
+    stream.cctx.width = stream.cctx.height = 64
+    stream.cctx.pix_fmt = "yuv420p"
     container.mux(stream.encode(av.VideoFrame(64, 64, "yuv420p")))
     container.mux(stream.encode(None))
     container.close()
@@ -83,3 +93,41 @@ def test_output_container_is_closed_after_close(tmp_path) -> None:
             call()
 
     container.close()  # idempotent
+
+
+def _write_png(path: str) -> None:
+    with av.open(path, "w", format="image2") as container:
+        stream = container.add_stream("png")
+        stream.cctx.width = stream.cctx.height = 8
+        stream.cctx.pix_fmt = "rgb24"
+        container.mux(stream.encode(av.VideoFrame(8, 8, "rgb24")))
+
+
+def test_path_with_colon(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    path = Path("pipe:x.png")
+
+    _write_png(f"file:{path}")
+    with av.open(path) as container:
+        assert container.name == "pipe:x.png"
+        assert len(list(container.decode(video=0))) == 1
+
+    with av.open(path, "w") as container:
+        assert container.name == "pipe:x.png"
+        stream = container.add_stream("png")
+        stream.cctx.width = stream.cctx.height = 8
+        stream.cctx.pix_fmt = "rgb24"
+        container.mux(stream.encode(av.VideoFrame(8, 8, "rgb24")))
+
+
+def test_path_is_not_pattern(tmp_path: Path) -> None:
+    for i in range(3):
+        _write_png(str(tmp_path / f"shot{i}.png"))
+
+    with av.open(str(tmp_path / "shot%d.png")) as container:
+        assert len(list(container.decode(video=0))) == 3
+
+    # A name with `%d` picks the image demuxer without opening the file.
+    with pytest.raises(FileNotFoundError):
+        with av.open(tmp_path / "shot%d.png") as container:
+            next(container.decode(video=0))

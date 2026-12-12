@@ -1,11 +1,18 @@
 import io
+import json
 import os
 import struct
+import warnings
+from collections.abc import Iterator
+from fractions import Fraction
+from pathlib import Path
 
+import numpy as np
 import pytest
 
 import av
 import av.datasets
+import av.filter.loudnorm
 
 from .common import fate_suite
 
@@ -69,7 +76,7 @@ def _make_unknown_stream_ts() -> bytes:
 
 class TestStreams:
     @pytest.fixture(autouse=True)
-    def cleanup(self):
+    def cleanup(self) -> Iterator[None]:
         yield
         for file in (
             "data.ts",
@@ -94,16 +101,41 @@ class TestStreams:
             audio_streams = tuple([s for s in container.streams if s.type == "audio"])
             assert audio_streams == container.streams.audio
 
-    def test_loudnorm(self) -> None:
-        container = av.open(
-            fate_suite("amv/MTV_high_res_320x240_sample_Penguin_Joke_MTV_from_WMV.amv")
-        )
-        audio = container.streams.audio[0]
-        stats = av.filter.loudnorm.stats("i=-24.0:lra=7.0:tp=-2.0", audio)
+    def test_loudnorm(self, tmp_path: Path) -> None:
+        # Audio behind a video stream, so the stats must skip the video packets.
+        # loudnorm measures over 3 second windows, so 4 seconds is enough.
+        path = tmp_path / "loudnorm.mkv"
+        rate = 22050
+        with av.open(path, "w") as output:
+            video = output.add_stream("mpeg4", rate=1)
+            video.cctx.width = video.cctx.height = 16
+            video.cctx.pix_fmt = "yuv420p"
+            audio = output.add_stream("pcm_s16le", rate=rate, layout="mono")
+            for i in range(4):
+                frame = av.VideoFrame(16, 16, "yuv420p")
+                frame.pts = i
+                output.mux(video.encode(frame))
 
-        assert isinstance(stats, bytes) and len(stats) > 30
+                t = np.arange(i * rate, (i + 1) * rate) / rate
+                tone = (np.sin(2 * np.pi * 440 * t) * 8000).astype(np.int16)
+                aframe = av.AudioFrame.from_ndarray(
+                    tone[None], format="s16", layout="mono"
+                )
+                aframe.rate = rate
+                aframe.pts = i * rate
+                output.mux(audio.encode(aframe))
+            output.mux(video.encode())
+            output.mux(audio.encode())
+
+        with av.open(path) as container:
+            stats = av.filter.loudnorm.stats(
+                "i=-24.0:lra=7.0:tp=-2.0", container.streams.audio[0]
+            )
+
+        assert isinstance(stats, bytes)
         assert b"inf" not in stats
-        assert b'"input_i"' in stats
+        # A 440 Hz sine peaking at -12.25 dBFS measures about -16 LUFS.
+        assert abs(float(json.loads(stats)["input_i"]) + 16) < 1
 
     def test_selection(self) -> None:
         container = av.open(
@@ -111,19 +143,21 @@ class TestStreams:
         )
         video = container.streams.video[0]
 
-        video.thread_type = av.codec.context.ThreadType.AUTO
-        assert video.thread_type == av.codec.context.ThreadType.AUTO
+        video.cctx.thread_type = av.codec.context.ThreadType.AUTO
+        assert video.cctx.thread_type == av.codec.context.ThreadType.AUTO
 
-        video.thread_type = 0x03
-        assert video.thread_type == av.codec.context.ThreadType.AUTO
+        video.cctx.thread_type = 0x03
+        assert video.cctx.thread_type == av.codec.context.ThreadType.AUTO
 
-        video.thread_type = "AUTO"
-        assert video.thread_type == av.codec.context.ThreadType.AUTO
+        video.cctx.thread_type = "AUTO"
+        assert video.cctx.thread_type == av.codec.context.ThreadType.AUTO
 
         audio = container.streams.audio[0]
 
         assert [video] == container.streams.get(video=0)
         assert [video] == container.streams.get(video=(0,))
+        assert [video, audio] == container.streams[:]
+        assert [audio] == container.streams[1:]
 
         assert video == container.streams.best("video")
         assert audio == container.streams.best("audio")
@@ -135,6 +169,13 @@ class TestStreams:
         container = av.open(fate_suite("mxf/track_01_v02.mxf"))
         data = container.streams.data[0]
         assert data == container.streams.best("data")
+
+    def test_best_after_close(self) -> None:
+        container = av.open(fate_suite("h264/interlaced_crop.mp4"))
+        streams = container.streams
+        container.close()
+        with pytest.raises(AssertionError):
+            streams.best("video")
 
     def test_discard(self) -> None:
         from av.stream import Discard
@@ -165,7 +206,11 @@ class TestStreams:
             if discard is not None:
                 c.streams.audio[0].discard = discard
             count = sum(
-                1 for p in c.demux() if p.dts is not None and p.stream.type == "audio"
+                1
+                for p in c.demux()
+                if p.dts is not None
+                and p.stream is not None
+                and p.stream.type == "audio"
             )
             c.close()
             return count
@@ -182,11 +227,11 @@ class TestStreams:
         container = av.open("out.mkv", "w")
 
         video_stream = container.add_stream("h264", rate=30)
-        encoder = video_stream.codec.name
+        encoder = video_stream.cctx.codec.name
 
-        video_stream.width = input_.streams.video[0].width
-        video_stream.height = input_.streams.video[0].height
-        video_stream.pix_fmt = "yuv420p"
+        video_stream.cctx.width = input_.streams.video[0].cctx.width
+        video_stream.cctx.height = input_.streams.video[0].cctx.height
+        video_stream.cctx.pix_fmt = "yuv420p"
 
         for frame in input_.decode(video=0):
             container.mux(video_stream.encode(frame))
@@ -205,7 +250,7 @@ class TestStreams:
         container = av.open("out.mkv", "w")
 
         video_stream = container.add_stream_from_template(input_stream)
-        encoder = video_stream.codec.name
+        encoder = video_stream.cctx.codec.name
 
         for frame in input_.decode(video=0):
             container.mux(video_stream.encode(frame))
@@ -217,6 +262,12 @@ class TestStreams:
 
         container.close()
         input_.close()
+
+    def test_name_uses_codec_context(self) -> None:
+        # The encoder name differs from the codec descriptor name ("ac3").
+        with av.open(io.BytesIO(), "w", format="ac3") as container:
+            stream = container.add_stream("ac3_fixed")
+            assert stream.name == "ac3_fixed"
 
     def test_data_stream(self) -> None:
         # First test writing and reading a simple data stream
@@ -291,7 +342,7 @@ class TestStreams:
 
         with av.open("data_copy.ts") as remuxed:
             output_stream = remuxed.streams.data[0]
-            assert output_stream.codec_context is None
+            assert output_stream.cctx is None
 
             remuxed_payloads: list[bytes] = []
             for data_packet in remuxed.demux(output_stream):
@@ -322,7 +373,7 @@ class TestStreams:
 
             assert data_stream.type == "data"
             assert klv_stream.type == "data"
-            # Note: codec_context may be None for descriptor-only data codecs
+            # Note: cctx may be None for descriptor-only data codecs
 
             test_data = [b"test1", b"test2", b"test3"]
             for i, data in enumerate(test_data):
@@ -385,7 +436,7 @@ class TestStreams:
             for packet in ic.demux(ic.streams.video):
                 if packet.size == 0:
                     continue
-                updated_stream = stream_map.get(packet.stream.index)
+                updated_stream = stream_map.get(packet.stream_index)
                 if isinstance(updated_stream, av.video.stream.VideoStream):
                     packet.stream = updated_stream
                 else:
@@ -438,3 +489,150 @@ class TestStreams:
 
         # Still describable, so a traceback or debugger does not blow up.
         assert "container closed" in repr(stream)
+
+    def test_closed_stream_as_argument(self) -> None:
+        container = av.open(fate_suite("h264/interlaced_crop.mp4"))
+        stream = container.streams.video[0]
+        container.close()
+
+        with pytest.raises(AssertionError):
+            av.Packet(10).stream = stream
+        with pytest.raises(AssertionError):
+            av.BitStreamFilterContext("h264_mp4toannexb", in_stream=stream)
+        with av.open(fate_suite("h264/interlaced_crop.mp4")) as other:
+            with pytest.raises(AssertionError):
+                other.streams.best("video", related=stream)
+
+    def test_encode_after_close(self) -> None:
+        output = av.open(io.BytesIO(), "w", format="mp4")
+        stream = output.add_stream("mpeg4", width=64, height=64)
+        output.close()
+
+        frame = av.VideoFrame(64, 64, "yuv420p")
+        with pytest.raises(AssertionError):
+            stream.encode(frame)
+        with pytest.raises(AssertionError):
+            next(stream.encode_lazy(frame))
+
+
+def test_audio_format_layout_passthrough_deprecated() -> None:
+    with av.open(io.BytesIO(), "w", format="mp4") as output:
+        stream = output.add_stream("aac", rate=48000)
+        assert isinstance(stream, av.AudioStream)
+
+        with pytest.warns(DeprecationWarning, match=r"cctx\.format"):
+            stream.format = "fltp"
+        with pytest.warns(DeprecationWarning, match=r"cctx\.layout"):
+            stream.layout = "mono"
+        fmt = stream.cctx.format
+        assert fmt is not None and fmt.name == "fltp"
+        assert stream.cctx.layout.name == "mono"
+
+        with pytest.warns(DeprecationWarning, match=r"cctx\.format"):
+            fmt = stream.format
+        assert fmt is not None and fmt.name == "fltp"
+        with pytest.warns(DeprecationWarning, match=r"cctx\.layout"):
+            assert stream.layout.name == "mono"
+
+
+def test_video_format_passthrough_deprecated() -> None:
+    with av.open(io.BytesIO(), "w", format="mp4") as output:
+        stream = output.add_stream("mpeg4", rate=24)
+        assert isinstance(stream, av.VideoStream)
+
+        with pytest.warns(DeprecationWarning, match=r"cctx\.format"):
+            stream.format = av.VideoFormat("yuv420p", 32, 32)
+        assert stream.cctx.width == 32
+
+        with pytest.warns(DeprecationWarning, match=r"cctx\.format"):
+            assert stream.format is not None
+
+
+def test_video_thread_type_passthrough_deprecated() -> None:
+    with av.open(io.BytesIO(), "w", format="mp4") as output:
+        stream = output.add_stream("mpeg4", rate=24)
+        assert isinstance(stream, av.VideoStream)
+
+        with pytest.warns(DeprecationWarning, match=r"cctx\.thread_type"):
+            stream.thread_type = "AUTO"
+        assert stream.cctx.thread_type == av.codec.context.ThreadType.AUTO
+
+        with pytest.warns(DeprecationWarning, match=r"cctx\.thread_type"):
+            assert stream.thread_type == av.codec.context.ThreadType.AUTO
+
+
+def test_video_thread_count_passthrough_deprecated() -> None:
+    with av.open(io.BytesIO(), "w", format="mp4") as output:
+        stream = output.add_stream("mpeg4", rate=24)
+        assert isinstance(stream, av.VideoStream)
+
+        with pytest.warns(DeprecationWarning, match=r"cctx\.thread_count"):
+            stream.thread_count = 2
+        assert stream.cctx.thread_count == 2
+
+        with pytest.warns(DeprecationWarning, match=r"cctx\.thread_count"):
+            assert stream.thread_count == 2
+
+
+def test_codec_context_passthrough_deprecated() -> None:
+    with av.open(io.BytesIO(), "w", format="mp4") as output:
+        stream = output.add_stream("mpeg4", rate=24)
+
+        with pytest.warns(DeprecationWarning, match=r"VideoStream\.cctx\.width"):
+            stream.width = 32
+        assert stream.cctx.width == 32
+        with pytest.warns(DeprecationWarning, match=r"VideoStream\.cctx\.width"):
+            assert stream.width == 32
+        with pytest.warns(DeprecationWarning, match=r"VideoStream\.cctx\.codec"):
+            assert stream.codec.name == "mpeg4"
+
+        # AVStream has this field, so it is not deprecated: it will change meaning.
+        with pytest.warns(FutureWarning, match=r"AVStream\.sample_aspect_ratio"):
+            stream.sample_aspect_ratio = Fraction(4, 3)
+        assert stream.cctx.sample_aspect_ratio == Fraction(4, 3)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            # The stream's own attributes, and names the context lacks too.
+            stream.time_base = Fraction(1, 24)
+            assert stream.name == "mpeg4"
+            assert not hasattr(stream, "no_such_attribute")
+
+    with av.open(fate_suite("sub/MovText_capability_tester.mp4")) as container:
+        sub = container.streams.subtitles[0]
+        with pytest.warns(DeprecationWarning, match=r"SubtitleStream\.cctx\.codec"):
+            assert sub.codec.name == "mov_text"
+
+
+@pytest.mark.filterwarnings("error::DeprecationWarning")
+def test_add_stream_format_layout_kwargs_not_deprecated() -> None:
+    with av.open(io.BytesIO(), "w", format="mp4") as output:
+        astream = output.add_stream("aac", rate=48000, format="fltp", layout="mono")
+        assert astream.cctx.layout.name == "mono"
+
+        vstream = output.add_stream(
+            "mpeg4",
+            rate=24,
+            format=av.VideoFormat("yuv420p", 32, 32),
+            thread_type="AUTO",
+            thread_count=2,
+        )
+        assert vstream.cctx.width == 32
+        assert vstream.cctx.thread_count == 2
+        assert vstream.cctx.thread_type == av.codec.context.ThreadType.AUTO
+
+        graph = av.filter.Graph()
+        graph.add_buffer(template=vstream, time_base=Fraction(1, 24))
+        graph.add_abuffer(template=astream, time_base=Fraction(1, 48000))
+
+
+def test_codec_context_is_cctx_alias() -> None:
+    with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
+        stream = container.streams.video[0]
+        assert stream.cctx is not None
+        assert stream.codec_context is stream.cctx
+
+    with av.open(io.BytesIO(), "w", format="mp4") as output:
+        mux = output.add_mux_stream("h264", width=16, height=16)
+        assert mux.cctx is None
+        assert mux.codec_context is None

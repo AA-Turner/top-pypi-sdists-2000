@@ -1,6 +1,6 @@
 import functools
+import gc
 import io
-import os
 import pathlib
 from fractions import Fraction
 from typing import cast
@@ -9,11 +9,13 @@ import numpy as np
 import pytest
 
 import av
-from av.sidedata.encparams import VideoEncParams
-from av.sidedata.sidedata import Type
+from av.codec.hwaccel import HWConfig
+from av.sidedata.encparams import VideoBlockParams, VideoEncParams
+from av.sidedata.motionvectors import MotionVector, MotionVectors
+from av.sidedata.sidedata import SideData, Type
 from av.subtitles.subtitle import SubtitleSet
 
-from .common import TestCase, fate_suite
+from .common import TestCase, fate_suite, hwaccel_device_type
 
 
 @functools.cache
@@ -33,9 +35,9 @@ def make_h264_test_video(path: str) -> None:
     for _ in range(2):
         stream = output_container.add_stream("libx264", rate=24)
         assert isinstance(stream, av.VideoStream)
-        stream.width = 1280
-        stream.height = 720
-        stream.pix_fmt = "yuv420p"
+        stream.cctx.width = 1280
+        stream.cctx.height = 720
+        stream.cctx.pix_fmt = "yuv420p"
         streams.append(stream)
 
     for _ in range(24):
@@ -53,6 +55,40 @@ def make_h264_test_video(path: str) -> None:
     output_container.close()
 
 
+def make_av1_test_video(path: str) -> None:
+    """Generates a black AV1 test video, or skips the test without an AV1 encoder."""
+    for encoder in ("libsvtav1", "libaom-av1", "librav1e"):
+        if encoder in av.codecs_available:
+            break
+    else:
+        pytest.skip("No AV1 encoder is available to generate the test video.")
+
+    pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
+    with av.open(path, "w") as output_container:
+        stream = output_container.add_stream(encoder, rate=24)
+        assert isinstance(stream, av.VideoStream)
+        stream.cctx.width = 1280
+        stream.cctx.height = 720
+        stream.cctx.pix_fmt = "yuv420p"
+
+        for _ in range(24):
+            frame = av.VideoFrame.from_ndarray(
+                np.zeros((720, 1280, 3), dtype=np.uint8), format="rgb24"
+            )
+            output_container.mux(stream.encode(frame))
+        output_container.mux(stream.encode())
+
+
+@pytest.mark.parametrize(
+    "cls",
+    [HWConfig, SideData, MotionVectors, MotionVector, VideoEncParams, VideoBlockParams],
+)
+def test_wrapper_cannot_be_created_empty(cls: type[object]) -> None:
+    # Skipping the constructor used to leave a NULL pointer that getters read.
+    with pytest.raises(TypeError):
+        cls.__new__(cls)
+
+
 class TestDecode(TestCase):
     def test_decode_stream_without_codec_context(self) -> None:
         buffer = io.BytesIO()
@@ -68,14 +104,15 @@ class TestDecode(TestCase):
         data = buffer.getvalue().replace(b"avc1", b"zzzz")
         with av.open(io.BytesIO(data)) as container:
             stream = container.streams.video[0]
-            assert stream.codec_context is None
+            assert stream.cctx is None
             with pytest.raises(av.DecoderNotFoundError):
                 list(container.decode(stream))
 
     def test_mux_stream_without_codec_context(self) -> None:
         with av.open(io.BytesIO(), "w", format="mp4") as output:
             stream = output.add_mux_stream("h264", width=16, height=16)
-            assert stream.codec_context is None
+            assert isinstance(stream, av.VideoStream)
+            assert stream.cctx is None
             with pytest.raises(av.EncoderNotFoundError):
                 stream.encode(None)
 
@@ -94,12 +131,21 @@ class TestDecode(TestCase):
 
         assert frame_count == video_stream.frames
 
+    def test_best_effort_timestamp(self) -> None:
+        assert av.VideoFrame(16, 16, "yuv420p").best_effort_timestamp is None
+
+        with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
+            for frame in container.decode(video=0):
+                # MP4 stores valid PTS, so the decoder's estimate is the PTS.
+                assert frame.pts is not None
+                assert frame.best_effort_timestamp == frame.pts
+
     def test_flushed_frames_keep_time_base(self) -> None:
         # `decode()` with no packet has no packet to take the time base from;
         # it must fall back to the one the container set on the context.
         container = av.open(fate_suite("h264/interlaced_crop.mp4"))
         stream = container.streams.video[0]
-        ctx = stream.codec_context
+        ctx = stream.cctx
         assert ctx is not None
 
         for packet in container.demux(stream):
@@ -148,7 +194,7 @@ class TestDecode(TestCase):
         assert audio_stream.time_base is not None
         total_samples = (
             audio_stream.duration
-            * audio_stream.sample_rate.numerator
+            * audio_stream.cctx.sample_rate.numerator
             / audio_stream.time_base.denominator
         )
         assert sample_count == total_samples
@@ -172,8 +218,8 @@ class TestDecode(TestCase):
     def test_decoded_motion_vectors(self) -> None:
         container = av.open(fate_suite("h264/interlaced_crop.mp4"))
         stream = container.streams.video[0]
-        codec_context = stream.codec_context
-        codec_context.options = {"flags2": "+export_mvs"}
+        cctx = stream.cctx
+        cctx.options = {"flags2": "+export_mvs"}
 
         for frame in container.decode(stream):
             vectors = frame.side_data.get("MOTION_VECTORS")
@@ -187,7 +233,7 @@ class TestDecode(TestCase):
     def test_motion_vector_index_bounds(self) -> None:
         container = av.open(fate_suite("h264/interlaced_crop.mp4"))
         stream = container.streams.video[0]
-        stream.codec_context.options = {"flags2": "+export_mvs"}
+        stream.cctx.options = {"flags2": "+export_mvs"}
 
         for frame in container.decode(stream):
             vectors = frame.side_data.get("MOTION_VECTORS")
@@ -215,7 +261,7 @@ class TestDecode(TestCase):
     def test_decoded_video_enc_params(self) -> None:
         container = av.open(fate_suite("h264/interlaced_crop.mp4"))
         stream = container.streams.video[0]
-        stream.codec_context.options = {"export_side_data": "venc_params"}
+        stream.cctx.options = {"export_side_data": "venc_params"}
 
         for frame in container.decode(stream):
             video_enc_params = cast(
@@ -227,6 +273,9 @@ class TestDecode(TestCase):
 
             first_block = video_enc_params.block_params(0)
             assert video_enc_params.qp + first_block.delta_qp == 29
+
+            # The block points into the side data, so it must keep it alive.
+            assert video_enc_params in gc.get_referents(first_block)
             return
 
     def test_decoded_video_enc_params_no_flag(self) -> None:
@@ -303,7 +352,7 @@ class TestDecode(TestCase):
     def test_side_data_mapping_protocol(self) -> None:
         container = av.open(fate_suite("h264/interlaced_crop.mp4"))
         stream = container.streams.video[0]
-        stream.codec_context.options = {"flags2": "+export_mvs"}
+        stream.cctx.options = {"flags2": "+export_mvs"}
 
         for frame in container.decode(stream):
             side_data = frame.side_data
@@ -323,7 +372,48 @@ class TestDecode(TestCase):
             # Values stay reachable positionally.
             assert side_data[0] is side_data[keys[0]]
             assert list(side_data[:]) == list(side_data.values())
+
+            # An out-of-range position is a missing key to get() and `in`.
+            assert side_data.get(99) is None
+            assert 99 not in side_data  # type: ignore[comparison-overlap]
+            with pytest.raises(IndexError):
+                side_data[99]
             return
+
+    def test_side_data_outlives_make_writable(self) -> None:
+        # Making a frame writable replaces its side data entries, which the
+        # SideData objects taken from it must not point into.
+        enc = av.CodecContext.create("mpeg4", "w")
+        enc.width, enc.height, enc.pix_fmt = 64, 64, "yuv420p"
+        enc.time_base = Fraction(1, 25)
+        packets: list[av.Packet[av.stream.Stream]] = []
+        for i in range(4):
+            frame = av.VideoFrame.from_ndarray(
+                np.roll(np.arange(64 * 64, dtype=np.uint8).reshape(64, 64), 4 * i, 1),
+                format="gray",
+            ).reformat(format="yuv420p")
+            frame.pts = i
+            packets += enc.encode(frame)
+        packets += enc.encode(None)
+
+        dec = av.CodecContext.create("mpeg4", "r")
+        dec.options = {"flags2": "+export_mvs"}
+        # The decoder keeps a reference to its last frame, so making that one
+        # writable copies it.
+        for packet in packets:
+            frames = dec.decode(packet)
+            if frames and frames[0].side_data.get("MOTION_VECTORS"):
+                break
+        frame = frames[0]
+        vectors = cast(MotionVectors, frame.side_data.get("MOTION_VECTORS"))
+        before = (vectors.type, bytes(vectors), vectors.to_ndarray().tolist())
+
+        frame.make_writable()
+        del frames, packets
+        gc.collect()
+        # Reallocate the freed memory, so a dangling pointer would read new data.
+        _reuse = [bytearray(len(before[1])) for _ in range(1000)]
+        assert (vectors.type, bytes(vectors), vectors.to_ndarray().tolist()) == before
 
     def test_side_data_type_unknown(self) -> None:
         """A type only a newer FFmpeg names must not take Type() down."""
@@ -334,7 +424,7 @@ class TestDecode(TestCase):
         assert "UNKNOWN_1048576" not in Type.__members__
 
         with pytest.raises(ValueError):
-            Type("not a side data type")  # type: ignore[arg-type]
+            Type("not a side data type")
 
     def test_no_side_data(self) -> None:
         container = av.open(fate_suite("h264/interlaced_crop.mp4"))
@@ -347,28 +437,18 @@ class TestDecode(TestCase):
         assert frame.rotation == -90
 
     def test_hardware_decode(self) -> None:
-        hwdevices_available = av.codec.hwaccel.hwdevices_available()
-        if "HWACCEL_DEVICE_TYPE" not in os.environ:
-            pytest.skip(
-                "Set the HWACCEL_DEVICE_TYPE to run this test. "
-                f"Options are {' '.join(hwdevices_available)}"
-            )
-
-        HWACCEL_DEVICE_TYPE = os.environ["HWACCEL_DEVICE_TYPE"]
-        assert HWACCEL_DEVICE_TYPE in hwdevices_available, (
-            f"{HWACCEL_DEVICE_TYPE} not available"
-        )
+        device_type = hwaccel_device_type()
 
         test_video_path = "tests/assets/black.mp4"
         make_h264_test_video(test_video_path)
 
         hwaccel = av.codec.hwaccel.HWAccel(
-            device_type=HWACCEL_DEVICE_TYPE, allow_software_fallback=False
+            device_type=device_type, allow_software_fallback=False
         )
 
         container = av.open(test_video_path, hwaccel=hwaccel)
         video_stream = container.streams.video[0]
-        assert video_stream.codec_context.is_hwaccel
+        assert video_stream.cctx.is_hwaccel
 
         frame_count = 0
         for frame in container.decode(video_stream):
@@ -376,46 +456,65 @@ class TestDecode(TestCase):
 
         assert frame_count == video_stream.frames
 
-    def test_hardware_create_keeps_flags(self) -> None:
-        hwdevices_available = av.codec.hwaccel.hwdevices_available()
-        if "HWACCEL_DEVICE_TYPE" not in os.environ:
-            pytest.skip(
-                "Set the HWACCEL_DEVICE_TYPE to run this test. "
-                f"Options are {' '.join(hwdevices_available)}"
-            )
+    def test_hardware_decode_picks_a_decoder_for_the_device(self) -> None:
+        device_type = hwaccel_device_type()
 
-        HWACCEL_DEVICE_TYPE = os.environ["HWACCEL_DEVICE_TYPE"]
-        assert HWACCEL_DEVICE_TYPE in hwdevices_available, (
-            f"{HWACCEL_DEVICE_TYPE} not available"
+        # The default AV1 decoder is libdav1d when FFmpeg is built with it, and
+        # it has no hardware configs. The native decoder owns the hwaccels.
+        native = av.Codec("av1", "r")
+        if not any(
+            config.device_type.name == device_type for config in native.hardware_configs
+        ):
+            pytest.skip(f"FFmpeg has no AV1 hwaccel for {device_type}.")
+
+        test_video_path = "tests/assets/black_av1.mp4"
+        make_av1_test_video(test_video_path)
+
+        hwaccel = av.codec.hwaccel.HWAccel(
+            device_type=device_type, allow_software_fallback=False, is_hw_owned=True
         )
+
+        with av.open(test_video_path, hwaccel=hwaccel) as container:
+            video_stream = container.streams.video[0]
+            assert video_stream.codec_context.is_hwaccel
+            hardware_format = next(
+                config.format
+                for config in video_stream.codec_context.codec.hardware_configs
+                if config.device_type.name == device_type
+            )
+            assert hardware_format is not None
+
+            frames = container.decode(video_stream)
+            try:
+                first_frame = next(frames)
+            except NotImplementedError:
+                pytest.skip(f"The {device_type} device cannot decode AV1.")
+
+            formats = [first_frame.format.name]
+            formats.extend(frame.format.name for frame in frames)
+
+        assert formats == [hardware_format.name] * 24
+
+    def test_hardware_create_keeps_flags(self) -> None:
+        device_type = hwaccel_device_type()
 
         # AV_CUDA_USE_PRIMARY_CONTEXT. It is the only flag FFmpeg defines for
         # device creation, and every other device type ignores it.
-        hwaccel = av.codec.hwaccel.HWAccel(device_type=HWACCEL_DEVICE_TYPE, flags=1)
+        hwaccel = av.codec.hwaccel.HWAccel(device_type=device_type, flags=1)
         created = hwaccel.create(av.Codec("h264", "r"))
         assert created.flags == 1
 
 
 @pytest.mark.parametrize("is_hw_owned", [False, True])
 def test_hardware_decode_download_preserves_frame_props(is_hw_owned: bool) -> None:
-    hwdevices_available = av.codec.hwaccel.hwdevices_available()
-    if "HWACCEL_DEVICE_TYPE" not in os.environ:
-        pytest.skip(
-            "Set the HWACCEL_DEVICE_TYPE to run this test. "
-            f"Options are {' '.join(hwdevices_available)}"
-        )
-
-    hwaccel_device_type = os.environ["HWACCEL_DEVICE_TYPE"]
-    assert hwaccel_device_type in hwdevices_available, (
-        f"{hwaccel_device_type} not available"
-    )
+    device_type = hwaccel_device_type()
 
     test_video_path = fate_suite("hevc/hdr10_plus_h265_sample.hevc")
     cpu_frame = decode_first_video_frame(test_video_path)
     hw_frame = decode_first_video_frame(
         test_video_path,
         av.codec.hwaccel.HWAccel(
-            device_type=hwaccel_device_type,
+            device_type=device_type,
             is_hw_owned=is_hw_owned,
             allow_software_fallback=False,
         ),
@@ -431,23 +530,13 @@ def test_hardware_decode_download_preserves_frame_props(is_hw_owned: bool) -> No
 
 
 def test_hardware_frame_reformat_matches_downloaded_frame() -> None:
-    hwdevices_available = av.codec.hwaccel.hwdevices_available()
-    if "HWACCEL_DEVICE_TYPE" not in os.environ:
-        pytest.skip(
-            "Set the HWACCEL_DEVICE_TYPE to run this test. "
-            f"Options are {' '.join(hwdevices_available)}"
-        )
+    device_type = hwaccel_device_type()
 
-    hwaccel_device_type = os.environ["HWACCEL_DEVICE_TYPE"]
-    assert hwaccel_device_type in hwdevices_available, (
-        f"{hwaccel_device_type} not available"
-    )
-
-    test_video_path = fate_suite("h264/interlaced_crop.mp4")
+    test_video_path = fate_suite("h264/extradata-reload-multi-stsd.mov")
     downloaded_frame = decode_first_video_frame(
         test_video_path,
         av.codec.hwaccel.HWAccel(
-            device_type=hwaccel_device_type,
+            device_type=device_type,
             is_hw_owned=False,
             allow_software_fallback=False,
         ),
@@ -455,7 +544,7 @@ def test_hardware_frame_reformat_matches_downloaded_frame() -> None:
     hw_frame = decode_first_video_frame(
         test_video_path,
         av.codec.hwaccel.HWAccel(
-            device_type=hwaccel_device_type,
+            device_type=device_type,
             is_hw_owned=True,
             allow_software_fallback=False,
         ),

@@ -1,33 +1,34 @@
-from enum import IntEnum
-from typing import cast
+from enum import IntEnum, IntFlag
+from typing import final
 
 from av.codec.codec import Codec
 from av.video.format import VideoFormat
 
 class HWDeviceType(IntEnum):
-    none = cast(int, ...)
-    vdpau = cast(int, ...)
-    cuda = cast(int, ...)
-    vaapi = cast(int, ...)
-    dxva2 = cast(int, ...)
-    qsv = cast(int, ...)
-    videotoolbox = cast(int, ...)
-    d3d11va = cast(int, ...)
-    drm = cast(int, ...)
-    opencl = cast(int, ...)
-    mediacodec = cast(int, ...)
-    vulkan = cast(int, ...)
-    d3d12va = cast(int, ...)
-    amf = cast(int, ...)
-    ohcodec = cast(int, ...)
+    none = ...
+    vdpau = ...
+    cuda = ...
+    vaapi = ...
+    dxva2 = ...
+    qsv = ...
+    videotoolbox = ...
+    d3d11va = ...
+    drm = ...
+    opencl = ...
+    mediacodec = ...
+    vulkan = ...
+    d3d12va = ...
+    amf = ...
+    ohcodec = ...
 
-class HWConfigMethod(IntEnum):
-    none = cast(int, ...)
-    hw_device_ctx = cast(int, ...)
-    hw_frame_ctx = cast(int, ...)
-    internal = cast(int, ...)
-    ad_hoc = cast(int, ...)
+class HWConfigMethod(IntFlag):
+    none = ...
+    hw_device_ctx = ...
+    hw_frame_ctx = ...
+    internal = ...
+    ad_hoc = ...
 
+@final
 class HWConfig:
     @property
     def device_type(self) -> HWDeviceType: ...
@@ -38,10 +39,12 @@ class HWConfig:
     @property
     def is_supported(self) -> bool: ...
 
+@final
 class HWDevice:
-    options: dict[str, object]
-    flags: int
-
+    @property
+    def options(self) -> dict[str, object]: ...
+    @property
+    def flags(self) -> int: ...
     def __init__(
         self,
         device_type: str | int | HWDeviceType,
@@ -52,12 +55,13 @@ class HWDevice:
     @property
     def device_type(self) -> HWDeviceType: ...
 
+@final
 class HWAccel:
     options: dict[str, object]
     flags: int
     allow_software_fallback: bool
-    config: HWConfig | None
-
+    @property
+    def config(self) -> HWConfig | None: ...
     @property
     def is_hw_owned(self) -> bool: ...
     @property

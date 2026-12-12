@@ -33,7 +33,7 @@ def test_video_remux() -> None:
         # Assert output is a valid media file
         assert len(container.streams.video) == 1
         assert len(container.streams.audio) == 0
-        assert container.streams.video[0].codec.name == "h264"
+        assert container.streams.video[0].cctx.codec.name == "h264"
 
         packet_count = 0
         for packet in container.demux(video=0):
@@ -49,14 +49,15 @@ def test_add_mux_stream_video() -> None:
     buf = io.BytesIO()
     with av.open(input_path) as input_:
         in_stream = input_.streams.video[0]
-        width = in_stream.codec_context.width
-        height = in_stream.codec_context.height
+        width = in_stream.cctx.width
+        height = in_stream.cctx.height
 
         with av.open(buf, "w", format="mp4") as output:
             out_stream = output.add_mux_stream(
-                in_stream.codec_context.name, width=width, height=height
+                in_stream.cctx.name, width=width, height=height
             )
-            assert out_stream.codec_context is None
+            assert isinstance(out_stream, av.VideoStream)
+            assert out_stream.cctx is None
             assert out_stream.type == "video"
 
             out_stream.time_base = in_stream.time_base
@@ -70,8 +71,8 @@ def test_add_mux_stream_video() -> None:
     buf.seek(0)
     with av.open(buf) as result:
         assert len(result.streams.video) == 1
-        assert result.streams.video[0].codec_context.width == width
-        assert result.streams.video[0].codec_context.height == height
+        assert result.streams.video[0].cctx.width == width
+        assert result.streams.video[0].cctx.height == height
 
 
 def test_add_mux_stream_no_codec_context() -> None:
@@ -81,8 +82,8 @@ def test_add_mux_stream_no_codec_context() -> None:
         video_stream = output.add_mux_stream("h264", width=1920, height=1080)
         audio_stream = output.add_mux_stream("aac", rate=44100)
 
-        assert video_stream.codec_context is None
-        assert audio_stream.codec_context is None
+        assert video_stream.cctx is None
+        assert audio_stream.cctx is None
         # repr should not crash
         assert "video/<nocodec>" in repr(video_stream)
         assert "audio/<nocodec>" in repr(audio_stream)
@@ -167,8 +168,8 @@ def _make_b_frame_mkv(n: int = 48) -> io.BytesIO:
     buf = io.BytesIO()
     with av.open(buf, "w", format="matroska") as out:
         stream = out.add_stream("h264", rate=30)
-        stream.width, stream.height, stream.pix_fmt = 160, 120, "yuv420p"
-        stream.options = {"bf": "3", "g": "30"}
+        stream.cctx.width, stream.cctx.height, stream.cctx.pix_fmt = 160, 120, "yuv420p"
+        stream.cctx.options = {"bf": "3", "g": "30"}
         for i in range(n):
             img = np.full((120, 160, 3), (i * 5) % 256, dtype="uint8")
             frame = av.VideoFrame.from_ndarray(img, format="rgb24")
@@ -230,3 +231,55 @@ def test_remux_keeps_keyframe_with_none_dts() -> None:
     with av.open(output, "r") as container:
         first_out = next(p for p in container.demux(video=0) if p.size)
         assert first_out.is_keyframe
+
+
+def test_remux_clear_initial_padding() -> None:
+    """A segment cut from the middle of an AAC stream has no priming samples.
+
+    Matroska stores the template's initial_padding as CodecDelay, so unless it
+    is cleared the decoder drops the segment's first 1024 real samples. The
+    source is Matroska too: the MP4 demuxer only reports AAC priming as
+    initial_padding from libavformat 63 (FFmpeg 9) on.
+    """
+    source = io.BytesIO()
+    with av.open(source, "w", format="matroska") as out:
+        stream = out.add_stream("aac", rate=48000, layout="mono")
+        for i in range(20):
+            frame = av.AudioFrame.from_ndarray(
+                np.zeros((1, 1024), dtype="f4"), format="fltp", layout="mono"
+            )
+            frame.sample_rate = 48000
+            frame.pts = i * 1024
+            for packet in stream.encode(frame):
+                out.mux(packet)
+        for packet in stream.encode():
+            out.mux(packet)
+
+    source.seek(0)
+    segment = io.BytesIO()
+    with (
+        av.open(source, "r") as input_,
+        av.open(segment, "w", format="matroska") as out,
+    ):
+        in_audio = input_.streams.audio[0]
+        assert in_audio.cctx.initial_padding == 1024
+
+        out_audio = out.add_stream_from_template(in_audio)
+        assert out_audio.cctx.initial_padding == 1024
+        out_audio.cctx.initial_padding = 0
+
+        packets = [p for p in input_.demux(in_audio) if p.dts is not None][10:]
+        start = packets[0].pts
+        assert start is not None
+        for packet in packets:
+            assert packet.pts is not None and packet.dts is not None
+            packet.pts -= start
+            packet.dts -= start
+            packet.stream = out_audio
+            out.mux(packet)
+
+    segment.seek(0)
+    with av.open(segment, "r") as container:
+        audio = container.streams.audio[0]
+        assert audio.cctx.initial_padding == 0
+        assert sum(f.samples for f in container.decode(audio)) == len(packets) * 1024

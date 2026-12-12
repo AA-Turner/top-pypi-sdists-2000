@@ -56,11 +56,45 @@ impl CompiledMatcher {
     }
 }
 
+/// Which numbers `integer` accepts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum IntegerRule {
+    /// Every number without a fractional part, `1.0` included.
+    WholeNumbers,
+    /// Only a number written without a fraction, which is what Draft 4 says. `1.0` is a number
+    /// that is not an integer.
+    WrittenWithoutFraction,
+}
+
+impl IntegerRule {
+    pub(crate) fn of(draft: Draft) -> Self {
+        if matches!(draft, Draft::Draft4) {
+            Self::WrittenWithoutFraction
+        } else {
+            Self::WholeNumbers
+        }
+    }
+}
+
+/// The draft a resource is written in and whether its `format` is an assertion.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Dialect {
+    pub(crate) draft: Draft,
+    pub(crate) asserts_formats: bool,
+}
+
 pub(crate) struct CanonicalizationContext {
     draft: Draft,
+    integers: IntegerRule,
     pattern_options: PatternEngineOptions,
     /// When false `format` is an annotation, constrains nothing, and is dropped.
     validate_formats: bool,
+    /// Whether the caller said to assert `format` or not, which then holds in every resource.
+    /// `None` leaves it to each resource's draft.
+    format_assertion: Option<bool>,
+    /// The draft of the resource the schema this run reads belongs to, where the run reads a
+    /// schema selected out of a document rather than the document.
+    selected_from: Option<Draft>,
     /// `None` caches a rejected pattern so callers don't recompile it.
     regex_cache: RefCell<AHashMap<Arc<str>, Option<Arc<CompiledMatcher>>>>,
     /// The compiled patterns of the document this run reads, which outlive it: every run over that
@@ -71,6 +105,9 @@ pub(crate) struct CanonicalizationContext {
     /// An `allOf` over unions takes the product of their branches, which reaches the same pair
     /// of nodes many times.
     intersections: RefCell<AHashMap<(Schema, Schema), Remembered>>,
+    /// The union each `oneOf` read so far accepts the same values as, or `None` where it has none.
+    /// Kept like `intersections`: what an assumption decided is gone with it.
+    one_of_unions: RefCell<AHashMap<Schema, Option<Schema>>>,
     /// Every containment query reads the facets of the node it asks about, and the object walks ask
     /// about the same handful of nodes once per piece they cut out.
     uncheckable_facets: RefCell<AHashMap<Schema, Arc<BTreeSet<Arc<str>>>>>,
@@ -94,6 +131,10 @@ pub(crate) struct CanonicalizationContext {
     settled: RefCell<Vec<(TargetPair, bool)>>,
     /// The pairs a nested proof was started for under the assumptions now in force.
     attempted: RefCell<Vec<TargetPair>>,
+    /// The targets whose bodies are being read in place of their pointers, outermost first.
+    opened: RefCell<Vec<Arc<str>>>,
+    /// Whether a containment proof took every intersection it was allowed.
+    proof_outgrew: Cell<bool>,
     /// Intersections this run may still take before giving up. An `allOf` over unions multiplies them.
     intersections_left: Cell<u64>,
     /// Variants the conditional splits of this run may still produce. Nesting multiplies them.
@@ -106,6 +147,8 @@ pub(crate) struct CanonicalizationContext {
     /// Address of the first subschema whose parse declined, for the pointer naming it. Compared
     /// against the document's nodes, never read through.
     declined_at: Cell<Option<usize>>,
+    /// Whether a search for candidate instances is running.
+    searching_candidates: Cell<bool>,
 }
 
 /// Intersections one run may take before giving up and leaving the document `Raw`; a row of
@@ -123,12 +166,16 @@ impl CanonicalizationContext {
     ) -> Self {
         Self {
             draft,
+            integers: IntegerRule::of(draft),
             pattern_options,
             validate_formats,
+            format_assertion: None,
+            selected_from: None,
             regex_cache: RefCell::new(AHashMap::new()),
             shared_regexes: None,
             pattern_lengths: RefCell::new(AHashMap::new()),
             intersections: RefCell::new(AHashMap::new()),
+            one_of_unions: RefCell::new(AHashMap::new()),
             uncheckable_facets: RefCell::new(AHashMap::new()),
             inexact_intersection: Cell::new(false),
             intersections_left: Cell::new(INTERSECTION_BUDGET),
@@ -137,12 +184,15 @@ impl CanonicalizationContext {
             intersections_taken: Cell::new(0),
             outgrew_cases: Cell::new(false),
             declined_at: Cell::new(None),
+            searching_candidates: Cell::new(false),
             definitions: None,
             cyclic: BTreeSet::new(),
             guarded: OnceCell::new(),
             assumed: RefCell::new(Vec::new()),
             settled: RefCell::new(Vec::new()),
             attempted: RefCell::new(Vec::new()),
+            opened: RefCell::new(Vec::new()),
+            proof_outgrew: Cell::new(false),
         }
     }
 
@@ -280,6 +330,7 @@ impl CanonicalizationContext {
             ctx: self,
             depth,
             outside: self.intersections.take(),
+            outside_unions: self.one_of_unions.take(),
             attempted: self.attempted.take(),
         };
         Some(proof())
@@ -337,6 +388,47 @@ impl CanonicalizationContext {
                 })
     }
 
+    /// Runs `read` on the body `uri` names, a guarded target on a cycle included. `None` where it
+    /// has no such body, or where that body is being read already: it reaches itself further down.
+    pub(crate) fn reading_target<T>(
+        &self,
+        uri: &Arc<str>,
+        read: impl FnOnce(&Schema) -> T,
+    ) -> Option<T> {
+        let body = self.definition(uri).or_else(|| self.guarded_target(uri))?;
+        if self.opened.borrow().contains(uri) {
+            return None;
+        }
+        self.opened.borrow_mut().push(Arc::clone(uri));
+        let result = read(body);
+        self.opened.borrow_mut().pop();
+        Some(result)
+    }
+
+    /// The union `one_of` accepts the same values as, computed once per assumption in force.
+    pub(crate) fn one_of_union(
+        &self,
+        one_of: &Schema,
+        compute: impl FnOnce() -> Option<Schema>,
+    ) -> Option<Schema> {
+        if let Some(known) = self.one_of_unions.borrow().get(one_of) {
+            return known.clone();
+        }
+        let union = compute();
+        self.one_of_unions
+            .borrow_mut()
+            .insert(one_of.clone(), union.clone());
+        union
+    }
+
+    pub(crate) fn record_proof_outgrew(&self) {
+        self.proof_outgrew.set(true);
+    }
+
+    pub(crate) fn proof_outgrew(&self) -> bool {
+        self.proof_outgrew.get()
+    }
+
     /// Whether a containment proof in progress assumes `inner` inside `outer`.
     pub(crate) fn assumes_contained(&self, inner: &str, outer: &str) -> bool {
         self.assumed
@@ -363,8 +455,63 @@ impl CanonicalizationContext {
             .contains(uri)
     }
 
-    pub(crate) fn draft(&self) -> Draft {
-        self.draft
+    /// The dialect of the document this run reads, before any resource of its own says otherwise.
+    pub(crate) fn root_dialect(&self) -> Dialect {
+        Dialect {
+            draft: self.draft,
+            asserts_formats: self.validate_formats,
+        }
+    }
+
+    /// Whether `1.0` is an integer.
+    pub(crate) fn integer_valued_numbers_are_integers(&self) -> bool {
+        self.integers == IntegerRule::WholeNumbers
+    }
+
+    /// The same context reading `integer` by `integers`, whatever the draft of the document says.
+    #[must_use]
+    pub(crate) fn reading_integers(mut self, integers: IntegerRule) -> Self {
+        self.integers = integers;
+        self
+    }
+
+    /// The same context reading a schema selected out of a resource written in `draft`.
+    #[must_use]
+    pub(crate) fn selecting_from(mut self, draft: Draft) -> Self {
+        self.selected_from = Some(draft);
+        self
+    }
+
+    pub(crate) fn selected_from(&self) -> Option<Draft> {
+        self.selected_from
+    }
+
+    /// Run `search` unless a search for candidate instances is already running. A search builds
+    /// schemas of its own, and one started for those would start more without end.
+    pub(crate) fn outermost_candidate_search<T>(&self, search: impl FnOnce() -> T) -> Option<T> {
+        if self.searching_candidates.replace(true) {
+            return None;
+        }
+        let found = search();
+        self.searching_candidates.set(false);
+        Some(found)
+    }
+
+    /// A run with the same settings and nothing remembered.
+    pub(crate) fn fresh(&self) -> Self {
+        Self::new(self.draft, self.pattern_options, self.validate_formats)
+            .reading_integers(self.integers)
+            .asserting_formats_as_told(self.format_assertion)
+    }
+
+    #[must_use]
+    pub(crate) fn asserting_formats_as_told(mut self, format_assertion: Option<bool>) -> Self {
+        self.format_assertion = format_assertion;
+        self
+    }
+
+    pub(crate) fn format_assertion(&self) -> Option<bool> {
+        self.format_assertion
     }
 
     pub(crate) fn record_inexact_intersection(&self) {
@@ -489,17 +636,16 @@ impl CanonicalizationContext {
         self.declined_at.get()
     }
 
-    /// Parse a schema this run wrote itself, keeping what it declines on off the record: those
-    /// nodes are not the document's, and the node standing in for them is the one being rewritten.
-    pub(crate) fn over_rewritten<T>(&self, parse: impl FnOnce() -> T) -> T {
-        let before = self.declined_at.replace(None);
-        let parsed = parse();
-        self.declined_at.set(before);
-        parsed
+    /// Start parsing a schema this run wrote itself, keeping what it declines on off the record:
+    /// those nodes are not the document's, and the node standing in for them is the one being
+    /// rewritten. Hands back the decline noted so far, for [`Self::leave_rewritten`].
+    pub(crate) fn enter_rewritten(&self) -> Option<usize> {
+        self.declined_at.replace(None)
     }
 
-    pub(crate) fn validate_formats(&self) -> bool {
-        self.validate_formats
+    /// The written schema is parsed: the decline noted before it stands again.
+    pub(crate) fn leave_rewritten(&self, declined: Option<usize>) {
+        self.declined_at.set(declined);
     }
 
     /// The pattern compiled under the configured engine, or `None` if the engine rejects it. Compiled
@@ -534,6 +680,13 @@ impl CanonicalizationContext {
 
     /// How long a string matching `pattern` is, or `None` where no lengths are derived. Derived
     /// once per run and cached.
+    /// Whether every string holds a match of `pattern`.
+    pub(crate) fn pattern_matches_every_string(&self, pattern: &str) -> bool {
+        pattern.is_empty()
+            || in_regex_syntax(self.pattern_options, pattern)
+                .is_some_and(|translated| jsonschema_regex::matches_every_string(&translated))
+    }
+
     pub(crate) fn pattern_lengths(&self, pattern: &Arc<str>) -> Option<SearchLengths> {
         if let Some(cached) = self.pattern_lengths.borrow().get(pattern) {
             return *cached;
@@ -610,6 +763,8 @@ struct Held<'a> {
     depth: usize,
     /// What the run remembered before this assumption, which holds without it.
     outside: AHashMap<(Schema, Schema), Remembered>,
+    /// The `oneOf` unions the run remembered before this assumption.
+    outside_unions: AHashMap<Schema, Option<Schema>>,
     /// The nested proofs started before this assumption.
     attempted: Vec<TargetPair>,
 }
@@ -624,6 +779,7 @@ impl Drop for Held<'_> {
         );
         assumed.truncate(self.depth);
         *self.ctx.intersections.borrow_mut() = mem::take(&mut self.outside);
+        *self.ctx.one_of_unions.borrow_mut() = mem::take(&mut self.outside_unions);
         *self.ctx.attempted.borrow_mut() = mem::take(&mut self.attempted);
     }
 }
@@ -693,14 +849,18 @@ fn compile(options: PatternEngineOptions, pattern: &str) -> Option<CompiledMatch
     }
 }
 
+/// The pattern in the `regex` syntax, or `None` where it has no such form.
+fn in_regex_syntax(options: PatternEngineOptions, pattern: &str) -> Option<Cow<'_, str>> {
+    match (options.syntax(), options) {
+        (PatternSyntax::Ecma262, _) => jsonschema_regex::to_rust_regex(pattern).ok(),
+        (PatternSyntax::Engine, PatternEngineOptions::Regex { .. }) => Some(Cow::Borrowed(pattern)),
+        // fancy-regex parses a syntax of its own.
+        (PatternSyntax::Engine, PatternEngineOptions::FancyRegex { .. }) => None,
+    }
+}
+
 fn search_lengths(options: PatternEngineOptions, pattern: &str) -> Option<SearchLengths> {
-    let translated = match (options.syntax(), options) {
-        (PatternSyntax::Ecma262, _) => jsonschema_regex::to_rust_regex(pattern).ok()?,
-        (PatternSyntax::Engine, PatternEngineOptions::Regex { .. }) => Cow::Borrowed(pattern),
-        // The lengths are read off the `regex` syntax, and fancy-regex parses its own.
-        (PatternSyntax::Engine, PatternEngineOptions::FancyRegex { .. }) => return None,
-    };
-    SearchLengths::from_translated(&translated)
+    SearchLengths::from_translated(&in_regex_syntax(options, pattern)?)
 }
 
 #[cfg(test)]

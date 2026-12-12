@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: hypothesis
-Version: 6.173.1
+Version: 6.173.2
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Framework :: Hypothesis
 Classifier: Framework :: Pytest
@@ -35,13 +35,13 @@ Requires-Dist: hypothesis[zoneinfo] ; extra == 'django'
 Requires-Dist: dpcontracts>=0.4 ; extra == 'dpcontracts'
 Requires-Dist: black>=23.3.0 ; extra == 'fuzz'
 Requires-Dist: click>=7.0 ; extra == 'fuzz'
-Requires-Dist: hypercorn ; extra == 'fuzz'
+Requires-Dist: hypercorn>=0.14.0 ; extra == 'fuzz'
 Requires-Dist: libcst>=1.0.0 ; extra == 'fuzz'
 Requires-Dist: psutil>=3.0.0 ; extra == 'fuzz'
 Requires-Dist: pytest>=7.0.0 ; extra == 'fuzz'
 Requires-Dist: rich>=9.0.0 ; extra == 'fuzz'
-Requires-Dist: starlette ; extra == 'fuzz'
-Requires-Dist: trio ; extra == 'fuzz'
+Requires-Dist: starlette>=0.16.0 ; extra == 'fuzz'
+Requires-Dist: trio>=0.22.1 ; extra == 'fuzz'
 Requires-Dist: watchdog>=4.0.0 ; extra == 'fuzz'
 Requires-Dist: black>=20.8b0 ; extra == 'ghostwriter'
 Requires-Dist: lark>=0.10.1 ; extra == 'lark'
