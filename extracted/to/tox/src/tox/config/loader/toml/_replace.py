@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "ast",
+    "copy",
     "glob",
     "pathlib",
     "tox.config.loader.api",
@@ -20,6 +21,7 @@ import ast
 import glob
 import os
 import re
+from copy import copy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Protocol, cast
 
@@ -217,9 +219,13 @@ class Unroll:
 
     def _replace_glob(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool) -> TomlTypes:
         # substitute the pattern and the fallback like the INI ``{glob:PATTERN:DEFAULT}`` form does
-        resolved: dict[str, TomlTypes] = {
-            key: self(value[key], depth, skip_str=skip_str) for key in ("pattern", "default") if key in value
-        }
+        resolved: dict[str, TomlTypes] = {}
+        if "pattern" in value:
+            pattern_unroll = copy(self)
+            pattern_unroll.args = self.args.copy(glob_pattern=True)
+            resolved["pattern"] = pattern_unroll(value["pattern"], depth, skip_str=skip_str)
+        if "default" in value:
+            resolved["default"] = self(value["default"], depth, skip_str=skip_str)
         if skip_str:  # set_env resolves it when read, seeing the keys next to it
             return MatchExpression([["glob"], *(_parse_arg(resolved.get(key, "")) for key in ("pattern", "default"))])
         result: Final[list[TomlTypes] | str] = _replace_glob_toml(self.conf, {**value, **resolved})
@@ -235,11 +241,19 @@ class Unroll:
 
     def _replace_ref(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool = False) -> TomlTypes:
         if self.conf is not None and (env := value.get("env")) and (key := value.get("key")):
-            source = self.conf.get_env(cast("str", env))
+            source = self.conf.get_env(cast("str", env), package=None)
             if key in {"set_env", "setenv"}:
                 # the loaded set_env holds resolved values and tox's variables for its own environment, so sharing it
                 # would let an include re-parse a resolved value as new lines
                 return cast("TomlTypes", source.configured_set_env(self.args.chain))
+            if skip_str:
+                if (name := validate(key, str)) not in source:
+                    raise KeyError(name)
+                # set_env substitutes a value when it reads it, so a resolved value would be substituted a second time
+                # and an include would split it into lines; the string reference resolves once and keeps it as data
+                section = cast("TomlSection", self.loader.section)
+                env_table = section.test_env(_REFERENCE_SPECIAL.sub(r"\\\g<0>", validate(env, str))).key
+                return f"{{[{env_table}]{name}}}"
             # the referenced value arrives converted for its own key, return it in the raw shape a TOML key parses
             referenced = source[cast("str", key)]
             if (
@@ -249,6 +263,8 @@ class Unroll:
             ):
                 msg = "a substitution within a requirement cannot add a line break"
                 raise ValueError(msg)
+            if self.args.glob_pattern and isinstance(referenced, Path):
+                return glob.escape(str(referenced))
             return self._to_raw(referenced)
         if of := value.get("of"):
             return self._replace_ref_of(validate(of, list[str]), depth, skip_str=skip_str)
@@ -358,7 +374,7 @@ class TomlReplaceLoader(ReplaceReference):
     def _config_value_sources(self, sec: str | None, current_env: str | None) -> Iterator[ConfigSet | _RawLoader]:
         if sec is None:
             if current_env is not None:  # pragma: no branch  # other outcome untested
-                yield self.conf.get_env(current_env)
+                yield self.conf.get_env(current_env, package=None)
             yield self.conf.core
             return
 
@@ -366,7 +382,7 @@ class TomlReplaceLoader(ReplaceReference):
         env_prefix = section.env_prefix()
         env_section_prefix = env_prefix + section.SEP
         if sec == env_prefix or sec.startswith(env_section_prefix):
-            yield self.conf.get_env(sec[len(env_section_prefix) :])
+            yield self.conf.get_env(sec[len(env_section_prefix) :], package=None)
         else:
             yield _RawLoader(self.loader, sec)
         if sec == section.core_prefix():
@@ -381,6 +397,7 @@ class TomlReplaceLoader(ReplaceReference):
             if isinstance(src, EnvConfigSet) and key in {"set_env", "setenv"}
             else src.load(key, conf_args.chain),
             constant=src.is_constant(key),
+            glob_pattern=conf_args.glob_pattern,
         )
 
 
@@ -501,6 +518,7 @@ _REFERENCE_PATTERN: Final[re.Pattern[str]] = re.compile(
 """,
     re.VERBOSE,
 )
+_REFERENCE_SPECIAL: Final[re.Pattern[str]] = re.compile(r"[{}\[\]]")
 
 
 __all__ = [

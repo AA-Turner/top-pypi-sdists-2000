@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: sse-starlette
-Version: 3.7.2
+Version: 3.8.0
 Summary: SSE plugin for Starlette
 Author-email: sysid <sysid@gmx.de>
 License-Expression: BSD-3-Clause
@@ -247,6 +247,12 @@ async def channel_endpoint(request):
     )
 ```
 
+When the stream ends for any reason (client disconnect, shutdown, send failure, or the
+channel running dry), the response closes `receive_channel` after all its tasks,
+including `data_sender_callable`, have finished. A producer outside the response then
+gets `anyio.BrokenResourceError` from `send()` and can stop. To keep a receive stream
+open across responses, pass a `receive_channel.clone()` instead.
+
 ### Cooperative Shutdown
 
 By default, generators receive `CancelledError` immediately when the server shuts down. With
@@ -291,6 +297,12 @@ async def graceful_stream(request):
 timeout (e.g. uvicorn's `--timeout-graceful-shutdown`), otherwise the process is killed before the
 grace period expires.
 
+After the stream ends, the response also awaits the body iterator's `aclose()`, for up to
+`cleanup_timeout`. A finished async generator or a memory stream closes at once, but a class-based
+iterable whose `aclose()` does network I/O can take that long. Open responses close concurrently,
+so budget `shutdown_grace_period + cleanup_timeout` within the server's graceful shutdown timeout,
+or lower `cleanup_timeout`.
+
 Without `shutdown_event` (the default), behavior is identical to previous versions: immediate
 cancellation on server shutdown.
 
@@ -303,12 +315,12 @@ cancellation on server shutdown.
 | `content` | `ContentStream` | Required | Async generator or iterable |
 | `ping` | `int` | 15 | Ping interval in seconds (`0` disables keep-alive pings) |
 | `sep` | `str` | `"\r\n"` | Line separator (`\r\n`, `\r`, `\n`) |
-| `send_timeout` | `float` | `None` | Send operation timeout in seconds |
+| `send_timeout` | `float` | `None` | Send operation timeout in seconds; must be `> 0` (`None` = no limit) |
 | `headers` | `dict` | `None` | Additional HTTP headers |
 | `ping_message_factory` | `Callable` | `None` | Custom ping message creator |
 | `shutdown_event` | `anyio.Event` | `None` | Event set by library on server shutdown |
 | `shutdown_grace_period` | `float` | `0` | Seconds to wait after setting `shutdown_event` before force-cancel |
-| `cleanup_timeout` | `float` | `30.0` | Seconds to wait for the generator's cleanup after an encoding failure or interrupted send, then cancel it and log a warning (`None` = no limit). Cannot stop a nested shield or a blocking call |
+| `cleanup_timeout` | `float` | `30.0` | Seconds to wait for the body iterator's `aclose()`, which runs once the stream has ended for any reason, then cancel it and log a warning (`None` = no limit). Cannot stop a nested shield or a blocking call |
 
 ### Client Disconnection
 
@@ -420,18 +432,11 @@ python examples/demonstrations/advanced_patterns/error_recovery.py
 
 If you are using Postman, please see: https://github.com/sysid/sse-starlette/issues/47#issuecomment-1445953826
 
-### Performance Optimization
+### Limiting Concurrent Streams
 
-```python
-# Connection limits
-class ConnectionLimiter:
-    def __init__(self, max_connections=100):
-        self.semaphore = asyncio.Semaphore(max_connections)
-    
-    async def limited_endpoint(self, request):
-        async with self.semaphore:
-            return EventSourceResponse(generate_events())
-```
+An endpoint only builds the response; the stream runs after the endpoint has returned. A semaphore held in the endpoint (`async with semaphore: return EventSourceResponse(...)`) is therefore released before the first event is sent and limits nothing. Hold the permit in the response's `__call__` instead, and reject over-limit clients with `503` rather than queueing them: a permit frees up only when another stream ends, which for an endless stream may be never.
+
+See [`examples/08_connection_limit.py`](examples/08_connection_limit.py). A browser `EventSource` does not reconnect after a non-200 response, so the client has to handle the error and retry itself.
 
 ## Network-Level Gotchas
 

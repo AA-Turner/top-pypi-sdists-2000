@@ -4,7 +4,6 @@ import asyncio
 import inspect
 import logging
 import os
-import socket
 import sys
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -202,6 +201,12 @@ def now() -> Callable[[], datetime]:
     return partial(datetime.now, timezone.utc)
 
 
+def published_port(container: Container) -> int:
+    """The host port that Docker published for the container's Redis."""
+    bindings = container.attrs["NetworkSettings"]["Ports"]["6379/tcp"]  # ty: ignore[not-subscriptable]
+    return int(bindings[0]["HostPort"])
+
+
 @pytest.fixture(scope="session")
 def redis_server(
     worker_id: str,
@@ -234,17 +239,18 @@ def redis_server(
 
                 yield container
         else:
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                s.bind(("127.0.0.1", 0))
-                redis_port = s.getsockname()[1]
-
+            # Docker picks the host port as it binds it.  A port picked here
+            # and handed to Docker could be taken by another worker's
+            # container in between, and Docker would refuse to start this one.
             with running_container(
                 docker_client,
                 BASE_IMAGE,
                 container_label,
                 "docker-entrypoint.sh redis-server &",
-                ports={"6379/tcp": redis_port},
+                ports={"6379/tcp": None},
             ) as container:
+                container.reload()
+                redis_port = published_port(container)
                 wait_for_redis(redis_port)
 
                 if ACL_ENABLED:
@@ -271,8 +277,7 @@ def redis_ports(redis_server: Container | None) -> tuple[int, ...]:
     if CLUSTER_ENABLED:
         env = dict(entry.split("=", 1) for entry in redis_server.attrs["Config"]["Env"])  # ty: ignore[not-subscriptable]
         return tuple(int(env[f"CLUSTER_PORT_{i}"]) for i in range(3))
-    port_bindings = redis_server.attrs["HostConfig"]["PortBindings"]["6379/tcp"]  # ty: ignore[not-subscriptable]
-    return (int(port_bindings[0]["HostPort"]),)
+    return (published_port(redis_server),)
 
 
 @pytest.fixture(scope="session")
@@ -281,7 +286,9 @@ def redis_port(redis_ports: tuple[int, ...]) -> int:
 
 
 @pytest.fixture
-def redis_url(redis_port: int, acl_credentials: ACLCredentials) -> str:
+def redis_url(
+    redis_ports: tuple[int, ...], redis_port: int, acl_credentials: ACLCredentials
+) -> str:
     if BASE_VERSION == "memory":
         return "memory://"
 
@@ -291,12 +298,15 @@ def redis_url(redis_port: int, acl_credentials: ACLCredentials) -> str:
     )
     url_userinfo = "" if PROVIDER_ENABLED else userinfo
 
+    # Each worker owns its Redis or its cluster, so FLUSHALL is safe.  On the
+    # ACL legs each test's docket names are the same as the last test's, so
+    # without it a test would find the keys that the one before it left.
+    for port in redis_ports:
+        with sync_redis(f"redis://{userinfo}localhost:{port}/0") as r:
+            r.flushall()
+
     if CLUSTER_ENABLED:
         return f"redis+cluster://{url_userinfo}localhost:{redis_port}"
-
-    # Each worker owns its Redis, so FLUSHALL is safe
-    with sync_redis(f"redis://{userinfo}localhost:{redis_port}/0") as r:
-        r.flushall()
     return f"redis://{url_userinfo}localhost:{redis_port}/0"
 
 

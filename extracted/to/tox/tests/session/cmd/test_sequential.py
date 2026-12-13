@@ -345,44 +345,58 @@ def test_missing_interpreter_skip_off(tox_project: ToxProjectCreator) -> None:
 
 @pytest.mark.slow
 @pytest.mark.timeout(120)
-def test_missing_interpreter_skip_set_env_substitution_ini(tox_project: ToxProjectCreator) -> None:
-    ini = """\
+@pytest.mark.parametrize(
+    ("skip", "exit_code", "outcome"),
+    [pytest.param("true", 0, "SKIP", id="skip"), pytest.param("false", 1, "FAIL code 1", id="fail")],
+)
+@pytest.mark.parametrize(
+    ("filename", "config"),
+    [
+        pytest.param(
+            "tox.ini",
+            """\
 [tox]
 env_list = ok, bad
-skip_missing_interpreters = true
+skip_missing_interpreters = SKIP_MISSING
 [testenv]
 package = skip
 set_env =
     DATA_DIR={envsitepackagesdir}
 [testenv:bad]
 base_python = missing-interpreter
+package = PACKAGE_MODE
 set_env =
     {[testenv]set_env}
     EXTRA=yes
-"""
-    result = tox_project({"tox.ini": ini}).run("r")
-    result.assert_success()
-    assert "bad: SKIP" in result.out
-    assert "ok: OK" in result.out
-
-
-@pytest.mark.slow
-@pytest.mark.timeout(120)
-def test_missing_interpreter_skip_set_env_substitution_toml(tox_project: ToxProjectCreator) -> None:
-    toml = """\
+""",
+            id="ini",
+        ),
+        pytest.param(
+            "tox.toml",
+            """\
 env_list = ["ok", "bad"]
-skip_missing_interpreters = true
+skip_missing_interpreters = SKIP_MISSING
 
 [env_run_base]
 package = "skip"
 
 [env.bad]
 base_python = ["missing-interpreter"]
-set_env = {DATA_DIR = "{envsitepackagesdir}", EXTRA = "yes"}
-"""
-    result = tox_project({"tox.toml": toml}).run("r")
-    result.assert_success()
-    assert "bad: SKIP" in result.out
+package = "PACKAGE_MODE"
+set_env = {DATA_DIR = "{env_bin_dir}", EXTRA = "yes"}
+""",
+            id="toml",
+        ),
+    ],
+)
+@pytest.mark.parametrize("package", ["skip", "wheel"])
+def test_missing_interpreter_skip_set_env_substitution(
+    tox_project: ToxProjectCreator, filename: str, config: str, skip: str, exit_code: int, outcome: str, package: str
+) -> None:
+    config = config.replace("SKIP_MISSING", skip).replace("PACKAGE_MODE", package)
+    result = tox_project({filename: config, "setup.py": ""}).run("r")
+    assert result.code == exit_code
+    assert f"bad: {outcome}" in result.out
     assert "ok: OK" in result.out
 
 
@@ -810,31 +824,6 @@ def test_interrupt_post_commands_config_and_context_manager(tox_project: ToxProj
 
 @pytest.mark.skipif(sys.platform == "win32", reason="SIGINT tests hang on Windows CI")
 @pytest.mark.flaky(max_runs=3, min_passes=1)
-def test_interrupt_post_commands_runs_after_sigint(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
-    marker_main = tmp_path / "main"
-    marker_post = tmp_path / "post"
-    main_cmd = f"from pathlib import Path; Path('{marker_main}').write_text(''); import time; time.sleep(100)"
-    toml = f"""
-    [env_run_base]
-    package = "skip"
-    interrupt_post_commands = true
-    commands = [["python", "-c", "{main_cmd}"]]
-    commands_post = [["python", "-c", "from pathlib import Path; Path('{marker_post}').write_text('done')"]]
-    """
-    cmd = ["-c", str(tox_project({"tox.toml": toml}).path / "tox.toml"), "r", "-e", "py"]
-    process = Popen([sys.executable, "-m", "tox", *cmd], stdout=PIPE, stderr=PIPE, universal_newlines=True)
-    while not marker_main.exists() and (process.poll() is None):
-        sleep(0.05)  # simplint: ignore[sleep-in-test]  # polls a marker the child process writes
-    process.send_signal(_INTERRUPT_SIGNAL)
-    _out, err = process.communicate()
-    assert process.returncode != 0
-    assert "KeyboardInterrupt" in err
-    assert marker_post.exists(), "commands_post should have run after SIGINT"
-    assert marker_post.read_text() == "done"
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="SIGINT tests hang on Windows CI")
-@pytest.mark.flaky(max_runs=3, min_passes=1)
 def test_interrupt_post_commands_not_run_by_default(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
     marker_main = tmp_path / "main"
     marker_post = tmp_path / "post"
@@ -854,6 +843,48 @@ def test_interrupt_post_commands_not_run_by_default(tox_project: ToxProjectCreat
     assert process.returncode != 0
     assert "KeyboardInterrupt" in err
     assert not marker_post.exists(), "commands_post should NOT run after SIGINT by default"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGINT tests hang on Windows CI")
+@pytest.mark.flaky(max_runs=3, min_passes=1)
+@pytest.mark.parametrize(
+    ("sig", "handler", "child_code"),
+    [
+        pytest.param(signal.SIGINT, "", -2, id="ctrl-c"),
+        pytest.param(
+            signal.SIGTERM,
+            "import signal, sys; signal.signal(signal.SIGINT, lambda *_: sys.exit(0)); ",
+            0,
+            id="sigterm-clean-exit",
+        ),
+    ],
+)
+def test_one_interrupt_lets_slow_post_commands_finish(
+    tox_project: ToxProjectCreator, tmp_path: Path, sig: signal.Signals, handler: str, child_code: int
+) -> None:
+    marker_main, marker_post, journal = tmp_path / "main", tmp_path / "post", tmp_path / "result.json"
+    main_cmd = f"{handler}from pathlib import Path; Path('{marker_main}').write_text(''); import time; time.sleep(100)"
+    post_cmd = f"import time; time.sleep(3); from pathlib import Path; Path('{marker_post}').write_text('done')"
+    toml = f"""
+    [env_run_base]
+    package = "skip"
+    interrupt_post_commands = true
+    commands = [["python", "-c", "{main_cmd}"]]
+    commands_post = [["python", "-c", "{post_cmd}"]]
+    """
+    cmd = ["-c", str(tox_project({"tox.toml": toml}).path / "tox.toml"), "r", "-e", "py", "--result-json", str(journal)]
+    process = Popen([sys.executable, "-m", "tox", *cmd], stdout=PIPE, stderr=PIPE, universal_newlines=True)
+    while not marker_main.exists() and (process.poll() is None):
+        sleep(0.05)  # simplint: ignore[sleep-in-test]  # polls a marker the child process writes
+    process.send_signal(sig)
+    out, _err = process.communicate(timeout=60)
+    assert process.returncode != 0
+    assert "second interrupt received" not in out, out
+    assert marker_post.read_text() == "done", out
+    assert "py: FAIL code -2" in out, out
+    env = json.loads(journal.read_text())["testenvs"]["py"]
+    assert env["test"][0]["retcode"] == child_code
+    assert env["result"]["exit_code"] == -2
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="SIGINT tests hang on Windows CI")

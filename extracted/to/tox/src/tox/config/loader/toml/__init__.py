@@ -33,6 +33,7 @@ from tox.config.loader.api import (
     Override,
 )
 from tox.config.loader.replacer import (
+    MatchError,
     MatchExpression,
     MatchRecursionError,
     RequirementLineCallbacks,
@@ -48,6 +49,8 @@ from tox.config.types import (
     CircularChainError,
     Command,
     EnvList,
+    InstallCommand,
+    InstallPlaceholder,
 )
 from tox.report import HandledError
 from tox.tox_env.python.pip.req.file import protect_env_variables
@@ -68,7 +71,7 @@ from ._replace import TomlReplaceLoader, Unroll
 from ._validate import validate
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Callable, Iterator, Mapping
     from pathlib import Path
     from types import UnionType
 
@@ -89,6 +92,8 @@ class TomlLoader(Loader[TomlTypes]):
     :param root_content: the parsed content of the root of the file, used by references
     :param unused_exclude: the keys that are not reported as unused
 
+    :var on_env_list: refresh factor labels when substitutions change the groups or the config uses ``envlist``
+
     """
 
     def __init__(
@@ -102,6 +107,7 @@ class TomlLoader(Loader[TomlTypes]):
         self.content = content
         self._root_content = root_content
         self._unused_exclude = unused_exclude
+        self.on_env_list: Callable[[TomlTypes], None] | None = None
         super().__init__(section, overrides)
 
     @override
@@ -152,8 +158,18 @@ class TomlLoader(Loader[TomlTypes]):
                 of_type if inspect.isclass(of_type) and issubclass(of_type, (PythonDeps, PythonConstraints)) else None
             ),
         )
+        install_template = key == "install_command" and of_type is Command
+        if install_template and isinstance(raw, list):
+            raw = [
+                InstallPlaceholder(item) if isinstance(item, str) and item in InstallPlaceholder.VALUES else item
+                for item in raw
+            ]
         unrolled = unroll(raw, skip_str=True) if delay_replace else unroll(raw)
         result = self.to(unrolled, of_type, factory)
+        if self.on_env_list is not None and key in {"env_list", "envlist"} and unrolled != self.content.get("env_list"):
+            self.on_env_list(unrolled)
+        if install_template and isinstance(result, Command):
+            return cast("_T", InstallCommand(result.raw_args))
         # a set_env copied from a ref already resolves in the referenced environment, values and file selectors alike
         if delay_replace and conf is not None and not isinstance(unrolled, SetEnv):
             loader = self
@@ -161,7 +177,7 @@ class TomlLoader(Loader[TomlTypes]):
             def _toml_replacer(value: str | MatchExpression, args_: ConfigLoadArgs, *, recursive: bool = True) -> str:
                 try:
                     return (replace if recursive else replace_once)(conf, TomlReplaceLoader(conf, loader), value, args_)
-                except (CircularChainError, MatchRecursionError) as exception:
+                except (CircularChainError, MatchError, MatchRecursionError) as exception:
                     msg = f"failed to load {args.env_name}.{key}: {exception}"
                     raise HandledError(msg) from exception
 

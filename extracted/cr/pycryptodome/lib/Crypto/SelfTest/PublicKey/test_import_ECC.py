@@ -252,14 +252,12 @@ class TestImport_P192:
 
     def test_import_sec1_uncompressed(self):
         key_file = load_file("ecc_p192_public.der")
-        extract_bitstring_from_spki(key_file)
-        key = ECC.import_key(key_file, curve_name="P192")
+        key = ECC.import_key(extract_bitstring_from_spki(key_file), curve_name="P-192")
         assert self.ref_public == key
 
     def test_import_sec1_compressed(self):
         key_file = load_file("ecc_p192_public_compressed.der")
-        extract_bitstring_from_spki(key_file)
-        key = ECC.import_key(key_file, curve_name="P192")
+        key = ECC.import_key(extract_bitstring_from_spki(key_file), curve_name="P-192")
         assert self.ref_public == key
 
     def test_import_rfc5915_der(self):
@@ -360,14 +358,12 @@ class TestImport_P224:
 
     def test_import_sec1_uncompressed(self):
         key_file = load_file("ecc_p224_public.der")
-        extract_bitstring_from_spki(key_file)
-        key = ECC.import_key(key_file, curve_name="P224")
+        key = ECC.import_key(extract_bitstring_from_spki(key_file), curve_name="P-224")
         assert self.ref_public == key
 
     def test_import_sec1_compressed(self):
         key_file = load_file("ecc_p224_public_compressed.der")
-        extract_bitstring_from_spki(key_file)
-        key = ECC.import_key(key_file, curve_name="P224")
+        key = ECC.import_key(extract_bitstring_from_spki(key_file), curve_name="P-224")
         assert self.ref_public == key
 
     def test_import_rfc5915_der(self):
@@ -477,14 +473,12 @@ class TestImport_P256:
 
     def test_import_sec1_uncompressed(self):
         key_file = load_file("ecc_p256_public.der")
-        extract_bitstring_from_spki(key_file)
-        key = ECC.import_key(key_file, curve_name="P256")
+        key = ECC.import_key(extract_bitstring_from_spki(key_file), curve_name="P-256")
         assert self.ref_public == key
 
     def test_import_sec1_compressed(self):
         key_file = load_file("ecc_p256_public_compressed.der")
-        extract_bitstring_from_spki(key_file)
-        key = ECC.import_key(key_file, curve_name="P256")
+        key = ECC.import_key(extract_bitstring_from_spki(key_file), curve_name="P-256")
         assert self.ref_public == key
 
     def test_import_rfc5915_der(self):
@@ -560,9 +554,10 @@ class TestImport_P256:
         assert self.ref_private == key
 
     def test_import_private_pem_with_ecparams(self):
-        key_file = load_file("ecc_p256_private_ecparams.pem")
-        ECC.import_key(key_file)
-        # We just check if the import succeeds
+        # A key generated separately (gen_ecc_p256.sh), after an EC PARAMETERS block
+        key = ECC.import_key(load_file("ecc_p256_private_ecparams.pem"))
+        assert key.has_private()
+        assert key.curve == "NIST P-256"
 
     def test_import_private_pem_encrypted(self):
         for algo in "des3", "aes128", "aes192", "aes256", "aes256_gcm":
@@ -624,14 +619,12 @@ class TestImport_P384:
 
     def test_import_sec1_uncompressed(self):
         key_file = load_file("ecc_p384_public.der")
-        extract_bitstring_from_spki(key_file)
-        key = ECC.import_key(key_file, curve_name="P384")
+        key = ECC.import_key(extract_bitstring_from_spki(key_file), curve_name="P-384")
         assert self.ref_public == key
 
     def test_import_sec1_compressed(self):
         key_file = load_file("ecc_p384_public_compressed.der")
-        extract_bitstring_from_spki(key_file)
-        key = ECC.import_key(key_file, curve_name="P384")
+        key = ECC.import_key(extract_bitstring_from_spki(key_file), curve_name="P-384")
         assert self.ref_public == key
 
     def test_import_rfc5915_der(self):
@@ -766,14 +759,12 @@ class TestImport_P521:
 
     def test_import_sec1_uncompressed(self):
         key_file = load_file("ecc_p521_public.der")
-        extract_bitstring_from_spki(key_file)
-        key = ECC.import_key(key_file, curve_name="P521")
+        key = ECC.import_key(extract_bitstring_from_spki(key_file), curve_name="P-521")
         assert self.ref_public == key
 
     def test_import_sec1_compressed(self):
         key_file = load_file("ecc_p521_public_compressed.der")
-        extract_bitstring_from_spki(key_file)
-        key = ECC.import_key(key_file, curve_name="P521")
+        key = ECC.import_key(extract_bitstring_from_spki(key_file), curve_name="P-521")
         assert self.ref_public == key
 
     def test_import_rfc5915_der(self):
@@ -1110,7 +1101,6 @@ class TestExport_P192:
             self.ref_private.export_key(format="XXX")
 
         # Without 'protection', PKCS#8 uses the default scheme
-        self.ref_private.export_key(format="PEM", passphrase="secret", use_pkcs8=False)
         encoded = self.ref_private.export_key(format="PEM", passphrase="secret")
         assert "BEGIN ENCRYPTED PRIVATE KEY" in encoded
         assert ECC.import_key(encoded, "secret") == self.ref_private
@@ -1434,7 +1424,6 @@ class TestExport_P224:
             self.ref_private.export_key(format="XXX")
 
         # Without 'protection', PKCS#8 uses the default scheme
-        self.ref_private.export_key(format="PEM", passphrase="secret", use_pkcs8=False)
         encoded = self.ref_private.export_key(format="PEM", passphrase="secret")
         assert "BEGIN ENCRYPTED PRIVATE KEY" in encoded
         assert ECC.import_key(encoded, "secret") == self.ref_private
@@ -1728,7 +1717,6 @@ class TestExport_P256:
             self.ref_private.export_key(format="XXX")
 
         # Without 'protection', PKCS#8 uses the default scheme
-        self.ref_private.export_key(format="PEM", passphrase="secret", use_pkcs8=False)
         encoded = self.ref_private.export_key(format="PEM", passphrase="secret")
         assert "BEGIN ENCRYPTED PRIVATE KEY" in encoded
         assert ECC.import_key(encoded, "secret") == self.ref_private
@@ -1756,9 +1744,11 @@ class TestExport_P256:
                 protection="PBKDF2WithHMAC-SHA1AndAES128-CBC",
             )
 
-        # No private keys with OpenSSH
+        # No other encryption scheme with OpenSSH
         with pytest.raises(ValueError):
-            self.ref_private.export_key(format="OpenSSH", passphrase="secret")
+            self.ref_private.export_key(
+                format="OpenSSH", passphrase="secret", protection="PBKDF2WithHMAC-SHA1AndAES128-CBC"
+            )
 
     def test_compressed_curve(self):
         # Compressed P-256 curve (Y-point is even)
@@ -2024,7 +2014,6 @@ class TestExport_P384:
             self.ref_private.export_key(format="XXX")
 
         # Without 'protection', PKCS#8 uses the default scheme
-        self.ref_private.export_key(format="PEM", passphrase="secret", use_pkcs8=False)
         encoded = self.ref_private.export_key(format="PEM", passphrase="secret")
         assert "BEGIN ENCRYPTED PRIVATE KEY" in encoded
         assert ECC.import_key(encoded, "secret") == self.ref_private
@@ -2052,9 +2041,11 @@ class TestExport_P384:
                 protection="PBKDF2WithHMAC-SHA1AndAES128-CBC",
             )
 
-        # No private keys with OpenSSH
+        # No other encryption scheme with OpenSSH
         with pytest.raises(ValueError):
-            self.ref_private.export_key(format="OpenSSH", passphrase="secret")
+            self.ref_private.export_key(
+                format="OpenSSH", passphrase="secret", protection="PBKDF2WithHMAC-SHA1AndAES128-CBC"
+            )
 
     def test_compressed_curve(self):
         # Compressed P-384 curve (Y-point is even)
@@ -2332,7 +2323,6 @@ class TestExport_P521:
             self.ref_private.export_key(format="XXX")
 
         # Without 'protection', PKCS#8 uses the default scheme
-        self.ref_private.export_key(format="PEM", passphrase="secret", use_pkcs8=False)
         encoded = self.ref_private.export_key(format="PEM", passphrase="secret")
         assert "BEGIN ENCRYPTED PRIVATE KEY" in encoded
         assert ECC.import_key(encoded, "secret") == self.ref_private
@@ -2360,9 +2350,11 @@ class TestExport_P521:
                 protection="PBKDF2WithHMAC-SHA1AndAES128-CBC",
             )
 
-        # No private keys with OpenSSH
+        # No other encryption scheme with OpenSSH
         with pytest.raises(ValueError):
-            self.ref_private.export_key(format="OpenSSH", passphrase="secret")
+            self.ref_private.export_key(
+                format="OpenSSH", passphrase="secret", protection="PBKDF2WithHMAC-SHA1AndAES128-CBC"
+            )
 
     def test_compressed_curve(self):
         # Compressed P-521 curve (Y-point is even)
@@ -2465,13 +2457,11 @@ def _openssh_public(key_type, curve_name, point):
     return key_type + b" " + base64.b64encode(blob)
 
 
-def _openssh_private(key_type, curve_name, key):
-    """An unencrypted OpenSSH private key, in the format of OpenSSH 6.5"""
+def _openssh_private_wrap(public, private):
+    """An unencrypted OpenSSH private key, in the format of OpenSSH 6.5,
+    from the public fields (with the key type) and the private ones"""
 
-    point = key.public_key().export_key(format="SEC1")
-    d = int(key.d).to_bytes(key.pointQ.size_in_bytes(), "big")
-    public = _ssh_string(key_type) + _ssh_string(curve_name) + _ssh_string(point)
-    body = struct.pack(">II", 1, 1) + public + _ssh_string(d) + _ssh_string(b"comment")
+    body = struct.pack(">II", 1, 1) + public + private + _ssh_string(b"comment")
     body += bytes(range(1, 8 - len(body) % 8 + 1)) if len(body) % 8 else b""
     encoded = b"openssh-key-v1\0" + _ssh_string(b"none") + _ssh_string(b"none") + _ssh_string(b"")
     encoded += struct.pack(">I", 1) + _ssh_string(public) + _ssh_string(body)
@@ -2480,6 +2470,23 @@ def _openssh_private(key_type, curve_name, key):
         + base64.encodebytes(encoded)
         + b"-----END OPENSSH PRIVATE KEY-----\n"
     )
+
+
+def _openssh_private(key_type, curve_name, key, point=None):
+    """An unencrypted OpenSSH private ECDSA key"""
+
+    if point is None:
+        point = key.public_key().export_key(format="SEC1")
+    d = int(key.d).to_bytes(key.pointQ.size_in_bytes(), "big")
+    public = _ssh_string(key_type) + _ssh_string(curve_name) + _ssh_string(point)
+    return _openssh_private_wrap(public, _ssh_string(d))
+
+
+def _openssh_private_ed25519(key, private):
+    """An unencrypted OpenSSH private Ed25519 key, with the given private field"""
+
+    public = _ssh_string(b"ssh-ed25519") + _ssh_string(key.public_key().export_key(format="raw"))
+    return _openssh_private_wrap(public, _ssh_string(private))
 
 
 class TestImportOpenSSHCurve:
@@ -2508,6 +2515,12 @@ class TestImportOpenSSHCurve:
         key = ECC.generate(curve="P-256")
         encoded = _openssh_private(b"ecdsa-sha2-nistp999", b"nistp999", key)
         with pytest.raises(ECC.UnsupportedEccFeature, match="nistp999"):
+            ECC.import_key(encoded)
+
+    def test_private_empty_point(self):
+        key = ECC.generate(curve="P-256")
+        encoded = _openssh_private(b"ecdsa-sha2-nistp256", b"nistp256", key, point=b"")
+        with pytest.raises(ValueError, match="Only uncompressed OpenSSH EC keys"):
             ECC.import_key(encoded)
 
     @pytest.mark.parametrize("comment", [b"", b" workstation key"])
@@ -2546,8 +2559,54 @@ class TestImportOpenSSHCurve:
 
     def test_public_truncated(self):
         encoded = b"ecdsa-sha2-nistp256 " + base64.b64encode(_ssh_string(b"ecdsa-sha2-nistp256"))
-        with pytest.raises(ValueError, match="Error parsing SSH key type"):
+        with pytest.raises(ValueError, match="Truncated OpenSSH public key"):
             ECC._import_openssh_public(encoded)
+
+    def test_public_truncated_point(self):
+        point = ECC.generate(curve="P-256").public_key().export_key(format="SEC1")
+        encoded = _openssh_public(b"ecdsa-sha2-nistp256", b"nistp256", point)
+        blob = base64.b64decode(encoded.split(b" ")[1])
+        with pytest.raises(ValueError, match="Truncated OpenSSH public key"):
+            ECC.import_key(b"ecdsa-sha2-nistp256 " + base64.b64encode(blob[:-4]))
+
+    @pytest.mark.parametrize("extra", [_ssh_string(b"extra"), _ssh_string(b""), struct.pack(">I", 9) + b"AB"])
+    def test_public_trailing_data(self, extra):
+        point = ECC.generate(curve="P-256").public_key().export_key(format="SEC1")
+        encoded = _openssh_public(b"ecdsa-sha2-nistp256", b"nistp256", point)
+        blob = base64.b64decode(encoded.split(b" ")[1])
+        with pytest.raises(ValueError, match="Too much data in the OpenSSH public key"):
+            ECC.import_key(b"ecdsa-sha2-nistp256 " + base64.b64encode(blob + extra))
+
+    def test_public_key_type_mismatch(self):
+        point = ECC.generate(curve="P-256").public_key().export_key(format="SEC1")
+        blob = _ssh_string(b"ssh-rsa") + _ssh_string(b"nistp256") + _ssh_string(point)
+        with pytest.raises(ValueError, match="Wrong key type in the OpenSSH public key"):
+            ECC.import_key(b"ecdsa-sha2-nistp256 " + base64.b64encode(blob))
+
+    def test_public_base64(self):
+        """Only the canonical base64 (as written by OpenSSH)"""
+
+        public_key = ECC.generate(curve="P-256").public_key()
+        point = public_key.export_key(format="SEC1")
+        b64 = _openssh_public(b"ecdsa-sha2-nistp256", b"nistp256", point).split(b" ")[1]
+        assert b64.endswith(b"=") and not b64.endswith(b"==")
+        assert ECC.import_key(b"ecdsa-sha2-nistp256 " + b64) == public_key
+
+        alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        last = alphabet.index(b64[-2:-1])
+        nonzero_bits = b64[:-2] + alphabet[last | 1 : (last | 1) + 1] + b"="
+
+        bad_ed25519 = ECC.generate(curve="Ed25519").public_key().export_key(format="OpenSSH").encode()
+        bad_ed25519 = bad_ed25519[:20] + b"!" + bad_ed25519[20:]
+        for line in (
+            b"ecdsa-sha2-nistp256 " + b64[:8] + b"!" + b64[8:],
+            b"ecdsa-sha2-nistp256 " + b64.rstrip(b"="),
+            b"ecdsa-sha2-nistp256 " + b64 + b"=",
+            b"ecdsa-sha2-nistp256 " + nonzero_bits,
+            bad_ed25519,
+        ):
+            with pytest.raises(ValueError, match="Invalid base64 in the OpenSSH public key"):
+                ECC.import_key(line)
 
 
 class TestImport_Ed25519:
@@ -2645,11 +2704,33 @@ class TestImport_Ed25519:
 
     def test_import_openssh_private_clear(self):
         key_file = load_file("ecc_ed25519_private_openssh.pem")
-        ECC.import_key(key_file)
+        key = ECC.import_key(key_file)
+        assert key.has_private()
+        # ecc_ed25519_public_openssh.txt is the public half of this key
+        ref_public = ECC.import_key(load_file("ecc_ed25519_public_openssh.txt"))
+        assert key.public_key() == ref_public
 
     def test_import_openssh_private_password(self):
         key_file = load_file("ecc_ed25519_private_openssh_pwd.pem")
-        ECC.import_key(key_file, b"password")
+        key = ECC.import_key(key_file, b"password")
+        assert key.has_private()
+        # The public key of this file, as printed by "ssh-keygen -y"
+        ref_public = ECC.import_key(
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICHNC69L0IPdGK1VhVBpRNoxcBOoDKZpGZ98pFEBo1wN"
+        )
+        assert key.public_key() == ref_public
+
+    @pytest.mark.parametrize("length", [0, 32, 63, 65, 96])
+    def test_import_openssh_private_length(self, length):
+        """The private field is the seed followed by the public key (64 bytes)"""
+
+        key = ECC.generate(curve="Ed25519")
+        private = key.seed + key.public_key().export_key(format="raw")
+        assert ECC.import_key(_openssh_private_ed25519(key, private)) == key
+
+        bad = (private + bytes(32))[:length]
+        with pytest.raises(ValueError, match="Incorrect private key length"):
+            ECC.import_key(_openssh_private_ed25519(key, bad))
 
 
 class TestExport_Ed25519:
@@ -2807,9 +2888,11 @@ class TestExport_Ed25519:
                 protection="PBKDF2WithHMAC-SHA1AndAES128-CBC",
             )
 
-        # No private keys with OpenSSH
+        # No other encryption scheme with OpenSSH
         with pytest.raises(ValueError):
-            self.ref_private.export_key(format="OpenSSH", passphrase="secret")
+            self.ref_private.export_key(
+                format="OpenSSH", passphrase="secret", protection="PBKDF2WithHMAC-SHA1AndAES128-CBC"
+            )
 
 
 class TestImport_Ed448:

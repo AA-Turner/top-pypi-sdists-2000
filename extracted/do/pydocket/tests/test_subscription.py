@@ -239,6 +239,12 @@ async def read_listening(subscription: Subscription) -> Message:
     return await anext(subscription.listen())
 
 
+async def read_listening_with_gaps(subscription: Subscription) -> Message:
+    message = await anext(subscription.listen_with_gaps())
+    assert message is not None
+    return message
+
+
 Reader = Callable[[Subscription], Awaitable[Message]]
 
 PUBLISHED_MESSAGE = reply("message", b"published")
@@ -247,6 +253,7 @@ READERS = [
     pytest.param(read_timed, id="timed"),
     pytest.param(read_blocking, id="blocking"),
     pytest.param(read_listening, id="listen"),
+    pytest.param(read_listening_with_gaps, id="listen_with_gaps"),
 ]
 
 
@@ -479,13 +486,12 @@ async def test_idle_reads_send_nothing(  # pragma: no cover
         await send(self, *args, **kwargs)
 
     monkeypatch.setattr(AbstractConnection, "send_packed_command", record)
-    channel = f"{make_docket_name()}:state:a"
-    async with (
-        RedisConnection(redis_url) as connection,
-        connection.subscription(channels=[channel]) as subscription,
-    ):
-        assert sent
-        sent.clear()
-        await read_idle(subscription, 5)
+    name = make_docket_name()
+    async with RedisConnection(redis_url) as connection:
+        channel = f"{connection.prefix(name)}:state:a"
+        async with connection.subscription(channels=[channel]) as subscription:
+            assert sent
+            sent.clear()
+            await read_idle(subscription, 5)
 
-        assert sent == []
+            assert sent == []

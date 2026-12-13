@@ -40,9 +40,9 @@ try:
 except AttributeError:
 	# deprecated in pillow 10
 	# https://pillow.readthedocs.io/en/stable/deprecations.html
-	ANTIALIAS = Image.ANTIALIAS
+	ANTIALIAS = Image.ANTIALIAS  # type: ignore
 
-__version__ = '4.3.2'
+__version__ = '5.0.3'
 
 """
 You may copy this file, if you keep the copyright information below:
@@ -109,7 +109,7 @@ class ImageHash:
 			raise TypeError('Other hash must not be None.')
 		if self.hash.size != other.hash.size:
 			raise TypeError('ImageHashes must be of the same shape.', self.hash.shape, other.hash.shape)
-		return numpy.count_nonzero(self.hash.flatten() != other.hash.flatten())
+		return int(numpy.count_nonzero(self.hash.ravel() != other.hash.ravel()))
 
 	def __eq__(self, other):
 		# type: (object) -> bool
@@ -119,9 +119,7 @@ class ImageHash:
 
 	def __ne__(self, other):
 		# type: (object) -> bool
-		if other is None:
-			return False
-		return not numpy.array_equal(self.hash.flatten(), other.hash.flatten())  # type: ignore
+		return not self.__eq__(other)
 
 	def __hash__(self):
 		# this returns a 8 bit integer, intentionally shortening the information
@@ -290,6 +288,9 @@ def phash_simple(image, hash_size=8, highfreq_factor=4):
 
 	@image must be a PIL instance.
 	"""
+	if hash_size < 2:
+		raise ValueError('Hash size must be greater than or equal to 2')
+
 	import scipy.fftpack
 	img_size = hash_size * highfreq_factor
 	image = image.convert('L').resize((img_size, img_size), ANTIALIAS)
@@ -335,6 +336,9 @@ def dhash_vertical(image, hash_size=8):
 	@image must be a PIL instance.
 	"""
 	# resize(w, h), but numpy.array((h, w))
+	if hash_size < 2:
+		raise ValueError('Hash size must be greater than or equal to 2')
+
 	image = image.convert('L').resize((hash_size, hash_size + 1), ANTIALIAS)
 	pixels = numpy.asarray(image)
 	# compute differences between rows
@@ -350,7 +354,10 @@ def whash(image, hash_size=8, image_scale=None, mode='haar', remove_max_haar_ll=
 	based on https://www.kaggle.com/c/avito-duplicate-ads-detection/
 
 	@image must be a PIL instance.
-	@hash_size must be a power of 2 and less than @image_scale.
+	@hash_size must be a power of 2 and no larger than @image_scale.
+		It determines the wavelet decomposition level. The Haar hash has
+		@hash_size coefficients per side. With 'db4', symmetric boundary
+		extension can produce more coefficients per side.
 	@image_scale must be power of 2 and less than image size. By default is equal to max
 					power of 2 for an input image.
 	@mode (see modes in pywt library):
@@ -419,7 +426,7 @@ def colorhash(image, binbits=3):
 	# two color bins (medium and high saturation, not in the two above)
 	mask_colors = numpy.logical_and(~mask_black, ~mask_gray)
 	mask_faint_colors = numpy.logical_and(mask_colors, s < 256 * 2 // 3)
-	mask_bright_colors = numpy.logical_and(mask_colors, s > 256 * 2 // 3)
+	mask_bright_colors = numpy.logical_and(mask_colors, s >= 256 * 2 // 3)
 
 	c = max(1, mask_colors.sum())
 	# in the color bins, make sub-bins by hue
@@ -438,7 +445,7 @@ def colorhash(image, binbits=3):
 	maxvalue = 2**binbits
 	values = [min(maxvalue - 1, int(frac_black * maxvalue)), min(maxvalue - 1, int(frac_gray * maxvalue))]
 	for counts in list(h_faint_counts) + list(h_bright_counts):
-		values.append(min(maxvalue - 1, int(counts * maxvalue * 1. / c)))
+		values.append(min(maxvalue - 1, int(counts / c * maxvalue)))
 	# print(values)
 	bitarray = []
 	for v in values:
@@ -464,7 +471,7 @@ class ImageMultiHash:
 
 	def __ne__(self, other):
 		# type: (object) -> bool
-		return not self.matches(other)  # type: ignore
+		return not self.__eq__(other)
 
 	def __sub__(self, other, hamming_cutoff=None, bit_error_rate=None):
 		# type: (ImageMultiHash, float | None, float | None) -> float
@@ -652,6 +659,8 @@ def crop_resistant_hash(
 
 	Note: Slightly different segmentations are produced when using pillow version 6 vs. >=7, due to a change in
 	rounding in the greyscale conversion. This leads to a slightly different result.
+	Segments whose bounding boxes round to zero width or height are skipped. If no segments remain, the whole
+	image is hashed instead.
 	:param image: The image to hash
 	:param hash_func: The hashing function to use
 	:param limit_segments: If you have storage requirements, you can limit to hashing only the M largest segments
@@ -691,6 +700,8 @@ def crop_resistant_hash(
 		max_x = (max(coord[1] for coord in segment) + 1) * scale_w
 		# Compute robust hash for each bounding box
 		bounding_box = orig_image.crop((min_x, min_y, max_x, max_y))
+		if 0 in bounding_box.size:
+			continue
 		hashes.append(hash_func(bounding_box))
 		# Show bounding box
 		# im_segment = image.copy()
@@ -699,4 +710,6 @@ def crop_resistant_hash(
 		# im_segment.show()
 		# bounding_box.show()
 
+	if not hashes:
+		hashes.append(hash_func(orig_image))
 	return ImageMultiHash(hashes)

@@ -3,6 +3,10 @@ from __future__ import annotations
 # Python 3.15+ imports these modules on first use (PEP 810); earlier versions ignore this
 __lazy_modules__ = [
     "Crypto.Cipher",
+    "Crypto.Protocol.DH",
+    "Crypto.Protocol.KDF",
+    "Crypto.PublicKey",
+    "Crypto.PublicKey.ECC",
 ]
 
 import struct
@@ -24,6 +28,9 @@ from .KDF import _HKDF_expand, _HKDF_extract
 if TYPE_CHECKING:
     from Crypto.Cipher._mode_gcm import GcmMode
     from Crypto.Cipher.ChaCha20_Poly1305 import ChaCha20Poly1305Cipher
+
+    # The keys that HPKE can use
+    KemKey = Union[EccKey, MLKEMKey, HybridKey]
 
 
 class MODE(IntEnum):
@@ -61,9 +68,6 @@ class MessageLimitReachedError(ValueError):
     pass
 
 
-# The keys that HPKE can use
-KemKey = Union[EccKey, MLKEMKey, HybridKey]
-
 # CURVE to (KEM ID, KDF ID, HASH)
 _Curve_Config = {
     "NIST P-256": (0x0010, 0x0001, SHA256),
@@ -79,7 +83,9 @@ _PQ_Config = {
     MLKEM.ML_KEM_512: (0x0040, 0x0001, SHA256),
     MLKEM.ML_KEM_768: (0x0041, 0x0001, SHA256),
     MLKEM.ML_KEM_1024: (0x0042, 0x0002, SHA384),
+    Hybrid.MLKEM768_P256_DRAFT: (0x0050, 0x0001, SHA256),
     Hybrid.MLKEM768_X25519: (0x647A, 0x0001, SHA256),
+    Hybrid.MLKEM1024_P384_DRAFT: (0x0051, 0x0002, SHA384),
 }
 
 
@@ -87,7 +93,10 @@ def _kem_config(key: KemKey) -> tuple[int, int, ModuleType]:
     """Return the KEM ID, the KDF ID and the hash of the KDF for a key"""
 
     if isinstance(key, (MLKEMKey, HybridKey)):
-        return _PQ_Config[key.param_set]
+        try:
+            return _PQ_Config[key.param_set]
+        except KeyError:
+            raise ValueError(f"{key.param_set.value} is not a KEM supported by HPKE") from None
     if not isinstance(key, EccKey):
         raise TypeError("The HPKE keys must be ECC, ML-KEM or hybrid keys")
     try:
@@ -462,7 +471,7 @@ def new(
         * an ML-KEM key (:class:`Crypto.PublicKey.MLKEM.MLKEMKey`),
           of any parameter set (*post-quantum*);
         * a hybrid key (:class:`Crypto.PublicKey.Hybrid.HybridKey`)
-          of the hybrid KEM X-Wing, which combines ML-KEM and X25519
+          of a hybrid KEM, which combines ML-KEM and ECDH
           (*post-quantum/traditional hybrid*).
 
         If this is a **public** key, the HPKE context can only be used to

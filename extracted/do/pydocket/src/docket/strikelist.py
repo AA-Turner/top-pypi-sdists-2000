@@ -34,11 +34,18 @@ from ._telemetry import suppress_instrumentation
 if TYPE_CHECKING:
     from .execution import Execution
 
-from ._redis import RedisClient, RedisConnection, RedisMessageID
+from ._redis import RedisClient, RedisConnection
+from ._redis_streams import RedisMessageID, stream_reads
 
 logger: logging.Logger = logging.getLogger(__name__)
 
 Message = dict[bytes, bytes]
+_COMPACT_AFTER = 100
+
+
+def _next_id(message_id: bytes) -> str:
+    millis, sequence = message_id.decode().split("-")
+    return f"{millis}-{int(sequence) + 1}"
 
 
 class Operator(str, enum.Enum):
@@ -52,6 +59,18 @@ class Operator(str, enum.Enum):
 
 
 LiteralOperator = Literal["==", "!=", ">", ">=", "<", "<=", "between"]
+
+
+def value_repr(value: Any) -> str:
+    """Show a strike value for logs and metrics, even when its repr raises.
+
+    The strike monitor logs every instruction it applies, so a repr that
+    raises would stop it on that entry and no later strike would apply.
+    """
+    try:
+        return repr(value)
+    except Exception:
+        return f"<unrepresentable {type(value).__name__}>"
 
 
 class StrikeInstruction(abc.ABC):
@@ -85,7 +104,7 @@ class StrikeInstruction(abc.ABC):
         direction = cast(Literal["strike", "restore"], message[b"direction"].decode())
         function = message[b"function"].decode() if b"function" in message else None
         parameter = message[b"parameter"].decode() if b"parameter" in message else None
-        operator = cast(Operator, message[b"operator"].decode())
+        operator = Operator(message[b"operator"].decode())
         value = cloudpickle.loads(message[b"value"])
         if direction == "strike":
             return Strike(function, parameter, operator, value)
@@ -100,7 +119,7 @@ class StrikeInstruction(abc.ABC):
         if self.parameter:
             labels["docket.parameter"] = self.parameter
             labels["docket.operator"] = self.operator
-            labels["docket.value"] = repr(self.value)
+            labels["docket.value"] = value_repr(self.value)
 
         return labels
 
@@ -110,9 +129,9 @@ class StrikeInstruction(abc.ABC):
             "("
             f"{self.parameter or '*'}"
             " "
-            f"{self.operator}"
+            f"{self.operator.value}"
             " "
-            f"{repr(self.value) if self.parameter else '*'}"
+            f"{value_repr(self.value) if self.parameter else '*'}"
             ")"
         )
 
@@ -197,6 +216,7 @@ class StrikeList:
         self.name = name
         self.enable_internal_instrumentation = enable_internal_instrumentation
         self.task_strikes = {}
+        self._whole_tasks: set[str] = set()
         self.parameter_strikes = {}
         self._conditions = [self._matches_task_or_parameter_strike]
         self._redis = RedisConnection(url, credential_provider) if url else None
@@ -296,6 +316,9 @@ class StrikeList:
     async def send_instruction(self, instruction: StrikeInstruction) -> None:
         """Send a strike instruction to Redis and update local state.
 
+        After 100 changes, try to replace the history with the active rules.
+        A failed compaction leaves the instruction in Redis.
+
         Args:
             instruction: The Strike or Restore instruction to send.
 
@@ -309,9 +332,66 @@ class StrikeList:
             )
 
         async with self._redis.client() as r:
-            await r.xadd(self.strike_key, instruction.as_message())  # ty: ignore[invalid-argument-type]
+            async with r.pipeline() as pipe:
+                pipe.xadd(self.strike_key, instruction.as_message())
+                pipe.xlen(self.strike_key)
+                last, length = await pipe.execute()
+            self.update(instruction)
+            if length >= _COMPACT_AFTER:
+                try:
+                    await self._compact(r, last)
+                except Exception:
+                    # The instruction already succeeded. Asking the caller to
+                    # retry it could undo a concurrent restore.
+                    logger.warning(
+                        "Could not compact %s", self.strike_key, exc_info=True
+                    )
 
-        self.update(instruction)
+    async def _compact(self, r: RedisClient, last: bytes) -> None:
+        # The monitor may be behind and local updates can run ahead of it.
+        # Replay only the history up to the instruction we just appended.
+        rules = StrikeList()
+        start = "-"
+        changes = 0
+        while True:
+            entries = await r.xrange(self.strike_key, start, last.decode(), count=100)
+            if not entries:
+                return  # Another writer already trimmed past our instruction.
+            for message_id, fields in entries:
+                if fields[b"direction"] == b"snapshot":
+                    rules = self._from_snapshot(fields)
+                    changes = 0
+                else:
+                    if fields[b"direction"] not in (b"strike", b"restore"):
+                        raise ValueError(f"Unknown strike instruction {message_id!r}")
+                    rules.update(StrikeInstruction.from_message(fields))
+                    changes += 1
+            if entries[-1][0] == last:
+                break
+            start = _next_id(entries[-1][0])
+
+        if changes < _COMPACT_AFTER:
+            return
+
+        active = rules.active()
+        snapshot = {b"direction": b"snapshot", b"count": str(len(active)).encode()}
+        for index, rule in enumerate(active):
+            for name, value in rule.as_message().items():
+                if name != b"direction":
+                    snapshot[f"{index}:".encode() + name] = value
+
+        # Redis rejects this exact successor if anyone appended after last.
+        # Trimming by ID also preserves writes between XADD and XTRIM.
+        successor = _next_id(last)
+        try:
+            await r.xadd(self.strike_key, snapshot, id=successor)  # ty: ignore[invalid-argument-type]
+        except redis.exceptions.ResponseError:
+            # Redis and the memory backend report a stale ID differently.
+            # Only suppress a rejection if another writer actually won.
+            if await r.xrange(self.strike_key, min=successor, count=1):
+                return
+            raise
+        await r.xtrim(self.strike_key, minid=successor, approximate=False)
 
     async def strike(
         self,
@@ -390,7 +470,7 @@ class StrikeList:
 
         # Check if the entire task is stricken (without parameter conditions)
         task_strikes = self.task_strikes.get(function_name, {})
-        if function_name in self.task_strikes and not task_strikes:
+        if function_name in self._whole_tasks:
             return True
 
         try:
@@ -469,80 +549,86 @@ class StrikeList:
         elif isinstance(instruction, Restore):  # pragma: no branch
             self._restore(instruction)
 
-    def _strike(self, strike: Strike) -> None:
-        if strike.function and strike.parameter:
-            try:
-                task_strikes = self.task_strikes[strike.function]
-            except KeyError:
-                task_strikes = self.task_strikes[strike.function] = {}
-
-            try:
-                parameter_strikes = task_strikes[strike.parameter]
-            except KeyError:
-                parameter_strikes = task_strikes[strike.parameter] = set()
-
-            parameter_strikes.add((strike.operator, strike.value))
-
-        elif strike.function:
-            try:
-                task_strikes = self.task_strikes[strike.function]
-            except KeyError:
-                task_strikes = self.task_strikes[strike.function] = {}
-
-        elif strike.parameter:  # pragma: no branch
-            try:
-                parameter_strikes = self.parameter_strikes[strike.parameter]
-            except KeyError:
-                parameter_strikes = self.parameter_strikes[strike.parameter] = set()
-
-            parameter_strikes.add((strike.operator, strike.value))
+    def _strike(self, strike: StrikeInstruction) -> None:
+        conditions = self.parameter_strikes
+        if strike.function:
+            conditions = self.task_strikes.setdefault(strike.function, {})
+            if not strike.parameter:
+                # A task can be struck both unconditionally and by parameter.
+                # Restoring either rule must leave the other one in force.
+                self._whole_tasks.add(strike.function)
+                return
+        if strike.parameter:
+            conditions.setdefault(strike.parameter, set()).add(
+                (strike.operator, strike.value)
+            )
 
     def _restore(self, restore: Restore) -> None:
-        if restore.function and restore.parameter:
-            try:
-                task_strikes = self.task_strikes[restore.function]
-            except KeyError:
-                return
+        conditions = self.parameter_strikes
+        if restore.function:
+            conditions = self.task_strikes.get(restore.function, {})
+            if not restore.parameter:
+                self._whole_tasks.discard(restore.function)
+        if restore.parameter:
+            values = conditions.get(restore.parameter, set())
+            values.discard((restore.operator, restore.value))
+            if not values:
+                conditions.pop(restore.parameter, None)
+        if (
+            restore.function
+            and not conditions
+            and restore.function not in self._whole_tasks
+        ):
+            self.task_strikes.pop(restore.function, None)
 
-            try:
-                parameter_strikes = task_strikes[restore.parameter]
-            except KeyError:
-                task_strikes.pop(restore.parameter, None)
-                return
+    def active(self) -> list[Strike]:
+        """The rules currently in force, without temporary local conditions."""
+        rules = [Strike(name, None, Operator.EQUAL, None) for name in self._whole_tasks]
+        for function, parameters in [
+            (None, self.parameter_strikes),
+            *self.task_strikes.items(),
+        ]:
+            for parameter, values in parameters.items():
+                rules.extend(
+                    Strike(function, parameter, operator, value)
+                    for operator, value in values
+                )
+        return rules
 
-            try:
-                parameter_strikes.remove((restore.operator, restore.value))
-            except KeyError:
-                pass
+    @staticmethod
+    def _from_snapshot(message: Message) -> "StrikeList":
+        # Decode the whole entry before publishing any of it. A bad value in
+        # the last rule must not silently lift earlier strikes.
+        rows: dict[bytes, Message] = {}
+        for field, value in message.items():
+            if field in (b"direction", b"count"):
+                continue
+            index, name = field.split(b":", 1)
+            rows.setdefault(index, {})[name] = value
 
-            if not parameter_strikes:
-                task_strikes.pop(restore.parameter, None)
-                if not task_strikes:
-                    self.task_strikes.pop(restore.function, None)
+        if len(rows) != int(message[b"count"]):
+            raise ValueError("Incomplete strike snapshot")
 
-        elif restore.function:
-            try:
-                task_strikes = self.task_strikes[restore.function]
-            except KeyError:
-                return
+        replacement = StrikeList()
+        for index in range(len(rows)):
+            row = rows[str(index).encode()]
+            instruction = StrikeInstruction.from_message(
+                {**row, b"direction": b"strike"}
+            )
+            if not (instruction.function or instruction.parameter):
+                raise ValueError("Missing strike target")
+            replacement._strike(instruction)
+        return replacement
 
-            # If there are no parameter strikes, this was a full task strike
-            if not task_strikes:
-                self.task_strikes.pop(restore.function, None)
-
-        elif restore.parameter:  # pragma: no branch
-            try:
-                parameter_strikes = self.parameter_strikes[restore.parameter]
-            except KeyError:
-                return
-
-            try:
-                parameter_strikes.remove((restore.operator, restore.value))
-            except KeyError:
-                pass
-
-            if not parameter_strikes:
-                self.parameter_strikes.pop(restore.parameter, None)
+    def _load_snapshot(self, message: Message, strikes_in_effect: Any) -> None:
+        replacement = self._from_snapshot(message)
+        for old in self.active():
+            strikes_in_effect.add(-1, {"docket.name": self.name, **old.labels()})
+        self._whole_tasks = replacement._whole_tasks
+        self.task_strikes = replacement.task_strikes
+        self.parameter_strikes = replacement.parameter_strikes
+        for new in self.active():
+            strikes_in_effect.add(1, {"docket.name": self.name, **new.labels()})
 
     async def _monitor_strikes(self) -> NoReturn:
         """Background task that monitors Redis for strike updates."""
@@ -583,10 +669,12 @@ class StrikeList:
             # Non-blocking for initial load (block=None), then block
             # for new messages (block=60_000). Note: block=0 means
             # "block forever" in Redis, not "non-blocking".
-            streams = await r.xread(
-                {self.strike_key: last_id},
-                count=100,
-                block=60_000 if initial_load_complete else None,
+            streams = stream_reads(
+                await r.xread(
+                    {self.strike_key: last_id},
+                    count=100,
+                    block=60_000 if initial_load_complete else None,
+                )
             )
 
         # If no messages and we haven't signaled yet, initial load is done
@@ -607,6 +695,9 @@ class StrikeList:
                 # read with last_id still before the entry, so every retry
                 # would read it again and no later strike would take effect.
                 try:
+                    if message.get(b"direction") == b"snapshot":
+                        self._load_snapshot(message, strikes_in_effect)
+                        continue
                     instruction = StrikeInstruction.from_message(message)
                 except Exception:
                     logger.warning(

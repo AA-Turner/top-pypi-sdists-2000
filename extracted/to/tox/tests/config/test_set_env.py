@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import sys
 import textwrap
@@ -384,6 +385,25 @@ def test_set_env_list_file_does_not_override_later_values(tox_project: ToxProjec
     assert (content["FOO"], content["EXTRA"]) == ("QUX", "from_file")
 
 
+@pytest.mark.parametrize(
+    ("of_type", "config"),
+    [
+        pytest.param("ini", "[testenv]\nset_env = file|a.env\n COLOR = red\n file|b.env\n SUITE = unit", id="ini"),
+        pytest.param(
+            "toml",
+            '[env_run_base]\nset_env = [{file="a.env"}, {COLOR="red"}, {file="b.env"}, {SUITE="unit"}]',
+            id="toml",
+        ),
+    ],
+)
+def test_set_env_assignment_after_multiple_files(
+    eval_set_env: EvalSetEnv, of_type: ConfigFileFormat, config: str
+) -> None:
+    files = {"a.env": "SUITE=local\nCOLOR=green", "b.env": "COLOR=blue"}
+    set_env = eval_set_env(config, of_type=of_type, extra_files=files)
+    assert (set_env.load("SUITE"), set_env.load("COLOR")) == ("unit", "blue")
+
+
 def test_set_env_environment_file_missing(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": "[testenv]\npackage=skip\nset_env=file|magic.txt"})
     result = project.run("r")
@@ -487,19 +507,19 @@ def test_set_env_file_ignores_export_keyword(eval_set_env: EvalSetEnv, mocker: M
     }
 
 
-@pytest.mark.parametrize(
-    "separator",
-    [
-        pytest.param("\x0b", id="vertical-tab"),
-        pytest.param("\x0c", id="form-feed"),
-        pytest.param("\x1c", id="file-separator"),
-        pytest.param("\x1d", id="group-separator"),
-        pytest.param("\x1e", id="record-separator"),
-        pytest.param("\x85", id="next-line"),
-        pytest.param("\u2028", id="line-separator"),
-        pytest.param("\u2029", id="paragraph-separator"),
-    ],
-)
+_LINE_SEPARATORS: Final[list[pytest.ParameterSet]] = [
+    pytest.param("\x0b", id="vertical-tab"),
+    pytest.param("\x0c", id="form-feed"),
+    pytest.param("\x1c", id="file-separator"),
+    pytest.param("\x1d", id="group-separator"),
+    pytest.param("\x1e", id="record-separator"),
+    pytest.param("\x85", id="next-line"),
+    pytest.param("\u2028", id="line-separator"),
+    pytest.param("\u2029", id="paragraph-separator"),
+]
+
+
+@pytest.mark.parametrize("separator", _LINE_SEPARATORS)
 def test_set_env_environment_file_keeps_value_separator(eval_set_env: EvalSetEnv, separator: str) -> None:
     set_env = eval_set_env(
         "[testenv]\npackage=skip\nset_env=file|.env",
@@ -508,6 +528,186 @@ def test_set_env_environment_file_keeps_value_separator(eval_set_env: EvalSetEnv
     assert set_env.load("TITLE") == f"fix{separator}PIP_INDEX_URL=http://other"
     assert "PIP_INDEX_URL" not in set_env
     assert set_env.load("BUILD") == "7"
+
+
+_INCLUDE_LOADED: Final[list[pytest.ParameterSet]] = [
+    pytest.param(
+        "ini",
+        """
+        [testenv]
+        package = skip
+        set_env = file|ci.env
+        [testenv:tests]
+        [testenv:docs]
+        set_env = {[testenv:tests]set_env}
+        """,
+        (),
+        {},
+        id="ini-inherited",
+    ),
+    pytest.param(
+        "ini",
+        """
+        [testenv]
+        package = skip
+        [testenv:{tests,more}]
+        set_env = file|ci.env
+        [testenv:docs]
+        set_env = {[testenv:tests]set_env}
+        """,
+        (),
+        {},
+        id="ini-generative",
+    ),
+    pytest.param(
+        "ini",
+        """
+        [testenv]
+        package = skip
+        [testenv:tests]
+        set_env = file|ci.env
+        [testenv:docs]
+        set_env = {[testenv:tests]set_env}
+        """,
+        ("-x", "testenv:tests.set_env+=BUILD=7"),
+        {"BUILD": "7"},
+        id="ini-override",
+    ),
+    pytest.param(
+        "toml",
+        """
+        [env_run_base]
+        package = "skip"
+        [env.tests]
+        set_env = { file = "ci.env" }
+        [env.docs]
+        set_env = "{[env.tests]set_env}"
+        """,
+        (),
+        {},
+        id="toml-string",
+    ),
+]
+
+
+@pytest.mark.parametrize(("of_type", "config", "override", "overridden"), _INCLUDE_LOADED)
+@pytest.mark.parametrize("separator", _LINE_SEPARATORS)
+def test_set_env_include_keeps_environment_file_value(
+    tox_project: ToxProjectCreator,
+    mocker: MockerFixture,
+    of_type: ConfigFileFormat,
+    config: str,
+    override: tuple[str, ...],
+    overridden: dict[str, str],
+    separator: str,
+) -> None:
+    value: Final[str] = f"fix{separator}EXTRA=1"
+    project: Final[ToxProject] = tox_project({f"tox.{of_type}": textwrap.dedent(config), "ci.env": f"TITLE={value}\n"})
+
+    result: Final[ToxRunOutcome] = project.run("c", "-e", "tests,docs", "-k", "set_env", *override)
+
+    result.assert_success()
+    assert {env: _configured(result, env) for env in ("tests", "docs")} == {
+        env: _expected(mocker, env, {"TITLE": value, **overridden}) for env in ("tests", "docs")
+    }
+
+
+def _configured(result: ToxRunOutcome, env: str) -> dict[str, str]:
+    set_env: Final[SetEnv] = result.env_conf(env).get("set_env", SetEnv)
+    return {key: set_env.load(key) for key in set_env}
+
+
+def _expected(mocker: MockerFixture, env: str, configured: dict[str, str]) -> dict[str, str]:
+    return {
+        **configured,
+        "PYTHONHASHSEED": mocker.ANY,
+        "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+        "PYTHONIOENCODING": "utf-8",
+        **_exported(mocker),
+        "TOX_ENV_NAME": env,
+    }
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("fix\nEXTRA=1", id="line-feed"),
+        pytest.param("fix\rEXTRA=1", id="carriage-return"),
+        pytest.param("fix\r\nEXTRA=1", id="crlf"),
+        pytest.param(" padded ", id="surrounding-space"),
+    ],
+)
+def test_set_env_include_keeps_toml_value(tox_project: ToxProjectCreator, mocker: MockerFixture, value: str) -> None:
+    config: Final[str] = f"""
+    [env_run_base]
+    package = "skip"
+    [env.tests.set_env]
+    TITLE = {json.dumps(value)}
+    [env.docs]
+    set_env = "{{[env.tests]set_env}}"
+    """
+
+    result: Final[ToxRunOutcome] = tox_project({"tox.toml": textwrap.dedent(config)}).run(
+        "c", "-e", "tests,docs", "-k", "set_env"
+    )
+
+    result.assert_success()
+    assert {env: _configured(result, env) for env in ("tests", "docs")} == {
+        env: _expected(mocker, env, {"TITLE": value}) for env in ("tests", "docs")
+    }
+
+
+@pytest.mark.parametrize(
+    ("include", "title"),
+    [
+        pytest.param("{env:UNSET_NAME:{[testenv:tests]set_env}}", "{value}", id="env-default"),
+        pytest.param("{posargs:{[testenv:tests]set_env}}", "{value}", id="posargs-default"),
+        pytest.param("{[testenv:tests]set_env}{[testenv:tests]set_env}", "{value}TITLE={value}", id="twice"),
+    ],
+)
+@pytest.mark.parametrize("separator", _LINE_SEPARATORS)
+def test_set_env_wrapped_include_keeps_environment_file_value(
+    tox_project: ToxProjectCreator, mocker: MockerFixture, include: str, title: str, separator: str
+) -> None:
+    value: Final[str] = f"fix{separator}EXTRA=1"
+    config: Final[str] = f"""
+    [testenv]
+    package = skip
+    set_env = file|ci.env
+    [testenv:tests]
+    [testenv:docs]
+    set_env = {include}
+    """
+    project: Final[ToxProject] = tox_project({"tox.ini": textwrap.dedent(config), "ci.env": f"TITLE={value}\n"})
+
+    result: Final[ToxRunOutcome] = project.run("c", "-e", "docs", "-k", "set_env")
+
+    result.assert_success()
+    assert _configured(result, "docs") == _expected(mocker, "docs", {"TITLE": title.format(value=value)})
+
+
+def test_set_env_include_resolves_toml_replace_tables(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, mocker: MockerFixture
+) -> None:
+    monkeypatch.setenv("HOST_VALUE", "host")
+    config: Final[str] = """
+    [env_run_base]
+    package = "skip"
+    [env.tests.set_env]
+    FROM_ENV = { replace = "env", name = "HOST_VALUE" }
+    FROM_GLOB = { replace = "glob", pattern = "*.cfg" }
+    [env.docs]
+    set_env = "{[env.tests]set_env}"
+    """
+    project: Final[ToxProject] = tox_project({"tox.toml": textwrap.dedent(config), "a.cfg": ""})
+
+    result: Final[ToxRunOutcome] = project.run("c", "-e", "tests,docs", "-k", "set_env")
+
+    result.assert_success()
+    configured: Final[dict[str, str]] = {"FROM_ENV": "host", "FROM_GLOB": str(project.path / "a.cfg")}
+    assert {env: _configured(result, env) for env in ("tests", "docs")} == {
+        env: _expected(mocker, env, configured) for env in ("tests", "docs")
+    }
 
 
 @pytest.mark.parametrize(
@@ -525,6 +725,141 @@ def test_set_env_environment_file_utf8_bom(tox_project: ToxProjectCreator) -> No
     project = tox_project({"tox.toml": '[env_run_base]\npackage = "skip"\nset_env = { file = "magic.env" }'})
     (project.path / "magic.env").write_bytes(b"\xef\xbb\xbfMAGIC=1\n")
     assert project.run("c", "-e", "py", "-k", "set_env").env_conf("py")["set_env"].load("MAGIC") == "1"
+
+
+@pytest.mark.parametrize(
+    ("section", "following"),
+    [
+        pytest.param("[testenv:py]", "", id="direct"),
+        pytest.param("[shared]", "[testenv:py]\nset_env = {[shared]set_env}\n", id="nested"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("lines", "expected"),
+    [
+        pytest.param(("file|ci.env", "{[pins]set_env}"), "unit", id="later-include"),
+        pytest.param(("{[pins]set_env}", "file|ci.env"), "from-file", id="later-file"),
+        pytest.param(
+            ("LABEL_{env:SUITE} = active", "{[pins]set_env}", "file|ci.env"), "from-file", id="later-file-already-read"
+        ),
+        pytest.param(("file|ci.env", "{[pins]set_env}", "file|other.env"), "unit", id="later-unrelated-file"),
+        pytest.param(("file|ci.env", "SUITE = local", "{[pins]set_env}"), "local", id="explicit-key"),
+    ],
+)
+def test_set_env_include_file_precedence(
+    eval_set_env: EvalSetEnv, section: str, following: str, lines: tuple[str, ...], expected: str
+) -> None:
+    entries = "\n    ".join(lines)
+    config = f"[testenv]\n[pins]\nset_env = SUITE = unit\n{section}\nset_env =\n    {entries}\n{following}"
+    set_env = eval_set_env(config, extra_files={"ci.env": "SUITE=from-file", "other.env": "OTHER=1"})
+    assert set_env.load("SUITE") == expected
+
+
+@pytest.mark.parametrize(
+    ("lines", "label"),
+    [
+        pytest.param(("{[pins]set_env}", "LABEL_{env:ALIAS} = 1"), "LABEL_unit", id="include-first"),
+        pytest.param(("LABEL_{env:ALIAS} = 1", "{[pins]set_env}"), "LABEL_file", id="label-first"),
+    ],
+)
+def test_set_env_file_value_read_while_expanding(eval_set_env: EvalSetEnv, lines: tuple[str, str], label: str) -> None:
+    entries = "\n    ".join(lines)
+    config = (
+        "[pins]\nset_env = SUITE = unit\n[testenv]\n"
+        f"set_env =\n    file|ci.env\n    ALIAS = {{env:SUITE}}\n    {entries}"
+    )
+    set_env = eval_set_env(config, extra_files={"ci.env": "SUITE=file"})
+    expected = {label: "1", "ALIAS": "unit", "SUITE": "unit"}
+    assert {key: set_env.load(key) for key in expected} == expected
+
+
+@pytest.mark.parametrize(
+    ("entries", "color"),
+    [
+        pytest.param(("{[pins]set_env}", "file|{env:SUITE}.env"), "blue", id="included-selector"),
+        pytest.param(("{[pins]set_env}", "file|{env:ALIAS}.env"), "blue", id="included-selector-through-alias"),
+        pytest.param(("file|{env:SUITE}.env", "{[pins]set_env}"), "gray", id="selector-before-include"),
+        pytest.param(("{[pins]set_env}", "file|{env_name}.env"), "gray", id="selector-without-environment-variable"),
+        pytest.param(("{[pins]set_env}", "file|{env:SELECTOR_FILE:local.env}"), "gray", id="selector-without-pin"),
+    ],
+)
+def test_set_env_file_selector_and_included_dynamic_key(
+    eval_set_env: EvalSetEnv, monkeypatch: MonkeyPatch, entries: tuple[str, str], color: str
+) -> None:
+    monkeypatch.setenv("SUITE", "local")
+    lines = "\n    ".join(entries)
+    config = (
+        "[pins]\nset_env =\n    SUITE = unit\n    {env:ENV_KEY} = active\n"
+        f"[testenv]\nset_env =\n    ALIAS = {{env:SUITE}}\n    {lines}"
+    )
+    files = {
+        "unit.env": "COLOR=blue\nENV_KEY=FEATURE",
+        "local.env": "COLOR=gray\nENV_KEY=FEATURE",
+        "py.env": "COLOR=gray\nENV_KEY=FEATURE",
+    }
+    set_env = eval_set_env(config, extra_files=files)
+    assert (set_env.load("COLOR"), set_env.load("FEATURE"), set_env.load("ALIAS")) == (color, "active", "unit")
+
+
+def test_set_env_nested_file_selector_uses_included_key(eval_set_env: EvalSetEnv, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("SUITE", "local")
+    config = (
+        "[pins]\nset_env = SUITE = unit\n[shared]\nset_env =\n    {[pins]set_env}\n    file|{env:SUITE}.env\n"
+        "[testenv]\nset_env = {[shared]set_env}"
+    )
+    set_env = eval_set_env(config, extra_files={"unit.env": "COLOR=blue", "local.env": "COLOR=gray"})
+    assert set_env.load("COLOR") == "blue"
+
+
+def test_set_env_file_selector_from_an_included_file(eval_set_env: EvalSetEnv, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("NAME", "local")
+    config = (
+        "[pins]\nset_env = NAME = unit\n[style]\nset_env = file|{env:NAME}.env\n"
+        "[testenv]\nset_env =\n    {[pins]set_env}\n    {[style]set_env}\n    file|{env:STYLE}.settings"
+    )
+    files = {
+        "unit.env": "STYLE=dark",
+        "local.env": "STYLE=light",
+        "dark.settings": "COLOR=blue",
+        "light.settings": "COLOR=gray",
+    }
+    set_env = eval_set_env(config, extra_files=files)
+    assert (set_env.load("STYLE"), set_env.load("COLOR")) == ("dark", "blue")
+
+
+@pytest.mark.parametrize(
+    ("pin", "entries", "color"),
+    [
+        pytest.param("old", ("{[pins]set_env}", "file|mode.env"), "blue", id="later-file"),
+        pytest.param(
+            "unit",
+            ("{[pins]set_env}", "file|mode.env", "file|unit.env", "SUITE=old"),
+            "red",
+            id="assignment-after-two-files",
+        ),
+        pytest.param(
+            "inactive; sys_platform == 'nonexistent'",
+            ("file|mode.env", "{[pins]set_env}"),
+            "gray",
+            id="later-inactive-pin",
+        ),
+    ],
+)
+def test_set_env_file_selector_respects_previous_file_and_marker(
+    eval_set_env: EvalSetEnv, monkeypatch: MonkeyPatch, pin: str, entries: tuple[str, ...], color: str
+) -> None:
+    monkeypatch.setenv("SUITE", "local")
+    lines = "\n    ".join(entries)
+    config = f"[pins]\nset_env = SUITE = {pin}\n[testenv]\nset_env =\n    {lines}\n    file|{{env:SUITE}}.env"
+    files = {"mode.env": "SUITE=unit", "unit.env": "COLOR=blue", "local.env": "COLOR=gray", "old.env": "COLOR=red"}
+    assert eval_set_env(config, extra_files=files).load("COLOR") == color
+
+
+def test_set_env_reuses_lookup_while_expanding_key(eval_set_env: EvalSetEnv, mocker: MockerFixture) -> None:
+    mocker.patch("glob.glob", autospec=True, side_effect=[["first"], ["second"]])
+    config = "[testenv]\nset_env =\n    VALUE = {glob:*.stamp}\n    LABEL_{env:VALUE}_{env:VALUE} = selected"
+    set_env = eval_set_env(config)
+    assert (set_env.load("LABEL_first_first"), set_env.load("VALUE")) == ("selected", "second")
 
 
 # https://github.com/tox-dev/tox/issues/2435
@@ -1343,7 +1678,8 @@ def test_set_env_parsed_expression_without_loader_fails() -> None:
             set_env = {[testenv:other]set_env}
             [testenv:other]
             """,
-            "py: replace failed in py.set_env with CircularChainError('circular chain detected testenv.set_env')",
+            "py: replace failed in other.set_env with CircularChainError('"
+            "circular chain detected other@testenv.set_env')",
             id="ini-inherited-include-cycle",
         ),
         pytest.param(
@@ -1354,12 +1690,42 @@ def test_set_env_parsed_expression_without_loader_fails() -> None:
             set_env = "{[env.other]set_env}"
             [env.other]
             """,
-            "py: failed to load py.set_env: circular chain detected env_run_base.set_env",
+            "py: failed to load other.set_env: circular chain detected other@env_run_base.set_env",
             id="toml-inherited-include-cycle",
+        ),
+        pytest.param(
+            "ini",
+            """
+            [testenv]
+            package = skip
+            set_env = A = {glob:}
+            """,
+            "py: replace failed in py.set_env with MatchError('No pattern was supplied in glob substitution')",
+            id="ini-string",
+        ),
+        pytest.param(
+            "toml",
+            """
+            [env_run_base]
+            package = "skip"
+            set_env = { A = "{glob:}" }
+            """,
+            "py: failed to load py.set_env: No pattern was supplied in glob substitution",
+            id="toml-string",
+        ),
+        pytest.param(
+            "toml",
+            """
+            [env_run_base]
+            package = "skip"
+            set_env = { A = { replace = "glob" } }
+            """,
+            "py: failed to load py.set_env: No pattern was supplied in glob substitution",
+            id="toml-table",
         ),
     ],
 )
-def test_set_env_cycle_fails_env(
+def test_set_env_substitution_error_fails_env(
     tox_project: ToxProjectCreator, of_type: ConfigFileFormat, config: str, message: str
 ) -> None:
     result = tox_project({f"tox.{of_type}": textwrap.dedent(config)}).run("r", "-e", "py")
@@ -1488,6 +1854,31 @@ def test_set_env_include_env_keeps_values_as_data(
         "PYTHONIOENCODING": "utf-8",
         **_exported(mocker),
     }
+
+
+def test_inherited_set_env_uses_referenced_environment(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SUITE", "local")
+    config = """
+    [testenv]
+    package = skip
+    description = suite-{env:SUITE}-{env_name}
+    set_env =
+        SUITE = unit
+        docs: file|{[testenv:tests]description}.env
+
+    [testenv:tests]
+    """
+    project = tox_project({
+        "tox.ini": config,
+        "suite-unit-tests.env": "THEME=blue",
+        "suite-local-tests.env": "THEME=gray",
+    })
+    result = project.run("c", "-e", "docs,tests", "-k", "set_env", "description")
+    result.assert_success()
+    assert result.env_conf("docs").get("set_env", SetEnv).load("THEME") == "blue"
+    assert result.env_conf("tests")["description"] == "suite-unit-tests"
 
 
 def test_set_env_include_env_file_named_by_sibling_key(eval_set_env: EvalSetEnv) -> None:

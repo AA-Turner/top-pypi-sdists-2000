@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: atlassian-python-api
-Version: 5.0.7
+Version: 5.0.8
 Summary: Python Atlassian REST API Wrapper
 Home-page: https://github.com/atlassian-api/atlassian-python-api
 Download-URL: https://github.com/atlassian-api/atlassian-python-api
@@ -32,6 +32,9 @@ Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
+Classifier: Programming Language :: Python :: 3.16
 Classifier: Topic :: Utilities
 Classifier: Topic :: Internet
 Classifier: Topic :: Internet :: WWW/HTTP

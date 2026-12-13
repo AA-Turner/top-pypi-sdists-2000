@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "collections.abc",
+    "glob",
     "packaging.requirements",
     "pathlib",
     "tox.config.set_env",
@@ -11,6 +12,7 @@ __lazy_modules__ = [
 ]
 
 from collections.abc import Mapping, Sequence
+from glob import escape
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -20,7 +22,7 @@ from tox.config.set_env import SetEnv
 from tox.config.types import Command, EnvList
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 
-from .replacer import Arguments, RequirementLines, quote_args
+from .replacer import Arguments, HostText, RequirementLines, quote_args
 
 if TYPE_CHECKING:
     from typing_extensions import TypeIs
@@ -30,21 +32,28 @@ def stringify_reference(
     value: object,  # simplint: ignore[imprecise-annotation]  # stringifies any configuration value
     *,
     constant: bool,
+    glob_pattern: bool = False,
 ) -> str:
     """Convert a value to the text a replacement expands to.
 
     :param value: the value to convert
     :param constant: whether the value is a constant of the configuration
+    :param glob_pattern: whether to quote glob metacharacters in a path
 
     :returns: the text of the value
 
     """
     if isinstance(value, (PythonDeps, PythonConstraints)):
-        return RequirementLines(stringify(value)[0], command_text="\n".join(value.lines(for_command=True)))
+        return RequirementLines(
+            stringify(value)[0],
+            command_text="\n".join(value.lines(for_command=True)),
+            requirement_text="\n".join(value.lines(preserve_host_values=True)),
+        )
     if not _is_command_argument_value(value) or (isinstance(value, str) and not constant):
         return stringify(value)[0]
     if isinstance(value, (str, Path)):
-        return Arguments([str(value)])
+        is_path = isinstance(value, Path)
+        return Arguments([escape(str(value)) if glob_pattern and is_path else str(value)], is_path=is_path)
     entries: Final[list[str]] = [str(entry) for entry in value]
     return Arguments(sorted(entries) if isinstance(value, set) else entries)
 
@@ -64,13 +73,19 @@ def stringify(value: object) -> tuple[str, bool]:  # ruff:ignore[too-many-return
     if isinstance(value, Mapping):
         return "\n".join(f"{stringify(k)[0]}={stringify(v)[0]}" for k, v in value.items()), True
     if isinstance(value, Sequence):
-        return "\n".join(stringify(i)[0] for i in value), True
+        return HostText.from_parts([stringify(i)[0] for i in value], separator="\n"), True
     if isinstance(value, set):
         return "\n".join(sorted(stringify(i)[0] for i in value)), True
     if isinstance(value, EnvList):
         return "\n".join(value.envs), True
     if isinstance(value, Command):
-        return " ".join([*value.raw_args[: len(value.raw_args) - len(value.args)], quote_args(value.args)]), True
+        return HostText.from_parts(
+            [
+                *value.raw_args[: len(value.raw_args) - len(value.args)],
+                HostText.command_argument(quote_args(value.args)),
+            ],
+            separator=" ",
+        ), True
     if isinstance(value, SetEnv):
         return stringify({key: value.load(key) for key in sorted(value)})
     if isinstance(value, (PythonDeps, PythonConstraints)):

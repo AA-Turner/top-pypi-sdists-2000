@@ -19,6 +19,7 @@ from typing import (
     Sequence,
     get_origin,
 )
+from uuid import uuid4
 
 import cloudpickle
 import opentelemetry.context
@@ -37,7 +38,7 @@ from uncalled_for.introspection import (
 )
 
 from . import _unpickling as unpickling
-from ._exception_text import exception_message
+from ._exception_text import escape_surrogates, exception_message
 from ._execution_arguments import bind_task_arguments, shown_arguments
 from ._execution_progress import ExecutionProgress, ProgressEvent, StateEvent
 from ._execution_result import read_outcome
@@ -322,6 +323,7 @@ class Execution:
         self.state: ExecutionState = ExecutionState.SCHEDULED
         self.worker: str | None = None
         self.started_at: datetime | None = None
+        self._claim_started_at = self._claim_id = ""
         self.completed_at: datetime | None = None
         self.error: str | None = None
         self.result_key: str | None = None
@@ -663,12 +665,11 @@ class Execution:
     async def claim(self, worker: str) -> bool:
         """Atomically check supersession and claim task in a single round-trip.
 
-        This consolidates worker operations when claiming a task into a single
-        atomic Lua script that:
+        The claim script:
         - Checks if the task has been superseded by a newer generation
         - Refuses a cancelled task and publishes its cancelled state
         - Sets state to RUNNING with worker name and timestamp
-        - Initializes progress tracking (current=0, total=100)
+        - Records the claim ID and resets progress (current=0, total=100)
         - Deletes known/stream_id fields to allow task rescheduling
         - Cleans up legacy keys for backwards compatibility
         - Reads the runs hash and the progress hash back
@@ -678,9 +679,8 @@ class Execution:
         ``sync()`` would.  That holds on both paths: a claimed task reports its
         own running state and reset progress, and a refused one reports what
         the newer generation or the cancel left on the key (or the ``sync()``
-        defaults, if the key is gone).  Callers on the delivery path can
-        therefore skip the ``sync()`` in ``from_message`` and let the claim
-        fill the attributes in.
+        defaults, if the key is gone). Callers can skip ``sync()`` in
+        ``from_message`` and let the claim fill the attributes in.
 
         Args:
             worker: Name of the worker claiming the task
@@ -689,8 +689,10 @@ class Execution:
             True if the task was claimed, False if it was superseded or
             cancelled.
         """
-        started_at = datetime.now(timezone.utc)
-        started_at_iso = started_at.isoformat()
+        # Shutdown can interrupt the reply after Redis commits the claim.
+        # Keep our own ID even if sync() later reads another worker's claim.
+        self._claim_id = uuid4().hex
+        self._claim_started_at = datetime.now(timezone.utc).isoformat()
 
         # Pre-build the running-state payload, because cjson isn't available on
         # the in-memory backend.  Lua publishes it when the claim succeeds.  A
@@ -703,7 +705,7 @@ class Execution:
                 "key": self.key,
                 "state": ExecutionState.RUNNING.value,
                 "worker": worker,
-                "started_at": started_at_iso,
+                "started_at": self._claim_started_at,
             }
         )
 
@@ -718,12 +720,13 @@ class Execution:
                     state_channel=self.docket.key(f"state:{self.key}"),
                     stream_key=self.docket.stream_key,
                     worker=worker,
-                    started_at=started_at_iso,
+                    started_at=self._claim_started_at,
                     generation=self._generation,
                     state_payload=state_payload,
                     key_json=json.dumps(self.key),
                     worker_group_name=self.docket.worker_group_name,
                     message_id=self.message_id or b"",
+                    token=self._claim_id,
                 )
 
         self._apply_runs_data(_hash_reply(runs_data))
@@ -760,16 +763,17 @@ class Execution:
         Uses a Lua script to atomically check supersession, write the
         terminal state, publish the completion event, delete the progress
         hash, and ACK/XDEL the stream message in a single round-trip.  If
-        the runs hash has been claimed by a successor (e.g. a Perpetual
-        on_complete already called docket.replace()), the hash is left
-        untouched, but progress cleanup, the completion event, and the
-        stream ACK/XDEL still happen.
+        a successor holds the key, the script acknowledges this run and
+        cleans up its own progress. A Perpetual that scheduled its own
+        successor still publishes the end of the iteration. An external
+        replacement keeps its waiters until the replacement ends.
         """
         completed_at = datetime.now(timezone.utc).isoformat()
 
         # Build the optional HSET fields
         extra_fields: list[str] = []
         if error:
+            error = escape_surrogates(error)
             extra_fields.extend(["error", error])
         if result_key is not None:
             extra_fields.extend(["result_key", result_key])
@@ -780,8 +784,8 @@ class Execution:
             else 0
         )
 
-        # Pre-build the terminal-state payload; the Lua publishes it on both
-        # the success and supersession paths.
+        # The script checks the generation before publishing, so a run
+        # that lost the key cannot wake a waiter on its replacement.
         state_payload_data: dict[str, str] = {
             "type": "state",
             "key": self.key,
@@ -862,7 +866,8 @@ class Execution:
         """Retrieve the result of this task execution.
 
         If the execution is not yet complete, this method will wait using
-        pub/sub for state updates until completion.
+        pub/sub for state updates until completion. If another caller replaces
+        a running task, a waiter on either run waits for the replacement.
 
         Args:
             timeout: Optional duration to wait before giving up.
@@ -1034,19 +1039,6 @@ class Execution:
             "error": self.error,
         }
 
-    def _progress_event(self) -> ProgressEvent:
-        """Build a progress event from this execution's current progress."""
-        return {
-            "type": "progress",
-            "key": self.key,
-            "current": self.progress.current,
-            "total": self.progress.total,
-            "message": self.progress.message,
-            "updated_at": self.progress.updated_at.isoformat()
-            if self.progress.updated_at
-            else None,
-        }
-
     async def subscribe(
         self, *, ready: asyncio.Event | None = None
     ) -> AsyncGenerator[StateEvent | ProgressEvent, None]:
@@ -1065,7 +1057,10 @@ class Execution:
         appear twice: once from the second read and once as a real-time update.
         A cancel can also arrive twice as real-time updates: once from
         ``Docket.cancel()`` and once from a worker that refuses to claim the
-        cancelled task.  A token refresh from a streaming credential provider
+        cancelled task.  On a Redis Cluster, a subscription that moves to the
+        slot's new primary reads the state and progress again, and emits each
+        one that changed since the last read, which can repeat an update.
+        A token refresh from a streaming credential provider
         re-authenticates the subscribed connection without reconnecting it, so
         the refresh loses no update and repeats none.
 
@@ -1088,7 +1083,7 @@ class Execution:
         # it fails when the pub/sub pool is full.
         await self.sync()
         state_event = self._state_event()
-        progress_event = self._progress_event()
+        progress_event = self.progress._event()
         yield state_event
         yield progress_event
 
@@ -1105,17 +1100,28 @@ class Execution:
             if ready is not None:
                 ready.set()
 
-            latest_state = self._state_event()
-            latest_progress = self._progress_event()
-            if latest_state != state_event:
+            if (latest_state := self._state_event()) != state_event:
                 yield latest_state
-            if latest_progress != progress_event:
+            if (latest_progress := self.progress._event()) != progress_event:
                 yield latest_progress
 
-            async for message in subscription.listen():  # pragma: no cover
+            async for message in subscription.listen_with_gaps():  # pragma: no cover
+                if message is None:
+                    # Redis does not replay messages from before the move.
+                    await self.sync()
+                    if (state_event := self._state_event()) != latest_state:
+                        latest_state = state_event
+                        yield state_event
+                    if (progress_event := self.progress._event()) != latest_progress:
+                        latest_progress = progress_event
+                        yield progress_event
+                    continue
                 message_data = json.loads(message["data"])
                 if message_data["type"] == "state":
                     message_data["state"] = ExecutionState(message_data["state"])
+                    latest_state = message_data
+                else:
+                    latest_progress = message_data
                 yield message_data
 
 

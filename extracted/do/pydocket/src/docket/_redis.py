@@ -26,7 +26,6 @@ from typing import (
     Protocol,
     Sequence,
     TypeAlias,
-    TypedDict,
     TypeVar,
     Unpack,
     cast,
@@ -37,12 +36,27 @@ from urllib.parse import ParseResult, urlparse, urlunparse
 
 from redis.asyncio import ConnectionPool, Redis
 from redis.asyncio.cluster import RedisCluster
+from redis.asyncio.connection import parse_url
 from redis.credentials import CredentialProvider
 from redis.exceptions import ConnectionError, RedisError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from ._redis_backends import connection_pool_factory, refuse_streaming_provider
 from ._redis_cluster_options import pubsub_options
+from ._redis_connection import (
+    docket_connection,
+    without_repeated_arguments as without_repeated_arguments,
+)
+from ._redis_streams import (
+    RedisMessage as RedisMessage,
+    RedisMessageID as RedisMessageID,
+    RedisMessages as RedisMessages,
+    RedisReadGroupResponse as RedisReadGroupResponse,
+    RedisStream as RedisStream,
+    RedisStreamID as RedisStreamID,
+    RedisStreamPendingMessage as RedisStreamPendingMessage,
+    RedisStreamReads,
+)
 from ._redis_credentials import (
     ProtocolOptions,
     ReauthenticatingPool,
@@ -82,32 +96,6 @@ EncodableT: TypeAlias = str | bytes | bytearray | memoryview | int | float
 StreamIDT: TypeAlias = str | bytes | int
 ExpiryT: TypeAlias = int | timedelta
 AbsExpiryT: TypeAlias = int | datetime
-
-
-# ---------------------------------------------------------------------------
-# Stream return-shape aliases
-#
-# docket always uses decode_responses=False, so stream-related responses are
-# fully bytes-typed.  These aliases consolidate the shapes that stream-reading
-# methods (xrange, xread, xreadgroup, xclaim, xautoclaim) return so callers
-# can annotate their receivers without restating the nesting each time.
-# ---------------------------------------------------------------------------
-
-RedisStreamID: TypeAlias = bytes
-RedisMessageID: TypeAlias = bytes
-RedisMessage: TypeAlias = dict[bytes, bytes]
-RedisMessages: TypeAlias = Sequence[tuple[RedisMessageID, RedisMessage]]
-RedisStream: TypeAlias = tuple[RedisStreamID, RedisMessages]
-RedisReadGroupResponse: TypeAlias = Sequence[RedisStream]
-
-
-class RedisStreamPendingMessage(TypedDict):
-    """One entry returned by XPENDING ... IDLE/RANGE."""
-
-    message_id: bytes
-    consumer: bytes
-    time_since_delivered: int
-    times_delivered: int
 
 
 # ---------------------------------------------------------------------------
@@ -152,6 +140,7 @@ class Pipeline(Protocol):
     def publish(self, channel: KeyT, message: EncodableT) -> "Pipeline": ...
     def sadd(self, name: KeyT, *values: EncodableT) -> "Pipeline": ...
     def xack(self, name: KeyT, groupname: KeyT, *ids: StreamIDT) -> "Pipeline": ...
+    def xadd(self, name: KeyT, fields: Mapping[bytes, bytes]) -> "Pipeline": ...
     def xdel(self, name: KeyT, *ids: StreamIDT) -> "Pipeline": ...
     def xlen(self, name: KeyT) -> "Pipeline": ...
     def xpending_range(
@@ -475,7 +464,7 @@ class RedisClient(Protocol):
         streams: Mapping[KeyT, StreamIDT],
         count: int | None = None,
         block: int | None = None,
-    ) -> RedisReadGroupResponse | None: ...
+    ) -> RedisStreamReads | None: ...
     async def xreadgroup(
         self,
         groupname: KeyT,
@@ -484,7 +473,7 @@ class RedisClient(Protocol):
         count: int | None = None,
         block: int | None = None,
         noack: bool = False,
-    ) -> RedisReadGroupResponse | None: ...
+    ) -> RedisStreamReads | None: ...
     async def xrange(
         self,
         name: KeyT,
@@ -562,13 +551,6 @@ class RedisClient(Protocol):
 
 class MemoryRedisClient(RedisClient, AsyncCloseable, Protocol):
     """Protocol for the in-process Redis client used by memory:// URLs."""
-
-
-def without_repeated_arguments(error: BaseException) -> str:
-    """``error``'s message without the arguments that Redis repeats when it
-    doesn't know a command.  A server without HELLO repeats HELLO's, and with
-    a credential provider those are the username and password."""
-    return str(error).split(", with args beginning with")[0]
 
 
 def redis_is_unavailable(error: BaseException) -> bool:
@@ -904,6 +886,7 @@ class RedisConnection:
             **self._credential_kwargs,
             **pubsub_protocol(self._credential_provider),
         )
+        options["connection_class"] = docket_connection(options["connection_class"])
         return ReauthenticatingPool(**options)
 
     async def _connection_pool_from_url(
@@ -925,27 +908,27 @@ class RedisConnection:
         Returns:
             A ConnectionPool ready for use with Redis clients
         """
+        options: dict[str, Any] = {
+            "decode_responses": decode_responses,
+            "socket_timeout": BLOCKING_READ_SOCKET_TIMEOUT,
+            "socket_connect_timeout": CONNECT_TIMEOUT,
+            **self._credential_kwargs,
+        }
         if self.is_sentinel:
             from ._redis_sentinel import sentinel_connection_pool
 
-            return sentinel_connection_pool(
-                self.url,
-                decode_responses=decode_responses,
-                **protocol,
-                **self._credential_kwargs,
-                socket_timeout=BLOCKING_READ_SOCKET_TIMEOUT,
-                socket_connect_timeout=CONNECT_TIMEOUT,
+            pool = sentinel_connection_pool(self.url, **protocol, **options)
+        elif (factory := connection_pool_factory(self._parsed.scheme)) is not None:
+            pool = factory(self.url, **options, **protocol)
+        else:
+            # from_url lets the URL override every keyword. Subscribers need
+            # pubsub_protocol() to win even when the URL chooses a protocol
+            # for data connections.
+            pool = ReauthenticatingPool(
+                **{**options, **parse_url(self.url), **protocol}
             )
-        factory = connection_pool_factory(self._parsed.scheme)
-        from_url = ReauthenticatingPool.from_url if factory is None else factory
-        return from_url(
-            self.url,
-            decode_responses=decode_responses,
-            **protocol,
-            **self._credential_kwargs,
-            socket_timeout=BLOCKING_READ_SOCKET_TIMEOUT,
-            socket_connect_timeout=CONNECT_TIMEOUT,
-        )
+        pool.connection_class = docket_connection(pool.connection_class)
+        return pool
 
     @asynccontextmanager
     async def client(self) -> AsyncGenerator[RedisClient, None]:
@@ -1010,7 +993,7 @@ class RedisConnection:
         from ._subscription import Subscription, no_probe, ping
 
         if self._cluster_client is not None:  # pragma: no cover
-            from ._redis_cluster import ClusterSubscription
+            from ._redis_cluster_subscription import ClusterSubscription
 
             return ClusterSubscription(
                 require_open(self._pubsub_nodes),

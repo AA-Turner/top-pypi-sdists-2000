@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: autoevals
-Version: 0.6.1
+Version: 0.6.2
 Summary: Universal library for evaluating AI models
 Author-email: BrainTrust <info@braintrustdata.com>
 Project-URL: Homepage, https://www.braintrustdata.com
@@ -11,30 +11,26 @@ Classifier: Operating System :: OS Independent
 Requires-Python: >=3.10.0
 Description-Content-Type: text/markdown
 License-File: LICENSE
-Requires-Dist: chevron
-Requires-Dist: jsonschema
-Requires-Dist: polyleven
-Requires-Dist: pyyaml
+Requires-Dist: chevron>=0.14.0
+Requires-Dist: jsonschema>=4.0.1
+Requires-Dist: polyleven>=0.8
+Requires-Dist: pyyaml>=6.0
 Provides-Extra: dev
 Requires-Dist: black==26.10.1; extra == "dev"
-Requires-Dist: flake8; extra == "dev"
-Requires-Dist: flake8-isort; extra == "dev"
-Requires-Dist: isort==5.12.0; extra == "dev"
 Requires-Dist: pre-commit; extra == "dev"
 Requires-Dist: build; extra == "dev"
 Requires-Dist: twine; extra == "dev"
 Requires-Dist: braintrust; extra == "dev"
-Requires-Dist: ipython; extra == "dev"
+Requires-Dist: nox; extra == "dev"
 Requires-Dist: openai; extra == "dev"
 Requires-Dist: pytest; extra == "dev"
 Requires-Dist: pytest-asyncio; extra == "dev"
+Requires-Dist: pytest-httpx2; extra == "dev"
 Requires-Dist: pytest-mock; extra == "dev"
 Requires-Dist: respx; extra == "dev"
-Provides-Extra: doc
-Requires-Dist: pydoc-markdown; extra == "doc"
 Provides-Extra: scipy
-Requires-Dist: numpy; extra == "scipy"
-Requires-Dist: scipy; extra == "scipy"
+Requires-Dist: numpy>=1.21.2; extra == "scipy"
+Requires-Dist: scipy>=1.7.2; extra == "scipy"
 Provides-Extra: litellm
 Requires-Dist: litellm<2,>=1.95.0; extra == "litellm"
 Provides-Extra: all

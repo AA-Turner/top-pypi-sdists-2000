@@ -188,6 +188,16 @@ def test_config_skip_missing_interpreters(
     assert (result.code == 0) is expected
 
 
+def test_missing_interpreter_skips_again_on_next_run(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[tox]\nenvlist=py4,py\nskip_missing_interpreters=true\n[testenv]\npackage=skip"})
+    project.run("r", "--notest").assert_success()
+
+    result = project.run("r", "--notest")
+
+    result.assert_success()
+    assert "py4: skipped because could not find python interpreter" in result.out
+
+
 def test_skip_missing_interpreters_default_is_false(tox_project: ToxProjectCreator) -> None:
     result = tox_project({"tox.toml": 'env_list = ["py4"]'}).run()
     assert result.code == 1
@@ -467,6 +477,21 @@ def test_dependency_groups_install(
     assert install_calls(files) == [("py", "install_dependency-groups", [*pip_install, *requirements])]
 
 
+def test_recreate_after_removing_last_dependency_group(tox_project: ToxProjectCreator) -> None:
+    config = '[env_run_base]\npackage = "skip"\ndependency_groups = ["test"]\n'
+    project = tox_project({
+        "tox.toml": config,
+        "pyproject.toml": '[dependency-groups]\ntest = ["example-package"]\n',
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r", "-e", "py").assert_success()
+
+    (project.path / "tox.toml").write_text(config.replace('["test"]', "[]"), encoding="utf-8")
+    result = project.run("r", "-e", "py")
+    result.assert_success()
+    assert "recreate env because dependencies removed: example-package" in result.out
+
+
 @pytest.mark.parametrize(
     ("project_name", "requirement_name", "extra_name", "requested_extra"),
     [
@@ -513,6 +538,29 @@ def test_dependency_groups_nested_extra_names(tox_project: ToxProjectCreator) ->
 
 
 @pytest.mark.parametrize(
+    "group",
+    [
+        pytest.param('["demo[a]", "demo[c]"]', id="separate-requirements"),
+        pytest.param('["demo[a,c]"]', id="multiple-extras"),
+    ],
+)
+def test_dependency_groups_stable_cycle_requirements(tox_project: ToxProjectCreator, group: str) -> None:
+    project = tox_project({
+        "pyproject.toml": f"""
+            [project]
+            name = "demo"
+            [project.optional-dependencies]
+            a = ["leaf", "demo[b]; os_name == 'nt'"]
+            b = ["demo[a]; python_version >= '3.10'"]
+            c = ["demo[b]; os_name == 'nt'"]
+            [dependency-groups]
+            test = {group}
+        """,
+    })
+    assert resolve(project.path, {"test"}) == {Requirement("leaf")}
+
+
+@pytest.mark.parametrize(
     ("extras", "group", "expected"),
     [
         pytest.param(
@@ -543,7 +591,6 @@ def test_dependency_groups_nested_extra_names(tox_project: ToxProjectCreator) ->
             """["demo-pkg[one]; sys_platform == 'win32'"]""",
             {
                 "first>=1; sys_platform == 'win32'",
-                "first>=1; python_version >= '3.10' and sys_platform == 'win32'",
                 "second>=2; python_version >= '3.10' and sys_platform == 'win32'",
             },
             id="cycle",
@@ -566,6 +613,42 @@ def test_dependency_groups_extra_keeps_self_reference_marker(
     assert resolve(project.path, {"test"}) == {Requirement(requirement) for requirement in expected}
 
 
+@pytest.mark.parametrize(
+    ("group", "expected"),
+    [
+        pytest.param('["demo-pkg==1.0", "second>=2"]', {"demo-pkg==1.0", "second>=2"}, id="version"),
+        pytest.param('["demo-pkg>=0"]', {"demo-pkg>=0"}, id="version-checkout-satisfies"),
+        pytest.param(
+            '["Demo_Pkg @ https://example.com/demo_pkg-1.0-py3-none-any.whl#sha256=abc"]',
+            {"Demo_Pkg @ https://example.com/demo_pkg-1.0-py3-none-any.whl#sha256=abc"},
+            id="url",
+        ),
+        pytest.param('["demo-pkg[dev]==1.0"]', {"demo-pkg[dev]==1.0"}, id="version-with-extra"),
+        pytest.param(
+            """["demo-pkg[pinned]; sys_platform == 'win32'"]""",
+            {"demo-pkg==1.0; sys_platform == 'win32' and python_version >= '3.10'"},
+            id="through-extra",
+        ),
+        pytest.param('["demo-pkg", "demo-pkg[dev]"]', {"first>=1"}, id="self-reference"),
+    ],
+)
+def test_dependency_groups_keeps_release_of_project(
+    tox_project: ToxProjectCreator, group: str, expected: set[str]
+) -> None:
+    project: Final[ToxProject] = tox_project({
+        "pyproject.toml": f"""
+            [project]
+            name = "demo-pkg"
+            [project.optional-dependencies]
+            dev = ["first>=1"]
+            pinned = ["demo-pkg==1.0; python_version >= '3.10'"]
+            [dependency-groups]
+            test = {group}
+        """,
+    })
+    assert resolve(project.path, {"test"}) == {Requirement(requirement) for requirement in expected}
+
+
 def test_dependency_groups_pyproject_with_utf8_bom(tox_project: ToxProjectCreator) -> None:
     project: Final[ToxProject] = tox_project({"pyproject.toml": '\ufeff[dependency-groups]\ntest = ["first>=1"]\n'})
     assert resolve(project.path, {"test"}) == {Requirement("first>=1")}
@@ -574,7 +657,11 @@ def test_dependency_groups_pyproject_with_utf8_bom(tox_project: ToxProjectCreato
 @pytest.mark.parametrize(
     ("requirements", "message"),
     [
-        pytest.param('["demo_pkg[missing]"]', "extra 'missing' not found", id="missing-extra"),
+        pytest.param(
+            '["demo_pkg[missing]"]',
+            r"extra 'missing' not found in \[project\.optional-dependencies\] of .*pyproject\.toml",
+            id="missing-extra",
+        ),
         pytest.param('["not a requirement"]', "'not a requirement' is not valid requirement", id="invalid-requirement"),
     ],
 )
@@ -590,6 +677,36 @@ def test_dependency_groups_extra_errors(tox_project: ToxProjectCreator, requirem
         """,
     })
     with pytest.raises(Fail, match=message):
+        resolve(project.path, {"test"})
+
+
+@pytest.mark.parametrize(
+    ("dynamic", "message"),
+    [
+        pytest.param(
+            '["optional-dependencies"]',
+            "cannot expand extra 'testing' in a dependency group: {path} declares optional-dependencies as dynamic."
+            " Dependency groups can only expand extras listed in [project.optional-dependencies].",
+            id="dynamic-extras",
+        ),
+        pytest.param(
+            '"optional-dependencies"',
+            "project.dynamic in {path} does not have the shape the pyproject.toml specification gives it",
+            id="mistyped-dynamic",
+        ),
+    ],
+)
+def test_dependency_groups_dynamic_extra(tox_project: ToxProjectCreator, dynamic: str, message: str) -> None:
+    project: Final[ToxProject] = tox_project({
+        "pyproject.toml": f"""
+            [project]
+            name = "demo-pkg"
+            dynamic = {dynamic}
+            [dependency-groups]
+            test = ["demo-pkg[testing]"]
+        """,
+    })
+    with pytest.raises(Fail, match=re.escape(message.format(path=project.path / "pyproject.toml"))):
         resolve(project.path, {"test"})
 
 

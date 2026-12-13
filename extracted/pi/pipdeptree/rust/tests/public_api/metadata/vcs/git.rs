@@ -4,13 +4,15 @@ use std::path::Path;
 use _pipdeptree::{ProcessError, ProcessOutput};
 use rstest::rstest;
 
-use super::super::super::common::{MockProcesses, process_output};
-use super::{COMMIT, editable_site, expect_git_remotes, freeze, git_checkout};
+use super::super::super::common::{MockProcesses, PackageSite, process_output};
+use super::{COMMIT, editable_site, expect_git_remotes, freeze, git_checkout, write_editable};
 
-#[test]
-fn freezes_editable_git_subdirectories() {
+#[rstest]
+#[case::plain("packages/demo", "packages/demo")]
+#[cfg_attr(unix, case::trailing_backslash(r"packages/demo\", r"packages/demo\\&"))]
+fn freezes_editable_git_subdirectories(#[case] path: &str, #[case] expected: &str) {
     let repository = tempfile::tempdir().unwrap();
-    let project = repository.path().join("packages/demo");
+    let project = repository.path().join(path);
     fs::create_dir_all(&project).unwrap();
     fs::write(project.join("pyproject.toml"), "").unwrap();
     git_checkout(repository.path(), COMMIT);
@@ -26,7 +28,7 @@ fn freezes_editable_git_subdirectories() {
 
     assert_eq!(
         freeze(&site, &processes),
-        format!("-e git+https://example.com/repo@{COMMIT}#egg=demo&subdirectory=packages/demo\n")
+        format!("-e git+https://example.com/repo@{COMMIT}#egg=demo&subdirectory={expected}\n")
     );
 }
 
@@ -165,6 +167,48 @@ fn reads_linked_worktrees_from_the_common_git_directory(
     assert_eq!(
         freeze(&site, &processes),
         format!("-e git+https://example.com/repo@{COMMIT}#egg=demo\n")
+    );
+}
+
+#[test]
+fn reads_shared_git_config_once_for_two_worktrees() {
+    let directory = tempfile::tempdir().unwrap();
+    let main = directory.path().join("main");
+    let feature = directory.path().join("feature");
+    let private = main.join(".git/worktrees/feature");
+    let feature_commit = "123456789abcdef0123456789abcdef012345678";
+    git_checkout(&main, COMMIT);
+    fs::create_dir(&feature).unwrap();
+    fs::create_dir_all(&private).unwrap();
+    fs::write(
+        feature.join(".git"),
+        "gitdir: ../main/.git/worktrees/feature\n",
+    )
+    .unwrap();
+    fs::write(private.join("HEAD"), feature_commit).unwrap();
+    fs::write(private.join("commondir"), "../..\n").unwrap();
+
+    let site = PackageSite::new();
+    write_editable(&site, "alpha", &main);
+    write_editable(&site, "beta", &feature);
+    let mut processes = MockProcesses::new();
+    expect_git_remotes(
+        &mut processes,
+        &main,
+        Ok(process_output("remote.origin.url upstream")),
+    );
+
+    assert_eq!(
+        freeze(&site, &processes),
+        format!(
+            "-e git+{main_remote}@{COMMIT}#egg=alpha\n-e git+{feature_remote}@{feature_commit}#egg=beta\n",
+            main_remote =
+                url::Url::from_file_path(dunce::canonicalize(main).unwrap().join("upstream"))
+                    .unwrap(),
+            feature_remote =
+                url::Url::from_file_path(dunce::canonicalize(feature).unwrap().join("upstream"))
+                    .unwrap(),
+        )
     );
 }
 
@@ -348,6 +392,41 @@ enum LinkedRef {
 #[case::host(GitRemote::Value("host:path"), "git+ssh://host/path", true)]
 #[case::user(GitRemote::Value("user_name@host:path"), "git+ssh://host/path@", true)]
 #[case::git_user(GitRemote::Value("git@host:path"), "git+ssh://git@host/path@", true)]
+#[case::query(
+    GitRemote::Value("https://host/path?region=west&format=git#overview"),
+    &format!("git+https://host/path@{COMMIT}?region=west&format=git#egg=demo"),
+    true
+)]
+#[case::query_fields(
+    GitRemote::Value("https://host/path?region=west&egg=blue&subdirectory=lib"),
+    &format!("git+https://host/path@{COMMIT}?region=west&%65gg=blue&%73ubdirectory=lib#egg=demo"),
+    true
+)]
+#[case::file_punctuation(
+    GitRemote::Value("file:///repo#one%3Ftwo"),
+    &format!("git+file:///repo%2523one%253Ftwo@{COMMIT}#egg=demo"),
+    true
+)]
+#[case::local_punctuation(
+    GitRemote::Value("repo#one"),
+    &format!("/repo%2523one@{COMMIT}#egg=demo"),
+    true
+)]
+#[case::host_only(
+    GitRemote::Value("https://host?region=west"),
+    &format!("git+https://host/@{COMMIT}?region=west#egg=demo"),
+    true
+)]
+#[case::ssh_punctuation(
+    GitRemote::Value("ssh://git@host/repo#one?two"),
+    "git+ssh://git@host/repo%23one%3Ftwo@",
+    true
+)]
+#[case::scp_punctuation(
+    GitRemote::Value("git@host:repo#one?two%"),
+    "git+ssh://git@host/repo%23one%3Ftwo%25@",
+    true
+)]
 #[case::credentials(
     GitRemote::Value("https://ci:token@host/path"),
     "git+https://host/path@",

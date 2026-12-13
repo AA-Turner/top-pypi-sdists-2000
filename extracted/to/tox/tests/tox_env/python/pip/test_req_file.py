@@ -18,6 +18,8 @@ from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
     from tests.conftest import ToxIniCreator
     from tox.config.sets import ConfigSet
     from tox.pytest import ToxProjectCreator, ToxRunOutcome
@@ -25,6 +27,24 @@ if TYPE_CHECKING:
 _BACKSLASH_ESCAPE: Final[pytest.MarkDecorator] = pytest.mark.skipif(
     sys.platform == "win32", reason=r"on windows the escaped \ is overloaded by path separator"
 )
+
+
+@pytest.mark.parametrize(
+    ("contents", "expected"),
+    [
+        pytest.param(
+            "example@https://packages.example/demo.whl", "example @ https://packages.example/demo.whl", id="argument"
+        ),
+        pytest.param("-r nested/list.txt", "example@https://packages.example/demo.whl", id="nested-file"),
+    ],
+)
+def test_direct_reference_directory_check(tmp_path: Path, mocker: MockerFixture, contents: str, expected: str) -> None:
+    (tmp_path / "nested").mkdir()
+    (tmp_path / "nested" / "list.txt").write_text("example@https://packages.example/demo.whl ; python_version >= '3'")
+    directory = mocker.patch("tox.tox_env.python.pip.req.util.isdir", autospec=True, return_value=True)
+    with pytest.raises(ValueError, match=r"pip would install example from a local directory instead of its URL"):
+        PythonDeps(contents, tmp_path).unroll()
+    directory.assert_called_once_with(tmp_path / expected)
 
 
 @pytest.mark.parametrize(
@@ -41,12 +61,48 @@ def test_legacy_requirement_file(tmp_path: Path, legacy_flag: str, expected: str
     )
 
 
+@pytest.mark.parametrize(
+    ("config_name", "config"),
+    [
+        pytest.param("tox.ini", "[testenv]\ndeps = -r {toxinidir}/requirements.txt", id="ini"),
+        pytest.param("tox.ini", '[testenv]\ndeps = -r "{tox_root}/requirements.txt"', id="double-quotes"),
+        pytest.param("tox.ini", "[testenv]\ndeps = -r '{tox_root}/requirements.txt'", id="single-quotes"),
+        pytest.param("tox.toml", '[env_run_base]\ndeps = ["-r {tox_root}/requirements.txt"]', id="toml"),
+    ],
+)
+@pytest.mark.parametrize(
+    "folder",
+    [
+        pytest.param("Sam's documents", id="apostrophe"),
+        pytest.param("records${TOX_TEST_YEAR}", id="literal-variable-name"),
+        pytest.param('Chapter "A"', marks=_BACKSLASH_ESCAPE, id="quote"),
+        pytest.param(r"section\one", marks=_BACKSLASH_ESCAPE, id="backslash"),
+    ],
+)
+def test_requirement_include_uses_project_path(
+    tox_project: ToxProjectCreator, tmp_path: Path, config_name: str, config: str, folder: str
+) -> None:
+    project = tox_project({config_name: config, "requirements.txt": "packaging>=20"}, prj_path=tmp_path / folder)
+    result = project.run("c", "-e", "py", "-k", "deps")
+    result.assert_success()
+    deps = result.env_conf("py").get("deps", PythonDeps)
+    assert deps.as_root_args == ["-r", f"{project.path}/requirements.txt"]
+    assert [str(requirement) for requirement in deps.requirements] == ["packaging>=20"]
+
+
 @pytest.mark.parametrize("flag", ["-c", "-r", "-f", "-e"])
 def test_deps_bare_flag_no_argument(tmp_path: Path, flag: str) -> None:
     # A one-argument flag with no argument reports a clean error, not an IndexError.
     python_deps = PythonDeps(raw=flag, root=tmp_path)
     with pytest.raises(ValueError, match="expected one argument"):
         python_deps.requirements  # ruff:ignore[useless-expression]  # documents type for checker
+
+
+@pytest.mark.parametrize("extras", [pytest.param("", id="root"), pytest.param("[docs]", id="with-extra")])
+@pytest.mark.parametrize("directory", [pytest.param("app[1]", id="plain"), pytest.param("sub/../app[1]", id="parent")])
+def test_editable_bracketed_root(tmp_path: Path, directory: str, extras: str) -> None:
+    root = tmp_path / directory
+    assert PythonDeps(f"-e {root}{extras}", root).as_root_args == ["-e", f".{extras}"]
 
 
 def test_deps_with_hash(tmp_path: Path) -> None:
@@ -162,6 +218,15 @@ def test_deps_use_feature_name_left_to_pip(tmp_path: Path, feature: str) -> None
     )
 
 
+def test_reference_lines_keep_option_spelling(tmp_path: Path) -> None:
+    deps: Final[PythonDeps] = PythonDeps('--find-links "local wheels"\npackaging', tmp_path)
+
+    assert (deps.lines(preserve_host_values=True), deps.as_root_args) == (
+        ['--find-links "local wheels"', "packaging"],
+        ["packaging", "-f", "local wheels"],
+    )
+
+
 @pytest.mark.parametrize(
     ("first", "shown", "pip_args"),
     [
@@ -185,6 +250,11 @@ def test_deps_add_keeps_environment_provider(tmp_path: Path, monkeypatch: pytest
         "https://inside/pkg.whl",
         "other",
     ]
+
+
+def test_provision_requirement_rejects_non_string() -> None:
+    with pytest.raises(TypeError, match="requires entries must be strings, got int"):
+        PythonDeps.provision_requirement(1)
 
 
 def test_deps_factory_invalid_list(tmp_path: Path) -> None:
@@ -341,6 +411,15 @@ def test_redacts_short_secret_parts_only_where_the_secret_is(
     unrolled: Final[tuple[list[str], list[str]]] = PythonDeps(raw="-r r.txt", root=tmp_path).unroll()
 
     assert unrolled == ([f"find_links=['https://host/?t={masked}']"], ["absl-py", "attrs"])
+
+
+@pytest.mark.parametrize("include_flag", ["-r", "-c"])
+@pytest.mark.parametrize("separator", [pytest.param(" ", id="same-line"), pytest.param("\n", id="next-line")])
+def test_deps_find_links_use_the_source_directory(tmp_path: Path, include_flag: str, separator: str) -> None:
+    (tmp_path / "requirements" / "wheels").mkdir(parents=True)
+    (tmp_path / "wheels").mkdir()
+    deps = PythonDeps(f"--no-index --find-links wheels{separator}{include_flag} requirements/test.txt", tmp_path)
+    assert deps.as_root_args == [include_flag, "requirements/test.txt", "--no-index", "-f", str(tmp_path / "wheels")]
 
 
 def test_deps_binary_options_accumulate_across_lines_and_files(tmp_path: Path) -> None:

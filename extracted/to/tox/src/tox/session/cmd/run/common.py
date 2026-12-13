@@ -5,6 +5,7 @@ from __future__ import annotations
 __lazy_modules__ = [
     "colorama",
     "concurrent.futures",
+    "contextlib",
     "fnmatch",
     "pathlib",
     "signal",
@@ -16,27 +17,25 @@ __lazy_modules__ = [
     "tox.journal",
     "tox.report",
     "tox.tox_env.errors",
+    "tox.tox_env.python.pip.req.util",
     "tox.util.graph",
     "tox.util.path",
     "tox.util.venv_redirect",
-    "urllib.parse",
-    "urllib.request",
     f"{__spec__.parent}.single",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
 import logging
 import os
 import time
-from argparse import Action, ArgumentError, ArgumentParser, Namespace
+from argparse import Action, ArgumentError, ArgumentParser, ArgumentTypeError, Namespace
 from concurrent.futures import FIRST_COMPLETED, CancelledError, Future, ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
+from contextlib import ExitStack
 from fnmatch import fnmatchcase
 from pathlib import Path
-from signal import SIGINT, Handlers, signal
-from threading import Event, Thread
+from signal import SIGINT, SIGTERM, default_int_handler, signal
+from threading import Event, Thread, current_thread, main_thread
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, cast
-from urllib.parse import urlparse
-from urllib.request import url2pathname
 
 from colorama import Fore
 
@@ -47,11 +46,12 @@ from tox.execute import Outcome
 from tox.journal import write_journal
 from tox.report import HandledError
 from tox.tox_env.errors import Fail
+from tox.tox_env.python.pip.req.util import url_to_path
 from tox.util.graph import stable_topological_sort
 from tox.util.path import ensure_private_work_dir
 from tox.util.spinner import MISS_DURATION, Spinner
 from tox.util.typing_compat import override
-from tox.util.venv_redirect import record_venv_redirect, venv_redirect_path
+from tox.util.venv_redirect import normalize_venv_path, record_venv_redirect, venv_redirect_path
 
 from .single import ToxEnvRunResult, run_one
 
@@ -104,8 +104,9 @@ def env_run_create_flags(
             "--installpkg",
             help="use specified package for installation into venv, instead of packaging the project",
             default=None,
-            of_type=Path | None,
+            of_type=str | None,
             action=InstallPackageAction,
+            type=_install_package_path,
             dest="install_pkg",
         )
         parser.add_argument(
@@ -187,32 +188,32 @@ class InstallPackageAction(Action):
         self,
         parser: ArgumentParser,
         namespace: Namespace,
-        values: str | Sequence[Any] | None,
+        values: Path | str | Sequence[Any] | None,
         option_string: str | None = None,
     ) -> None:
-        if not values:
-            raise ArgumentError(self, "cannot be empty")
-        path = self._resolve_path(cast("str", values))
+        if isinstance(values, Path):
+            path = values
+        else:
+            # A parser can register this action directly without the tox argument type.
+            try:
+                path = _install_package_path(cast("str", values))
+            except ArgumentTypeError as exc:
+                raise ArgumentError(self, str(exc)) from exc
         if not path.exists():
             raise ArgumentError(self, f"{path} does not exist")
         if not path.is_file():
             raise ArgumentError(self, f"{path} is not a file")
         setattr(namespace, self.dest, path)
 
-    @staticmethod
-    def _resolve_path(raw: str) -> Path:
-        # Convert a raw string (possibly a ``file:`` URI) to an absolute :class:`~pathlib.Path`.
-        return (Path(url2pathname(urlparse(raw).path)) if raw.startswith("file:") else Path(raw)).absolute()
 
-    def normalize_default(self, value: Path) -> Path:
-        """Resolve the default value the same way as a value given on the command line.
-
-        :param value: the default value
-
-        :returns: the resolved path
-
-        """
-        return self._resolve_path(value.as_posix())
+def _install_package_path(value: str) -> Path:
+    if not value:
+        msg = "cannot be empty"
+        raise ArgumentTypeError(msg)
+    try:
+        return Path(url_to_path(value) if value.startswith("file:") else value).absolute()
+    except ValueError as exc:
+        raise ArgumentTypeError(str(exc)) from exc
 
 
 _LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
@@ -247,15 +248,7 @@ def execute(  # keeps the signature
 
     scheduler_error: list[BaseException] = []
 
-    def _run_thread() -> tuple[
-        Callable[
-            [int, FrameType | None], Any  # simplint: ignore[imprecise-annotation]  # signal handlers return any value
-        ]
-        | int
-        | Handlers
-        | None,
-        bool,
-    ]:
+    def _run_thread(handlers: ExitStack) -> None:
         spinner = _ToxSpinner(has_spinner, state, len(to_run_list))
         thread = Thread(
             target=_queue_and_wait,
@@ -273,41 +266,26 @@ def execute(  # keeps the signature
                 scheduler_error,
             ),
         )
+        if current_thread() is main_thread():
+            handlers.callback(signal, SIGTERM, signal(SIGTERM, default_int_handler))
         thread.start()
         try:
             while thread.is_alive():
                 thread.join(timeout=1)
         except KeyboardInterrupt:
-            previous = signal(SIGINT, Handlers.SIG_IGN)
-            spinner.print_report = False  # no need to print reports at this point, final report coming up
-            _LOGGER.error(  # ruff:ignore[error-instead-of-exception]  # expected error log
-                "[%s] KeyboardInterrupt - teardown started", os.getpid()
-            )
-            interrupt.set()
-            # cancel in reverse order to not allow submitting new jobs as we cancel running ones
-            for future, tox_env in reversed(list(future_to_env.items())):
-                canceled = future.cancel()
-                # if cannot be canceled and not done -> still runs
-                if canceled is False and not future.done():  # pragma: no branch
-                    tox_env.interrupt()
-            done.wait()
+            spinner.print_report = False
+            _tear_down_after_interrupt(future_to_env, interrupt, done, handlers)
             thread.join()
-            return previous, True
-        return None, False
 
-    previous, has_previous = None, False
     run_finished = False
-    try:
-        previous, has_previous = _run_thread()
-        if scheduler_error:
-            raise scheduler_error[0]
-        run_finished = True
-    finally:
+    with ExitStack() as handlers:
         try:
-            exit_code, journal_error = _finalize_run(state, results, to_run_list, run_finished=run_finished)
+            _run_thread(handlers)
+            if scheduler_error:
+                raise scheduler_error[0]
+            run_finished = True
         finally:
-            if has_previous:
-                signal(SIGINT, previous)
+            exit_code, journal_error = _finalize_run(state, results, to_run_list, run_finished=run_finished)
     if journal_error is not None:
         msg = f"could not write --result-json to {state.conf.options.result_json}: {journal_error}"
         raise HandledError(msg) from journal_error
@@ -316,7 +294,7 @@ def execute(  # keeps the signature
 
 def _venv_redirect_enabled(state: State, env_dirs: dict[str, Path]) -> bool:
     redirect = venv_redirect_path(state.conf.core.get("tox_root", Path))
-    at_redirect = [name for name, env_dir in env_dirs.items() if env_dir == redirect]
+    at_redirect = [name for name, env_dir in env_dirs.items() if normalize_venv_path(env_dir) == redirect]
     if (setting := state.conf.core.get_optional("venv_redirect", bool)) is None:
         return not at_redirect  # unset: an environment living at .venv is the project's .venv
     if setting and at_redirect:
@@ -424,12 +402,9 @@ def _do_queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
 
                 if not future_to_env:
                     result: ToxEnvRunResult | None = None
-                elif (completed_future := _next_completed(future_to_env, interrupt)) is None:
-                    _interrupt_pending(future_to_env)
-                    env_list = []
-                    result = None
                 else:
-                    result = _collect_completed(future_to_env, completed_future, interrupt)
+                    finished, _ = wait_futures(future_to_env, return_when=FIRST_COMPLETED)
+                    result = _collect_completed(future_to_env, finished.pop(), interrupt)
                     results.append(result)
                     completed.add(result.name)
                     if _stops_scheduling(result, fail_fast=options.parsed.fail_fast):
@@ -481,7 +456,11 @@ def run_order(state: State, to_run: list[str]) -> tuple[list[str], dict[str, set
     todo: dict[str, set[str]] = {}
     for env in to_run:
         depends = set(cast("RunToxEnv", state.envs[env]).conf.get("depends", EnvList).envs)
-        todo[env] = {name for dep in depends for name in to_run_set if fnmatchcase(name, dep)} - {env}
+        matches = depends & to_run_set
+        for pattern in depends - matches:
+            matches.update(name for name in to_run_set if fnmatchcase(name, pattern))
+        matches.discard(env)
+        todo[env] = matches
     try:
         order = stable_topological_sort(todo)
     except ValueError as exception:
@@ -515,25 +494,6 @@ def _interrupted_future(tox_env: RunToxEnv, name: str) -> Future[ToxEnvRunResult
     return future
 
 
-def _next_completed(
-    future_to_env: dict[Future[ToxEnvRunResult], ToxEnv],
-    interrupt: Event,
-) -> Future[ToxEnvRunResult] | None:
-    while True:
-        done_futures, _ = wait_futures(list(future_to_env), timeout=1, return_when=FIRST_COMPLETED)
-        if done_futures:
-            return done_futures.pop()
-        if interrupt.is_set():
-            return None
-
-
-def _interrupt_pending(future_to_env: dict[Future[ToxEnvRunResult], ToxEnv]) -> None:
-    for pending_future, pending_env in list(future_to_env.items()):
-        if not pending_future.cancel() and not pending_future.done():
-            pending_env.interrupt()
-    future_to_env.clear()
-
-
 def _collect_completed(
     future_to_env: dict[Future[ToxEnvRunResult], ToxEnv],
     completed_future: Future[ToxEnvRunResult],
@@ -541,7 +501,7 @@ def _collect_completed(
 ) -> ToxEnvRunResult:
     tox_env_done = future_to_env.pop(completed_future)
     try:
-        return completed_future.result()
+        result = completed_future.result()
     except CancelledError:
         tox_env_done.teardown()
         was_interrupted = interrupt.is_set()
@@ -552,6 +512,11 @@ def _collect_completed(
             outcomes=[],
             duration=MISS_DURATION,
         )
+    else:
+        # A child can handle SIGINT and exit cleanly even though the environment did not finish.
+        if tox_env_done.interrupt_requested and result.code == Outcome.OK:
+            return result._replace(code=-2)
+        return result
 
 
 def _stops_scheduling(result: ToxEnvRunResult, *, fail_fast: bool) -> bool:
@@ -606,6 +571,33 @@ def _tear_down(tox_env: ToxEnv) -> None:
         tox_env.teardown()
     except (Fail, OSError):  # one environment failing to clean up must not leak the others' resources
         _LOGGER.warning("failed to tear down environment %s", tox_env.conf.name, exc_info=True)
+
+
+def _tear_down_after_interrupt(
+    future_to_env: dict[Future[ToxEnvRunResult], ToxEnv], interrupt: Event, done: Event, handlers: ExitStack
+) -> None:
+    requested = 1
+
+    def _force_stop(_signum: int, _frame: FrameType | None) -> None:
+        # Interrupting a subprocess here could reenter its wait lock.
+        nonlocal requested
+        requested = 2
+
+    handlers.callback(signal, SIGINT, signal(SIGINT, _force_stop))
+    handlers.callback(signal, SIGTERM, signal(SIGTERM, _force_stop))
+    _LOGGER.error("[%s] KeyboardInterrupt - teardown started", os.getpid())
+    interrupt.set()
+    # A worker can start before the scheduler registers its future. Check for late arrivals until it exits.
+    delivered: dict[Future[ToxEnvRunResult], int] = {}
+    while True:
+        for future, tox_env in reversed(list(future_to_env.items())):
+            count = delivered.get(future, 0)
+            while count < requested and not future.cancel() and not future.done():
+                tox_env.interrupt()
+                count += 1
+                delivered[future] = count
+        if done.wait(timeout=0.05):
+            return
 
 
 def _finalize_run(
@@ -663,7 +655,8 @@ def _record_venv_redirect(state: State) -> None:
     if not _venv_redirect_enabled(state, env_dirs) or (target := _venv_redirect_target(state, env_dirs)) is None:
         return
     core = state.conf.core
-    work_dir, ours = core.get("work_dir", Path), set(env_dirs.values())
+    work_dir = normalize_venv_path(core.get("work_dir", Path))
+    ours = {normalize_venv_path(path) for path in env_dirs.values()}
     record_venv_redirect(core.get("tox_root", Path), target, lambda path: path in ours or path.is_relative_to(work_dir))
 
 
@@ -674,7 +667,9 @@ def _venv_redirect_target(state: State, env_dirs: dict[str, Path]) -> Path | Non
         return None
     develop = next((name for name in env_dirs if _installs_develop(state.envs[name])), None)
     name = pinned or ("dev" if "dev" in env_dirs else develop)
-    return env_dirs[name] if name is not None and (env_dirs[name] / "pyvenv.cfg").exists() else None
+    if name is None or not state.envs[name].setup_complete:
+        return None
+    return env_dirs[name] if (env_dirs[name] / "pyvenv.cfg").exists() else None
 
 
 def _installs_develop(env: ToxEnv) -> bool:

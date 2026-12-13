@@ -19,7 +19,9 @@
 # SOFTWARE.
 # ===================================================================
 
+import base64
 import re
+import struct
 from binascii import unhexlify
 from io import BytesIO
 
@@ -27,6 +29,10 @@ import pytest
 
 from Crypto.PublicKey import DSA
 from Crypto.Util._bytes import tobytes
+
+
+def _ssh_string(data):
+    return struct.pack(">I", len(data)) + data
 
 
 class TestImportKey:
@@ -245,6 +251,64 @@ tBxWrkP9MA2JJi5O/YmUP5mmUbA4iAQWAhRevZo/C4IGnZhCCYazFCFQJXVgZQ==
             assert self.p == key_obj.p
             assert self.q == key_obj.q
             assert self.g == key_obj.g
+
+    @pytest.mark.parametrize("extra", [_ssh_string(b"extra"), _ssh_string(b""), struct.pack(">I", 9) + b"AB"])
+    def test_import_openssh_public_trailing_data(self, extra):
+        """An OpenSSH public key carries exactly the fields of RFC 4253"""
+
+        blob = base64.b64decode(self.ssh_pub.split(b" ")[1])
+        assert DSA.import_key(b"ssh-dss " + base64.b64encode(blob)).y == self.y
+        with pytest.raises(ValueError, match="Too much data in the OpenSSH public key"):
+            DSA.import_key(b"ssh-dss " + base64.b64encode(blob + extra))
+
+    def test_import_openssh_public_truncated(self):
+        blob = base64.b64decode(self.ssh_pub.split(b" ")[1])
+        with pytest.raises(ValueError, match="Truncated OpenSSH public key"):
+            DSA.import_key(b"ssh-dss " + base64.b64encode(blob[:-4]))
+
+    @pytest.mark.parametrize("key_type", [b"", b"ssh-rsa", b"ssh-dss2"])
+    def test_import_openssh_public_key_type_mismatch(self, key_type):
+        blob = base64.b64decode(self.ssh_pub.split(b" ")[1])
+        blob = _ssh_string(key_type) + blob[4 + len(b"ssh-dss") :]
+        with pytest.raises(ValueError, match="Wrong key type in the OpenSSH public key"):
+            DSA.import_key(b"ssh-dss " + base64.b64encode(blob))
+
+    def test_import_openssh_public_negative_mpint(self):
+        """OpenSSH rejects negative integers, but it accepts leading zeros"""
+
+        def to_bytes(x):
+            return x.to_bytes((x.bit_length() + 7) // 8, "big")
+
+        p, q, g, y = (to_bytes(x) for x in (self.p, self.q, self.g, self.y))
+        assert p[0] & 0x80
+
+        blob = b"".join(_ssh_string(x) for x in (b"ssh-dss", p, q, g, y))
+        with pytest.raises(ValueError, match="Negative integer in the OpenSSH public key"):
+            DSA.import_key(b"ssh-dss " + base64.b64encode(blob))
+
+        blob = b"".join(
+            _ssh_string(x) for x in (b"ssh-dss", b"\x00" + p, b"\x00" + q, b"\x00" + g, b"\x00" + y)
+        )
+        assert DSA.import_key(b"ssh-dss " + base64.b64encode(blob)).y == self.y
+
+    def test_import_openssh_public_base64(self):
+        """Only the canonical base64 (as written by OpenSSH)"""
+
+        b64 = self.ssh_pub.split(b" ")[1]
+        assert b64.endswith(b"=") and not b64.endswith(b"==")
+        for line in (b"ssh-dss " + b64, b"ssh-dss " + b64 + b"\n", b"ssh-dss " + b64 + b"\r\n"):
+            assert DSA.import_key(line).y == self.y
+
+        # The last character before the padding, with non-zero unused bits
+        alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        last = alphabet.index(b64[-2:-1])
+        assert last & 1 == 0
+        nonzero_bits = b64[:-2] + alphabet[last | 1 : (last | 1) + 1] + b"="
+        assert base64.b64decode(nonzero_bits) == base64.b64decode(b64)
+
+        for bad in (b64[:8] + b"!" + b64[8:], b64.rstrip(b"="), b64 + b"=", b64 + b"AAAA", nonzero_bits):
+            with pytest.raises(ValueError, match="Invalid base64 in the OpenSSH public key"):
+                DSA.import_key(b"ssh-dss " + bad)
 
     def testExportKey7(self):
         tup = (self.y, self.g, self.p, self.q)

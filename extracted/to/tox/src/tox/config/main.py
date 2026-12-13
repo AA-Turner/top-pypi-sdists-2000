@@ -218,15 +218,18 @@ class Config:
                 to_path_str = os.path.abspath(str(to_path))  # ruff:ignore[os-path-abspath]  # path as written
             else:
                 to_path_str = os.path.realpath(to_path)
-            return tuple(
+            # Command strips a leading ``-`` or ``!`` exit code prefix, so the program is the value after it.
+            prefix: Final[int] = int(program_first and self._pos_args[:1] in {("-",), ("!",)})
+            return self._pos_args[:prefix] + tuple(
                 self._rewrite_pos_arg(index, arg, to_path_str, program_first=program_first)
-                for index, arg in enumerate(self._pos_args)
+                for index, arg in enumerate(self._pos_args[prefix:])
             )
         return self._pos_args
 
     @staticmethod
     def _rewrite_pos_arg(index: int, arg: str, to_path_str: str, *, program_first: bool) -> str:
-        if not arg:
+        # An option or a URL is not a path, even when the start directory has an entry spelled the same.
+        if not arg or arg.startswith("-") or "://" in arg:
             return arg
         path_arg = Path(arg)
         is_existing_path = Config._is_existing_path(path_arg, arg)
@@ -258,18 +261,25 @@ class Config:
 
     @staticmethod
     def _rewrite_relative_path(arg: str, to_path_str: str) -> str:
-        # Preserve symlink spelling when normalizing parent segments.
-        path_arg_str: Final[str] = os.path.abspath(arg)  # ruff:ignore[os-path-abspath]
+        path_arg_str: Final[str] = Config._absolute_path(arg)
         try:
             relative: Final[str] = os.path.relpath(path_arg_str, to_path_str)
         except ValueError:  # on Windows, relpath fails across drives (e.g. subst mounts)
             return path_arg_str
         # pip and similar tools look up a bare name on the package index, and a leading dash reads as an option.
-        if (relative.startswith("-") and not arg.startswith("-")) or (
-            Config._is_bare_name(relative) and not Config._is_bare_name(arg)
-        ):
+        if relative.startswith("-") or (Config._is_bare_name(relative) and not Config._is_bare_name(arg)):
             return f"{os.curdir}{os.sep}{relative}"
         return relative
+
+    @staticmethod
+    def _absolute_path(arg: str) -> str:
+        parts: Final[tuple[str, ...]] = Path(arg).parts
+        # Windows resolves parent segments before following directory links.
+        if sys.platform == "win32" or os.pardir not in parts:
+            return os.path.abspath(arg)  # ruff:ignore[os-path-abspath]  # keeps the link spelling
+        # POSIX follows a link before it applies a parent segment after it, so resolve up to the last parent segment.
+        after_parent: Final[int] = len(parts) - parts[::-1].index(os.pardir)
+        return str(Path(*parts[:after_parent]).resolve().joinpath(*parts[after_parent:]))
 
     def sections(self) -> Iterator[Section]:
         """Iterate over the sections of the configuration source.
@@ -293,14 +303,15 @@ class Config:
         self,
         item: str,
         # keeps the existing signature
-        package: bool = False,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+        package: bool | None = False,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
         loaders: Sequence[Loader[Any]]  # simplint: ignore[imprecise-annotation]  # loaders read raw values of any type
         | None = None,
     ) -> EnvConfigSet:
         """Return the configuration for a given tox environment (will create if not exist yet).
 
         :param item: the name of the environment is
-        :param package: a flag indicating if the environment is of type packaging or not (only used for creation)
+        :param package: use the package base on creation when true. Pass ``None`` for a reference that must not choose
+            the environment's role.
         :param loaders: loaders to use for this configuration (only used for creation)
 
         :returns: the tox environments config
@@ -317,7 +328,8 @@ class Config:
             for_env=item,
             loaders=loaders,
         )
-        self._env_to_conf_set[item] = result
+        if package is not None:
+            self._env_to_conf_set[item] = result
         return result
 
     def get_section_config(

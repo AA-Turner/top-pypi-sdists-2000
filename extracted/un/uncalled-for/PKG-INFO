@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: uncalled-for
-Version: 0.6.4
+Version: 0.7.0
 Summary: Async dependency injection for Python functions
 Project-URL: Repository, https://github.com/chrisguidry/uncalled-for
 Project-URL: Bug Tracker, https://github.com/chrisguidry/uncalled-for/issues
@@ -24,8 +24,8 @@ Description-Content-Type: text/markdown
 
 Async dependency injection for Python functions.
 
-Declare what your function needs as parameter defaults. They show up resolved
-when the function runs. No ceremony, no container, no configuration.
+Declare dependencies as parameter defaults. Use `without_dependencies` to
+call the function with those dependencies resolved.
 
 ```python
 from contextlib import asynccontextmanager
@@ -46,14 +46,13 @@ async def handle_request(db: Connection = Depends(get_db)):
 
 ## Features
 
-- **Zero dependencies** — standard library only
-- **Async-native** — built on `AsyncExitStack` and `ContextVar`
-- **Context manager lifecycle** — a factory that returns a sync or async context
-  manager, such as one decorated with `@contextmanager` or `@asynccontextmanager`,
-  gets its cleanup when the call finishes
-- **Nested dependencies** — dependencies can depend on other dependencies
-- **Caching** — each dependency resolves once per call, even if referenced multiple times
-- **Call arguments** — a factory can reference the arguments of the call it serves
+- The library uses only the standard library, including `AsyncExitStack` and
+  `ContextVar` for async dependency resolution.
+- The library enters the sync or async context managers returned by factories
+  and exits them when their resolution scope ends.
+- A factory can depend on other factories or reference arguments from the call.
+- A call reuses the result of a `Depends` factory with matching bindings.
+  `Shared` reuses a factory's result until its `SharedContext` exits.
 
 ## Annotated dependencies
 
@@ -129,6 +128,34 @@ A binding that is a `Dependency`, such as `CallArgument(...)` or another
 value passes through as it is. A binding replaces the factory parameter's own
 default, which is then never resolved. Two dependencies on the same factory
 share one cached result only when their bindings match.
+
+`Shared` accepts hashable configuration values as keyword bindings. The first
+call opens the resource. Calls in the same `SharedContext` reuse it when the
+factory and bindings match, regardless of keyword order.
+
+```python
+from io import StringIO
+from uncalled_for import Shared, SharedContext, without_dependencies
+
+def report(title: str) -> StringIO:
+    return StringIO(title)
+
+async def read(buffer: StringIO = Shared(report, title="Sales")) -> StringIO:
+    return buffer
+
+async def main() -> None:
+    injected = without_dependencies(read)
+    async with SharedContext():
+        first = await injected()
+        assert first.getvalue() == "Sales"
+        assert await injected() is first
+    assert first.closed
+```
+
+A different title gets its own buffer. Values of different types, such as
+`1` and `True`, also get separate entries. Bindings override defaults.
+Passing an unhashable value or a dependency such as `CallArgument()` or
+`Depends(...)` as a binding raises `TypeError` at declaration time.
 
 ## Install
 

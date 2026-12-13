@@ -9,7 +9,6 @@ __lazy_modules__ = [
     "tox.tox_env.errors",
     "tox.tox_env.python.pip.req_file",
     "tox.util.redact",
-    f"{__spec__.parent}.replacer",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
 import inspect
@@ -29,17 +28,16 @@ from tox.util.redact import redact_argv, redact_text
 from tox.util.typing_compat import override
 
 from .convert import Convert, Factory
-from .replacer import MatchError
 from .str_convert import StrConvert
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
     from types import UnionType
     from typing import Final, Literal
 
     from tox.config.cli.parser import ToxParser
     from tox.config.main import Config
-    from tox.config.set_env import SetEnvRaw, SetEnvReference
+    from tox.config.set_env import SetEnv, SetEnvRaw, SetEnvReference
 
     from .section import Section
 
@@ -119,7 +117,14 @@ class Override:  # ruff:ignore[eq-without-hash]  # mutable value type
 
 
 class ConfigLoadArgs:
-    """Arguments that help loading a configuration value."""
+    """Arguments that help loading a configuration value.
+
+    :var glob_pattern: whether path references expand inside a glob pattern
+    :var file_variable: look up a variable used to name an environment file in the sections preceding that file
+    :var posargs_target: the setting consuming the positional arguments
+    :var deps_env: environment values shared by substitutions in one dependency list
+
+    """
 
     def __init__(self, chain: list[str] | None, name: str | None, env_name: str | None) -> None:
         """:param chain: the configuration chain (useful to detect circular references)
@@ -130,10 +135,23 @@ class ConfigLoadArgs:
         self.chain: list[str] = chain or []
         self.name = name
         self.env_name = env_name
+        self.glob_pattern = False
+        self.file_variable: Callable[[SetEnv, str, ConfigLoadArgs], str | None] | None = None
+        self.posargs_target: Literal["command", "deps", "env_file"] = "command"
+        self.deps_env: dict[str, str] | None = None
 
-    def copy(self) -> ConfigLoadArgs:
-        """:returns: create a copy of the object"""
-        return ConfigLoadArgs(self.chain.copy(), self.name, self.env_name)
+    def copy(self, *, glob_pattern: bool | None = None) -> ConfigLoadArgs:
+        """:param glob_pattern: override whether to quote path substitutions
+
+        :returns: a copy of the object
+
+        """
+        result = ConfigLoadArgs(self.chain.copy(), self.name, self.env_name)
+        result.glob_pattern = self.glob_pattern if glob_pattern is None else glob_pattern
+        result.file_variable = self.file_variable
+        result.posargs_target = self.posargs_target
+        result.deps_env = self.deps_env
+        return result
 
 
 OverrideMap = Mapping[str, list[Override]]
@@ -206,6 +224,12 @@ class Loader(Convert[T]):
         :raises ValueError: when the value cannot be converted to the requested type
 
         """
+        if key == "package_glob":
+            args = args.copy(glob_pattern=True)
+        if of_type is PythonDeps and conf is not None and conf.pos_args(None):
+            args = args.copy()
+            args.posargs_target = "deps"
+            args.deps_env = {}
         overrides = [o for alias in (key, *all_keys) for o in self.overrides.get(alias, [])]
         converted: V | None = None  # merged across loader/overrides, only the final cast can name the type
         for alias in (key, *all_keys):
@@ -345,7 +369,7 @@ class Loader(Convert[T]):
 def _handle_bad_value(key: str, args: ConfigLoadArgs) -> Generator[None]:
     try:
         yield
-    except (HandledError, MatchError, Skip):  # already reported, or control flow the callers handle
+    except (HandledError, Skip):  # already reported, or control flow the callers handle
         raise
     except Exception as exception:  # a bad value is a user error, report it without a traceback
         msg = f"failed to load {args.env_name or 'core'}.{key}: {redact_text(str(exception))}"

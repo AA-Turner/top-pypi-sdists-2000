@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 import tarfile
@@ -76,6 +77,33 @@ def test_tox_install_pkg_sdist(tox_project: ToxProjectCreator, pkg_with_extras_p
     ]
 
 
+@pytest.mark.parametrize("kind", ["wheel", "sdist"])
+def test_installpkg_rejects_self_constraint(
+    tox_project: ToxProjectCreator,
+    pkg_builder: Callable[[Path, Path, list[str], bool], Path],
+    tmp_path: Path,
+    kind: str,
+) -> None:
+    project = tox_project({
+        "tox.toml": '[env.py]\nextras=["docs"]',
+        "pyproject.toml": """
+            [build-system]
+            requires = ["setuptools"]
+            build-backend = "setuptools.build_meta"
+            [project]
+            name = "demo"
+            version = "1.0"
+            [project.optional-dependencies]
+            docs = ["demo>=2"]
+        """,
+        "demo.py": "",
+    })
+    artifact = pkg_builder(tmp_path / "dist", project.path, [kind], False)
+    result = project.run("r", "-e", "py", "--installpkg", str(artifact))
+    result.assert_failed()
+    assert "local package demo 1.0 does not satisfy its own requirement demo>=2" in result.out
+
+
 @pytest.mark.parametrize("mode", ["p", "le"])  # no need for r as is tested above
 def test_install_pkg_via(tox_project: ToxProjectCreator, mode: str, pkg_with_extras_project_wheel: Path) -> None:
     proj = tox_project({"tox.ini": "[testenv]\npackage=wheel"})
@@ -141,6 +169,27 @@ def test_build_wheel_external(
     assert "greetings from demo_pkg_inline" in result.out
 
 
+@pytest.mark.parametrize(
+    ("setting", "expected"),
+    [
+        pytest.param("", f"work{os.sep}data.txt", id="default"),
+        pytest.param("args_are_paths=false", "data.txt", id="disabled"),
+    ],
+)
+def test_build_command_rewrites_posargs(
+    tox_project: ToxProjectCreator, demo_pkg_inline_wheel: Path, setting: str, expected: str
+) -> None:
+    config = (
+        f"[testenv]\npackage=external\n[testenv:.pkg_external]\n{setting}\npackage_glob = *.whl\n"
+        'commands = python -c "import sys; print(sys.argv[1])" {posargs}'
+    )
+    project = tox_project({"tox.ini": config, "work": {"data.txt": ""}})
+    shutil.copy(demo_pkg_inline_wheel, project.path)
+    result = project.run("r", "-e", "py", "--pkg-only", "--", "data.txt", from_cwd=project.path / "work")
+    result.assert_success()
+    assert expected in result.out.splitlines()
+
+
 def test_build_wheel_external_relative_glob_uses_project(
     tox_project: ToxProjectCreator, pkg_with_extras_project_wheel: Path
 ) -> None:
@@ -186,11 +235,15 @@ def test_build_wheel_external_default_glob_work_dir_with_brackets(
     ]
 
 
-def test_build_wheel_external_relative_glob_root_with_brackets(
-    tox_project: ToxProjectCreator, pkg_with_extras_project_wheel: Path, tmp_path: Path
+@pytest.mark.parametrize(
+    "pattern",
+    [pytest.param("dist/*.whl", id="relative"), pytest.param("{tox_root}/dist/*.whl", id="substituted")],
+)
+def test_build_wheel_external_glob_root_with_brackets(
+    tox_project: ToxProjectCreator, pkg_with_extras_project_wheel: Path, tmp_path: Path, pattern: str
 ) -> None:
     ini: Final[str] = (
-        "[testenv]\npackage=external\n[testenv:.pkg_external]\npackage_glob=dist/*.whl\ncommands=python -c pass"
+        f"[testenv]\npackage=external\n[testenv:.pkg_external]\npackage_glob={pattern}\ncommands=python -c pass"
     )
     project: Final[ToxProject] = tox_project({"tox.ini": ini})
     dist: Final[Path] = project.path / "dist"
@@ -267,6 +320,8 @@ def test_tox_install_pkg_bad_wheel(tox_project: ToxProjectCreator, tmp_path: Pat
         pytest.param("invalid_utf8-1.0-py3-none-any.whl", "the metadata of", id="invalid-metadata-encoding"),
         pytest.param("bad_requires-1.0-py3-none-any.whl", "the metadata of", id="invalid-requirement"),
         pytest.param("missing_name-1.0-py3-none-any.whl", "no Name in the metadata of", id="missing-name"),
+        pytest.param("no_version-1.0-py3-none-any.whl", "no Version", id="missing-self-version"),
+        pytest.param("bad_version-1.0-py3-none-any.whl", "invalid Version", id="invalid-self-version"),
         pytest.param("no_metadata-1.0-py3-none-any.whl", "the metadata of", id="missing-wheel-metadata"),
     ],
     indirect=["malformed_install_pkg_artifact"],
@@ -304,6 +359,18 @@ def malformed_install_pkg_artifact(tmp_path: Path, request: pytest.FixtureReques
             wheel.writestr(
                 "bad_requires-1.0.dist-info/METADATA",
                 "Metadata-Version: 2.1\nName: bad_requires\nVersion: 1.0\nRequires-Dist: requests => 2.0\n",
+            )
+    elif filename == "bad_version-1.0-py3-none-any.whl":
+        with ZipFile(str(artifact), "w") as wheel:
+            wheel.writestr(
+                "bad_version-1.0.dist-info/METADATA",
+                "Metadata-Version: 2.1\nName: bad-version\nVersion: unknown\nRequires-Dist: bad-version>=2",
+            )
+    elif filename == "no_version-1.0-py3-none-any.whl":
+        with ZipFile(str(artifact), "w") as wheel:
+            wheel.writestr(
+                "no_version-1.0.dist-info/METADATA",
+                "Metadata-Version: 2.1\nName: no-version\nRequires-Dist: no-version>=2",
             )
     elif filename == "missing_name-1.0-py3-none-any.whl":
         with ZipFile(str(artifact), "w") as wheel:

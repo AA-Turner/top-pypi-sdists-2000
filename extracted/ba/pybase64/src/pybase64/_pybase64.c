@@ -15,6 +15,14 @@
 #include <arm_neon.h>
 #endif
 
+#if defined(Py_GIL_DISABLED) && !defined(Py_TARGET_ABI3T)
+#define PYBASE64_BEGIN_ALLOW_THREADS(Mi_size) {
+#define PYBASE64_END_ALLOW_THREADS }
+#else
+#define PYBASE64_BEGIN_ALLOW_THREADS(Mi_size) { PyThreadState *_save; _save = NULL; if ((Mi_size) >= (64 * 1024)) { _save = PyEval_SaveThread(); }
+#define PYBASE64_END_ALLOW_THREADS if (_save) { PyEval_RestoreThread(_save); } }
+#endif
+
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_IX86) || defined(_M_X64) || BASE64_WITH_NEON64
 #define HAVE_FAST_UNALIGNED_ACCESS 1
 #else
@@ -38,6 +46,8 @@
 
 typedef struct pybase64_state {
     PyObject *binAsciiError;
+    PyObject *emptyBytes;
+    PyObject *emptyStr;
     PyObject *ignoreCharsValidateFalse;
     PyObject *ignoreCharsNoPadding;
     uint32_t active_simd_flag;
@@ -49,6 +59,57 @@ typedef struct pybase64_state {
 #else
 #define KW_CONST_CAST (char**)
 #endif
+
+/* returns 0 on success */
+static int fastcall_parse_args(
+    /* fastcall fn args */
+    PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames,
+    /* constraints */
+    Py_ssize_t required_pos_args, Py_ssize_t max_pos_args,
+    /* mapping */
+    Py_ssize_t arg_count, char const* const* arg_names, PyObject** parsed_args
+)
+{
+    if (nargs > max_pos_args) {
+        PyErr_Format(PyExc_TypeError, "takes %zd positional argument but %zd were given", max_pos_args, nargs);
+        return -1;
+    }
+    for (Py_ssize_t i = 0; i < nargs; ++i) {
+        parsed_args[i] = args[i];
+    }
+    for (Py_ssize_t i = nargs; i < arg_count; ++i) {
+        parsed_args[i] = NULL;
+    }
+    if (kwnames != NULL) {
+        Py_ssize_t kw_count = PyTuple_GET_SIZE(kwnames);
+        for (Py_ssize_t k = 0; k < kw_count; k++) {
+            PyObject* arg_name = PyTuple_GET_ITEM(kwnames, k);
+            Py_ssize_t index = -1;
+            for (Py_ssize_t i = 0; i < arg_count; i++) {
+                if (PyUnicode_CompareWithASCIIString(arg_name, arg_names[i]) == 0) {
+                  index = i;
+                  break;
+                }
+            }
+            if (index < 0) {
+                PyErr_Format(PyExc_TypeError, "got an unexpected keyword argument %R", arg_name);
+                return -1;
+            }
+            if (parsed_args[index] != NULL) {
+                PyErr_Format(PyExc_TypeError, "got multiple values for argument %R", arg_name);
+                return -1;
+            }
+            parsed_args[index] = args[nargs + k];
+        }
+    }
+    for (Py_ssize_t i = 0; i < required_pos_args; ++i) {
+        if (parsed_args[i] == NULL) {
+            PyErr_Format(PyExc_TypeError, "missing required positional argument: '%s'", arg_names[i]);
+            return -1;
+        }
+    }
+    return 0;
+}
 
 /* returns 0 on success */
 static int get_buffer(PyObject* object, Py_buffer* buffer, int bytes_like)
@@ -630,15 +691,23 @@ static PyObject* pybase64_encode_impl_core(PyObject* self, Py_buffer const* buff
     size_t groups_remainder;
     size_t out_len;
     PyObject* out_object;
-#if PY_VERSION_HEX >= 0x030f0000
-    PyBytesWriter* writer;
-#endif
     char* dst;
 
     if (wrapcol < 0) {
         PyErr_SetString(PyExc_ValueError, "wrapcol must be >= 0");
         return NULL;
     }
+
+    if (buffer->len == 0) {
+        pybase64_state *state = (pybase64_state*)PyModule_GetState(self);
+        if (state == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
+            return NULL; /* GCOVR_EXCL_LINE */
+        }
+        PyObject* emptyObject = (flags & PYBASE64_FLAGS_ENCODE_AS_STRING) ? state->emptyStr : state->emptyBytes;
+        Py_INCREF(emptyObject);
+        return emptyObject;
+    }
+
     if (wrapcol > 0) {
         /* round down except for low value which are rounded up */
         wrapcol = (wrapcol < 4) ? 4U : (((size_t)wrapcol / 4U) * 4U);
@@ -662,7 +731,7 @@ static PyObject* pybase64_encode_impl_core(PyObject* self, Py_buffer const* buff
     default:
         break;
     }
-    if (wrapcol > 0 && out_len > 0) {
+    if (wrapcol > 0) {
         size_t newlines = (out_len - 1U) / (size_t)wrapcol;
         if (newlines > ((size_t)PY_SSIZE_T_MAX - out_len)) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
             return PyErr_NoMemory(); /* GCOVR_EXCL_LINE */
@@ -671,9 +740,6 @@ static PyObject* pybase64_encode_impl_core(PyObject* self, Py_buffer const* buff
         if (newlines == 0) {
             wrapcol = 0;
         }
-    }
-    if (out_len == 0U) {
-        flags &= ~PYBASE64_FLAGS_APPEND_NEW_LINE;
     }
     if (flags & PYBASE64_FLAGS_APPEND_NEW_LINE) {
         if (out_len > ((size_t)PY_SSIZE_T_MAX - 1U)) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
@@ -697,23 +763,15 @@ static PyObject* pybase64_encode_impl_core(PyObject* self, Py_buffer const* buff
         dst = (char*)PyUnicode_DATA(out_object);
     }
     else {
-#if PY_VERSION_HEX >= 0x030f0000
-        writer = PyBytesWriter_Create((Py_ssize_t)out_len);
-        if (writer == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
-            return NULL; /* GCOVR_EXCL_LINE */
-        }
-        dst = PyBytesWriter_GetData(writer);
-#else
         out_object = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)out_len);
         if (out_object == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
             return NULL; /* GCOVR_EXCL_LINE */
         }
         dst = PyBytes_AS_STRING(out_object);
-#endif
     }
 
     /* not interacting with Python objects from here, release the GIL */
-    Py_BEGIN_ALLOW_THREADS
+    PYBASE64_BEGIN_ALLOW_THREADS(buffer->len)
 
     int const nopadding = (flags & PYBASE64_FLAGS_NO_PADDING);
     int const b64_flags = 0;
@@ -807,40 +865,40 @@ static PyObject* pybase64_encode_impl_core(PyObject* self, Py_buffer const* buff
     }
 
     /* restore the GIL */
-    Py_END_ALLOW_THREADS
-
-#if PY_VERSION_HEX >= 0x030f0000
-    if (!(flags & PYBASE64_FLAGS_ENCODE_AS_STRING)) {
-        out_object = PyBytesWriter_FinishWithPointer(writer, dst);
-    }
-#endif
+    PYBASE64_END_ALLOW_THREADS
 
     return out_object;
 }
 
-static PyObject* pybase64_encode_impl(PyObject* self, PyObject* args, PyObject *kwds, unsigned int flags)
+static PyObject* pybase64_encode_impl(PyObject* self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames, unsigned int flags)
 {
-    static const char *kwlist[] = { "", "altchars", "padded", "wrapcol", NULL };
+    static char const* const arg_names[] = { "s", "altchars", "padded", "wrapcol" };
+    PyObject* parsed_args[4];
+    if (fastcall_parse_args(args, nargs, kwnames, 1, 2, 4, arg_names, parsed_args) != 0) {
+        return NULL;
+    }
+
+    Py_ssize_t wrapcol = 0;
+    if (parsed_args[3]) {
+        wrapcol = PyLong_AsSsize_t(parsed_args[3]);
+        if (PyErr_Occurred()) {
+            return NULL;
+        }
+    }
+
+    int padded = 1;
+    if (parsed_args[2]) {
+        padded = PyObject_IsTrue(parsed_args[2]);
+    }
 
     int use_alphabet = 0;
     char alphabet[2];
+    if (parse_alphabet(parsed_args[1], alphabet, &use_alphabet) != 0) {
+        return NULL;
+    }
+
     Py_buffer buffer;
-    PyObject* out_object;
-    PyObject* in_object;
-    PyObject* in_alphabet = NULL;
-    int padded = 1;
-    Py_ssize_t wrapcol = 0;
-
-    /* Parse the input tuple */
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O|O$pn", KW_CONST_CAST kwlist, &in_object, &in_alphabet, &padded, &wrapcol)) {
-        return NULL;
-    }
-
-    if (parse_alphabet(in_alphabet, alphabet, &use_alphabet) != 0) {
-        return NULL;
-    }
-
-    if (get_buffer(in_object, &buffer, 0) != 0) {
+    if (get_buffer(parsed_args[0], &buffer, 0) != 0) {
         return NULL;
     }
 
@@ -848,21 +906,52 @@ static PyObject* pybase64_encode_impl(PyObject* self, PyObject* args, PyObject *
         flags |= PYBASE64_FLAGS_NO_PADDING;
     }
 
-    out_object = pybase64_encode_impl_core(self, &buffer, use_alphabet ? alphabet : NULL, wrapcol, flags);
+    PyObject* out_object = pybase64_encode_impl_core(self, &buffer, use_alphabet ? alphabet : NULL, wrapcol, flags);
 
     PyBuffer_Release(&buffer);
 
     return out_object;
 }
 
-static PyObject* pybase64_encode(PyObject* self, PyObject* args, PyObject *kwds)
+static PyObject* pybase64_encode(PyObject* self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)
 {
-    return pybase64_encode_impl(self, args, kwds, 0U);
+    return pybase64_encode_impl(self, args, nargs, kwnames, 0U);
 }
 
-static PyObject* pybase64_encode_as_string(PyObject* self, PyObject* args, PyObject *kwds)
+static PyObject* pybase64_encode_as_string(PyObject* self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)
 {
-    return pybase64_encode_impl(self, args, kwds, PYBASE64_FLAGS_ENCODE_AS_STRING);
+    return pybase64_encode_impl(self, args, nargs, kwnames, PYBASE64_FLAGS_ENCODE_AS_STRING);
+}
+
+static PyObject* pybase64_urlsafe_encode(PyObject* self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)
+{
+    static const char *const arg_names[] = { "s", "padded" };
+    PyObject* parsed_args[2];
+    if (fastcall_parse_args(args, nargs, kwnames, 1, 1, 2, arg_names, parsed_args) != 0) {
+        return NULL;
+    }
+
+    int padded = 1;
+    if (parsed_args[1]) {
+        padded = PyObject_IsTrue(parsed_args[1]);
+    }
+
+    Py_buffer buffer;
+    if (get_buffer(parsed_args[0], &buffer, 0) != 0) {
+        return NULL;
+    }
+
+    unsigned int flags = 0U;
+    if ((buffer.len > 0) && !padded) {
+        flags |= PYBASE64_FLAGS_NO_PADDING;
+    }
+
+    static const char alphabet[] = { '-', '_' };
+    PyObject* out_object = pybase64_encode_impl_core(self, &buffer, alphabet, 0, flags);
+
+    PyBuffer_Release(&buffer);
+
+    return out_object;
 }
 
 static PyObject* get_ignorechars_buffer(PyObject* object, Py_buffer* buffer, char const* alphabet)
@@ -879,29 +968,14 @@ static PyObject* get_ignorechars_buffer(PyObject* object, Py_buffer* buffer, cha
     PyObject* tmp_result = NULL;
     void* translate_dst;
     Py_buffer in_buffer = *buffer;
-#if PY_VERSION_HEX >= 0x030f0000
-    PyBytesWriter* writer = PyBytesWriter_Create(in_buffer.len);
-    if (writer == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
-        goto END; /* GCOVR_EXCL_LINE */
-    }
-    translate_dst = PyBytesWriter_GetData(writer);
-#else
     tmp_result = PyBytes_FromStringAndSize(NULL, in_buffer.len);
     if (tmp_result == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
         goto END; /* GCOVR_EXCL_LINE */
     }
     translate_dst = PyBytes_AS_STRING(tmp_result);
-#endif
 
     translate(in_buffer.buf, translate_dst, in_buffer.len, alphabet, NULL);
 
-#if PY_VERSION_HEX >= 0x030f0000
-    tmp_result = PyBytesWriter_Finish(writer);
-    writer = NULL;
-    if (tmp_result == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
-        goto END; /* GCOVR_EXCL_LINE */
-    }
-#endif
     if (get_buffer(tmp_result, buffer, 0) != 0) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
        goto END; /* GCOVR_EXCL_LINE */
     }
@@ -909,37 +983,21 @@ static PyObject* get_ignorechars_buffer(PyObject* object, Py_buffer* buffer, cha
     tmp_result = NULL;
 END:
     Py_XDECREF(tmp_result);
-#if PY_VERSION_HEX >= 0x030f0000
-    PyBytesWriter_Discard(writer);
-#endif
     PyBuffer_Release(&in_buffer);
     return result;
 }
 
-static PyObject* pybase64_decode_impl(PyObject* self, PyObject* args, PyObject *kwds, int return_bytearray)
+static PyObject* pybase64_decode_impl_core(PyObject* self, PyObject* in_object, char const* alphabet, PyObject* validation_object, PyObject* ignorechars_object, int padded, int canonical, int return_bytearray)
 {
-    static const char *kwlist[] = { "", "altchars", "validate", "padded", "ignorechars", "canonical", NULL };
-
-    int use_alphabet = 0;
     int use_alphabet_for_ignore_chars;
     int user_ignorechars;
     int has_bad_char = 0;
-    char alphabet[2];
     int validation;
     Py_buffer buffer;
     Py_buffer ignorechars_buffer;
     size_t out_len;
-    PyObject* in_alphabet = NULL;
-    PyObject* in_object;
-    PyObject* validation_object = NULL;
-    PyObject* ignorechars_object = NULL;
-    int canonical = 0;
-    int padded = 1;
     int fast_path;
     PyObject* out_object = NULL;
-#if PY_VERSION_HEX >= 0x030f0000
-    PyBytesWriter* writer = NULL;
-#endif
     const void* source = NULL;
     Py_ssize_t source_len;
     int source_use_buffer = 0;
@@ -948,10 +1006,6 @@ static PyObject* pybase64_decode_impl(PyObject* self, PyObject* args, PyObject *
     pybase64_state *state = (pybase64_state*)PyModule_GetState(self);
     if (state == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
         return NULL; /* GCOVR_EXCL_LINE */
-    }
-    /* Parse the input tuple */
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O|OO$pOp", KW_CONST_CAST kwlist, &in_object, &in_alphabet, &validation_object, &padded, &ignorechars_object, &canonical)) {
-        return NULL;
     }
 
     if (validation_object == NULL) {
@@ -968,16 +1022,12 @@ static PyObject* pybase64_decode_impl(PyObject* self, PyObject* args, PyObject *
         }
     }
 
-    if (parse_alphabet(in_alphabet, alphabet, &use_alphabet) != 0) {
-        return NULL;
-    }
-
     user_ignorechars = (ignorechars_object != NULL);
 
     /* default to fast path when validation is true */
     fast_path = validation;
 
-    use_alphabet_for_ignore_chars = use_alphabet;
+    use_alphabet_for_ignore_chars = (alphabet !=  NULL);
     if (!validation) {
         assert(ignorechars_object == NULL);
         ignorechars_object = state->ignoreCharsValidateFalse;
@@ -1046,39 +1096,23 @@ static PyObject* pybase64_decode_impl(PyObject* self, PyObject* args, PyObject *
     }
 
 /* TRY: */
-    if (!fast_path && use_alphabet) {
+    if (!fast_path && (alphabet != NULL)) {
         PyObject* translate_object;
         char* translate_dst;
 
-#if PY_VERSION_HEX >= 0x030f0000
-        writer = PyBytesWriter_Create(source_len);
-        if (writer == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
-            goto EXCEPT; /* GCOVR_EXCL_LINE */
-        }
-        translate_dst = PyBytesWriter_GetData(writer);
-#else
         translate_object = PyBytes_FromStringAndSize(NULL, source_len);
         if (translate_object == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
             goto EXCEPT; /* GCOVR_EXCL_LINE */
         }
         translate_dst = PyBytes_AS_STRING(translate_object);
-#endif
 
         /* not interacting with Python objects from here, release the GIL */
-        Py_BEGIN_ALLOW_THREADS
+        PYBASE64_BEGIN_ALLOW_THREADS(source_len)
 
         translate_fn(source, translate_dst, source_len, alphabet, &has_bad_char);
 
         /* restore the GIL */
-        Py_END_ALLOW_THREADS
-
-#if PY_VERSION_HEX >= 0x030f0000
-        translate_object = PyBytesWriter_Finish(writer);
-        writer = NULL;
-        if (translate_object == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
-            goto EXCEPT; /* GCOVR_EXCL_LINE */
-        }
-#endif
+        PYBASE64_END_ALLOW_THREADS
 
         assert(source_use_buffer); /* we always use a buffer when fast_path == 0 */
         PyBuffer_Release(&buffer);
@@ -1105,31 +1139,23 @@ static PyObject* pybase64_decode_impl(PyObject* self, PyObject* args, PyObject *
         dest = PyByteArray_AS_STRING(out_object);
     }
     else {
-#if PY_VERSION_HEX >= 0x030f0000
-        writer = PyBytesWriter_Create((Py_ssize_t)out_len);
-        if (writer == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
-            goto EXCEPT; /* GCOVR_EXCL_LINE */
-        }
-        dest = PyBytesWriter_GetData(writer);
-#else
         out_object = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)out_len);
         if (out_object == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
             goto EXCEPT; /* GCOVR_EXCL_LINE */
         }
         dest = PyBytes_AS_STRING(out_object);
-#endif
     }
 
     if (!fast_path) {
         int result;
 
         /* not interacting with Python objects from here, release the GIL */
-        Py_BEGIN_ALLOW_THREADS
+        PYBASE64_BEGIN_ALLOW_THREADS(source_len)
 
         result = decode_slow(source, source_len, dest, &out_len, &ignorechars_buffer, padded, canonical);
 
         /* restore the GIL */
-        Py_END_ALLOW_THREADS
+        PYBASE64_END_ALLOW_THREADS
 
         if (result != PYBASE64_DECODE_SLOW_SUCCESS) {
             switch(result) /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/10 */
@@ -1165,7 +1191,7 @@ static PyObject* pybase64_decode_impl(PyObject* self, PyObject* args, PyObject *
             goto EXCEPT;
         }
     }
-    else if (use_alphabet) {
+    else if (alphabet != NULL) {
         /* TODO, make this more efficient */
         const Py_ssize_t src_slice = 16 * 1024;
         const size_t dst_slice = (src_slice / 4) * 3;
@@ -1177,7 +1203,7 @@ static PyObject* pybase64_decode_impl(PyObject* self, PyObject* args, PyObject *
         struct base64_state b64_state;
 
         /* not interacting with Python objects from here, release the GIL */
-        Py_BEGIN_ALLOW_THREADS
+        PYBASE64_BEGIN_ALLOW_THREADS(source_len)
 
         base64_stream_decode_init(&b64_state, 0);
 
@@ -1204,7 +1230,7 @@ static PyObject* pybase64_decode_impl(PyObject* self, PyObject* args, PyObject *
         }
 
         /* restore the GIL */
-        Py_END_ALLOW_THREADS
+        PYBASE64_END_ALLOW_THREADS
 
         if (result <= 0) {
             PyErr_SetString(state->binAsciiError, "Non-base64 digit found");
@@ -1221,7 +1247,7 @@ static PyObject* pybase64_decode_impl(PyObject* self, PyObject* args, PyObject *
         struct base64_state b64_state;
 
         /* not interacting with Python objects from here, release the GIL */
-        Py_BEGIN_ALLOW_THREADS
+        PYBASE64_BEGIN_ALLOW_THREADS(source_len)
 
         base64_stream_decode_init(&b64_state, 0);
         result = base64_stream_decode(&b64_state, source, source_len, dest, &out_len);
@@ -1230,7 +1256,7 @@ static PyObject* pybase64_decode_impl(PyObject* self, PyObject* args, PyObject *
         }
 
         /* restore the GIL */
-        Py_END_ALLOW_THREADS
+        PYBASE64_END_ALLOW_THREADS
 
         if (result <= 0) {
             PyErr_SetString(state->binAsciiError, "Non-base64 digit found");
@@ -1245,18 +1271,10 @@ static PyObject* pybase64_decode_impl(PyObject* self, PyObject* args, PyObject *
         PyByteArray_Resize(out_object, (Py_ssize_t)out_len);
     }
     else {
-#if PY_VERSION_HEX >= 0x030f0000
-        out_object = PyBytesWriter_FinishWithSize(writer, (Py_ssize_t)out_len);
-        /* writer = NULL; */
-#else
         _PyBytes_Resize(&out_object, (Py_ssize_t)out_len);
-#endif
     }
     goto FINALLY;
 EXCEPT:
-#if PY_VERSION_HEX >= 0x030f0000
-    PyBytesWriter_Discard(writer);
-#endif
     Py_XDECREF(out_object);
     out_object = NULL;
 FINALLY:
@@ -1269,11 +1287,11 @@ FINALLY:
         Py_DECREF(ignorechars_object);
     }
     if (has_bad_char && (out_object != NULL)) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/4 */
-        static const char format_validation[] = "invalid characters '+' or '/' in Base64 data with altchars=%R and validate=True will be an error in future versions";
-        static const char format_no_validation[] = "invalid characters '+' or '/' in Base64 data with altchars=%R and validate=False will be discarded in future versions";
+        static const char format_validation[] = "invalid characters '+' or '/' in Base64 data with altchars='%c%c' and validate=True will be an error in future versions";
+        static const char format_no_validation[] = "invalid characters '+' or '/' in Base64 data with altchars='%c%c' and validate=False will be discarded in future versions";
         char const* format = validation ? format_validation : format_no_validation;
         PyObject* category = validation ? PyExc_DeprecationWarning : PyExc_FutureWarning;
-        if (PyErr_WarnFormat(category, 2, format, in_alphabet) < 0) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
+        if (PyErr_WarnFormat(category, 2, format, alphabet[0], alphabet[1]) < 0) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
             Py_XDECREF(out_object); /* GCOVR_EXCL_LINE */
             out_object = NULL; /* GCOVR_EXCL_LINE */
         }
@@ -1281,26 +1299,102 @@ FINALLY:
     return out_object;
 }
 
-static PyObject* pybase64_decode(PyObject* self, PyObject* args, PyObject *kwds)
+
+static PyObject* pybase64_decode_impl(PyObject* self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames, int return_bytearray)
 {
-    return pybase64_decode_impl(self, args, kwds, 0);
+    static char const* const arg_names[] = { "s", "altchars", "validate", "padded", "ignorechars", "canonical" };
+    PyObject* parsed_args[6];
+    if (fastcall_parse_args(args, nargs, kwnames, 1, 3, 6, arg_names, parsed_args) != 0) {
+        return NULL;
+    }
+    PyObject* in_object = parsed_args[0];
+    int use_alphabet = 0;
+    char alphabet[2];
+    if (parse_alphabet(parsed_args[1], alphabet, &use_alphabet) != 0) {
+        return NULL;
+    }
+    PyObject* validation_object = parsed_args[2];
+    int padded = 1;
+    if (parsed_args[3]) {
+        padded = PyObject_IsTrue(parsed_args[3]);
+    }
+    PyObject* ignorechars_object = parsed_args[4];
+    int canonical = 0;
+    if (parsed_args[5]) {
+        canonical = PyObject_IsTrue(parsed_args[5]);
+    }
+    return pybase64_decode_impl_core(self, in_object, use_alphabet ? alphabet : NULL, validation_object, ignorechars_object, padded, canonical, return_bytearray);
 }
 
-static PyObject* pybase64_decode_as_bytearray(PyObject* self, PyObject* args, PyObject *kwds)
+static PyObject* pybase64_decode(PyObject* self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)
 {
-    return pybase64_decode_impl(self, args, kwds, 1);
+    return pybase64_decode_impl(self, args, nargs, kwnames, 0);
 }
 
-static PyObject* pybase64_encodebytes(PyObject* self, PyObject* in_object)
+static PyObject* pybase64_decode_as_bytearray(PyObject* self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)
 {
-    Py_buffer buffer;
-    PyObject* out_object;
+    return pybase64_decode_impl(self, args, nargs, kwnames, 1);
+}
 
-    if (get_buffer(in_object, &buffer, 1) != 0) {
+static PyObject* pybase64_standard_decode(PyObject* self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)
+{
+    static char const* const arg_names[] = { "s" };
+    PyObject* parsed_args[1];
+    if (fastcall_parse_args(args, nargs, kwnames, 1, 1, 1, arg_names, parsed_args) != 0) {
+        return NULL;
+    }
+    return pybase64_decode_impl_core(self, parsed_args[0], NULL, NULL, NULL, 1, 0, 0);
+}
+
+static PyObject* pybase64_urlsafe_decode(PyObject* self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)
+{
+    static char const* const arg_names[] = { "s", "padded" };
+    PyObject* parsed_args[2];
+    if (fastcall_parse_args(args, nargs, kwnames, 1, 1, 2, arg_names, parsed_args) != 0) {
+        return NULL;
+    }
+    int padded = 0;
+    if (parsed_args[1]) {
+        padded = PyObject_IsTrue(parsed_args[1]);
+    }
+    static const char alphabet[] = { '-', '_' };
+    return pybase64_decode_impl_core(self, parsed_args[0], alphabet, NULL, NULL, padded, 0, 0);
+}
+
+static PyObject* pybase64_standard_encode(PyObject* self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)
+{
+   static char const* const arg_names[] = { "s" };
+    PyObject* parsed_args[1];
+    if (fastcall_parse_args(args, nargs, kwnames, 1, 1, 1, arg_names, parsed_args) != 0) {
         return NULL;
     }
 
-    out_object = pybase64_encode_impl_core(self, &buffer, NULL, 76, PYBASE64_FLAGS_APPEND_NEW_LINE);
+    Py_buffer buffer;
+    if (get_buffer(parsed_args[0], &buffer, 1) != 0) {
+        return NULL;
+    }
+
+    PyObject* out_object = pybase64_encode_impl_core(self, &buffer, NULL, 0, 0U);
+
+    PyBuffer_Release(&buffer);
+
+    return out_object;
+}
+
+static PyObject* pybase64_encodebytes(PyObject* self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)
+{
+   static char const* const arg_names[] = { "s" };
+    PyObject* parsed_args[1];
+    if (fastcall_parse_args(args, nargs, kwnames, 1, 1, 1, arg_names, parsed_args) != 0) {
+        return NULL;
+    }
+
+    Py_buffer buffer;
+    if (get_buffer(parsed_args[0], &buffer, 1) != 0) {
+        return NULL;
+    }
+
+    PyObject* out_object = pybase64_encode_impl_core(self, &buffer, NULL, 76, PYBASE64_FLAGS_APPEND_NEW_LINE);
 
     PyBuffer_Release(&buffer);
 
@@ -1566,6 +1660,24 @@ static int _pybase64_exec(PyObject *m)
         return -1; /* GCOVR_EXCL_LINE */
     }
 
+#if PY_VERSION_HEX >= 0x030d0000
+    state->emptyBytes = Py_GetConstant(Py_CONSTANT_EMPTY_BYTES);
+#else
+    state->emptyBytes = PyBytes_FromStringAndSize(NULL, 0);
+#endif
+    if (state->emptyBytes == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
+        return -1; /* GCOVR_EXCL_LINE */
+    }
+
+#if PY_VERSION_HEX >= 0x030d0000
+    state->emptyStr = Py_GetConstant(Py_CONSTANT_EMPTY_STR);
+#else
+    state->emptyStr = PyUnicode_FromStringAndSize(NULL, 0);
+#endif
+    if (state->emptyStr == NULL) { /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
+        return -1; /* GCOVR_EXCL_LINE */
+    }
+
     state->binAsciiError = pybase64_import_BinAsciiError();
     if (state->binAsciiError == NULL) {
         return -1;
@@ -1588,6 +1700,8 @@ static int _pybase64_traverse(PyObject *m, visitproc visit, void *arg)
     pybase64_state *state = (pybase64_state*)PyModule_GetState(m);
     if (state) {  /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
         Py_VISIT(state->binAsciiError);
+        Py_VISIT(state->emptyBytes);
+        Py_VISIT(state->emptyStr);
         Py_VISIT(state->ignoreCharsValidateFalse);
         Py_VISIT(state->ignoreCharsNoPadding);
     }
@@ -1599,6 +1713,8 @@ static int _pybase64_clear(PyObject *m)
     pybase64_state *state = (pybase64_state*)PyModule_GetState(m);
     if (state) {  /* GCOVR_EXCL_BR_WITHOUT_HIT: 1/2 */
         Py_CLEAR(state->binAsciiError);
+        Py_CLEAR(state->emptyBytes);
+        Py_CLEAR(state->emptyStr);
         Py_CLEAR(state->ignoreCharsValidateFalse);
         Py_CLEAR(state->ignoreCharsNoPadding);
     }
@@ -1611,11 +1727,15 @@ static void _pybase64_free(void *m)
 }
 
 static PyMethodDef _pybase64_methods[] = {
-    { "b64encode", (PyCFunction)pybase64_encode, METH_VARARGS | METH_KEYWORDS, NULL },
-    { "b64encode_as_string", (PyCFunction)pybase64_encode_as_string, METH_VARARGS | METH_KEYWORDS, NULL },
-    { "b64decode", (PyCFunction)pybase64_decode, METH_VARARGS | METH_KEYWORDS, NULL },
-    { "b64decode_as_bytearray", (PyCFunction)pybase64_decode_as_bytearray, METH_VARARGS | METH_KEYWORDS, NULL },
-    { "encodebytes", (PyCFunction)pybase64_encodebytes, METH_O, NULL },
+    { "b64encode", (PyCFunction)pybase64_encode, METH_FASTCALL | METH_KEYWORDS, NULL },
+    { "b64encode_as_string", (PyCFunction)pybase64_encode_as_string, METH_FASTCALL | METH_KEYWORDS, NULL },
+    { "b64decode", (PyCFunction)pybase64_decode, METH_FASTCALL | METH_KEYWORDS, NULL },
+    { "b64decode_as_bytearray", (PyCFunction)pybase64_decode_as_bytearray, METH_FASTCALL | METH_KEYWORDS, NULL },
+    { "encodebytes", (PyCFunction)pybase64_encodebytes, METH_FASTCALL | METH_KEYWORDS, NULL },
+    { "standard_b64decode", (PyCFunction)pybase64_standard_decode, METH_FASTCALL | METH_KEYWORDS, NULL },
+    { "standard_b64encode", (PyCFunction)pybase64_standard_encode, METH_FASTCALL | METH_KEYWORDS, NULL },
+    { "urlsafe_b64decode", (PyCFunction)pybase64_urlsafe_decode, METH_FASTCALL | METH_KEYWORDS, NULL },
+    { "urlsafe_b64encode", (PyCFunction)pybase64_urlsafe_encode, METH_FASTCALL | METH_KEYWORDS, NULL },
     { "_get_simd_path", (PyCFunction)pybase64_get_simd_path, METH_NOARGS, NULL },
     { "_set_simd_path", (PyCFunction)pybase64_set_simd_path, METH_O, NULL },
     { "_get_simd_flags_compile", (PyCFunction)pybase64_get_simd_flags_compile, METH_NOARGS, NULL },

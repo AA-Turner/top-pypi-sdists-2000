@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -70,6 +71,35 @@ def test_venv_redirect_env_not_created_writes_nothing(tox_project: ToxProjectCre
     project.run("r", "-e", "a", "--notest").assert_success()
 
     assert not (project.path / ".venv").exists()
+
+
+def test_venv_redirect_restored_only_after_selected_setup(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.toml": 'env_list = ["lint", "dev"]\nno_package = true'})
+    project.run("r", "-e", "dev", "--notest").assert_success()
+    project.run("r", "-e", "lint", "--notest").assert_success()
+    assert _redirect(project) == ".tox/dev\n"
+    redirect = project.path / ".venv"
+    redirect.unlink()
+
+    project.run("r", "-e", "lint", "--notest").assert_success()
+    assert not redirect.exists()
+    project.run("r", "-e", "dev", "--notest").assert_success()
+    assert _redirect(project) == ".tox/dev\n"
+
+
+@pytest.mark.parametrize(
+    ("config", "expected"),
+    [
+        pytest.param("deps=example\ninstall_command=python -c 'raise SystemExit(1)' {packages}", False, id="setup"),
+        pytest.param("commands=python -c 'raise SystemExit(1)'", True, id="command"),
+    ],
+)
+def test_venv_redirect_depends_on_setup_success(tox_project: ToxProjectCreator, config: str, *, expected: bool) -> None:
+    project = tox_project({"tox.ini": f"[testenv:dev]\npackage=skip\n{config}"})
+
+    project.run("r", "-e", "dev").assert_failed()
+    assert (project.path / ".tox" / "dev" / "pyvenv.cfg").is_file()
+    assert (project.path / ".venv").exists() is expected
 
 
 def test_venv_redirect_env_unknown_warns(tox_project: ToxProjectCreator) -> None:
@@ -214,3 +244,65 @@ def test_venv_redirect_virtualenv_writes_none_beside_tox_environments(tox_projec
     project.run("r", "--notest").assert_success()
 
     assert not (project.path / ".tox" / ".venv").exists()
+
+
+def test_venv_redirect_devenv_outside_root_is_absolute(devenv_project: ToxProject) -> None:
+    devenv_project.run("d", "-e", "py", "../outside-venv").assert_success()
+
+    assert _redirect(devenv_project) == f"{devenv_project.path.parent / 'outside-venv'}\n"
+
+
+def test_venv_redirect_parent_work_dir_stays_owned(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": 'work_dir = "../shared-tox"\nenv_list = [ "a", "dev" ]\nno_package = true\n',
+    })
+    shared_tox = project.path.parent / "shared-tox"
+
+    project.run("r", "-e", "dev", "--notest").assert_success()
+    assert _redirect(project) == f"{shared_tox / 'dev'}\n"
+
+    project.run("r", "-e", "a", "--notest", "-x", "venv_redirect_env=a").assert_success()
+    assert _redirect(project) == f"{shared_tox / 'a'}\n"
+
+
+def test_venv_redirect_unnormalized_dot_venv_env_dir(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": ('env_list = [ "lint", "dev" ]\nno_package = true\n[env.dev]\nenv_dir = "sub/../.venv"\n'),
+    })
+
+    project.run("r", "-e", "lint", "--notest").assert_success()
+    assert not (project.path / ".venv").exists()
+
+    outcome = project.run("r", "-e", "lint", "--notest", "-x", "venv_redirect=true")
+    outcome.assert_failed(code=-2)
+    assert "venv_redirect is true, but tox environment dev lives at" in outcome.out
+
+
+def test_venv_redirect_release_with_parent_work_dir(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": (
+            'work_dir = "../shared-tox"\nenv_list = [ "lint", "dev" ]\nno_package = true\n'
+            '[env.dev]\nenv_dir = "{tox_root}/.venv"\n'
+        ),
+    })
+    shared_tox = project.path.parent / "shared-tox"
+    (project.path / ".venv").write_text(f"{shared_tox / 'lint'}\n", encoding="utf-8")
+
+    project.run("r", "-e", "dev", "--notest").assert_success()
+
+    assert (project.path / ".venv" / "pyvenv.cfg").is_file()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX parent traversal through a symlink")
+def test_venv_redirect_skips_unused_external_env(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    (tmp_path / "target" / "child").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(tmp_path / "target" / "child", target_is_directory=True)
+    project = tox_project({
+        "tox.toml": f'env_list = [ "lint", "dev" ]\nno_package = true\n[env.dev]\nenv_dir = "{tmp_path}/link/../dev"\n',
+    })
+    (tmp_path / "target" / "dev").mkdir()
+    (tmp_path / "target" / "dev" / "pyvenv.cfg").touch()
+
+    project.run("r", "-e", "lint", "--notest").assert_success()
+
+    assert not (project.path / ".venv").exists()

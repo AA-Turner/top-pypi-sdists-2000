@@ -1044,16 +1044,10 @@ def import_key(
 
     if extern_key.startswith(b"ssh-rsa "):
         # This is probably an OpenSSH key
-        keystring = binascii.a2b_base64(extern_key.split(b" ")[1])
-        keyparts = []
-        while len(keystring) > 4:
-            length = struct.unpack(">I", keystring[:4])[0]
-            keyparts.append(keystring[4 : 4 + length])
-            keystring = keystring[4 + length :]
-        if len(keyparts) < 3:
-            raise ValueError("Invalid OpenSSH RSA public key: missing components")
-        e = Integer.from_bytes(keyparts[1])
-        n = Integer.from_bytes(keyparts[2])
+        from ._openssh import decode_public_key_base64, public_key_mpint, read_public_key_fields
+
+        keystring = decode_public_key_base64(extern_key.split(b" ")[1].rstrip(b"\r\n"))
+        e, n = (public_key_mpint(x) for x in read_public_key_fields(keystring, b"ssh-rsa", 2))
         return construct([n, e])
 
     if len(extern_key) > 0 and extern_key[0] == 0x30:

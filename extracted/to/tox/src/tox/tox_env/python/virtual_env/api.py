@@ -40,7 +40,7 @@ from tox.execute.local_sub_process import LocalSubProcessExecutor
 from tox.report import HandledError
 from tox.tox_env.api import ensure_tox_dir
 from tox.tox_env.errors import Skip
-from tox.tox_env.python.api import Python, PythonInfo, VersionInfo
+from tox.tox_env.python.api import NoInterpreter, Python, PythonInfo, VersionInfo
 from tox.tox_env.python.pip.pip_install import Pip
 from tox.util.typing_compat import override
 
@@ -49,6 +49,7 @@ from .subprocess_adapter import (
     SubprocessPythonInfo,
     SubprocessSession,
     ensure_bootstrap,
+    parse_virtualenv_spec,
     probe_python,
 )
 
@@ -155,6 +156,8 @@ class VirtualEnv(Python, ABC):
     def python_cache(self) -> dict[str, JsonValue]:
         base = super().python_cache()
         base["executable"] = str(self.base_python.extra["executable"])
+        # Console scripts embed the resolved path to the environment's interpreter.
+        base["env_dir"] = str(self.env_dir.resolve())
         # virtualenv applies this only while creating the environment, so a change must recreate it; left out when off,
         # so environments cached before this key existed with the setting off still match
         if self.conf["system_site_packages"]:
@@ -228,7 +231,7 @@ class VirtualEnv(Python, ABC):
         :returns: the environment variables
 
         """
-        env = self.environment_variables.copy()
+        env = self._discovery_env()
         if "VIRTUALENV_NO_PERIODIC_UPDATE" not in env:
             env["VIRTUALENV_NO_PERIODIC_UPDATE"] = "True"
         env["VIRTUALENV_CLEAR"] = "False"
@@ -239,7 +242,8 @@ class VirtualEnv(Python, ABC):
         # Override virtualenv.ini's Python default; 21.15.1 tries <0 last, and 21.15.2 drops it for CLI specs.
         env["VIRTUALENV_PYTHON"] = "<0"
         if hasattr(self.options, "discover"):
-            env["VIRTUALENV_TRY_FIRST_WITH"] = os.pathsep.join(self.options.discover)
+            # A space overrides virtualenv.ini with an empty list before virtualenv appends the CLI paths.
+            env["VIRTUALENV_TRY_FIRST_WITH"] = " " if self.options.discover else ""
         return env
 
     def _create_subprocess_session(self, spec: str, env: dict[str, str]) -> SubprocessSession:
@@ -252,19 +256,23 @@ class VirtualEnv(Python, ABC):
                 continue
             if (interpreter := probe_python(executable, resolved.marker_environment)) is not None:
                 break
-        # only pay the bootstrap cost once an interpreter is found; a missing one skips without it
-        bootstrap: Path | None = None
-        if interpreter is not None:
+
+        if interpreter is None:
+            return SubprocessSession(self.env_dir, None, env, None)
+        parse_virtualenv_spec(spec)
+
+        def bootstrap_python() -> Path:
             work_dir: Final[Path] = self.core.get("work_dir", Path)
             ensure_tox_dir(work_dir, self.core.get("tox_root", Path))
-            bootstrap = ensure_bootstrap(work_dir, spec)
-        return SubprocessSession(self.env_dir, bootstrap, env, interpreter)
+            return ensure_bootstrap(work_dir, spec)
+
+        return SubprocessSession(self.env_dir, bootstrap_python, env, interpreter)
 
     def _create_imported_session(self, env: dict[str, str]) -> Session:
-        # virtualenv splits list environment variables on comma and os.pathsep, then rotates the first Python candidate.
         args: Final[list[str]] = [
             str(self.env_dir),
             *(f"--python={spec}" for spec in self.conf.get("base_python", list[str])),
+            *(f"--try-first-with={path}" for path in getattr(self.options, "discover", ())),
         ]
         try:
             with redirect_stderr(StringIO()):
@@ -315,8 +323,12 @@ class VirtualEnv(Python, ABC):
     def _creator_with_skip(self) -> Creator | SubprocessCreator:
         try:
             return self.creator
+        except HandledError:
+            raise
         except RuntimeError as exc:
-            raise Skip(str(exc)) from exc
+            if self.conf["skip_missing_interpreters"]:
+                raise Skip(str(exc)) from exc
+            raise NoInterpreter(self.conf.get("base_python", list[str])) from exc
 
     @override
     def env_site_package_dir(self) -> Path:

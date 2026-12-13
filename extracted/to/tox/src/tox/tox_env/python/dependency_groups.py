@@ -25,14 +25,16 @@ from ._pyproject import mistyped_project_field
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
+    from typing import Final, NoReturn
 
     from packaging.utils import NormalizedName
 
     from ._pyproject import TomlValue
 
     _ProjectMetadata = TypedDict(
-        "_ProjectMetadata", {"name": str, "optional-dependencies": dict[str, list[str]]}, total=False
+        "_ProjectMetadata",
+        {"name": str, "dynamic": list[str], "optional-dependencies": dict[str, list[str]]},
+        total=False,
     )
 
 
@@ -81,10 +83,10 @@ def resolve(root: Path, groups: set[str]) -> set[Requirement]:
         return result
     optional_dependencies: Final[dict[str, list[str]]] = project.get("optional-dependencies", {})
 
-    def read_extra(extra: NormalizedName) -> list[str] | None:
+    def read_extra(extra: NormalizedName) -> list[str]:
         _require_shape(pyproject, pyproject_file, "optional-dependencies", ())
         if (key := next((key for key in optional_dependencies if canonicalize_name(key) == extra), None)) is None:
-            return None
+            _raise_missing_extra(pyproject, pyproject_file, project, extra)
         _require_shape(pyproject, pyproject_file, "optional-dependencies", (key,))
         return optional_dependencies[key]
 
@@ -177,17 +179,36 @@ def _require_shape(
         raise Fail(msg)
 
 
+def _raise_missing_extra(
+    pyproject: dict[str, TomlValue], pyproject_file: Path, project: _ProjectMetadata, extra: NormalizedName
+) -> NoReturn:
+    _require_shape(pyproject, pyproject_file, "dynamic")
+    if "optional-dependencies" in project.get("dynamic", []):
+        msg = (
+            f"cannot expand extra {extra!r} in a dependency group: {pyproject_file} declares"
+            " optional-dependencies as dynamic. Dependency groups can only expand extras listed in"
+            " [project.optional-dependencies]."
+        )
+    else:
+        msg = f"extra {extra!r} not found in [project.optional-dependencies] of {pyproject_file}"
+    raise Fail(msg)
+
+
 def _unwrap_nested_extras(
-    read_extra: Callable[[NormalizedName], list[str] | None],
+    read_extra: Callable[[NormalizedName], list[str]],
     project_name: NormalizedName,
     dependencies: set[Requirement],
 ) -> set[Requirement]:
     seen_extras: Final[set[tuple[str, frozenset[Marker]]]] = set()
-    pending: Final[list[tuple[Requirement, frozenset[Marker]]]] = [(dep, frozenset()) for dep in dependencies]
+    # The first path to an extra and marker set determines which cycle edges are skipped.
+    pending: Final[list[tuple[Requirement, frozenset[Marker], frozenset[str]]]] = [
+        (dep, frozenset(), frozenset()) for dep in sorted(dependencies, key=str, reverse=True)
+    ]
     resolved: Final[set[Requirement]] = set()
     while pending:
-        dependency, markers = pending.pop()
-        if canonicalize_name(dependency.name) != project_name:
+        dependency, markers, path = pending.pop()
+        # a version or URL names a release of the project, not the checkout, so the installer has to provide it
+        if dependency.specifier or dependency.url or canonicalize_name(dependency.name) != project_name:
             if markers:  # the self-reference this came from only applies where its own marker does
                 dependency.marker = Marker(
                     " and ".join(f"({marker})" for marker in (*sorted(markers, key=str), dependency.marker) if marker)
@@ -196,26 +217,15 @@ def _unwrap_nested_extras(
             continue
         if dependency.marker is not None:
             markers |= {dependency.marker}
-        for extra in dependency.extras:
-            _add_extra_to_deps(read_extra, pending, extra, markers, seen_extras)
+        for extra in sorted(dependency.extras, reverse=True):
+            target = canonicalize_name(extra)
+            state = (target, markers)
+            if target in path or state in seen_extras:
+                continue
+            seen_extras.add(state)
+            next_path = path | {target}
+            pending.extend((_parse_requirement(requirement), markers, next_path) for requirement in read_extra(target))
     return resolved
-
-
-def _add_extra_to_deps(
-    read_extra: Callable[[NormalizedName], list[str] | None],
-    pending: list[tuple[Requirement, frozenset[Marker]]],
-    extra: str,
-    markers: frozenset[Marker],
-    seen_extras: set[tuple[str, frozenset[Marker]]],
-) -> None:
-    normalized_extra: Final[NormalizedName] = canonicalize_name(extra)
-    if (normalized_extra, markers) in seen_extras:
-        return
-    seen_extras.add((normalized_extra, markers))
-    if (requirements := read_extra(normalized_extra)) is None:
-        msg = f"extra {extra!r} not found in dependency groups"
-        raise Fail(msg)
-    pending.extend((_parse_requirement(requirement), markers) for requirement in requirements)
 
 
 __all__ = [

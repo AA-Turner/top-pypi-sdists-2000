@@ -41,7 +41,7 @@ from tox.util.redact import redact_argv, redact_value
 from tox.util.typing_compat import override
 
 from .args import build_parser
-from .util import VCS, get_url_scheme, handle_binary_option, is_url, reads_as_path, url_to_path
+from .util import VCS, check_url_directory, get_url_scheme, handle_binary_option, is_url, reads_as_path, url_to_path
 
 if TYPE_CHECKING:
     from io import BufferedIOBase
@@ -102,6 +102,14 @@ _EXTRA_ELEMENT: Final[re.Pattern[str]] = re.compile(
     r"""
     [a-zA-Z0-9]*       # optional leading alphanumeric
     [-._a-zA-Z0-9]     # at least one valid extra char
+    """,
+    re.VERBOSE,
+)
+# pip reads the text up to the first ";", "@" or ":" before it looks for a path separator
+_PLAIN_FOLDER: Final[re.Pattern[str]] = re.compile(
+    r"""
+    [\w.]          # not an option, a comment, or whitespace pip would strip
+    [\w.# +-]*     # no marker, URL, extra or version syntax
     """,
     re.VERBOSE,
 )
@@ -180,6 +188,9 @@ class RequirementsFile:
         for parsed_line in self._parse_and_recurse(str(self._path), self.is_constraint, recurse):
             if parsed_line.is_requirement:
                 parsed_req = self._handle_requirement_line(parsed_line)
+                if isinstance(requirement := parsed_req.requirement, Requirement):
+                    argument = str(requirement) if parsed_req.from_file == str(self.path) else parsed_line.requirement
+                    check_url_directory(requirement, argument, self.path.parent)
                 if (key := str(parsed_req)) not in found:
                     found.add(key)
                     result.append(parsed_req)
@@ -207,11 +218,8 @@ class RequirementsFile:
                     yield from self._req_parser._parse_and_recurse(  # ruff:ignore[private-member-access]
                         req_path, nested_constraint, recurse, self._extend_include_chain(req_path, include_chain)
                     )
-                else:
-                    line.filename = req_path
-                    yield line
-            else:
-                yield line
+                    continue
+            yield line
 
     def _parse_file(  # keeps the signature
         self,
@@ -691,10 +699,10 @@ class ParsedRequirement:
 
 
 def _local_requirement(req: str, from_file: str) -> str:
-    root = Path(from_file).parent
+    root = Path(from_file).parent.resolve()
     extras: list[str] = []
     path = root / req
-    if match := _EXTRA_PATH.fullmatch(Path(req).name):
+    if (match := _EXTRA_PATH.fullmatch(path.name)) and path.resolve() != root:
         for extra in match["extras"].split(","):
             extra = extra.strip()  # ruff:ignore[redefined-loop-name]  # loop rebinding intended
             if not extra:
@@ -708,7 +716,8 @@ def _local_requirement(req: str, from_file: str) -> str:
     extra_part = f"[{','.join(sorted(extras))}]" if extras else ""
     try:
         rel_path = str(path.resolve().relative_to(root))
-        if rel_path != "." and (os.sep not in rel_path or rel_path.startswith("-")):
+        first, sep, _ = rel_path.partition(os.sep)
+        if rel_path != "." and not (sep and _PLAIN_FOLDER.fullmatch(first)):
             rel_path = f".{os.sep}{rel_path}"
     except ValueError:
         rel_path = str(path.resolve())
@@ -765,7 +774,7 @@ def _merge_find_links(base_opt: Namespace, opt: Namespace, filename: str) -> Non
         value = opt.find_links[0]
         relative_to_reqs_file = Path(filename).absolute().parent / value
         if os.path.exists(str(relative_to_reqs_file)):  # ruff:ignore[os-path-exists] # Path.exists fails on win32 <=3.7 with URI
-            value = str(relative_to_reqs_file)  # pragma: no cover  # setup not built by tests
+            value = str(relative_to_reqs_file)
         if value not in base_opt.find_links:
             base_opt.find_links.append(value)
 

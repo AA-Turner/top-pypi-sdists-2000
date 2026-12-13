@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: msoffcrypto-tool
-Version: 6.1.1
+Version: 6.1.2
 Summary: Python tool and library for decrypting and encrypting MS Office files using a password or other keys
 License: MIT
 License-File: LICENSE.txt

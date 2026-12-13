@@ -13,6 +13,7 @@ __lazy_modules__ = [
     "shutil",
     "subprocess",
     "tempfile",
+    "textwrap",
     "tox.tox_env.errors",
     "tox.tox_env.python.pip.req.util",
     "tox.util.path",
@@ -25,6 +26,7 @@ import logging
 import shutil
 import subprocess
 import sys
+import textwrap
 import venv
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -37,9 +39,11 @@ from packaging.utils import canonicalize_name
 
 from tox.tox_env.errors import Fail
 from tox.tox_env.python.pip.req.util import reads_as_path
-from tox.util.path import ensure_private_dir
+from tox.util.path import ensure_private_dir, is_junction
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from packaging.specifiers import SpecifierSet
     from python_discovery import MarkerEnvironment
 
@@ -48,7 +52,7 @@ class SubprocessSession:
     """Mimics virtualenv Session interface, runs a bootstrapped virtualenv via subprocess.
 
     :param env_dir: the directory of the virtual environment
-    :param bootstrap_python: the Python used to bootstrap the environment, if any
+    :param bootstrap_python: the bootstrap Python path or a callable that prepares it on demand, if any
     :param env_vars: the environment variables of the subprocess
     :param interpreter: the Python interpreter of the environment, if known
 
@@ -57,7 +61,7 @@ class SubprocessSession:
     def __init__(
         self,
         env_dir: Path,
-        bootstrap_python: Path | None,
+        bootstrap_python: Path | Callable[[], Path] | None,
         env_vars: dict[str, str],
         interpreter: SubprocessPythonInfo | None,
     ) -> None:
@@ -77,10 +81,12 @@ class SubprocessSession:
         if self._bootstrap_python is None:
             msg = "no interpreter discovered"
             raise RuntimeError(msg)
+        bootstrap_python = self._bootstrap_python() if callable(self._bootstrap_python) else self._bootstrap_python
         try:
             result = subprocess.run(
                 [
-                    str(self._bootstrap_python),
+                    str(bootstrap_python),
+                    "-I",
                     "-m",
                     "virtualenv",
                     f"--python={self.creator.interpreter.system_executable}",
@@ -162,7 +168,9 @@ def probe_python(python_path: str, marker_environment: MarkerEnvironment | None 
 
     """
     probe_script: str = """\
-import json, struct, sys, sysconfig
+import sys
+sys.path[:] = filter(None, sys.path)
+import json, struct, sysconfig
 print(json.dumps({
     "implementation": sys.implementation.name,
     "version_info": list(sys.version_info[:5]),
@@ -177,7 +185,7 @@ print(json.dumps({
 """
     try:
         result = subprocess.run(
-            [python_path, "-c", probe_script], capture_output=True, text=True, timeout=30, check=False
+            [python_path, "-Es", "-c", probe_script], capture_output=True, text=True, timeout=30, check=False
         )
         if result.returncode != 0:
             return None
@@ -253,25 +261,27 @@ def ensure_bootstrap(work_dir: Path, virtualenv_spec: str) -> Path:
 
     :returns: the path of the bootstrap
 
-    :raises tox.tox_env.errors.Fail: when the cache directory of the bootstrap cannot be created
+    :raises tox.tox_env.errors.Fail: when the cache directory is unsafe or virtualenv cannot be installed
 
     """
-    _version_specifier(virtualenv_spec)
+    parse_virtualenv_spec(virtualenv_spec)
     base: Final[Path] = _bootstrap_path(work_dir, virtualenv_spec)
     if not base.parent.resolve().is_relative_to(work_dir.resolve()):
         cache_parent_error: Final[str] = "bootstrap cache directory must stay within work directory"
         raise Fail(cache_parent_error)
-    python: Final[Path] = _bin_dir(base) / ("python.exe" if sys.platform == "win32" else "python")
+    python: Final[Path] = _bootstrap_python(base)
     if _has_correct_virtualenv(python, virtualenv_spec):
         return python
 
     lock_path: Final[Path] = base.parent / f"{base.name}.lock"
-    # tox config and provisioning reach here before any environment setup has made the work directory private
     ensure_private_dir(work_dir)
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with FileLock(lock_path):
         if _has_correct_virtualenv(python, virtualenv_spec):
             return python
+        # A junction first seen at publication must still fail the Windows build.
+        if is_junction(base):
+            base.rmdir()
         logging.info("bootstrapping %s into %s", virtualenv_spec, base)
         if sys.platform == "win32":
             with TemporaryDirectory(dir=work_dir) as stage_parent:
@@ -285,7 +295,16 @@ def ensure_bootstrap(work_dir: Path, virtualenv_spec: str) -> Path:
         return python
 
 
-def _version_specifier(virtualenv_spec: str) -> SpecifierSet:
+def parse_virtualenv_spec(virtualenv_spec: str) -> SpecifierSet:
+    """Parse the version constraint for the bootstrap.
+
+    :param virtualenv_spec: the configured virtualenv requirement
+
+    :returns: the allowed virtualenv versions
+
+    :raises tox.tox_env.errors.Fail: when the requirement does not name virtualenv with optional version specifiers
+
+    """
     msg = "virtualenv_spec must name virtualenv with optional version specifiers"
     if reads_as_path(virtualenv_spec):
         raise Fail(msg)
@@ -308,16 +327,27 @@ def _bootstrap_path(work_dir: Path, virtualenv_spec: str) -> Path:
     return work_dir / ".virtualenv-bootstrap" / hashlib.sha256(virtualenv_spec.encode()).hexdigest()[:16]
 
 
-def _bin_dir(base: Path) -> Path:
-    return base / ("Scripts" if sys.platform == "win32" else "bin")
+def _bootstrap_python(base: Path) -> Path:
+    return base / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
 
 def _has_correct_virtualenv(python: Path, virtualenv_spec: str) -> bool:
     if not python.exists():
         return False
+    entry = python.parent.parent
+    if not entry.resolve().is_relative_to(entry.parent.resolve()):
+        return False
+    probe = textwrap.dedent("""\
+        from importlib.metadata import version
+        from importlib.util import find_spec
+        spec = find_spec("virtualenv")
+        if spec is None or spec.origin is None:
+            raise SystemExit(1)
+        print(version("virtualenv"))
+    """)
     try:
         result = subprocess.run(
-            [str(python), "-c", "from importlib.metadata import version; print(version('virtualenv'))"],
+            [str(python), "-I", "-c", probe],
             capture_output=True,
             text=True,
             timeout=30,
@@ -327,7 +357,7 @@ def _has_correct_virtualenv(python: Path, virtualenv_spec: str) -> bool:
         return False
     if result.returncode != 0:
         return False
-    specifier = _version_specifier(virtualenv_spec)
+    specifier = parse_virtualenv_spec(virtualenv_spec)
     return result.stdout.strip() in specifier if specifier else True
 
 
@@ -336,14 +366,14 @@ def _build_bootstrap(base: Path, virtualenv_spec: str) -> None:
     base.mkdir()
     venv.create(str(base), with_pip=True)
     result: Final[subprocess.CompletedProcess[str]] = subprocess.run(
-        [str(_bin_dir(base) / ("pip.exe" if sys.platform == "win32" else "pip")), "install", virtualenv_spec],
+        [str(_bootstrap_python(base)), "-I", "-m", "pip", "install", virtualenv_spec],
         capture_output=True,
         text=True,
         check=False,
     )
     if result.returncode != 0:
         msg: Final[str] = f"failed to install {virtualenv_spec} into bootstrap env: {result.stderr}"
-        raise RuntimeError(msg)
+        raise Fail(msg)
 
 
 def _remove_stale_bootstrap(base: Path) -> None:
@@ -358,5 +388,6 @@ __all__ = [
     "SubprocessPythonInfo",
     "SubprocessSession",
     "ensure_bootstrap",
+    "parse_virtualenv_spec",
     "probe_python",
 ]

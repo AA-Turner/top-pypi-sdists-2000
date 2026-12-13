@@ -16,6 +16,7 @@ __lazy_modules__ = [
     "tox.tox_env.errors",
     f"{__spec__.parent}.dependency_groups",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.extras",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
+    f"{__spec__.parent}.package",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.pip.req_file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.pylock",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
@@ -41,6 +42,7 @@ from tox.util.typing_compat import override
 from .api import Python, add_skip_missing_interpreters_to_core, add_skip_missing_interpreters_to_env
 from .dependency_groups import resolve as resolve_dependency_groups
 from .extras import resolve_extras_static
+from .package import PythonPathPackageWithDeps
 from .pip.req_file import PythonDeps
 from .pylock import Pylock
 
@@ -207,7 +209,7 @@ class PythonRun(Python, RunToxEnv, ABC):
         if (discovered := self.base_python.marker_environment) is None:
             python: Final[Path] = self.env_python()
             interpreter: Final[DiscoveredPythonInfo | None] = DiscoveredPythonInfo.from_exe(
-                str(python), raise_on_error=False, resolve_to_host=False, env=self.environment_variables
+                str(python), raise_on_error=False, resolve_to_host=False, env=self._discovery_env()
             )
             if interpreter is None:
                 msg = f"failed to determine the marker environment of {python}"
@@ -230,11 +232,11 @@ class PythonRun(Python, RunToxEnv, ABC):
         self._install(self.conf.get("deps", PythonDeps), PythonRun.__name__, "deps")
 
     def _install_dependency_groups(self) -> None:
-        groups = self.conf.get("dependency_groups", set[str])
-        if not groups:
-            return
-        requirements = resolve_dependency_groups(self.core.get("package_root", Path), groups)
-        self._install(list(requirements), PythonRun.__name__, "dependency-groups")
+        if groups := self.conf.get("dependency_groups", set[str]):
+            requirements = resolve_dependency_groups(self.core.get("package_root", Path), groups)
+            self._install(list(requirements), PythonRun.__name__, "dependency-groups")
+        elif self.cache.has(PythonRun.__name__, "dependency-groups"):
+            self._install([], PythonRun.__name__, "dependency-groups")
 
     @override
     def _setup_with_env(self) -> None:
@@ -263,6 +265,11 @@ class PythonRun(Python, RunToxEnv, ABC):
             except Skip as exception:
                 msg = f"{exception.args[0]} for package environment {package_env.conf['env_name']}"
                 raise Skip(msg) from exception
+        if not self.options.package_only:
+            for package in packages:
+                if isinstance(package, PythonPathPackageWithDeps) and package.version_constraints is not None:
+                    version, requirements = package.version_constraints
+                    requirements.validate(version, self.conf.get("extras", set[str]), self._target_marker_environment)
         return packages
 
 

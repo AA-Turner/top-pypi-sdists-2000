@@ -15,6 +15,7 @@ from uuid import uuid4
 import pytest
 from docket import ConcurrencyLimit, Docket, Worker
 
+from tests._cluster_processes import clusters_container
 from tests._own_cluster import (
     Node,
     docket_name_on,
@@ -201,6 +202,68 @@ async def test_worker_hears_cancels_after_its_old_primary_is_removed(
             await recovers([node for node in cluster.nodes if node is not old])
 
 
+async def answer(n: int) -> int:
+    return n
+
+
+async def test_a_waiting_get_result_hears_the_result_after_its_primary_is_removed():
+    """The caller's docket sends no commands while get_result() waits, so only
+    the subscription's own check can find the slot's new owner."""
+    async with own_cluster(nodes=6, replicas=1) as cluster:
+        old, stays = cluster.nodes[:2]
+        name = docket_name_on(await old.slot_ranges())
+        url = f"redis+cluster://localhost:{stays.port}"
+
+        async with Docket(name=name, url=url) as caller:
+            execution = await caller.add(answer)(42)
+            waiting = asyncio.create_task(
+                execution.get_result(timeout=timedelta(seconds=60))
+            )
+
+            async def listening() -> bool:
+                [(_, count)] = await old.client.pubsub_numsub(
+                    caller.key(f"state:{execution.key}")
+                )
+                return count == 1
+
+            await wait_for(listening, timeout=10, description="result subscription")
+
+            await fail_over(cluster.nodes, old)
+            await forget(cluster.nodes, old)
+
+            async with Docket(name=name, url=url) as docket:
+                docket.register(answer)
+                async with Worker(docket) as worker:
+                    await worker.run_until_finished()
+
+            assert await waiting == 42
+
+
+async def test_progress_recovers_an_update_published_on_the_new_primary():
+    async with own_cluster(nodes=6, replicas=1) as cluster:
+        old, stays = cluster.nodes[:2]
+        name = docket_name_on(await old.slot_ranges())
+        url = f"redis+cluster://localhost:{stays.port}"
+
+        async with Docket(name=name, url=url) as caller:
+            execution = await caller.add(answer)(42)
+            ready = asyncio.Event()
+            updates = execution.progress.subscribe(ready=ready)
+            async with asyncio.timeout(40), asyncio.TaskGroup() as tasks:
+                pending = tasks.create_task(anext(updates))
+                await ready.wait()
+                await fail_over(cluster.nodes, old)
+                await forget(cluster.nodes, old)
+
+                async with Docket(name=name, url=url) as producer:
+                    found = await producer.get_execution(execution.key)
+                    assert found is not None
+                    await found.progress.set_message("on the new primary")
+
+            assert pending.result()["message"] == "on the new primary"
+            await updates.aclose()
+
+
 async def pattern_subscribers(nodes: list[Node]) -> int:
     """How many connections to these nodes have a pattern subscription."""
     clients = [await node.client.client_list() for node in nodes]
@@ -361,3 +424,40 @@ async def test_the_concurrency_cancel_subscriber_moves_after_a_failover(
                 release_holder.set()
                 running.cancel()
                 await asyncio.gather(running, return_exceptions=True)
+
+
+@pytest.mark.parametrize("url_on_primary", [True, False])
+async def test_worker_recovers_after_its_primary_freezes(
+    url_on_primary: bool, caplog: pytest.LogCaptureFixture
+):
+    """A stopped process leaves TCP open, even after its replica takes over."""
+    async with own_cluster(nodes=6, replicas=1) as cluster:
+        old, stays = cluster.nodes[:2]
+        survivors = cluster.nodes[1:]
+        slots = await old.slot_ranges()
+        name = docket_name_on(slots)
+        url = f"redis+cluster://localhost:{stays.port}"
+        worker_url = f"redis+cluster://localhost:{old.port}" if url_on_primary else url
+        pid = (await old.client.info("server"))["process_id"]
+
+        async def taken_over() -> bool:
+            owners = [
+                await node.primary_port_for_slot(slots[0][0]) for node in survivors
+            ]
+            return old.port not in owners
+
+        async def signal(which: str) -> None:
+            code, output = await asyncio.to_thread(
+                clusters_container.get().exec_run, ["sh", "-c", f"kill -{which} {pid}"]
+            )
+            assert code == 0, output
+
+        async with running_worker(name, worker_url, caplog) as recovers:
+            await signal("STOP")
+            try:
+                await wait_for(
+                    taken_over, timeout=30, description="the replica to take over"
+                )
+                await recovers(survivors, url)
+            finally:
+                await signal("CONT")

@@ -613,16 +613,45 @@ def test_invalid_data_enc(efn: Encode, vector: Any, exception: type[BaseExceptio
         efn(vector)
 
 
+@params_invalid_data_enc
+@pytest.mark.parametrize("helper", ["standard_b64encode", "urlsafe_b64encode"])
+def test_invalid_data_helper(helper: str, vector: Any, exception: type[BaseException]) -> None:
+    with pytest.raises(exception):
+        getattr(pybase64, helper)(vector)
+
+
 @params_invalid_data_encodebytes
 def test_invalid_data_encodebytes(vector: Any, exception: type[BaseException]) -> None:
     with pytest.raises(exception):
         pybase64.encodebytes(vector)
 
 
+def test_invalid_args_encodebytes() -> None:
+    with pytest.raises(TypeError):
+        pybase64.encodebytes()  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        pybase64.encodebytes(b"", s=b"")  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        pybase64.encodebytes(b"", dummy=b"")  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        pybase64.encodebytes(b"", b"")  # type: ignore[call-arg]
+
+
 @param_encode_functions
 def test_invalid_args_enc_0(efn: Encode) -> None:
     with pytest.raises(TypeError):
         efn()  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        efn(s=b"", wrapcol="bad-type")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "helper",
+    ["standard_b64decode", "standard_b64encode", "urlsafe_b64decode", "urlsafe_b64encode"],
+)
+def test_invalid_args_helper(helper: str) -> None:
+    with pytest.raises(TypeError):
+        getattr(pybase64, helper)()
 
 
 @param_decode_functions

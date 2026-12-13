@@ -1,13 +1,38 @@
-Metadata-Version: 2.1
+Metadata-Version: 2.4
 Name: ImageHash
-Version: 4.3.2
+Version: 5.0.3
 Summary: Image Hashing library
 Home-page: https://github.com/JohannesBuchner/imagehash
 Author: Johannes Buchner
 Author-email: buchner.johannes@gmx.at
-License: 2-clause BSD License
+License: BSD-2-Clause
+Project-URL: Source, https://github.com/JohannesBuchner/imagehash
+Project-URL: Tracker, https://github.com/JohannesBuchner/imagehash/issues
+Classifier: Development Status :: 5 - Production/Stable
+Classifier: Intended Audience :: Developers
+Classifier: Programming Language :: Python :: 3
+Classifier: Programming Language :: Python :: 3 :: Only
+Classifier: Topic :: Multimedia :: Graphics
+Classifier: Typing :: Typed
+Requires-Python: >=3.8
 Description-Content-Type: text/x-rst
 License-File: LICENSE
+Requires-Dist: numpy
+Requires-Dist: scipy
+Requires-Dist: pillow
+Requires-Dist: PyWavelets
+Dynamic: author
+Dynamic: author-email
+Dynamic: classifier
+Dynamic: description
+Dynamic: description-content-type
+Dynamic: home-page
+Dynamic: license
+Dynamic: license-file
+Dynamic: project-url
+Dynamic: requires-dist
+Dynamic: requires-python
+Dynamic: summary
 
 ===========
 ImageHash
@@ -29,20 +54,20 @@ Rationale
 
 Image hashes tell whether two images look nearly identical.
 This is different from cryptographic hashing algorithms (like MD5, SHA-1)
-where tiny changes in the image give completely different hashes. 
+where tiny changes in the image give completely different hashes.
 In image fingerprinting, we actually want our similar inputs to have
 similar output hashes as well.
 
 The image hash algorithms (average, perceptual, difference, wavelet)
 analyse the image structure on luminance (without color information).
-The color hash algorithm analyses the color distribution and 
+The color hash algorithm analyses the color distribution and
 black & gray fractions (without position information).
 
 Installation
 ============
 
 Based on PIL/Pillow Image, numpy and scipy.fftpack (for pHash)
-Easy installation through `pypi`_::
+Easy installation through `pypi <https://pypi.python.org/pypi/ImageHash>`_::
 
 	pip install imagehash
 
@@ -63,10 +88,15 @@ Basic usage
 	>>> print(hash - otherhash)  # hamming distance
 	33
 
+See `Storing hashes`_ to load a saved hexadecimal string for comparison.
+
 Each algorithm can also have its hash size adjusted (or in the case of
 colorhash, its :code:`binbits`). Increasing the hash size allows an
 algorithm to store more detail in its hash, increasing its sensitivity
-to changes in detail.
+to changes in detail. For wavelet hashing (:code:`whash`), the output
+dimensions also depend on the wavelet. With :code:`hash_size=16` and
+:code:`image_scale=256`, Haar produces a 16 x 16 hash and Daubechies
+:code:`db4` produces a 22 x 22 hash.
 
 The demo script **find_similar_images** illustrates how to find similar
 images in a directory.
@@ -85,9 +115,65 @@ References
 .. _aHashref: https://www.hackerfactor.com/blog/index.php?/archives/432-Looks-Like-It.html
 .. _pHashref: https://www.hackerfactor.com/blog/index.php?/archives/432-Looks-Like-It.html
 .. _dHashref: https://www.hackerfactor.com/blog/index.php?/archives/529-Kind-of-Like-That.html
-.. _wHashref: https://fullstackml.com/2016/07/02/wavelet-image-hash-in-python/
+.. _wHashref: https://fullstackml.com/wavelet-image-hash-in-python-3504fdd282b5
 .. _pypi: https://pypi.python.org/pypi/ImageHash
 .. _crop_resistant_hashref: https://ieeexplore.ieee.org/document/6980335
+
+Preparing images
+================
+
+The hash functions take a Pillow image and convert it themselves: to grayscale
+for the luminance hashes, to HSV for colorhash. A few kinds of input need
+preparation first, otherwise the hash describes something other than the picture
+you see.
+
+* **Transparency**: the alpha channel is dropped in the conversion, so a
+  transparent pixel contributes whatever colour is stored underneath it (often
+  black or white). Two images that look the same can then hash differently.
+  Here is how to remove transparency, assuming a white background::
+
+	>>> image = Image.open('tests/data/imagehash.png').convert('RGBA')
+	>>> background = Image.new('RGBA', image.size, (255, 255, 255, 255))
+	>>> image = Image.alpha_composite(background, image)
+
+  For a black background use :code:`(0, 0, 0, 255)` instead. The background
+  colour becomes part of the hash, so pick one and use it for every image you
+  compare, or compute a hash on each background and compare both.
+
+* **EXIF orientation**: Pillow does not apply the orientation tag of JPEG
+  photos, and the hashes are not rotation invariant (a 90 degree rotation
+  changes about half of the bits). Apply it with
+  :code:`PIL.ImageOps.exif_transpose(image)` before hashing.
+
+* **High bit depth**: Pillow clips 16-bit (mode ``I;16``), 32-bit integer
+  (``I``) and float (``F``) images at 255 when converting them to grayscale,
+  which turns most of the image white. Scale them to 0-255 yourself, for
+  example :code:`Image.fromarray((numpy.asarray(image) >> 8).astype(numpy.uint8))`
+  for 16-bit data.
+
+* **Colour profiles**: an embedded ICC profile describes how a file's stored
+  pixel values map to real colours, so that a viewer can show the same colours
+  on different screens and printers. The hashes ignore it and use the stored
+  values as they are. If two images differ only by their profile and that
+  matters to you, convert both to sRGB first::
+
+	>>> import io
+	>>> from PIL import ImageCms
+	>>> image = Image.open('tests/data/peppers.png')
+	>>> profile = io.BytesIO(image.info['icc_profile'])
+	>>> image = ImageCms.profileToProfile(image, profile, ImageCms.createProfile('sRGB'))
+
+* **Animated and multi-page images** (GIF, APNG, TIFF): only the currently
+  selected frame is hashed, which is the first one unless you call
+  :code:`image.seek(n)`. Use :code:`PIL.ImageSequence.Iterator(image)` to hash
+  every frame. Video files are not covered: decode the frames with a video
+  library and hash each frame as an image.
+
+* **What does not need preparation**: resolution and moderate JPEG
+  compression. The images are shrunk to a few pixels before hashing, so a
+  half-size copy or a quality-50 JPEG of the same picture usually gets the same
+  hash. Mirroring, rotating and cropping do change the hash; for crops see
+  :code:`crop_resistant_hash`.
 
 Examples
 =========
@@ -123,6 +209,7 @@ The following pages show groups of images with the same hash (the hashing method
 * `average_hash <https://johannesbuchner.github.io/imagehash/art2.html>`__ (`with z-transform <https://johannesbuchner.github.io/imagehash/art8.html>`__)
 
 For understanding hash distances, check out these excellent blog posts:
+
 * https://tech.okcupid.com/evaluating-perceptual-image-hashes-at-okcupid-e98a3e74aa3a
 * https://content-blockchain.org/research/testing-different-image-hash-functions/
 
@@ -137,12 +224,14 @@ For single perceptual hashes::
 	>>> original_hash = imagehash.phash(Image.open('tests/data/imagehash.png'))
 	>>> hash_as_str = str(original_hash)
 	>>> print(hash_as_str)
-	ffd7918181c9ffff
+	ba8c84536bd3c366
 	>>> restored_hash = imagehash.hex_to_hash(hash_as_str)
 	>>> print(restored_hash)
-	ffd7918181c9ffff
+	ba8c84536bd3c366
 	>>> assert restored_hash == original_hash
 	>>> assert str(restored_hash) == hash_as_str
+
+Keep leading zeros when saving the hexadecimal string. :code:`hex_to_hash` uses the string length to recover the dimensions of a square hash.
 
 For crop_resistant_hash::
 
@@ -165,13 +254,15 @@ For storing the hashes in a database and using fast hamming distance
 searches, see pointers at https://github.com/JohannesBuchner/imagehash/issues/127
 (a blog post on how to do this would be a great contribution!)
 
-@KDJDEV points to https://github.com/KDJDEV/imagehash-reverse-image-search-tutorial and writes: 
-In this tutorial I use PostgreSQL and `this extension <https://github.com/fake-name/pg-spgist_hamming>`_, 
+@KDJDEV points to https://github.com/KDJDEV/imagehash-reverse-image-search-tutorial and writes:
+In this tutorial I use PostgreSQL and `this extension <https://github.com/fake-name/pg-spgist_hamming>`_,
 and show how you can create a reverse image search using hashes generated by this library.
 
 
 Changelog
 ----------
+
+* 5.0: colorhash bug fix, it had non-overlapping sets. https://github.com/JohannesBuchner/imagehash/pull/229 ; improved docs; Thanks to Dylan Pulver, Saeem Mehmood, Satyabrat Mishra, sunlishuo, Matthew J. Oldach, Mark Colley, Shivam Tiwari, Sergey Katsubo, Josh.
 
 * 4.3: typing annotations by @Avasam @SpangleLabs and @nh2
 

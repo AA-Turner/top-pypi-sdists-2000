@@ -6,18 +6,21 @@ import json
 import os
 import subprocess
 import tarfile
+from pathlib import Path
 from textwrap import dedent
 from typing import TYPE_CHECKING, Any, Final, Protocol, cast
 
 import pytest
+from packaging.version import Version
 from pyproject_api import BackendFailed
+from pyproject_api import __version__ as pyproject_api_version
 
 from tox.execute.local_sub_process import LocalSubprocessExecuteStatus
 from tox.tox_env.python.virtual_env.package import pyproject as pyproject_pkg
 from tox.tox_env.python.virtual_env.package.pyproject import Pep517VirtualEnvFrontend, ToxBackendFailed
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Callable
 
     from pytest_mock import MockerFixture
 
@@ -137,6 +140,37 @@ def test_invalid_pyproject_fails_cleanly(
     )
 
 
+@pytest.fixture
+def separated_backend_project(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> ToxProject:
+    folder = f"app{os.pathsep}release"
+    return tox_project({
+        "tox.ini": f"[testenv]\npackage=wheel\n[testenv:.pkg]\npackage_root={{tox_root}}/{folder}",
+        folder: {
+            "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(encoding="utf-8"),
+            "build.py": (demo_pkg_inline / "build.py").read_text(encoding="utf-8"),
+        },
+    })
+
+
+@pytest.mark.skipif(Version(pyproject_api_version) < Version("1.13"), reason="requires backend path list support")
+def test_package_backend_under_path_separator(separated_backend_project: ToxProject) -> None:
+    separated_backend_project.run("r", "--notest").assert_success()
+    assert list(separated_backend_project.path.rglob("demo_pkg_inline-1.0.0.dist-info"))
+
+
+def test_package_backend_under_path_separator_older_frontend(
+    separated_backend_project: ToxProject, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pyproject_pkg, "pyproject_api_version", "1.12.7")
+
+    result = separated_backend_project.run("r", "--notest")
+
+    result.assert_failed(code=1)
+    path = separated_backend_project.path / f"app{os.pathsep}release"
+    assert f"backend-path {str(path)!r} contains the path separator {os.pathsep!r}" in result.out
+    assert "Upgrade pyproject-api to 1.13 or later in the environment running tox." in result.out
+
+
 def test_package_root_via_testenv(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
     ini = f"[testenv]\npackage=wheel\nwheel_build_env=.pkg\npackage_root={demo_pkg_inline}"
     proj = tox_project({"tox.ini": ini, "pyproject.toml": ""})
@@ -203,16 +237,47 @@ def test_meta_dir_link_fails_without_touching_target(
         "tox.ini": f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage=wheel\nwheel_build_env=.pkg",
     })
     meta_dir: Final[Path] = project.path / ".tox" / ".pkg" / ".meta"
-    meta_dir.parent.mkdir(parents=True)
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r", "--notest").assert_success()
+    meta_dir.rename(meta_dir.with_name("saved-meta"))
     create_link(meta_dir, outside)
     assert meta_dir.is_symlink() is is_symlink
-    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
 
     result: Final[ToxRunOutcome] = project.run("r", "--notest")
 
     result.assert_failed()
     assert "is a link where the package metadata should live" in result.out
     assert [(entry.name, entry.read_text()) for entry in outside.iterdir()] == [("keep", "keep")]
+
+
+def test_meta_dir_creates_missing_parents(nested_meta_project: ToxProject) -> None:
+    nested_meta_project.run("r", "--notest").assert_success()
+
+    assert (nested_meta_project.path / "out" / "meta" / "demo_pkg_inline-1.0.0.dist-info" / "METADATA").is_file()
+
+
+@pytest.mark.parametrize("blocked", [pytest.param("out/meta", id="metadata"), pytest.param("out", id="parent")])
+def test_meta_dir_blocked_by_file(nested_meta_project: ToxProject, blocked: str) -> None:
+    blocker = nested_meta_project.path / blocked
+    blocker.parent.mkdir(exist_ok=True)
+    blocker.write_text("in the way")
+
+    result = nested_meta_project.run("r", "--notest")
+
+    result.assert_failed(code=1)
+    meta_dir = nested_meta_project.path / "out" / "meta"
+    assert f"cannot create the metadata directory {meta_dir}: a file is in the way" in result.out
+    assert blocker.read_text() == "in the way"
+
+
+@pytest.fixture
+def nested_meta_project(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> ToxProject:
+    project = tox_project({
+        "tox.ini": f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage=wheel\nwheel_build_env=.pkg\n"
+        "[testenv:.pkg]\nmeta_dir={tox_root}/out/meta\n",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    return project
 
 
 @pytest.mark.parametrize(
@@ -292,9 +357,10 @@ def test_pkg_dir_link_fails_without_touching_target(
             f"[testenv:.pkg]\npkg_dir={pkg_dir}"
         ),
     })
-    (project.path / link).parent.mkdir(parents=True, exist_ok=True)
-    create_link(project.path / link, outside)
     project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r", "--notest").assert_success()
+    (project.path / link).rename(project.path / "previous-artifacts")
+    create_link(project.path / link, outside)
 
     result: Final[ToxRunOutcome] = project.run("r", "--notest")
 
@@ -366,16 +432,22 @@ def package_root_project(tox_project: ToxProjectCreator, demo_pkg_inline: Path) 
     })
 
 
-def test_editable_legacy_installs_pkg_env_package_root(package_root_project: ToxProject) -> None:
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [pytest.param("project", str, id="plain"), pytest.param("project[1]", Path.as_uri, id="brackets")],
+)
+def test_editable_legacy_installs_pkg_env_package_root(
+    package_root_project: ToxProject, name: str, expected: Callable[[Path], str]
+) -> None:
+    root = (package_root_project.path / "service").rename(package_root_project.path / name)
     (package_root_project.path / "tox.ini").write_text(
-        "[testenv]\npackage=editable-legacy\n[testenv:.pkg]\npackage_root={tox_root}/service", encoding="utf-8"
+        f"[testenv]\npackage=editable-legacy\n[testenv:.pkg]\npackage_root={{tox_root}}/{name}", encoding="utf-8"
     )
-    package_root_project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
-    result: Final[ToxRunOutcome] = package_root_project.run("r", "--notest")
-    result.assert_success()
-    assert [
-        line.rpartition(" -e ")[-1] for line in result.out.splitlines() if line.startswith("py: install_package>")
-    ] == [str(package_root_project.path / "service")]
+    calls = package_root_project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    package_root_project.run("r", "--notest").assert_success()
+    assert [call.args[3].cmd[-2:] for call in calls.call_args_list if call.args[3].run_id == "install_package"] == [
+        ["-e", expected(root)]
+    ]
 
 
 @pytest.mark.parametrize(
@@ -508,6 +580,23 @@ def test_pyproject_no_deps_static(tox_project: ToxProjectCreator, demo_pkg_inlin
     ]
 
 
+def test_wheel_build_ignores_metadata_from_previous_run(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, mocker: MockerFixture
+) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage=wheel\nwheel_build_env=.pkg"}, base=demo_pkg_inline)
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r", "--notest").assert_success()
+    metadata_dir = project.path / ".tox" / ".pkg" / ".meta"
+    assert any(metadata_dir.iterdir())
+
+    pyproject = project.path / "pyproject.toml"
+    pyproject.write_text(f"{pyproject.read_text()}\n[project]\nname='demo-pkg-inline'\ndependencies=[]\n")
+    build_wheel = mocker.spy(Pep517VirtualEnvFrontend, "build_wheel")
+    project.run("r", "--notest").assert_success()
+
+    assert build_wheel.call_args.kwargs["metadata_directory"] is None
+
+
 def test_pyproject_invalid_extra_static(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
     conf = "[project]\nname='demo'\ndependencies=['A']\noptional-dependencies.alpha=['B']"
     toml = f"{(demo_pkg_inline / 'pyproject.toml').read_text()}{conf}"
@@ -587,6 +676,85 @@ def test_pyproject_deps_static_with_dynamic(
 
     args = execute_calls.call_args_list[-3][0][3].cmd
     assert args == ["python", "-I", "-m", "pip", "install", *deps]
+
+
+@pytest.mark.parametrize("package", ["wheel", "sdist", "sdist-wheel", "editable", "editable-legacy"])
+def test_install_rejects_incompatible_self_requirement(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, package: str
+) -> None:
+    project = tox_project(
+        {
+            "tox.ini": (
+                f"[testenv]\npackage = {package}\nset_env =\n  PIP_NO_INDEX=1\n  BACKEND_HAS_EDITABLE=1\n"
+                "[testenv:.pkg]\nset_env =\n  BACKEND_HAS_EDITABLE=1\n"
+                "  METADATA_EXTRA=Requires-Dist: demo-pkg-inline>=2"
+            )
+        },
+        base=demo_pkg_inline,
+    )
+    result = project.run("r", "-e", "py", "--notest")
+    result.assert_failed()
+    assert "local package demo-pkg-inline 1.0.0 does not satisfy its own requirement demo-pkg-inline>=2" in result.out
+
+
+@pytest.mark.parametrize("inactive_pin", ["demo-pkg-inline>=1", "demo-pkg-inline>=2"])
+def test_install_satisfies_self_requirement_offline(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, inactive_pin: str
+) -> None:
+    metadata = (
+        '[project]\nname = "demo-pkg-inline"\nversion = "1.0.0"\n'
+        'dependencies = ["Demo_Pkg_Inline[inner]==1.0.0"]\n'
+        "[project.optional-dependencies]\ninner = [\"demo-pkg-inline[never]; python_version < '2'\"]\n"
+        f'never = ["{inactive_pin}"]'
+    )
+    project = tox_project(
+        {
+            "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text() + metadata,
+            "tox.ini": "[testenv]\npackage=wheel\nset_env=PIP_NO_INDEX=1\ncommands=python -c 'import demo_pkg_inline'",
+        },
+        base=demo_pkg_inline,
+    )
+    project.run("r", "-e", "py").assert_success()
+
+
+def test_legacy_sdist_checks_backend_version(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    project = tox_project(
+        {
+            "tox.ini": "[testenv]\npackage=sdist\n[testenv:.pkg]\n"
+            "set_env=METADATA_EXTRA=Requires-Dist: demo-pkg-inline>=2",
+            "build.py": (demo_pkg_inline / "build.py")
+            .read_text()
+            .replace('f"{name}-{version}.tar.gz"', '"legacy.tar.gz"'),
+        },
+        base=demo_pkg_inline,
+    )
+    result = project.run("r", "-e", "py", "--notest")
+    result.assert_failed()
+    assert "local package demo-pkg-inline 1.0.0 does not satisfy its own requirement demo-pkg-inline>=2" in result.out
+
+
+def test_base_self_requirement_selects_dynamic_extra(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(
+        "METADATA_EXTRA",
+        "Requires-Dist: demo-pkg-inline[docs]\nProvides-Extra: docs\n"
+        "Requires-Dist: demo-pkg-inline>=2; extra == 'docs'",
+    )
+    project = tox_project(
+        {
+            "pyproject.toml": (
+                f"{(demo_pkg_inline / 'pyproject.toml').read_text()}[project]\n"
+                'name = "demo-pkg-inline"\ndependencies = ["demo-pkg-inline[docs]"]\n'
+                'dynamic = ["optional-dependencies", "version"]'
+            ),
+            "tox.ini": "[testenv]\npackage=wheel\n[testenv:.pkg]\npass_env=METADATA_EXTRA",
+        },
+        base=demo_pkg_inline,
+    )
+    result = project.run("r", "-e", "py", "--notest")
+    result.assert_failed()
+    assert "local package demo-pkg-inline 1.0.0 does not satisfy its own requirement demo-pkg-inline>=2" in result.out
 
 
 def test_pyproject_no_build_editable_fallback(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:

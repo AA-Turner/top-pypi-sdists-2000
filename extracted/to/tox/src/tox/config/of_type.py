@@ -150,7 +150,8 @@ class ConfigDynamicDefinition(ConfigDefinition[T]):  # ruff:ignore[eq-without-ha
         primary_key, *alias_keys = self.keys
         pending: list[AppendOverridesError[T]] = []  # appends waiting for the value of a later loader
         for loader in loaders:
-            chain_key = f"{loader.section.key}.{primary_key}"
+            context = f"{args.env_name}@" if args.env_name is not None and args.env_name != loader.section.name else ""
+            chain_key = f"{context}{loader.section.key}.{primary_key}"
             try:
                 if chain_key in args.chain:
                     msg = f"circular chain detected {', '.join(args.chain[args.chain.index(chain_key) :])}"
@@ -213,6 +214,11 @@ class ConfigDynamicDefinition(ConfigDefinition[T]):  # ruff:ignore[eq-without-ha
     def overwrite(self, value: T) -> None:
         self._cache = value
         self._overwritten = True
+
+    def invalidate_cache(self) -> None:
+        """Clear a loaded value while preserving explicit overwrites."""
+        if not self._overwritten:
+            self._cache = _Missing.MISSING
 
 
 class _Missing(Enum):

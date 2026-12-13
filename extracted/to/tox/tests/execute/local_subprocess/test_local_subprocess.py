@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import glob
 import json
 import locale
 import logging
@@ -11,9 +12,9 @@ import selectors
 import stat
 import subprocess
 import sys
+from copy import deepcopy
 from io import TextIOWrapper
 from pathlib import Path
-from threading import Event
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Final, NamedTuple, NoReturn
 
@@ -39,6 +40,7 @@ from tox.execute.request import ExecuteRequest, StdinSource
 from tox.execute.stream import SyncWrite
 from tox.report import NamedBytesIO
 from tox.tox_env.api import ToxEnv
+from tox.tox_env.errors import Fail
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture, MockType
@@ -554,32 +556,41 @@ def test_get_stream_file_no_closes_each_pty_fd_once(mocker: MockerFixture) -> No
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="overlapped I/O reader is Windows-only")
-def test_read_via_thread_windows_stops_while_read_pending(mocker: MockerFixture) -> None:
-    # A never-completing overlapped read must not keep the reader thread alive after stop is set.
-    pending = OSError()
-    pending.winerror = read_via_thread_windows.ERROR_IO_INCOMPLETE
-    entered = Event()
+@pytest.mark.parametrize(
+    ("completion", "output"),
+    [
+        pytest.param(OSError(0, "The I/O operation has been aborted", None, 995), b"", id="canceled"),
+        pytest.param(b"last chunk", b"last chunk", id="completed"),
+    ],
+)
+def test_read_via_thread_windows_finishes_pending_read(
+    mocker: MockerFixture, completion: OSError | bytes, output: bytes
+) -> None:
+    captured = bytearray()
 
-    def read_pending(_wait: bool) -> NoReturn:
-        entered.set()
-        raise pending
+    def capture(chunk: bytes) -> int:
+        captured.extend(chunk)
+        return len(chunk)
 
-    overlapped = mocker.create_autospec(read_via_thread_windows._overlapped.Overlapped, instance=True)  # ruff:ignore[private-member-access]  # the module under test binds it
-    overlapped.getresult.side_effect = read_pending
-    overlapped_module = mocker.create_autospec(read_via_thread_windows._overlapped)  # ruff:ignore[private-member-access]  # the module under test binds it
+    reader = read_via_thread_windows.ReadViaThreadWindows(file_no=0, handler=capture, name="pending", drain=False)
+    overlapped_module = mocker.create_autospec(read_via_thread_windows._overlapped)  # ruff:ignore[private-member-access]  # patch the OS binding
+    overlapped = mocker.create_autospec(read_via_thread_windows._overlapped.Overlapped, instance=True)  # ruff:ignore[private-member-access]  # patch the OS binding
     overlapped_module.Overlapped.return_value = overlapped
     mocker.patch.object(read_via_thread_windows, "_overlapped", overlapped_module)
+    overlapped.ReadFile.side_effect = lambda _handle, _size: reader.stop.set()
+    pending = OSError()
+    pending.winerror = read_via_thread_windows.ERROR_IO_INCOMPLETE
+    overlapped.getresult.side_effect = [pending, completion]
 
-    reader = read_via_thread_windows.ReadViaThreadWindows(
-        file_no=0, handler=lambda _chunk: 0, name="pending", drain=False
-    )
-    reader.thread.start()
-    entered.wait(timeout=5)
-    reader.stop.set()
-    reader.thread.join(timeout=5)
+    reader.thread.run()
 
-    assert entered.is_set()
-    assert not reader.thread.is_alive()
+    assert overlapped.mock_calls == [
+        mocker.call.ReadFile(0, 32768),
+        mocker.call.getresult(False),
+        mocker.call.cancel(),
+        mocker.call.getresult(True),
+    ]
+    assert captured == output
 
 
 @pytest.mark.parametrize("tty_mode", [pytest.param("on", id="on"), pytest.param("off", id="off")])
@@ -651,6 +662,61 @@ def test_allow_list_external_ok(fake_exe_on_path: Path, mode: str, mocker: Mocke
     )
 
     assert inst.cmd == [exe]
+
+
+@pytest.fixture
+def environment_lookup(tox_project: ToxProjectCreator, mocker: MockerFixture) -> LocalSubProcessExecuteInstance:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\ncommands=python --version\nallowlist_externals=explicit-*"
+    })
+    calls = project.patch_execute()
+    project.run("r").assert_success()
+    request: ExecuteRequest = calls.call_args.args[3]
+    directory = Path(request.env["PATH"].split(os.pathsep)[0])
+    (directory / "tools").mkdir()
+    mocker.patch("shutil.which", autospec=True, return_value=str(directory / "tools" / "probe"))
+    request.cmd[0] = "tools/probe"
+    writer = SyncWrite("out", None)
+    return LocalSubProcessExecuteInstance(request, ExecuteOptions(_create_mock_env(mocker)), writer, writer)
+
+
+def test_executor_can_copy_environment_globs(environment_lookup: LocalSubProcessExecuteInstance) -> None:
+    directory = environment_lookup.request.env["PATH"].split(os.pathsep)[0]
+    assert deepcopy(environment_lookup.request.allow) == [f"{glob.escape(directory)}{os.sep}*", "explicit-*"]
+
+
+def test_environment_directory_contains_nested_command(environment_lookup: LocalSubProcessExecuteInstance) -> None:
+    directory = Path(environment_lookup.request.env["PATH"].split(os.pathsep)[0])
+    assert environment_lookup.cmd == [str(directory / "tools" / "probe"), "--version"]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(None, id="outside"),
+        pytest.param(PermissionError(), id="unreadable"),
+        pytest.param(OSError(errno.ELOOP, os.strerror(errno.ELOOP)), id="symlink-loop"),
+    ],
+)
+def test_environment_directory_requires_matching_parent(
+    environment_lookup: LocalSubProcessExecuteInstance,
+    tmp_path: Path,
+    mocker: MockerFixture,
+    error: OSError | None,
+) -> None:
+    paths = (str(tmp_path / "project"), str(tmp_path / "environment"))
+    mocker.patch("os.path.realpath", autospec=True, side_effect=error or paths)
+    with pytest.raises(Fail, match="tools/probe is not allowed"):
+        _ = environment_lookup.cmd
+
+
+def test_explicit_pattern_still_matches_requested_name(
+    environment_lookup: LocalSubProcessExecuteInstance, mocker: MockerFixture
+) -> None:
+    directory = Path(environment_lookup.request.env["PATH"].split(os.pathsep)[0])
+    environment_lookup.request.cmd[0] = "explicit-tools/probe"
+    mocker.patch("os.path.realpath", autospec=True, side_effect=PermissionError)
+    assert environment_lookup.cmd == [str(directory / "tools" / "probe"), "--version"]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="posix shebang handling")
@@ -989,3 +1055,122 @@ def test_read_via_thread_drain_no_data() -> None:
         with contextlib.suppress(OSError):
             os.close(read_fd)
     assert len(data_received) == 0
+
+
+@pytest.fixture
+def relative_program(tmp_path: Path, mocker: MockerFixture) -> LocalSubProcessExecuteInstance:
+    path = tmp_path / "checks" / "tool"
+    path.parent.mkdir()
+    path.touch()
+    request = ExecuteRequest(
+        cmd=["checks/tool", "--version"],
+        cwd=tmp_path,
+        env={"PATH": ""},
+        stdin=StdinSource.OFF,
+        run_id="",
+        allow=[str(path)],
+    )
+    writer = SyncWrite("out", None)
+    return LocalSubProcessExecuteInstance(request, ExecuteOptions(_create_mock_env(mocker)), writer, writer)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX relative command lookup")
+@pytest.mark.parametrize(
+    ("boundary", "error", "result"),
+    [
+        pytest.param("os.open", PermissionError, None, id="directory-inaccessible"),
+        pytest.param("os.path.samestat", None, False, id="different-file"),
+        pytest.param("pathlib.Path.stat", PermissionError, None, id="comparison-unavailable"),
+    ],
+)
+def test_relative_lookup_unverified(
+    relative_program: LocalSubProcessExecuteInstance,
+    mocker: MockerFixture,
+    boundary: str,
+    error: type[OSError] | None,
+    result: bool | None,
+) -> None:
+    mocker.patch("shutil.which", autospec=True, return_value=None)
+    lookup = mocker.patch(boundary, autospec=True, side_effect=error, return_value=result)
+    try:
+        with pytest.raises(Fail, match="checks/tool is not allowed"):
+            _ = relative_program.cmd
+    finally:
+        mocker.stop(lookup)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX relative command lookup")
+@pytest.mark.parametrize(
+    ("boundary", "error"),
+    [
+        pytest.param("os.open", PermissionError, id="directory-inaccessible"),
+        pytest.param("os.path.samestat", None, id="different-file"),
+    ],
+)
+def test_relative_lookup_allowed_by_name(
+    relative_program: LocalSubProcessExecuteInstance, mocker: MockerFixture, boundary: str, error: type[OSError] | None
+) -> None:
+    mocker.patch("shutil.which", autospec=True, return_value=None)
+    mocker.patch(boundary, autospec=True, side_effect=error, return_value=False)
+    relative_program.request.allow = ["checks/tool"]
+    assert relative_program.cmd == ["checks/tool", "--version"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX relative command lookup")
+@pytest.mark.parametrize(
+    ("name", "error"),
+    [
+        pytest.param("checks/missing", errno.ENOENT, id="missing"),
+        pytest.param("checks/tool", errno.EACCES, id="nonexecutable"),
+    ],
+)
+def test_relative_lookup_native_error(
+    relative_program: LocalSubProcessExecuteInstance, mocker: MockerFixture, name: str, error: int
+) -> None:
+    popen = mocker.patch.object(execute, "Popen", autospec=True)
+    relative_program.request.cmd[0] = name
+    with relative_program as status:
+        assert (status.exit_code, popen.call_count) == (error, 0)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX FIFO")
+def test_relative_lookup_with_fifo_cwd(relative_program: LocalSubProcessExecuteInstance, tmp_path: Path) -> None:
+    relative_program.request.cwd = tmp_path / "fifo"
+    os.mkfifo(relative_program.request.cwd)
+    with relative_program as status:
+        assert status.exit_code == errno.ENOTDIR
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX PATH_MAX relative path lookup")
+def test_allow_list_long_relative_path_allowed_by_resolved(tmp_path: Path, mocker: MockerFixture) -> None:
+    cwd: Final[Path] = tmp_path / "p"
+    tool: Final[Path] = cwd / "checks" / "tool"
+    tool.parent.mkdir(parents=True)
+    tool.write_text("#!/bin/sh\necho ran\n")
+    tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
+    cmd_str: Final[str] = _long_relative_cmd(cwd, "../checks/", "tool")
+
+    request: Final[ExecuteRequest] = ExecuteRequest(
+        cmd=[cmd_str], cwd=cwd, env={"PATH": ""}, stdin=StdinSource.OFF, run_id="", allow=[str(tool)]
+    )
+    inst: Final[LocalSubProcessExecuteInstance] = LocalSubProcessExecuteInstance(
+        request, ExecuteOptions(_create_mock_env(mocker)), out=SyncWrite("out", None), err=SyncWrite("err", None)
+    )
+
+    assert inst.cmd == [str(tool)]
+
+
+def _long_relative_cmd(cwd: Path, segment: str, suffix: str) -> str:
+    if sys.platform == "win32":  # pragma: win32 cover
+        msg = "POSIX-only helper"
+        raise AssertionError(msg)
+    path_max: Final[int] = os.pathconf(cwd, "PC_PATH_MAX")
+    limit: Final[int] = path_max if path_max > 0 else 4096
+    prefix = "checks/"
+    repeat: Final[int] = max(
+        1, (limit - len(str(cwd)) - 1 - len(prefix) - len(suffix) + len(segment) - 1) // len(segment)
+    )
+    cmd = f"{prefix}{segment * repeat}{suffix}"
+    assert len(cmd) < limit
+    assert len(str(cwd / cmd)) >= limit
+    return cmd

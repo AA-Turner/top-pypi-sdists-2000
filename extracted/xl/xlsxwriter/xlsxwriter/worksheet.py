@@ -165,6 +165,8 @@ FUTURE_FUNCTIONS = {
     "CSC": 0,
     "DAYS": 0,
     "DECIMAL": 0,
+    "DETECTLANGUAGE": 0,
+    "ENCODEURL": 0,
     "ERF.PRECISE": 0,
     "ERFC.PRECISE": 0,
     "EXPON.DIST": 0,
@@ -217,6 +219,7 @@ FUTURE_FUNCTIONS = {
     "NORM.S.INV": 0,
     "NUMBERVALUE": 0,
     "PDURATION": 0,
+    "PERCENTOF": 0,
     "PERCENTILE.EXC": 0,
     "PERCENTILE.INC": 0,
     "PERCENTRANK.EXC": 0,
@@ -229,6 +232,8 @@ FUTURE_FUNCTIONS = {
     "QUERYSTRING": 0,
     "RANK.AVG": 0,
     "RANK.EQ": 0,
+    "REGEXREPLACE": 0,
+    "REGEXTEST": 0,
     "RRI": 0,
     "SECH": 0,
     "SEC": 0,
@@ -246,6 +251,7 @@ FUTURE_FUNCTIONS = {
     "TEXTAFTER": 0,
     "TEXTBEFORE": 0,
     "TEXTJOIN": 0,
+    "TRANSLATE": 0,
     "UNICHAR": 0,
     "UNICODE": 0,
     "VALUETOTEXT": 0,
@@ -264,21 +270,28 @@ FUTURE_FUNCTIONS = {
     "CHOOSEROWS": 1,
     "DROP": 1,
     "EXPAND": 1,
+    "GROUPBY": 1,
     "HSTACK": 1,
+    "IMPORTCSV": 1,
+    "IMPORTTEXT": 1,
     "LAMBDA": 1,
     "MAKEARRAY": 1,
     "MAP": 1,
+    "PIVOTBY": 1,
     "RANDARRAY": 1,
     "REDUCE": 1,
+    "REGEXEXTRACT": 1,
     "SCAN": 1,
     "SEQUENCE": 1,
     "SINGLE": 1,
     "SORTBY": 1,
+    "STOCKHISTORY": 1,
     "SWITCH": 1,
     "TAKE": 1,
     "TEXTSPLIT": 1,
     "TOCOL": 1,
     "TOROW": 1,
+    "TRIMRANGE": 1,
     "UNIQUE": 1,
     "VSTACK": 1,
     "WRAPCOLS": 1,
@@ -293,14 +306,78 @@ FUTURE_FUNCTIONS = {
 # matched so that they can be skipped in case they contain a function name.
 RE_FUNCTION_NAME = re.compile(r'"[^"]*"|\b([A-Z][A-Z0-9.]*)\(')
 
+# Match "trim" range references like A1:.A10, A1.:A10 and A1.:.A10. Plain ranges
+# and string literals are also matched so that they can be skipped.
+RE_TRIM_RANGE = re.compile(
+    r'"[^"]*"'
+    r"|(?<![\w.$])((?:'(?:[^']|'')+'|[\w.]+)!)?"
+    r"(\$?(?:[A-Z]{1,3}\$?\d+|[A-Z]{1,3}|\d+))"
+    r"(\.?):(\.?)"
+    r"(\$?(?:[A-Z]{1,3}\$?\d+|[A-Z]{1,3}|\d+))(?![\w.(])"
+)
+
+
+# Excel error codes that can be stored as a formula result.
+FORMULA_ERROR_CODES = (
+    "#DIV/0!",
+    "#N/A",
+    "#NAME?",
+    "#NULL!",
+    "#NUM!",
+    "#REF!",
+    "#VALUE!",
+    "#GETTING_DATA",
+)
+
+
+def _get_formula_result_type(value):
+    # Get the cell "t" type attribute and the stored value for a formula result.
+    if isinstance(value, bool):
+        return "b", int(value)
+
+    if isinstance(value, str):
+        # Allow blank to force recalc in some third party apps.
+        if value == "":
+            return None, value
+
+        if value in FORMULA_ERROR_CODES:
+            return "e", value
+
+        return "str", value
+
+    return None, value
+
 
 def _has_dynamic_function(formula: str) -> bool:
-    # Check if a formula contains a dynamic function, ignoring string literals.
+    # Check if a formula contains a dynamic function or a trim range, ignoring
+    # string literals.
     for match in RE_FUNCTION_NAME.finditer(formula):
         if FUTURE_FUNCTIONS.get(match.group(1), 0) > 0:
             return True
 
+    if ".:" in formula or ":." in formula:
+        for match in RE_TRIM_RANGE.finditer(formula):
+            if match.group(3) or match.group(4):
+                return True
+
     return False
+
+
+def _expand_trim_range(match) -> str:
+    # Convert a trim range like A1:.A10 to the Excel stored form.
+    sheet, first, leading, trailing, last = match.groups()
+
+    if not leading and not trailing:
+        return match.group(0)
+
+    if leading and trailing:
+        function = "_TRO_ALL"
+    elif leading:
+        function = "_TRO_LEADING"
+    else:
+        function = "_TRO_TRAILING"
+
+    return f"_xlfn.{function}({sheet or ''}{first}:{last})"
 
 
 ###############################################################################
@@ -1143,16 +1220,10 @@ class Worksheet(xmlwriter.XMLwriter):
     # also expand out future and dynamic array formulas.
     def _prepare_formula(self, formula, expand_future_functions=False):
         # Remove array formula braces and the leading =.
-        if formula.startswith("{"):
-            formula = formula[1:]
+        if formula.startswith("{") and formula.endswith("}"):
+            formula = formula[1:-1]
         if formula.startswith("="):
             formula = formula[1:]
-        if formula.endswith("}"):
-            formula = formula[:-1]
-
-        # Check if formula is already expanded by the user.
-        if "_xlfn." in formula:
-            return formula
 
         # Prefix any future functions with "_xlfn.". The standard future
         # functions are only expanded if required.
@@ -1169,7 +1240,15 @@ class Worksheet(xmlwriter.XMLwriter):
 
             return "_xlfn." + match.group(0)
 
-        return RE_FUNCTION_NAME.sub(expand_function, formula)
+        # Skip the expansion if the formula is already expanded by the user.
+        if "_xlfn." not in formula:
+            formula = RE_FUNCTION_NAME.sub(expand_function, formula)
+
+        # Convert trim ranges like A1:.A10 to the Excel stored form.
+        if ".:" in formula or ":." in formula:
+            formula = RE_TRIM_RANGE.sub(_expand_trim_range, formula)
+
+        return formula
 
     # Escape/expand table functions. This mainly involves converting Excel 2010
     # "@" table ref to 2007 "[#This Row],". We parse the string to avoid
@@ -2180,10 +2259,6 @@ class Worksheet(xmlwriter.XMLwriter):
 
         """
         # pylint: disable=too-many-nested-blocks
-        if self.constant_memory:
-            warn("Autofit is not supported in constant_memory mode.")
-            return
-
         # No data written to the target sheet; nothing to autofit
         if self.dim_rowmax is None:
             return
@@ -2199,13 +2274,17 @@ class Worksheet(xmlwriter.XMLwriter):
         max_width = min(max_width, self.max_col_width)
 
         # Create a reverse lookup for the share strings table so we can convert
-        # the string id back to the original string.
-        strings = {
-            index: string for string, index in self.str_table.string_table.items()
-        }
+        # the string id back to the original string. In constant_memory mode
+        # the strings are stored in the cells.
+        strings = {}
+        if not self.constant_memory:
+            strings = {
+                index: string for string, index in self.str_table.string_table.items()
+            }
 
         # Iterate over the stored cells only, since the worksheet data can be
-        # sparse, and ignore any outside the worksheet dimensions.
+        # sparse, and ignore any outside the worksheet dimensions. In
+        # constant_memory mode this is only the current row.
         for row_num, row_data in self.table.items():
             if not self.dim_rowmin <= row_num <= self.dim_rowmax:
                 continue
@@ -2225,7 +2304,9 @@ class Worksheet(xmlwriter.XMLwriter):
                     # rich strings we use the unformatted string. We also
                     # split multi-line strings and handle each part
                     # separately.
-                    if cell_type == "String":
+                    if cell_type == "String" and self.constant_memory:
+                        string = cell.string
+                    elif cell_type == "String":
                         string_id = cell.string
                         string = strings[string_id]
                     else:
@@ -2311,8 +2392,9 @@ class Worksheet(xmlwriter.XMLwriter):
                 col_info = self.col_info.get(col_num)
                 user_width = col_info.width
                 autofit = col_info.autofit
-                if user_width is not None and not autofit:
-                    # Col info is user defined.
+                if user_width is not None and (not autofit or self.constant_memory):
+                    # Col info is user defined or, in constant_memory mode, it
+                    # is the autofit width of the previous rows.
                     if width > user_width:
                         self.col_info[col_num].width = width
                         self.col_info[col_num].autofit = True
@@ -4654,7 +4736,7 @@ class Worksheet(xmlwriter.XMLwriter):
 
         """
         header_orig = header
-        header = header.replace("&[Picture]", "&G")
+        header = self._expand_header_footer_codes(header)
 
         if _utf16_len(header) > 255:
             warn("Header string cannot be longer than Excel's limit of 255 characters")
@@ -4735,7 +4817,7 @@ class Worksheet(xmlwriter.XMLwriter):
 
         """
         footer_orig = footer
-        footer = footer.replace("&[Picture]", "&G")
+        footer = self._expand_header_footer_codes(footer)
 
         if _utf16_len(footer) > 255:
             warn("Footer string cannot be longer than Excel's limit of 255 characters")
@@ -5700,6 +5782,46 @@ class Worksheet(xmlwriter.XMLwriter):
             drawing_object._url = url
 
         drawing._add_drawing_object(drawing_object)
+
+    # Convert header/footer long codes like "&[Page]" to the short codes like
+    # "&P" that Excel stores. Also handle "&&" as a literal ampersand so
+    # "&&[Page]" isn't converted.
+    @staticmethod
+    def _expand_header_footer_codes(string):
+        codes = [
+            ("[Tab]", "A"),
+            ("[Date]", "D"),
+            ("[File]", "F"),
+            ("[Page]", "P"),
+            ("[Path]", "Z"),
+            ("[Time]", "T"),
+            ("[Pages]", "N"),
+            ("[Picture]", "G"),
+        ]
+
+        expanded = ""
+        remainder = string
+
+        # Look for a start "&".
+        while "&" in remainder:
+            position = remainder.index("&")
+            expanded += remainder[: position + 1]
+            remainder = remainder[position + 1 :]
+
+            # Handle "&&" as a literal ampersand.
+            if remainder.startswith("&"):
+                expanded += "&"
+                remainder = remainder[1:]
+                continue
+
+            # Convert the long codes after the "&".
+            for code, short_code in codes:
+                if remainder.startswith(code):
+                    expanded += short_code
+                    remainder = remainder[len(code) :]
+                    break
+
+        return expanded + remainder
 
     def _prepare_header_image(self, image_id, image) -> None:
         # Set up an image without a drawing object for header/footer images.
@@ -7165,52 +7287,28 @@ class Worksheet(xmlwriter.XMLwriter):
 
         elif type_cell_name == "Formula":
             # Write a formula. First check the formula value type.
-            value = cell.value
-            if isinstance(cell.value, bool):
-                attributes.append(("t", "b"))
-                if cell.value:
-                    value = 1
-                else:
-                    value = 0
-
-            elif isinstance(cell.value, str):
-                error_codes = (
-                    "#DIV/0!",
-                    "#N/A",
-                    "#NAME?",
-                    "#NULL!",
-                    "#NUM!",
-                    "#REF!",
-                    "#VALUE!",
-                )
-
-                if cell.value == "":
-                    # Allow blank to force recalc in some third party apps.
-                    pass
-                elif cell.value in error_codes:
-                    attributes.append(("t", "e"))
-                else:
-                    attributes.append(("t", "str"))
+            result_type, value = _get_formula_result_type(cell.value)
+            if result_type:
+                attributes.append(("t", result_type))
 
             self._xml_formula_element(cell.formula, value, attributes)
 
         elif type_cell_name == "ArrayFormula":
             # Write a array formula.
 
+            # First check the formula value type.
+            result_type, value = _get_formula_result_type(cell.value)
+            if result_type:
+                attributes.append(("t", result_type))
+
             if cell.atype == "dynamic":
                 attributes.append(("cm", 1))
-
-            # First check if the formula value is a string.
-            try:
-                float(cell.value)
-            except ValueError:
-                attributes.append(("t", "str"))
 
             # Write an array formula.
             self._xml_start_tag("c", attributes)
 
             self._write_cell_array_formula(cell.formula, cell.range)
-            self._write_cell_value(cell.value)
+            self._write_cell_value(value)
             self._xml_end_tag("c")
 
         elif type_cell_name == "Blank":

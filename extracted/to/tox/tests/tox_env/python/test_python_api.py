@@ -108,6 +108,36 @@ def test_blank_base_python_entries_skipped(tox_project: ToxProjectCreator) -> No
     assert "base_python = python3\n" in result.out
 
 
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({"tox.ini": "[testenv:magic]\npackage=skip\nbase_python=cpython==SECRET"}, id="ini"),
+        pytest.param({"tox.toml": '[env.magic]\npackage = "skip"\nbase_python = "cpython==SECRET"'}, id="toml"),
+        pytest.param({"tox.ini": "[testenv:magic]\npackage=skip\ndefault_base_python=cpython==SECRET"}, id="default"),
+    ],
+)
+def test_malformed_base_python_fails(tox_project: ToxProjectCreator, files: dict[str, str]) -> None:
+    result: Final[ToxRunOutcome] = tox_project(files).run(
+        "c", "-e", "magic", "-k", "base_python", raise_on_config_fail=False
+    )
+    result.assert_failed(code=-1)
+    assert "base_python for env magic is not a valid Python specifier" in result.out
+    assert "SECRET" not in result.out
+
+
+@pytest.mark.parametrize(
+    "env",
+    [pytest.param("py39", id="env-name-factor"), pytest.param("magic", id="no-factor")],
+)
+def test_malformed_base_python_fails_without_traceback(tox_project: ToxProjectCreator, env: str) -> None:
+    ini: Final[str] = f"[testenv:{env}]\npackage=skip\nbase_python=cpython==SECRET\n"
+    result: Final[ToxRunOutcome] = tox_project({"tox.ini": ini}).run("r", "-e", env)
+    result.assert_failed(code=1)
+    assert f"base_python for env {env} is not a valid Python specifier" in result.out
+    assert "internal error" not in result.out
+    assert "SECRET" not in result.out
+
+
 def test_validate_base_python_conflicting_factors_ignore() -> None:
     result = Python._validate_base_python(  # ruff:ignore[private-member-access]  # internal state
         "unit-py3.10-2.16", ["python3"], ignore_base_python_conflict=True
@@ -1080,8 +1110,15 @@ def test_base_python_file_long_ignored_line(tox_project: ToxProjectCreator, igno
         pytest.param("bin/python3\n", id="relative-path"),
         pytest.param("/usr/bin/python3\n", id="absolute-path"),
         pytest.param("evil\n", id="program-name"),
+        pytest.param("python3-config\n", id="program-name-with-version"),
+        pytest.param("python3.12-64-config\n", id="program-name-with-version-and-bitness"),
         pytest.param("system\n", id="no-version"),
+        pytest.param("1234567890\n", id="number"),
+        pytest.param("1234567890-arm64\n", id="number-with-architecture"),
+        pytest.param("3.12-dev\n", id="unknown-suffix"),
         pytest.param("https://user:ghp_SECRET@github.com\n", id="secret-not-echoed"),
+        pytest.param("<settings><password>SECRET</password></settings>\n", id="markup-not-echoed"),
+        pytest.param("cpython==SECRET\n", id="malformed-specifier-not-echoed"),
     ],
 )
 def test_base_python_file_rejects_non_version(tox_project: ToxProjectCreator, content: str) -> None:
@@ -1103,6 +1140,12 @@ def test_base_python_file_rejects_non_version(tox_project: ToxProjectCreator, co
         pytest.param("cpython3.13t", id="free-threaded"),
         pytest.param("3.14t", id="free-threaded-no-implementation"),
         pytest.param("PyPy3.10", id="case-insensitive-implementation"),
+        pytest.param("3.13d", id="debug"),
+        pytest.param("3.13-dbg", id="debug-dash"),
+        pytest.param("3.12-amd64", id="architecture-alias"),
+        pytest.param("3.12-ARM64", id="case-insensitive-architecture"),
+        pytest.param("3.12-armv7l", id="architecture-32-bit-arm"),
+        pytest.param("cpython3.12-64-arm64", id="bitness-and-architecture"),
     ],
 )
 def test_base_python_file_accepts_version_spec(tox_project: ToxProjectCreator, value: str) -> None:
@@ -1110,6 +1153,23 @@ def test_base_python_file_accepts_version_spec(tox_project: ToxProjectCreator, v
     result: Final[ToxRunOutcome] = project.run("c", "-e", "mypy", "-k", "base_python")
     result.assert_success()
     assert f"base_python = {value}\n" in result.out
+
+
+@pytest.mark.parametrize(
+    ("value", "accepted"),
+    [
+        pytest.param("3.12-mips64", True, id="host-architecture"),
+        pytest.param("3.12-MIPS64", True, id="host-architecture-case-insensitive"),
+        pytest.param("3.12-dev", False, id="other-suffix"),
+    ],
+)
+def test_base_python_file_host_architecture(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, value: str, accepted: bool
+) -> None:
+    monkeypatch.setattr("platform.machine", lambda: "mips64")
+    project: Final[ToxProject] = tox_project({"tox.ini": _BASE_PYTHON_FILE_INI, ".python-version": f"{value}\n"})
+    result: Final[ToxRunOutcome] = project.run("c", "-e", "mypy", "-k", "base_python", raise_on_config_fail=False)
+    assert (f"base_python = {value}\n" in result.out) is accepted
 
 
 def test_base_python_file_conflict(tox_project: ToxProjectCreator) -> None:
@@ -1138,3 +1198,107 @@ def test_base_python_file_not_used_when_not_set(tox_project: ToxProjectCreator) 
     result = tox_project({"tox.toml": toml}).run("c", "-e", "lint", "-k", "base_python")
     result.assert_success()
     assert sys.executable in result.out
+
+
+@pytest.mark.parametrize(
+    ("setting", "entry"),
+    [
+        pytest.param("base_python", "tools/python", id="directory"),
+        pytest.param("base_python", "./python", id="current-directory"),
+        pytest.param("base_python", "../shared/python", id="parent-directory"),
+        pytest.param("base_python", "~/bin/python", id="literal-tilde"),
+        pytest.param("default_base_python", "tools/python", id="fallback"),
+    ],
+)
+def test_relative_base_python_path(tox_project: ToxProjectCreator, tmp_path: Path, setting: str, entry: str) -> None:
+    project = tox_project({"tox.toml": f"[env.lint]\n{setting} = ['{entry}']\n"})
+
+    result = project.run("c", "-c", str(project.path), "-e", "lint", "-k", "base_python", from_cwd=tmp_path)
+
+    result.assert_success()
+    assert f"base_python = {project.path / entry}\n" in result.out
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive and root syntax")
+@pytest.mark.parametrize("prefix", [pytest.param("{drive}", id="drive-relative"), pytest.param("\\", id="rooted")])
+def test_windows_base_python_path(tox_project: ToxProjectCreator, tmp_path: Path, prefix: str) -> None:
+    entry = rf"{prefix.format(drive=tmp_path.drive)}tools\python.exe"
+    project = tox_project({"tox.toml": f"[env.lint]\nbase_python = ['{entry}']\n"})
+
+    result = project.run("c", "-c", str(project.path), "-e", "lint", "-k", "base_python", from_cwd=tmp_path)
+
+    result.assert_success()
+    assert f"base_python = {project.path / entry}\n" in result.out
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-relative paths")
+def test_base_python_relative_to_another_drive(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    drive = next(drive for drive in ("C:", "D:") if drive != tmp_path.drive.upper())
+    project = tox_project({"tox.toml": f"[env.lint]\nbase_python = ['{drive}tools/python.exe']\n"})
+
+    result = project.run("c", "-e", "lint", "-k", "base_python", raise_on_config_fail=False)
+
+    result.assert_failed()
+    assert "base_python is relative to another drive. Use an absolute path." in result.out
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param("python3", id="name"),
+        pytest.param("py311", id="factor"),
+        pytest.param("cpython3.12", id="implementation"),
+        pytest.param(">=3.11", id="version-range"),
+        pytest.param(Path(sys.executable).as_posix(), id="absolute-path"),
+    ],
+)
+def test_base_python_lookup_spec(tox_project: ToxProjectCreator, entry: str) -> None:
+    project = tox_project({"tox.toml": f"[env.lint]\nbase_python = ['{entry}']\n"})
+
+    result = project.run("c", "-e", "lint", "-k", "base_python")
+
+    result.assert_success()
+    assert f"base_python = {entry}\n" in result.out
+
+
+@pytest.fixture
+def project_python(tox_project: ToxProjectCreator) -> ToxProject:
+    project = tox_project({
+        "tox.toml": """\
+[env_run_base]
+package = "skip"
+base_python = ["tools/python"]
+commands = [["python", "-c", "print('ran')"]]
+[env.lint]
+[env.py27]
+"""
+    })
+    (project.path / "tools").mkdir()
+    (project.path / "tools" / "python").symlink_to(sys.executable)
+    return project
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+def test_relative_base_python_runs_from_another_directory(project_python: ToxProject, tmp_path: Path) -> None:
+    result = project_python.run("r", "-c", str(project_python.path), "-e", "lint", from_cwd=tmp_path)
+
+    result.assert_success()
+    assert "\nran\n" in result.out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+def test_relative_base_python_conflict_from_another_directory(project_python: ToxProject, tmp_path: Path) -> None:
+    result = project_python.run(
+        "c",
+        "-c",
+        str(project_python.path),
+        "-e",
+        "py27",
+        "-k",
+        "base_python",
+        from_cwd=tmp_path,
+        raise_on_config_fail=False,
+    )
+
+    result.assert_failed(code=-1)
+    assert "env name py27 conflicting with base python" in result.out

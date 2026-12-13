@@ -214,8 +214,8 @@ fn leaves_unrecorded_edges_without_a_required_version() {
 #[rstest]
 #[case::suppress("suppress", concat!(
     "Warning: the resolver reported:\n",
-    "Skipping logs==2: d[x\u{fffd}]0;t\u{fffd}]\n",
-    "    ~~^\n",
+    "  | Skipping logs==2: d[x\u{fffd}]0;t\u{fffd}]\n",
+    "  |     ~~^\n",
     "------------------------------------------------------------------------\n",
     "Warning: dependency problems found:\n",
     "* parent==1\n",
@@ -235,8 +235,8 @@ fn reports_resolver_logs_as_warnings(#[case] warn: &str, #[case] expected: &str)
 #[rstest]
 #[case::suppress("suppress", concat!(
     "Warning: the resolver reported:\n",
-    "Skipping logs==2: d[x\u{fffd}]0;t\u{fffd}]\n",
-    "    ~~^\n",
+    "  | Skipping logs==2: d[x\u{fffd}]0;t\u{fffd}]\n",
+    "  |     ~~^\n",
     "------------------------------------------------------------------------\n",
     "ValueError: no version of \u{fffd}[2Jraises\n",
 ))]
@@ -619,6 +619,57 @@ fn warns_about_an_index_option_in_a_requirements_file(
 }
 
 #[test]
+fn summarizes_additional_index_options_across_requirements_files() {
+    let directory = tempdir().unwrap();
+    let requirements = directory.path().join("requirements.txt");
+    fs::write(
+        &requirements,
+        "-i https://primary.example/simple\n\
+         --extra-index-url https://extra.example/simple\n\
+         --index-url https://other.example/simple\n\
+         -r nested.txt\nparent\n",
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("nested.txt"),
+        "-i https://primary.example/simple\n--extra-index-url https://extra.example/simple\n",
+    )
+    .unwrap();
+
+    let output = resolved_output(&[
+        "--warn",
+        "fail",
+        "from-index",
+        "--requirements",
+        requirements.to_str().unwrap(),
+    ]);
+
+    let diagnostics = output
+        .stderr
+        .replace(
+            std::path::absolute(&requirements)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "requirements.txt",
+        )
+        .lines()
+        .filter(|line| line.contains("from-index ignore"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(
+        (output.code, diagnostics.as_str()),
+        (
+            1,
+            "Warning: requirements.txt:1: from-index ignores -i in requirements files; pass --index-url on the command line\n\
+             Warning: requirements.txt:2: from-index ignores --extra-index-url in requirements files; pass --extra-index-url on the command line\n\
+             Warning: requirements.txt:3: from-index ignores --index-url in requirements files; pass --index-url on the command line\n\
+             Warning: from-index ignored more index option lines in requirements files (2)"
+        )
+    );
+}
+
+#[test]
 fn warns_about_an_index_option_before_a_failed_resolve() {
     let directory = tempdir().unwrap();
     let requirements = directory.path().join("requirements.txt");
@@ -672,7 +723,7 @@ fn reports_index_option_warnings_before_resolver_logs() {
             format!(
                 "Warning: {}:1: from-index ignores -i in requirements files; pass --index-url on the command line\n\
                  Warning: the resolver reported:\n\
-                 Skipping logs==2: d[x\u{fffd}]0;t\u{fffd}]\n    ~~^\n\
+                 \x20 | Skipping logs==2: d[x\u{fffd}]0;t\u{fffd}]\n  |     ~~^\n\
                  ------------------------------------------------------------------------\n\
                  Warning: dependency problems found:\n\
                  * parent==1\n  - external [required: Any, installed: ?]\n\
@@ -878,6 +929,22 @@ fn accepts_egg_fragment_vcs_requirements() {
             pyproject.contains(&format!("url = \"{url}\"")),
         ),
         (0, "", true, true)
+    );
+}
+
+#[test]
+fn names_the_malformed_project() {
+    let directory = tempdir().unwrap();
+    let project = directory.path().join("pyproject.toml");
+    fs::write(&project, "[invalid").unwrap();
+
+    let output = execute(&["from-index", "--pyproject", project.to_str().unwrap()]);
+
+    assert_eq!(output.code, 1);
+    assert!(
+        output
+            .stderr
+            .contains(&format!("{} is not valid TOML: ", project.display()))
     );
 }
 
@@ -1207,6 +1274,49 @@ fn rejects_invalid_index_arguments(#[case] args: &[&str], #[case] expected: &str
 }
 
 #[rstest]
+#[case::child("packages")]
+#[case::root("/")]
+fn rejects_a_requirements_include_that_names_a_directory(#[case] include: &str) {
+    let directory = tempdir().unwrap();
+    fs::create_dir(directory.path().join("packages")).unwrap();
+    let requirements = directory.path().join("requirements.txt");
+    fs::write(&requirements, format!("-r {include}\n")).unwrap();
+
+    let output = execute(&[
+        "from-index",
+        "--requirements",
+        requirements.to_str().unwrap(),
+    ]);
+
+    assert_eq!(
+        (output.code, output.stderr),
+        (
+            1,
+            format!(
+                "requirements file {}: not a regular file\n",
+                std::path::absolute(directory.path().join(include))
+                    .unwrap()
+                    .display()
+            )
+        )
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[rstest]
+#[case::project(&["from-index", "--pyproject", "/proc/self/comm"])]
+#[case::lock(&["from-lock", "/proc/self/comm"])]
+fn rejects_contents_longer_than_the_reported_size(#[case] args: &[&str]) {
+    // Linux reports zero bytes for the process name, so the extra byte needs no racing writer.
+    let output = execute(args);
+
+    assert_eq!(
+        (output.code, output.stderr.as_str()),
+        (1, "file too large\n")
+    );
+}
+
+#[rstest]
 #[case::recursive(InvalidSource::Recursive, "recursive requirements include")]
 #[case::constraint_source(
     InvalidSource::ConstraintSource,
@@ -1247,7 +1357,7 @@ fn rejects_invalid_index_arguments(#[case] args: &[&str], #[case] expected: &str
     "must be a directory with a pyproject.toml"
 )]
 #[case::local_without_name(InvalidSource::LocalWithoutName, "has no [project].name")]
-#[case::malformed_local(InvalidSource::MalformedLocal, "TOML parse error")]
+#[case::malformed_local(InvalidSource::MalformedLocal, "malformed TOML at line 1, column 6")]
 fn rejects_invalid_requirement_files(#[case] source: InvalidSource, #[case] expected: &str) {
     let directory = tempdir().unwrap();
     let requirements = directory.path().join("requirements.txt");
@@ -1377,6 +1487,39 @@ fn resolves_a_file_url_requirement_like_pip(
     assert_eq!(
         file_url_projects.resolved(&output, editable),
         (0, "", true, false)
+    );
+}
+
+#[rstest]
+#[cfg_attr(unix, case::alias_first("file:alias\nfile:alias\n-e file:pkg", true))]
+#[cfg_attr(unix, case::alias_last("file:pkg\nfile:alias\n-e file:alias", true))]
+#[case::regular("file:pkg\nfile:pkg", false)]
+#[case::later_editable("file:pkg\n-e file://{abs}", true)]
+#[case::earlier_editable("-e file://{abs}\nfile:pkg", true)]
+fn coalesces_repeated_local_projects(
+    file_url_projects: FileUrlProjects,
+    #[case] template: &str,
+    #[case] editable: bool,
+) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("pkg", file_url_projects.working.path().join("alias")).unwrap();
+    let requirements = file_url_projects.write_requirements(template);
+    let output = file_url_projects.resolve(&requirements);
+
+    let capture = fs::read_to_string(file_url_projects.capture()).unwrap();
+    let project: Value = toml::from_str(capture.split_once("--- indexes ---").unwrap().0).unwrap();
+    let local = dunce::canonicalize(file_url_projects.working.path().join("pkg")).unwrap();
+    assert_eq!(
+        (
+            output.code,
+            output.stderr.as_str(),
+            &project["tool"]["nab"]["local-sources"]
+        ),
+        (
+            0,
+            "",
+            &json!([{"name": "local", "path": local, "editable": editable}])
+        )
     );
 }
 

@@ -6,12 +6,16 @@ __lazy_modules__ = [
     "functools",
     "logging",
     "pathlib",
+    "platform",
+    "python_discovery",
     "sysconfig",
     "tox.config.loader.str_convert",
     "virtualenv.discovery.py_spec",
 ]
 
 import logging
+import os
+import platform
 import re
 import sys
 import sysconfig
@@ -21,6 +25,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, NamedTuple
 
+from python_discovery import normalize_isa
 from virtualenv.discovery.py_spec import PythonSpec
 
 from tox.config.loader.str_convert import StrConvert
@@ -126,6 +131,18 @@ PY_FACTORS_RE_EXPLICIT_VERSION: Final[re.Pattern[str]] = re.compile(
     """,
     re.VERBOSE,
 )
+#: Matches a whole version file line; discovery runs a program named like the line, so nothing else may pass.
+_VERSION_FILE_LINE_RE: Final[re.Pattern[str]] = re.compile(
+    r"""
+    (?i: python | py | cpython | pypy | jython | graalpy | graalvm | rustpython | ironpython )? # the interpreter
+    [2-9] (?: [0-9]{1,2} | \. [0-9]{1,2} (?: \. [0-9]{1,3} )? )? # MAJOR, MAJORMINOR, MAJOR.MINOR or MAJOR.MINOR.MICRO
+    t?                                   # free-threaded build
+    (?: d | -dbg | -debug )?             # debug build
+    (?: - (?: 32 | 64 ) )?               # bitness
+    (?: - (?P<machine> [a-zA-Z] [a-zA-Z0-9_]{0,31} ) )? # CPU architecture
+    """,
+    re.VERBOSE,
+)
 
 
 class Python(ToxEnv, ABC):
@@ -134,6 +151,8 @@ class Python(ToxEnv, ABC):
     :param create_args: the arguments the environment is created with
 
     """
+
+    _needs_python_record = True
 
     def __init__(self, create_args: ToxEnvCreateArgs) -> None:
         self._base_python: PythonInfo | None = None
@@ -167,13 +186,22 @@ class Python(ToxEnv, ABC):
         self._base_python_explicitly_set = True  # track whether base_python was explicitly configured
 
         def validate_base_python(value: list[str] | str) -> list[str]:
-            result: Final[list[str]] = [entry for entry in _ensure_list(value) if entry.strip()]
+            result: Final[list[str]] = [
+                self._anchor_base_python(entry) for entry in _ensure_list(value) if entry.strip()
+            ]
             if self._base_python_explicitly_set and self.conf["base_python_file"]:
                 msg = "cannot set both base_python and base_python_file"
                 raise Fail(msg)
             if self._base_python_explicitly_set and not result:
                 empty_spec_message: Final[str] = f"base_python for env {self.name} is empty"
                 raise Fail(empty_spec_message)
+            try:
+                for entry in result:
+                    PythonSpec.from_string_spec(entry)
+            except ValueError:
+                # An entry may contain a secret from a substitution.
+                spec_message: Final[str] = f"base_python for env {self.name} is not a valid Python specifier"
+                raise Fail(spec_message) from None
             return self._validate_base_python(self.name, result, self.core["ignore_base_python_conflict"])
 
         self.conf.add_config(
@@ -213,6 +241,15 @@ class Python(ToxEnv, ABC):
         self.conf.add_constant("py_impl", "python implementation", value=self.py_impl)
         self.conf.add_constant("py_free_threaded", "is no-gil interpreted", value=self.py_free_threaded)
         self.conf.add_constant("py_debug", "is a debug build", value=self.py_debug)
+
+    def _anchor_base_python(self, entry: str) -> str:
+        if Path(entry).is_absolute() or not os.path.split(entry)[0]:
+            return entry
+        path = self.core.get("tox_root", Path) / entry
+        if not path.is_absolute():
+            msg = "base_python is relative to another drive. Use an absolute path."
+            raise Fail(msg)
+        return str(path)
 
     @classmethod
     def _validate_base_python(
@@ -361,7 +398,7 @@ class Python(ToxEnv, ABC):
                 msg = f"base_python_file: cannot read {file_path!r}: {exc}"
                 raise Fail(msg) from exc
             if version is not None:
-                if not self._is_python_version_spec(version):
+                if not self._is_version_line(version):
                     # A version file can be a symlink to a secret; only name the configured path.
                     msg = f"base_python_file: {file_path!r} does not contain a Python version specifier"
                     raise Fail(msg)
@@ -397,20 +434,26 @@ class Python(ToxEnv, ABC):
                 break
 
     @staticmethod
-    def _is_python_version_spec(value: str) -> bool:
-        spec: Final[PythonSpec] = PythonSpec.from_string_spec(value)
-        if spec.path is not None or spec.major is None:
+    def _is_version_line(line: str) -> bool:
+        if (match := _VERSION_FILE_LINE_RE.fullmatch(line)) is None:
             return False
-        if spec.implementation is None:
+        if (machine := match["machine"]) is None:
             return True
-        return spec.implementation.lower() in {
-            "python",
-            "cpython",
-            "pypy",
-            "jython",
-            "graalpy",
-            "rustpython",
-            "ironpython",
+        # A suffix such as -config names a program, not a CPU; the host's own name counts even when not listed.
+        isa = normalize_isa(machine)
+        return isa == normalize_isa(platform.machine()) or isa in {
+            "arm64",
+            "armv6l",
+            "armv7l",
+            "loongarch64",
+            "ppc",
+            "ppc64",
+            "ppc64le",
+            "riscv64",
+            "s390x",
+            "sparc64",
+            "x86",
+            "x86_64",
         }
 
     @abstractmethod
@@ -526,6 +569,24 @@ class Python(ToxEnv, ABC):
         """
         return self.base_python.debug
 
+    def _discovery_env(self) -> dict[str, str]:
+        env = self.environment_variables.copy()
+        for key, value in env.items():
+            if value and os.path.normcase(key) == os.path.normcase("PYTHONPATH"):
+                root = self.core.get("tox_root", Path)
+                paths = []
+                for position, entry in enumerate(value.split(os.pathsep), 1):
+                    path = root / entry
+                    if not path.is_absolute():
+                        msg = f"PYTHONPATH entry {position} is relative to another drive. Use an absolute path."
+                        raise Fail(msg)
+                    if os.pathsep in (resolved := str(path)):
+                        msg = f"Cannot resolve PYTHONPATH entry {position}: use a tox_root without {os.pathsep!r}."
+                        raise Fail(msg)
+                    paths.append(resolved)
+                env[key] = os.pathsep.join(paths)
+        return env
+
     @override
     def _default_set_env(self) -> dict[str, str]:
         env = super()._default_set_env()
@@ -559,6 +620,12 @@ class Python(ToxEnv, ABC):
         ])  # used by binary extensions during installation
         env.extend(["REQUESTS_CA_BUNDLE"])
         return env
+
+    @override
+    def _prepare_env_dir(self) -> None:
+        super()._prepare_env_dir()
+        # A missing interpreter must skip before tox writes a partial environment record.
+        _ = self.base_python
 
     @override
     def _setup_env(self) -> None:

@@ -41,7 +41,7 @@ from urllib.parse import parse_qs, urlsplit
 from packaging.requirements import Requirement
 from packaging.utils import NormalizedName, canonicalize_name
 
-from tox.config.types import Command
+from tox.config.types import Command, InstallCommand, InstallLiteral, InstallPlaceholder
 from tox.execute.request import StdinSource
 from tox.tox_env.errors import Fail, Recreate
 from tox.tox_env.installer import InstallArguments, Installer
@@ -51,7 +51,7 @@ from tox.tox_env.python.pylock import Pylock
 from tox.util.typing_compat import override
 
 from .req.file import spans_lines
-from .req.util import reads_as_path
+from .req.util import check_url_directory, reads_as_path
 from .req_file import PythonConstraints, PythonDeps
 
 if TYPE_CHECKING:
@@ -165,7 +165,15 @@ class Pip(PythonInstallerListDependencies):
 
         """
         isolated_flag = "-E" if self._env.base_python.version_info.major == 2 else "-I"  # ruff:ignore[magic-value-comparison]  # Python 2 only takes -E
-        return Command(["python", isolated_flag, "-m", "pip", "install", "{opts}", "{packages}"])
+        return InstallCommand([
+            "python",
+            isolated_flag,
+            "-m",
+            "pip",
+            "install",
+            InstallPlaceholder("{opts}"),
+            InstallPlaceholder("{packages}"),
+        ])
 
     def post_process_install_command(self, cmd: Command) -> Command:
         """Add the options that the configuration asks for to the install command.
@@ -177,21 +185,45 @@ class Pip(PythonInstallerListDependencies):
         """
         install_command = cmd.args
         pip_pre = self._env.conf.get("pip_pre", bool)
-        try:
-            opts_at = install_command.index("{opts}")
-        except ValueError:
+        if (opts_at := self.install_slot(cmd, "{opts}")) == len(install_command):
             if pip_pre:
                 install_command.append("--pre")
+        elif pip_pre:
+            install_command[opts_at] = "--pre"
         else:
-            if pip_pre:
-                install_command[opts_at] = "--pre"
-            else:
-                install_command.pop(opts_at)
+            install_command.pop(opts_at)
         return cmd
+
+    @staticmethod
+    def install_slot(command: Command, placeholder: str) -> int:
+        """Find the first install placeholder, skipping literal arguments with the same text.
+
+        Plugins that override ``post_process_install_command`` can use ``Pip.install_slot(cmd, "{opts}")`` to locate the
+        options before changing ``cmd.args``.
+
+        :param command: the install command
+        :param placeholder: ``{opts}`` or ``{packages}``
+
+        :returns: the index in ``command.args``, or ``len(command.args)`` if the placeholder is absent
+
+        """
+        return next(
+            (
+                index
+                for index, arg in enumerate(command.args)
+                if arg == placeholder and not isinstance(arg, InstallLiteral)
+            ),
+            len(command.args),
+        )
 
     @override
     def freeze_cmd(self) -> list[str]:
-        return ["python", "-m", "pip", "freeze", "--all"]
+        # The target may predate -I or be unavailable when tox prints the configuration.
+        launcher = (
+            "import sys; sys.path[:] = filter(None, sys.path); import runpy; "
+            "runpy.run_module('pip', run_name='__main__', alter_sys=True)"
+        )
+        return ["python", "-Es", "-c", launcher, "freeze", "--all"]
 
     @override
     def install(self, arguments: InstallArguments, section: str, of_type: str) -> None:
@@ -234,12 +266,15 @@ class Pip(PythonInstallerListDependencies):
             "requirements": new_requirements,
             "constraints": new_constraints,
             "constraint_options": constraint_options,
-            "env": self._install_env_vars(),
+            **self._install_options(),
         }
+        if pins := self._masked_pins(arguments):
+            new["masked_pins"] = sorted(pins)
         # if option or constraint change in any way recreate, if the requirements change only if some are removed
         with self._env.cache.compare(new, section, of_type) as (eq, old):
             if not eq and self._payload_changed(old, new):
                 if old is not None:
+                    self._check_masked_pins(pins, old.get("masked_pins"), old["requirements"], old["constraints"])
                     self._recreate_if_diff("install flag(s)", new_options, old["options"], lambda item: item)
                     self._recreate_if_diff(
                         "constraint(s)", new_constraints, old["constraints"], operator.itemgetter(slice(3, None))
@@ -250,6 +285,7 @@ class Pip(PythonInstallerListDependencies):
                     if (old_constraint_options := old.get("constraint_options")) != constraint_options:
                         msg = f"constraint options changed: old={old_constraint_options} new={constraint_options}"
                         raise Recreate(msg)
+                    self._recreate_if_pip_pre_changed(old)
                 if args := arguments.as_root_args:  # pragma: no branch  # other outcome untested
                     args.extend(self.constraints.as_root_args)
                     self._execute_installer(args, of_type)
@@ -270,6 +306,13 @@ class Pip(PythonInstallerListDependencies):
         """Whether the constraints are frozen from the installed packages."""
         return bool(self._env.conf["use_frozen_constraints"])
 
+    def _install_options(self) -> dict[str, JsonValue]:
+        options: Final[dict[str, JsonValue]] = {"env": self._install_env_vars()}
+        # Omit the default so caches written before tox tracked pip_pre still match.
+        if self._env.conf["pip_pre"]:
+            options["pip_pre"] = True
+        return options
+
     def _install_env_vars(self) -> dict[str, str]:
         # Return env vars that affect pip resolution and should be part of the install cache key.
         pip_resolution_env_vars: frozenset[str] = frozenset({
@@ -284,6 +327,18 @@ class Pip(PythonInstallerListDependencies):
         })
         return {k: v for k, v in self._env.environment_variables.items() if k in pip_resolution_env_vars}
 
+    def _masked_pins(self, arguments: PythonDeps) -> dict[str, str]:
+        masked_pins: dict[str, str] = {}
+        for source in (arguments, self.constraints):
+            for entry in source.requirements:
+                requirement = entry.requirement
+                if isinstance(requirement, Requirement) and requirement.specifier:
+                    pin = str(requirement)
+                    if source.redact(pin) != pin:
+                        record = f"-c {pin}" if entry.options.get("is_constraint") else pin
+                        masked_pins[hashlib.sha256(record.encode()).hexdigest()] = source.redact(str(entry))
+        return masked_pins
+
     @staticmethod
     def _payload_changed(old: dict[str, JsonValue] | None, new: dict[str, JsonValue]) -> bool:
         if old is None:
@@ -297,6 +352,19 @@ class Pip(PythonInstallerListDependencies):
         return True
 
     @staticmethod
+    def _check_masked_pins(
+        pins: dict[str, str], previous: list[str] | None, requirements: list[str], constraints: list[str]
+    ) -> None:
+        if previous is None:
+            # Older caches cannot distinguish versions with the same masked text.
+            if set(pins.values()).intersection(requirements + constraints):
+                msg = "missing masked dependency versions"
+                raise Recreate(msg)
+        elif set(previous).difference(pins):
+            msg = "masked dependency version changed"
+            raise Recreate(msg)
+
+    @staticmethod
     def _recreate_if_diff(of_type: str, new_opts: list[str], old_opts: list[str], fmt: Callable[[str], str]) -> None:
         if old_opts == new_opts:
             return
@@ -306,6 +374,11 @@ class Pip(PythonInstallerListDependencies):
         added = f" added {', '.join(sorted(fmt(i) for i in added_opts))}" if added_opts else ""
         msg = f"changed {of_type}{removed}{added}"
         raise Recreate(msg)
+
+    def _recreate_if_pip_pre_changed(self, old: dict[str, JsonValue] | None) -> None:
+        if old is not None and old.get("pip_pre", False) != self._env.conf["pip_pre"]:
+            msg = "pip_pre changed"
+            raise Recreate(msg)
 
     def _execute_installer(self, deps: Sequence[str], of_type: str) -> None:
         if of_type == "package_deps" and self.constrain_package_deps and not self._has_constraints:
@@ -342,7 +415,7 @@ class Pip(PythonInstallerListDependencies):
         environment: Final[dict[str, str]] = self._pip_environment()
         if names := sorted({
             name
-            for name in _PIP_ENV_VAR_PATTERN.findall(constraints_file.read_text(encoding="locale"))
+            for name in _PIP_ENV_VAR_PATTERN.findall(constraints_file.read_text(encoding="utf-8"))
             if environment.get(name)
         }):
             references = ", ".join(f"${{{name}}}" for name in names)
@@ -364,19 +437,16 @@ class Pip(PythonInstallerListDependencies):
         :returns: the install command
 
         """
-        install_command = self._env.conf.get("install_command", Command).args
-        try:
-            opts_at = install_command.index("{packages}")
-        except ValueError:
-            opts_at = len(install_command)
-        return install_command[:opts_at] + list(args) + install_command[opts_at + 1 :]
+        command = self._env.conf.get("install_command", Command)
+        install_command = command.args
+        packages_at = self.install_slot(command, "{packages}")
+        return install_command[:packages_at] + list(args) + install_command[packages_at + 1 :]
 
     def _write_constraints(self, constraints: Sequence[str]) -> None:
-        # pip reads a line starting with a dash as options such as --index-url, and a line feed in a URL that pip freeze
-        # reports splits off such a line; pip freeze writes editables as -e, which pip refuses as a constraint
-        if any(
-            spans_lines(line) or (line.lstrip().startswith("-") and not line.startswith("-e ")) for line in constraints
-        ):
+        # pip freeze emits editable installs as -e lines, which pip refuses in constraints files.
+        constraints = [line for line in constraints if not line.startswith("-e ")]
+        # pip treats a leading dash as an option, including after a line break in a frozen URL.
+        if any(spans_lines(line) or line.lstrip().startswith("-") for line in constraints):
             msg = "a constraint cannot contain a line break, end in a backslash or start with a pip option"
             raise Fail(msg)
         # pip decodes the file as UTF-8, where text written in a locale encoding such as cp1252 can decode to U+2028
@@ -427,6 +497,9 @@ class Pip(PythonInstallerListDependencies):
             if any(char.isspace() or not char.isprintable() for char in value):
                 msg = f"pylock environment variable {name} contains whitespace or control characters"
                 raise Fail(msg)
+            if "#" in value:
+                msg = f"pylock environment variable {name} contains a URL fragment delimiter (#)"
+                raise Fail(msg)
         cache_value: Final[dict[str, JsonValue]] = {"req": new_reqs, "env": self._install_env_vars()}
         if referenced:
             cache_value["referenced_env"] = hashlib.sha256(json.dumps(referenced, sort_keys=True).encode()).hexdigest()
@@ -438,7 +511,7 @@ class Pip(PythonInstallerListDependencies):
                     raise Recreate(msg)
                 if new_deps := sorted(set(new_reqs) - set(old_req)) or new_reqs:
                     req_file = Path(self._env.env_dir) / "pylock.txt"
-                    req_file.write_text("\n".join(new_deps))
+                    req_file.write_text("\n".join(new_deps), encoding="utf-8")
                     self._execute_installer(["--no-deps", "-r", str(req_file)], of_type)
 
     def _install_list_of_deps(
@@ -451,9 +524,10 @@ class Pip(PythonInstallerListDependencies):
         req_of_type = f"{of_type}_deps" if groups["pkg"] or groups["dev_pkg"] else of_type
         for value in groups.values():
             value.sort()
-        cache_value = {"req": groups["req"], "env": self._install_env_vars()}
+        cache_value = {"req": groups["req"], **self._install_options()}
         with self._env.cache.compare(cache_value, section, req_of_type) as (eq, old):
             if not eq:  # pragma: no branch  # other outcome untested
+                self._recreate_if_pip_pre_changed(old)
                 old_req: list[str] = old["req"] if isinstance(old, dict) else (old or [])
                 self._install_new_deps(groups["req"], old_req, req_of_type)
         self._install_packages(groups, config_settings, of_type)
@@ -465,7 +539,7 @@ class Pip(PythonInstallerListDependencies):
         config_settings: dict[str, str] = {}
         for arg in arguments:
             if isinstance(arg, Requirement):
-                groups["req"].append(_requirement_arg(arg))
+                groups["req"].append(self._requirement_arg(arg))
             elif isinstance(arg, (WheelPackage, SdistPackage, EditablePackage)):
                 groups["req"].extend(self._apply_force_deps(arg.deps))
                 groups["pkg"].append(str(arg.path))
@@ -473,17 +547,28 @@ class Pip(PythonInstallerListDependencies):
                     config_settings.update(arg.config_settings)
             elif isinstance(arg, EditableLegacyPackage):
                 groups["req"].extend(self._apply_force_deps(arg.deps))
-                groups["dev_pkg"].append(str(arg.path))
+                groups["dev_pkg"].append(arg.path.as_uri() if arg.path.name.endswith("]") else str(arg.path))
             else:
                 logging.warning("pip cannot install %r", arg)
                 raise SystemExit(1)
         return groups, config_settings
 
+    def _requirement_arg(self, requirement: Requirement) -> str:
+        arg: Final[str] = str(requirement)
+        if requirement.specifier and reads_as_path(arg):
+            msg: Final[str] = f"pip would install {arg} from a local path instead of a release"
+            raise Fail(msg)
+        try:
+            check_url_directory(requirement, arg, self._env.core.get("tox_root", Path))
+        except ValueError as exc:
+            raise Fail(str(exc)) from exc
+        return arg
+
     def _apply_force_deps(self, deps: Sequence[Requirement]) -> list[str]:
         forced: dict[NormalizedName, Requirement] = {
             canonicalize_name(r.name): r for r in getattr(self._env.options, "force_dep", [])
         }
-        return [_requirement_arg(forced.get(canonicalize_name(dep.name), dep)) for dep in deps]
+        return [self._requirement_arg(forced.get(canonicalize_name(dep.name), dep)) for dep in deps]
 
     def _install_new_deps(self, req: list[str], old_req: list[str], req_of_type: str) -> None:
         if miss := sorted(
@@ -509,14 +594,6 @@ class Pip(PythonInstallerListDependencies):
             # we intentionally ignore constraints when installing the package itself
             # https://github.com/tox-dev/tox/issues/3550
             self._execute_installer(install_args, of_type)
-
-
-def _requirement_arg(requirement: Requirement) -> str:
-    arg: Final[str] = str(requirement)
-    if requirement.specifier and reads_as_path(arg):
-        msg: Final[str] = f"pip would install {arg} from a local path instead of a release"
-        raise Fail(msg)
-    return arg
 
 
 __all__ = [

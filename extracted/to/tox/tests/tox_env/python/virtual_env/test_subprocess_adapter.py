@@ -4,11 +4,13 @@ import os
 import stat
 import subprocess
 import sys
+import sysconfig
 import textwrap
 from pathlib import Path
 from shutil import rmtree
 from typing import TYPE_CHECKING, Protocol
 from venv import create as create_venv
+from zipfile import ZipFile
 
 import pytest
 
@@ -237,6 +239,7 @@ def test_subprocess_session_run_passes_interpreter(tmp_path: Path, mocker: Mocke
     ).run()
     assert run_mock.call_args.args[0] == [
         sys.executable,
+        "-I",
         "-m",
         "virtualenv",
         "--python=/opt/a:b,c/python",
@@ -247,12 +250,12 @@ def test_subprocess_session_run_passes_interpreter(tmp_path: Path, mocker: Mocke
 def test_subprocess_session_no_interpreter(tmp_path: Path) -> None:
     session = SubprocessSession(
         env_dir=tmp_path / "env",
-        bootstrap_python=tmp_path / "bootstrap" / "bin" / "python",
+        bootstrap_python=None,
         env_vars={},
         interpreter=None,
     )
     with pytest.raises(RuntimeError, match="no interpreter discovered"):
-        _ = session.creator
+        session.run()
 
 
 def test_bootstrap_path_deterministic(tmp_path: Path) -> None:
@@ -266,6 +269,36 @@ def test_bootstrap_path_deterministic(tmp_path: Path) -> None:
 
 def test_has_correct_virtualenv_nonexistent(tmp_path: Path) -> None:
     assert _has_correct_virtualenv(tmp_path / "nonexistent", "virtualenv") is False
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "remove_code",
+    [
+        pytest.param(lambda path: rmtree(path.parent), id="missing-directory"),
+        pytest.param(Path.unlink, id="empty-directory"),
+    ],
+)
+def test_ensure_bootstrap_repairs_missing_virtualenv(
+    tmp_path: Path, bootstrap_base: Path, monkeypatch: pytest.MonkeyPatch, remove_code: Callable[[Path], None]
+) -> None:
+    create_venv(bootstrap_base, with_pip=False)
+    site_packages = Path(sysconfig.get_path("purelib", scheme="venv", vars={"base": str(bootstrap_base)}))
+    with ZipFile(tmp_path / "virtualenv-1.0-py3-none-any.whl", "w") as wheel:
+        wheel.writestr("virtualenv/__init__.py", "")
+        info = "virtualenv-1.0.dist-info"
+        wheel.writestr(f"{info}/METADATA", "Metadata-Version: 2.1\nName: virtualenv\nVersion: 1.0\n")
+        wheel.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+        wheel.writestr(f"{info}/RECORD", "")
+        wheel.extractall(site_packages)
+    monkeypatch.setenv("PIP_NO_INDEX", "1")
+    monkeypatch.setenv("PIP_FIND_LINKS", tmp_path.as_uri())
+    module = site_packages / "virtualenv" / "__init__.py"
+    remove_code(module)
+
+    ensure_bootstrap(tmp_path, "virtualenv<20.22.0")
+
+    assert module.is_file()
 
 
 def test_has_correct_virtualenv_matching(tmp_path: Path, mocker: MockerFixture) -> None:
@@ -305,6 +338,46 @@ def test_ensure_bootstrap_reuses_normalized_name(tmp_path: Path, mocker: MockerF
     create.assert_called_once()
 
 
+def test_ensure_bootstrap_rebuilds_external_entry(tmp_path: Path, mocker: MockerFixture) -> None:
+    create = mocker.patch("tox.tox_env.python.virtual_env.subprocess_adapter.venv.create", autospec=True)
+    run = mocker.patch(
+        "tox.tox_env.python.virtual_env.subprocess_adapter.subprocess.run",
+        autospec=True,
+        return_value=subprocess.CompletedProcess([], 0, "21.0.0"),
+    )
+    python = ensure_bootstrap(tmp_path, "virtualenv")
+    python.parent.mkdir()
+    python.touch()
+    create.reset_mock()
+    run.reset_mock()
+    locations = {python.parent.parent: tmp_path / "separate"}
+    mocker.patch.object(Path, "resolve", autospec=True, side_effect=lambda path: locations.get(path, path))
+
+    assert ensure_bootstrap(tmp_path, "virtualenv") == python
+    create.assert_called_once()
+    assert [call.args[0][1:] for call in run.call_args_list] == [["-I", "-m", "pip", "install", "virtualenv"]]
+
+
+def test_ensure_bootstrap_unlinks_stale_junction(tmp_path: Path, mocker: MockerFixture) -> None:
+    create = mocker.patch("tox.tox_env.python.virtual_env.subprocess_adapter.venv.create", autospec=True)
+    mocker.patch(
+        "tox.tox_env.python.virtual_env.subprocess_adapter.subprocess.run",
+        autospec=True,
+        return_value=subprocess.CompletedProcess([], 0),
+    )
+    python = ensure_bootstrap(tmp_path, "virtualenv")
+    entry = python.parent.parent
+    mocker.patch(
+        "tox.tox_env.python.virtual_env.subprocess_adapter.is_junction", autospec=True, side_effect=entry.__eq__
+    )
+    rmdir = mocker.spy(Path, "rmdir")
+    create.reset_mock()
+    create.side_effect = lambda *_args, **_kwargs: rmdir.assert_any_call(entry)
+
+    assert ensure_bootstrap(tmp_path, "virtualenv") == python
+    create.assert_called_once()
+
+
 def test_has_correct_virtualenv_subprocess_fails(tmp_path: Path, mocker: MockerFixture) -> None:
     python = tmp_path / "python"
     python.touch()
@@ -340,7 +413,14 @@ def test_ensure_bootstrap_creates_and_caches(tmp_path: Path, mocker: MockerFixtu
     result = ensure_bootstrap(tmp_path, "virtualenv<20.22.0")
     assert result.name == _EXECUTABLE_NAME
     venv_create.assert_called_once()
-    run_mock.assert_called_once()
+    assert run_mock.call_args.args[0] == [
+        str(Path(venv_create.call_args.args[0]) / result.parent.name / result.name),
+        "-I",
+        "-m",
+        "pip",
+        "install",
+        "virtualenv<20.22.0",
+    ]
 
     result2 = ensure_bootstrap(tmp_path, "virtualenv<20.22.0")
     assert result == result2
@@ -427,7 +507,7 @@ def test_ensure_bootstrap_removes_stale_base(tmp_path: Path, mocker: MockerFixtu
         return_value=False,
     )
 
-    with pytest.raises(RuntimeError, match="failed to install"):
+    with pytest.raises(Fail, match="failed to install"):
         ensure_bootstrap(tmp_path, "virtualenv<20.22.0")
     assert (base / "stale_file").exists() is (sys.platform == "win32")
 
@@ -650,7 +730,7 @@ def test_ensure_bootstrap_install_failure(tmp_path: Path, mocker: MockerFixture)
         subprocess.CompletedProcess, instance=True, returncode=1, stderr="no matching distribution"
     )
 
-    with pytest.raises(RuntimeError, match="failed to install"):
+    with pytest.raises(Fail, match="failed to install"):
         ensure_bootstrap(tmp_path, "virtualenv==999.999.999")
 
 
@@ -698,6 +778,13 @@ def test_virtualenv_spec_rejects_pip_option(tox_project: ToxProjectCreator) -> N
     assert "virtualenv_spec must name virtualenv" in result.out
 
 
+def test_virtualenv_spec_invalid_during_inspection(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.toml": '[env.py]\nvirtualenv_spec = "other-package"\n'})
+    result = project.run("c", "-e", "py", "-k", "env_bin_dir", raise_on_config_fail=False)
+    result.assert_failed()
+    assert "virtualenv_spec must name virtualenv" in result.out
+
+
 def test_virtualenv_spec_config_shown(tox_project: ToxProjectCreator) -> None:
     proj = tox_project({
         "tox.toml": textwrap.dedent("""\
@@ -710,6 +797,23 @@ def test_virtualenv_spec_config_shown(tox_project: ToxProjectCreator) -> None:
     result = proj.run("c", "-e", "py", "-k", "virtualenv_spec")
     result.assert_success()
     assert "virtualenv<20.22.0" in result.out
+
+
+@pytest.mark.parametrize(
+    "command", [pytest.param(("c", "-e", "py", "-k", "env_bin_dir"), id="config"), pytest.param(("l",), id="list")]
+)
+def test_virtualenv_spec_inspection_does_not_bootstrap(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, command: tuple[str, ...]
+) -> None:
+    monkeypatch.setenv("PIP_NO_INDEX", "1")
+    project = tox_project({
+        "tox.toml": '[env.py]\npackage = "wheel"\nvirtualenv_spec = "virtualenv<20.22.0"\n',
+        "pyproject.toml": "",
+    })
+
+    project.run(*command).assert_success()
+
+    assert not (project.path / ".tox" / ".virtualenv-bootstrap").exists()
 
 
 def test_virtualenv_spec_cache_includes_spec(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:

@@ -47,7 +47,7 @@ from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
     from argparse import Action, ArgumentParser, Namespace
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator, Sequence
     from pathlib import Path
     from typing import Self
 
@@ -93,7 +93,16 @@ def register_env_select_flags(
             cast("_CliEnvAction", action).completer = _env_completer
     if multiple:
         help_msg = "labels to evaluate"
-        add_to.add_argument("-m", dest="labels", metavar="label", help=help_msg, default=[], type=str, nargs="+")
+        add_to.add_argument(
+            "-m",
+            dest="labels",
+            metavar="label",
+            help=help_msg,
+            default=[],
+            type=str,
+            nargs="+",
+            action=_CliLabelsAction,
+        )
         help_msg = (
             "factors to evaluate (passing multiple factors means 'AND', passing this option multiple times means 'OR')"
         )
@@ -105,7 +114,7 @@ def register_env_select_flags(
             default=[],
             type=str,
             nargs="+",
-            action="append",
+            action=_CliFactorsAction,
         )
     help_msg = "exclude all environments selected that match this regular expression"
     option_group.add_argument("--skip-env", dest="skip_env", metavar="re", help=help_msg, default="", type=str)
@@ -123,6 +132,10 @@ class _CliEnvAction(argparse.Action):
         values: Any,
         option_string: str | None = None,
     ) -> None:
+        # argparse rejects -m and -f next to -e, so these hold defaults from TOX_LABELS, TOX_FACTORS or the user config
+        for dest in ("labels", "factors"):
+            if getattr(namespace, dest, None):
+                setattr(namespace, dest, [])
         new = CliEnv(values)
         existing = getattr(namespace, self.dest, None)
         if existing is not None and isinstance(existing, CliEnv) and existing is not self.default:
@@ -136,9 +149,8 @@ class CliEnv:  # ruff:ignore[eq-without-hash]  # mutable value type
 
     It is in one of three forms:
 
-    - A list of specific environments, instantiated with a string that is a comma-separated list of the environment
-      names. (These may have spaces on either side of the commas which are removed.) As a sequence this will be a
-      sequence of those names.
+    - Specific environments. Pass a list of names or a comma-separated string. The selection copies the list, so you can
+      change either one independently. For a string, tox strips spaces around the commas.
 
     The other two forms are:
 
@@ -160,6 +172,8 @@ class CliEnv:  # ruff:ignore[eq-without-hash]  # mutable value type
                 value = list(extend_factors(raw)) or None
             except ValueError:
                 value = [v.strip() for v in raw.split(",") if v.strip()] or None
+        elif value is not None:
+            value = value.copy()
         self._names: list[str] | None = value
 
     def __iter__(self) -> Iterator[str]:
@@ -219,19 +233,49 @@ def _env_completer(
 ) -> list[str]:
     from tox.plugin.manager import MANAGER  # ruff:ignore[import-outside-top-level]  # circular import
 
+    project = getattr(parsed_args, "completion_project", None)
+    if project is not None and project[1] is None:
+        return []
+    root_dir: Final[Path | None] = getattr(parsed_args, "root_dir", None)
     try:
-        root_dir: Final[Path | None] = getattr(parsed_args, "root_dir", None)
-        source = discover_source(getattr(parsed_args, "config_file", None), root_dir)
-        conf = Config.make(
+        source, selected = project or (
+            discover_source(getattr(parsed_args, "config_file", None), root_dir),
             Parsed(override=[], root_dir=root_dir, work_dir=None),
-            None,
-            source,
-            chain.from_iterable(MANAGER.tox_extend_envs()),
         )
+        conf = Config.make(selected, None, source, chain.from_iterable(MANAGER.tox_extend_envs()))
     except HandledError:
         return []
     else:
         return ["ALL", *conf]
+
+
+class _CliLabelsAction(argparse.Action):
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[str] | None,
+        option_string: str | None = None,
+    ) -> None:
+        namespace.factors = []
+        namespace.labels = values
+
+
+class _CliFactorsAction(argparse._AppendAction):  # ruff:ignore[private-member-access]  # argparse has no public class
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[str] | None,
+        option_string: str | None = None,
+    ) -> None:
+        namespace.labels = []
+        # argparse copies the default on the first append, so later -f flags accumulate in a separate list.
+        if namespace.factors is self.default:
+            namespace.factors = []
+        super().__call__(parser, namespace, values, option_string)
 
 
 _DEFAULT_ENV: Final[str] = "py"  #: run when no environment is selected
