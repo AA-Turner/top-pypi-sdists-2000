@@ -28,7 +28,7 @@ def get_template_fields(template: str) -> tuple[str, ...]:
 
 
 def to_wire_string(value: object) -> str:
-    """Render one value as the wire spells it: JSON scalars, not their Python repr."""
+    """Render one value as it is written on the wire: JSON scalars, not their Python repr."""
     if isinstance(value, bool):
         return "true" if value else "false"
     if value is None:
@@ -37,7 +37,7 @@ def to_wire_string(value: object) -> str:
 
 
 def jsonify_python_specific_types(value: Any) -> Any:
-    """Spell `None` and booleans inside a value as their JSON text, e.g. `True` -> "true".
+    """Write `None` and booleans inside a value as their JSON text, e.g. `True` -> "true".
 
     Builds a new value: the input may be a spec-declared example that every other case reuses.
     """
@@ -53,10 +53,20 @@ def jsonify_python_specific_types(value: Any) -> Any:
 
 
 def to_wire_text(value: object) -> str:
-    """Render a whole value as text on the wire: containers as JSON, scalars as their JSON spelling."""
+    """Render a whole value as text on the wire: containers as JSON, scalars as their JSON text."""
     if isinstance(value, (dict, list)):
         return json.dumps(value)
     return to_wire_string(value)
+
+
+def query_value_as_sent(value: object) -> object:
+    """A query value that no style serialized, with objects and nested arrays written as JSON text."""
+    if isinstance(value, dict):
+        # An empty object goes as an empty value, so the parameter stays in the query string
+        return to_wire_text(value) if value else ""
+    if isinstance(value, list):
+        return [to_wire_text(item) if isinstance(item, (dict, list)) else item for item in value]
+    return value
 
 
 def whole_float_as_integer(value: object) -> object:
@@ -67,7 +77,7 @@ def whole_float_as_integer(value: object) -> object:
 
 
 def stringify_keys(document: object) -> None:
-    """Spell every non-string mapping key in place as the wire does, e.g. a YAML 1.1 `on:` read as `True`."""
+    """Write every non-string mapping key in place as it appears on the wire, e.g. a YAML 1.1 `on:` read as `True`."""
     try:
         # Serialization raises on non-string keys and non-JSON objects, and is faster than the walk below.
         jsonschema_rs.canonical.json.to_string(document)

@@ -4,6 +4,7 @@
 Will *only* work for Python 2.6+, and pretty much just works for strings
 under 2.6 (in terms of the common object types).
 """
+import ctypes
 import sys, operator, logging, traceback
 from OpenGL.arrays import _buffers
 from OpenGL.raw.GL import _types
@@ -14,10 +15,7 @@ from OpenGL import _configflags
 from OpenGL import acceleratesupport
 
 _log = logging.getLogger(__name__)
-try:
-    reduce
-except NameError as err:
-    from functools import reduce
+from functools import reduce
 
 MemoryviewHandler = BufferHandler = None
 if sys.version_info[:2] > (2, 6):
@@ -44,21 +42,16 @@ if not BufferHandler:
 
             @classmethod
             def from_param(cls, value, typeCode=None):
-                if not isinstance(value, _buffers.Py_buffer):
-                    value = cls.asArray(value)
-                    # raise TypeError( """Can't convert value to py-buffer in from_param""" )
-                # TODO: only do this IFF value.internal is None
-                return _types.GLvoidp(value.buf)
+                # Uses `dataPointer`, which reads the address from any of the
+                # accepted types.  `asArray` returns a memoryview, which has
+                # no `.buf`.
+                return _types.GLvoidp(cls.dataPointer(value))
 
-        #                return value
         else:
 
             @classmethod
             def from_param(cls, value, typeCode=None):
-                if not isinstance(value, _buffers.Py_buffer):
-                    value = cls.asArray(value)
-                    # raise TypeError( """Can't convert value to py-buffer in from_param""" )
-                return value.buf
+                return cls.dataPointer(value)
 
         def dataPointer(value):
             if not isinstance(value, _buffers.Py_buffer):
@@ -82,10 +75,26 @@ if not BufferHandler:
             """Currently don't allow strings as output types!"""
             raise NotImplementedError("""Have not implemented ones for buffer type""")
 
+        @staticmethod
+        def _view(value):
+            """Return `value` as a memoryview, whatever type it arrived as.
+
+            The accessors below receive both the caller's original value and
+            the result of `asArray`, so each must accept both.
+            """
+            if isinstance(value, memoryview):
+                return value
+            if isinstance(value, _buffers.Py_buffer):
+                # A Py_buffer structure, as built internally by
+                # `dataPointer` and returned by `asArray` in older releases.
+                return memoryview(
+                    (ctypes.c_ubyte * value.len).from_address(value.buf))
+            return memoryview(value)
+
         @classmethod
         def arrayToGLType(cls, value):
             """Given a value, guess OpenGL type of the corresponding pointer"""
-            format = value.format
+            format = cls._view(value).format
             if format in ARRAY_TO_GL_TYPE_MAPPING:
                 return ARRAY_TO_GL_TYPE_MAPPING[format]
             raise TypeError('Unknown format: %r' % (format,))
@@ -93,27 +102,38 @@ if not BufferHandler:
         @classmethod
         def arraySize(cls, value, typeCode=None):
             """Given a data-value, calculate ravelled size for the array"""
-            return value.len // value.itemsize
+            view = cls._view(value)
+            return view.nbytes // view.itemsize
 
         @classmethod
         def arrayByteCount(cls, value, typeCode=None):
             """Given a data-value, calculate number of bytes required to represent"""
-            return value.len
+            return cls._view(value).nbytes
 
         @classmethod
         def unitSize(cls, value, default=None):
-            return value.dims[-1]
+            return cls._view(value).shape[-1]
 
         @classmethod
         def asArray(cls, value, typeCode=None):
-            """Convert given value to an array value of given typeCode"""
-            buf = _buffers.Py_buffer.from_object(value)
-            return buf
+            """Convert given value to an array value of given typeCode
+
+            Returns a ``memoryview``, as the compiled handler does.  ctypes
+            passes a memoryview to a ``void *`` parameter as the address of
+            its data.  A ``Py_buffer`` is a ``ctypes.Structure``, which ctypes
+            passes as a pointer to the structure.  An entry point taking
+            ``const void *data`` would then upload the wrapper's own bytes:
+            the size is right, there is no GL error, and the buffer holds a
+            pointer value instead of the data.
+
+            See https://github.com/mcfletch/pyopengl/issues/175
+            """
+            return cls._view(value)
 
         @classmethod
         def dimensions(cls, value, typeCode=None):
             """Determine dimensions of the passed array value (if possible)"""
-            return value.dims
+            return cls._view(value).shape
 
 
 ARRAY_TO_GL_TYPE_MAPPING = _buffers.ARRAY_TO_GL_TYPE_MAPPING

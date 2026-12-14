@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """Matching functions"""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import numba
 import numpy as np
 
-from .exceptions import ParameterError
+from .exceptions import ParameterShapeError, ParameterValueError
 from .utils import valid_intervals
 
 if TYPE_CHECKING:
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 __all__ = ["match_intervals", "match_events"]
 
 
-@numba.jit(nopython=True, cache=True)  # type: ignore
+@numba.jit(nopython=True, cache=True)
 def __jaccard(int_a: np.ndarray, int_b: np.ndarray):  # pragma: no cover
     """Jaccard similarity between two intervals
 
@@ -62,10 +62,10 @@ def __match_interval_overlaps(query, intervals_to, candidates):  # pragma: no co
     return best_idx
 
 
-@numba.jit(nopython=True, cache=True)  # type: ignore
+@numba.jit(nopython=True, cache=True)
 def __match_intervals(
     intervals_from: np.ndarray, intervals_to: np.ndarray, strict: bool = True
-) -> _Array1D[np.uint32]:  # pragma: no cover
+) -> _Array1D[np.int32]:  # pragma: no cover
     """Numba-accelerated interval matching algorithm."""
     # sort index of the interval starts
     start_index = np.argsort(intervals_to[:, 0])
@@ -79,14 +79,12 @@ def __match_intervals(
     end_sorted = intervals_to[end_index, 1]
 
     # Sorting non-overlapping targets by start also orders their end values.
-    non_overlapping = np.all(
-        intervals_to[start_index[:-1], 1] <= start_sorted[1:]
-    )
+    non_overlapping = np.all(intervals_to[start_index[:-1], 1] <= start_sorted[1:])
 
     search_ends = np.searchsorted(start_sorted, intervals_from[:, 1], side="right")
     search_starts = np.searchsorted(end_sorted, intervals_from[:, 0], side="left")
 
-    output = np.empty(len(intervals_from), dtype=numba.uint32)
+    output = np.empty(len(intervals_from), dtype=np.int32)
     for i in range(len(intervals_from)):
         query = intervals_from[i]
 
@@ -121,27 +119,23 @@ def __match_intervals(
             output[i] = __match_interval_overlaps(query, intervals_to, candidates)
         elif strict:
             # Numba only lets us use compile-time constants in exception messages
-            raise ParameterError
+            raise ParameterValueError
         else:
-            # Find the closest interval
-            # (start_index[after_query] - query[1]) is the distance to the next interval
-            # (query[0] - end_index[before_query])
+            # after_query already points to the first target starting after this query.
             dist_before = np.inf
             dist_after = np.inf
-            if search_starts[i] > 0:
-                dist_before = query[0] - end_sorted[search_starts[i] - 1]
-            if search_ends[i] + 1 < len(intervals_to):
-                dist_after = start_sorted[search_ends[i] + 1] - query[1]
+            if before_query > 0:
+                dist_before = query[0] - end_sorted[before_query - 1]
+            if after_query < len(intervals_to):
+                dist_after = start_sorted[after_query] - query[1]
             if dist_before < dist_after:
-                output[i] = end_index[search_starts[i] - 1]
+                output[i] = end_index[before_query - 1]
             else:
-                output[i] = start_index[search_ends[i] + 1]
+                output[i] = start_index[after_query]
     return output
 
 
-def match_intervals(
-    intervals_from: np.ndarray, intervals_to: np.ndarray, strict: bool = True
-) -> _Array1D[np.uint32]:
+def match_intervals(intervals_from: np.ndarray, intervals_to: np.ndarray, strict: bool = True) -> _Array1D[np.int32]:
     """Match one set of time intervals to another.
 
     This can be useful for tasks such as mapping beat timings
@@ -190,9 +184,9 @@ def match_intervals(
 
     Raises
     ------
-    ParameterError
+    ParameterShapeError
         If either array of input intervals is not the correct shape
-
+    ParameterValueError
         If ``strict=True`` and some element of ``intervals_from`` is disjoint from
         every element of ``intervals_to``.
 
@@ -205,7 +199,7 @@ def match_intervals(
     >>> ints_from = np.array([[3, 5], [1, 4], [4, 5]])
     >>> ints_to = np.array([[0, 2], [1, 3], [4, 5], [6, 7]])
     >>> librosa.util.match_intervals(ints_from, ints_to)
-    array([2, 1, 2], dtype=uint32)
+    array([2, 1, 2], dtype=int32)
     >>> # [3, 5] => [4, 5]  (ints_to[2])
     >>> # [1, 4] => [1, 3]  (ints_to[1])
     >>> # [4, 5] => [4, 5]  (ints_to[2])
@@ -215,14 +209,14 @@ def match_intervals(
     With ``strict=False``, we get the following:
 
     >>> librosa.util.match_intervals(ints_to, ints_from, strict=False)
-    array([1, 1, 2, 2], dtype=uint32)
+    array([1, 1, 2, 2], dtype=int32)
     >>> # [0, 2] => [1, 4]  (ints_from[1])
     >>> # [1, 3] => [1, 4]  (ints_from[1])
     >>> # [4, 5] => [4, 5]  (ints_from[2])
     >>> # [6, 7] => [4, 5]  (ints_from[2])
     """
     if len(intervals_from) == 0 or len(intervals_to) == 0:
-        raise ParameterError("Attempting to match empty interval list")
+        raise ParameterShapeError("Attempting to match empty interval list")
 
     # Verify that the input intervals has correct shape and size
     valid_intervals(intervals_from)
@@ -230,9 +224,9 @@ def match_intervals(
 
     try:
         # Suppress type check because of numba wrapper
-        return __match_intervals(intervals_from, intervals_to, strict=strict)  # type: ignore
-    except ParameterError as exc:
-        raise ParameterError(f"Unable to match intervals with strict={strict}") from exc
+        return __match_intervals(intervals_from, intervals_to, strict=strict)
+    except ParameterValueError as exc:
+        raise ParameterValueError(f"Unable to match intervals with strict={strict}") from exc
 
 
 def match_events(
@@ -240,7 +234,7 @@ def match_events(
     events_to: _SequenceLike,
     left: bool = True,
     right: bool = True,
-) -> np.ndarray:
+) -> _Array1D[np.int32]:
     """Match one set of events to another.
 
     This is useful for tasks such as matching beats to the nearest
@@ -271,7 +265,7 @@ def match_events(
 
     Raises
     ------
-    ParameterError
+    ParameterShapeError
         If either array of input events is not the correct shape
 
     See Also
@@ -300,32 +294,24 @@ def match_events(
      (84, 80), (91, 90), (98, 90)]
     """
     if len(events_from) == 0 or len(events_to) == 0:
-        raise ParameterError("Attempting to match empty event list")
+        raise ParameterShapeError("Attempting to match empty event list")
 
     # If we can't match left or right, then only strict equivalence
     # counts as a match.
     if not (left or right) and not np.all(np.isin(events_from, events_to)):
-        raise ParameterError(
-            "Cannot match events with left=right=False "
-            "and events_from is not contained "
-            "in events_to"
+        raise ParameterValueError(
+            "Cannot match events with left=right=False and events_from is not contained in events_to"
         )
 
     # If we can't match to the left, then there should be at least one
     # target event greater-equal to every source event
     if (not left) and max(events_to) < max(events_from):
-        raise ParameterError(
-            "Cannot match events with left=False "
-            "and max(events_to) < max(events_from)"
-        )
+        raise ParameterValueError("Cannot match events with left=False and max(events_to) < max(events_from)")
 
     # If we can't match to the right, then there should be at least one
     # target event less-equal to every source event
     if (not right) and min(events_to) > min(events_from):
-        raise ParameterError(
-            "Cannot match events with right=False "
-            "and min(events_to) > min(events_from)"
-        )
+        raise ParameterValueError("Cannot match events with right=False and min(events_to) > min(events_from)")
 
     # array of matched items
     output = np.empty_like(events_from, dtype=np.int32)
@@ -334,7 +320,7 @@ def match_events(
     return __match_events_helper(output, events_from, events_to, left, right)  # type: ignore
 
 
-@numba.jit(nopython=True, cache=True)  # type: ignore
+@numba.jit(nopython=True, cache=True)
 def __match_events_helper(
     output: np.ndarray,
     events_from: np.ndarray,
@@ -388,8 +374,7 @@ def __match_events_helper(
             right_diff = abs(sorted_to[right_ind] - sorted_from_num)
 
         if left_flag and (
-            (not right
-            and (sorted_to[middle_ind] > sorted_from_num))
+            (not right and (sorted_to[middle_ind] > sorted_from_num))
             or (not right_flag and left_diff < mid_diff)
             or (left_diff < right_diff and left_diff < mid_diff)
         ):

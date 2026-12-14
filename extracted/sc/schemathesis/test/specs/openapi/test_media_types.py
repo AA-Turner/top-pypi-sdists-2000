@@ -6,7 +6,8 @@ from pathlib import Path
 import jsonschema_rs
 import pytest
 import yaml
-from flask import jsonify
+from flask import jsonify, request
+from hypothesis import assume
 from hypothesis import strategies as st
 
 import schemathesis
@@ -344,6 +345,46 @@ def test_event_stream_body_generation(ctx, version, media_type_object, expected)
         assert _parse_sse_events(REQUESTS_TRANSPORT.serialize_case(case)["data"]) == case.body
 
 
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {"additionalProperties": {"type": "string"}},
+        {"additionalProperties": {"type": "string"}, "propertyNames": {"maxLength": 5}},
+        {"patternProperties": {"^a": {"type": "string"}}, "additionalProperties": False},
+    ],
+    ids=["undeclared", "property-names", "pattern-properties"],
+)
+def test_multipart_field_names_reach_server_intact(ctx, app_runner, schema):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/form": {
+                "post": {
+                    "requestBody": {
+                        "required": True,
+                        "content": {"multipart/form-data": {"schema": {"type": "object", **schema}}},
+                    }
+                }
+            }
+        },
+        version="3.1.0",
+    )
+    received = []
+
+    @app.route("/form", methods=["POST"])
+    def form():
+        received.append({*request.form, *request.files})
+        return jsonify({})
+
+    operation = schemathesis.openapi.from_url(app_runner.openapi_url(app))["/form"]["POST"]
+
+    @run_given(operation.as_strategy(generation_mode=GenerationMode.POSITIVE), max_examples=50)
+    def test(case):
+        # The client percent-encodes CR and LF in names, and this server decodes only `%22`.
+        assume(not any(character in name for name in case.body for character in "\r\n%"))
+        case.call()
+        assert received.pop() == set(case.body), f"Sent: {list(case.body)!r}"
+
+
 def test_multipart_encoding_multiple_content_types(ctx):
     PNG_DATA = b"\x89PNG\r\n\x1a\n" + b"\x00" * 10
     JPEG_DATA = b"\xff\xd8\xff\xe0" + b"\x00" * 10
@@ -466,7 +507,7 @@ def test_custom_media_type_strategy_in_coverage_phase(ctx):
     # GH-3345
     content = {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}
     cases = _pdf_upload_coverage_cases(ctx, content, [], list(GenerationMode))
-    # Coverage also omits the required body entirely, which carries no payload to check.
+    # Coverage also omits the required body entirely, which has no payload to check.
     assert {case.body for case in cases} - {NOT_SET} == {b"%PDF-1.4"}
 
 

@@ -75,6 +75,28 @@ class Py_buffer(ctypes.Structure):
     _fields_ = _fields_
 
     @property
+    def _as_parameter_(self):
+        """The data address, for a parameter declared ``void *``.
+
+        This class is a ``ctypes.Structure``, and ctypes passes a structure to
+        a pointer parameter as a pointer to the structure.  Without this
+        property, an entry point declared ``const void *data`` receives the
+        address of this wrapper and uploads the wrapper's own bytes.  The size
+        is correct, the call succeeds and ``glGetError`` reports nothing, but
+        the buffer holds a pointer value instead of the data.
+
+        Used only without the compiled accelerators, which pass the
+        ``memoryview`` itself.  That means PyPy, platforms with no wheel, and
+        ``PYOPENGL_USE_ACCELERATE=0``.
+
+        ``ctypes.byref(a_py_buffer)`` still refers to the structure, as
+        ``from_object`` and the release below require.
+
+        See https://github.com/mcfletch/pyopengl/issues/175
+        """
+        return ctypes.c_void_p(self.buf)
+
+    @property
     def dims(self):
         return self.shape[: self.ndim]
 
@@ -102,14 +124,31 @@ class Py_buffer(ctypes.Structure):
 BUFFER_POINTER = ctypes.POINTER(Py_buffer)
 
 
+# The buffer protocol is reached through CPython's C API.  PyPy does not
+# provide that API and has no `ctypes.pythonapi`.  This module raises
+# ImportError there, so the plugin that names it reports no handler for a
+# memoryview instead of raising inside the first call that passes one.
+if not hasattr(ctypes, 'pythonapi'):
+    raise ImportError(
+        'the buffer-protocol handler needs ctypes.pythonapi, which %s does '
+        'not offer' % (sys.implementation.name,)
+    )
+
 try:
     CheckBuffer = ctypes.pythonapi.PyObject_CheckBuffer
     CheckBuffer.argtypes = [ctypes.py_object]
     CheckBuffer.restype = ctypes.c_int
 except AttributeError as err:
-    # Python 2.6 doesn't appear to have CheckBuffer support...
+    # An interpreter whose `ctypes.pythonapi` does not export the symbol.
+    # There is then no way to check whether an object supports the buffer
+    # protocol, so this returns True.  `GetBuffer` below returns non-zero for
+    # an object without buffer support, and that result is already checked.
+    #
+    # The function must return True.  A body that only evaluates `True`
+    # returns None, every caller then takes the `not CheckBuffer(...)` branch,
+    # and the buffer protocol is refused for every object.
     def CheckBuffer(x):
-        True
+        return True
 
 
 IncRef = ctypes.pythonapi.Py_IncRef

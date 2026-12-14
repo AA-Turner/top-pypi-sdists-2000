@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.12,<2"]
+build-backend = "maturin"
 
 [project]
 name = "caio"
-version = "0.12.10"
+version = "1.0.0"
 license = "Apache-2.0"
 license-files = ["COPYING"]
 description = "Asynchronous file IO for Linux MacOS or Windows."
@@ -41,14 +41,25 @@ develop = [
   "pytest",
   "pytest-cov",
   "pytest-rerunfailures",
-  "setuptools",
 ]
 
-[tool.pytest.ini_options]
-asyncio_default_fixture_loop_scope = "function"
+[tool.coverage.run]
+source = ["caio"]
+relative_files = true
 
-[tool.setuptools.packages.find]
-include = ["caio*"]
+[tool.pytest.ini_options]
+filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
+
+[tool.maturin]
+module-name = "caio._native"
+python-source = "."
+locked = true
+include = [
+    { path = "tests/**/*.py", format = "sdist" },
+    { path = "benchmark/README.md", format = "sdist" },
+    { path = "benchmark/libraries.csv", format = "sdist" },
+    { path = "benchmark/*.py", format = "sdist" },
+]
 
 [tool.ruff]
 line-length = 80

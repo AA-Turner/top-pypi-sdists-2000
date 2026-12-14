@@ -31,9 +31,12 @@ behaviours validated below:
 
 Mocks everything (no HTTP, no real resolvelib drive).
 """
+
 from __future__ import annotations
 
 from unittest import mock
+
+import pytest
 
 from pipenv.resolver.candidate import Candidate, Hash
 from pipenv.resolver.schema import (
@@ -47,7 +50,6 @@ from pipenv.resolver.schema import (
     ResolverSuccess,
     Source,
 )
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -1005,6 +1007,76 @@ class TestSpecValueTranslation:
             "requests",
             "requests --trusted-host pypi.example",
         ) == "*"
+
+    def test_spaced_specifiers_and_markers_before_pip_flags(self):
+        from pipenv.resolver.backends.pure_python import PurePythonBackend
+        from pipenv.vendor.packaging.specifiers import SpecifierSet
+
+        entry = PurePythonBackend._spec_value_to_pipfile_entry(
+            "six", "six>=1.15.0, <1.17.0 -i https://example.org/simple"
+        )
+        assert SpecifierSet(entry) == SpecifierSet(">=1.15.0,<1.17.0")
+        assert PurePythonBackend._spec_value_to_pipfile_entry(
+            "pkg", "pkg[foo]==1.0; sys_platform == 'darwin' --trusted-host example.org"
+        ) == {"version": "==1.0", "extras": ["foo"], "markers": 'sys_platform == "darwin"'}
+
+    def test_pip_options_do_not_split_quoted_marker_values(self):
+        from pipenv.resolver.backends.pure_python import PurePythonBackend
+
+        entry = PurePythonBackend._spec_value_to_pipfile_entry(
+            "pkg", "pkg; platform_version == 'a -- b' --hash=sha256:abcd"
+        )
+        assert entry == {"version": "*", "markers": 'platform_version == "a -- b"'}
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "pkg @ https://example.org/pkg-1.0-py3-none-any.whl",
+            "pkg @ https://example.org/pkg-1.0-py3-none-any.whl; sys_platform == 'linux'",
+            "pkg @ git+https://example.org/pkg.git",
+            "../pkg",
+            "-e ../pkg",
+        ],
+    )
+    def test_direct_references_do_not_resolve_as_index_requirements(self, line):
+        from pipenv.resolver.backends.pure_python import PurePythonBackend
+
+        fetcher = _FakeFetcher()
+        backend = PurePythonBackend(
+            cache=_FakeCache({}),
+            fetcher=fetcher,
+            session=mock.MagicMock(),
+            metadata_cache=mock.MagicMock(),
+            target_env={"sys_platform": "linux"},
+        )
+        response = backend.resolve(_build_request({"pkg": line}))
+
+        assert isinstance(response.result, ResolutionError)
+        assert "direct reference for 'pkg'" in response.result.pip_message
+        assert "pipenv lock --backend pip" in response.result.pip_message
+        assert fetcher.populate_calls == []
+
+    def test_inactive_top_level_marker_skips_lookup(self):
+        from pipenv.resolver.backends.pure_python import PurePythonBackend
+
+        fetcher = _FakeFetcher()
+        backend = PurePythonBackend(
+            cache=_FakeCache({}),
+            fetcher=fetcher,
+            session=mock.MagicMock(),
+            metadata_cache=mock.MagicMock(),
+            target_env={"sys_platform": "linux"},
+        )
+        request = _build_request({"six": "six; sys_platform == 'win32'"})
+        response = backend.resolve(request)
+
+        assert isinstance(response.result, ResolverSuccess)
+        assert not any(fetcher.populate_calls)
+        (skipped,) = response.result.locked
+        assert skipped.name == "six"
+        assert skipped.version == "*"
+        assert skipped.markers == 'sys_platform == "win32"'
+        assert not skipped.hashes
 
     def test_extras_with_no_specifier_returns_dict(self):
         """``name[extras]`` with no version pin now surfaces the extras

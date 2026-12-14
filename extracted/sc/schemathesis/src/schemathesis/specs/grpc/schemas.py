@@ -125,7 +125,7 @@ FIELD_MASK = "google.protobuf.FieldMask"
 DURATION = "google.protobuf.Duration"
 # `grpcurl` reads a `Duration` into a signed 64-bit count of nanoseconds.
 GRPCURL_DURATION_NANOSECONDS = range(-(2**63), 2**63)
-# Metadata that carries credentials, whether set by headers, `--auth` or an auth provider.
+# Metadata that contains credentials, whether set by headers, `--auth` or an auth provider.
 AUTH_METADATA = "authorization"
 # HTTP/2 forbids connection-specific headers, and gRPC sets the rest itself.
 EXCLUDED_METADATA = frozenset(
@@ -305,7 +305,7 @@ class GrpcSchema(BaseSchema):
             decoded = decode_body(body, input_type)
             if decoded is None or _drop_unknown_fields(decoded):
                 args.extend([address, operation.label])
-                # `grpcurl` reads only JSON and text bodies, and neither carries these bytes unchanged.
+                # `grpcurl` reads only JSON and text bodies, and neither keeps these bytes unchanged.
                 return f"{shlex.join(args)}\n# grpcurl cannot send this raw request body: {body!r}"
             body = message_to_json(decoded, input_type.file.pool)
         if sanitization.enabled and isinstance(body, (dict, list)):
@@ -404,7 +404,7 @@ class GrpcSchema(BaseSchema):
                 fields = ", ".join(f"`{path}`" for path in undeclared)
                 raise UndeclaredGrpcFields(
                     operation=operation.label,
-                    message=f"The response carries fields that `{output_type.full_name}` does not declare: {fields}",
+                    message=f"The response has fields that `{output_type.full_name}` does not declare: {fields}",
                 )
         else:
             for details in response.headers.get("grpc-status-details-bin", []):
@@ -418,32 +418,15 @@ class GrpcSchema(BaseSchema):
             return True
         label = case.operation.label
         if AUTH_METADATA not in response.request.headers:
-            # Replaying a crash checks the probe itself, sent without the credentials of the call it came from.
-            parent = ctx.internals.find_parent(case_id=case.id)
-            if parent is None or parent.operation.label != label or not _sent_credentials(ctx, parent):
-                return True
-            raise _ignored_auth(label, case.id)
+            return True
         enforced = ctx.auth_enforced_operations
         # Enforcement is a property of the method, so one confirmation per run is enough.
         if enforced is not None and label in enforced:
             return None
-        headers = case.headers.copy()
-        # Auth providers may set a plain dictionary, where the key keeps the casing they wrote.
-        for key in list(headers):
-            if key.lower() == AUTH_METADATA:
-                del headers[key]
-        probe = case.derive(headers=headers)
-        kwargs = dict(ctx.internals.transport_kwargs or {})
-        kwargs["headers"] = {
-            key: value for key, value in (kwargs.get("headers") or {}).items() if key.lower() != AUTH_METADATA
-        }
-        # A session passed in by the caller can carry credentials in its auth or its headers.
-        kwargs.pop("session", None)
-        kwargs.pop("auth", None)
-        probe_response = ctx.internals.send_probe(case, probe, kwargs)
+        probe_response = ctx.send(case, auth=None, label="without credentials")
         # Without declared security, other errors may come from the anonymous caller's data, not from ignored auth.
         if probe_response.status_code == OK:
-            raise _ignored_auth(label, probe.id)
+            raise _ignored_auth(label, ctx.internals.sent[-1].case.id)
         if enforced is not None:
             enforced.add(label)
         return None
@@ -763,7 +746,7 @@ def _grpcurl_json(value: object, type_name: str) -> object:
 def _undeclared_fields(
     operation: APIOperation, decoded: message.Message, root: Descriptor, what: str, prefix: str = ""
 ) -> list[str]:
-    """Paths to the fields that `decoded` and the messages in it carry without declaring them.
+    """Paths to the fields that `decoded` and the messages in it contain without declaring them.
 
     Failures name `root`, among whose types packed values resolve. Raises on what stricter runtimes refuse: a
     declared field under another wire type, or an undecodable `google.protobuf.Any` value of a known type.
@@ -812,11 +795,6 @@ def _undeclared_fields(
             )
             undeclared.extend(_undeclared_fields(operation, unpacked, root, what, prefix))
     return undeclared
-
-
-def _sent_credentials(ctx: CheckContext, case: Case) -> bool:
-    response = ctx.internals.find_response(case_id=case.id)
-    return response is not None and AUTH_METADATA in response.request.headers
 
 
 def _ignored_auth(label: str, case_id: str) -> IgnoredAuth:

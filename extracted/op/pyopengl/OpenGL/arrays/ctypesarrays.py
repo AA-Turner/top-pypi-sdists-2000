@@ -13,6 +13,21 @@ from OpenGL.arrays import formathandler
 from OpenGL._bytes import bytes,unicode
 import operator
 
+
+def _as_shape( dims ):
+    """Return ``dims`` as a tuple of lengths, accepting a single length.
+
+    ``numpy.zeros`` accepts both ``3`` and ``(3,)``, and the entry points that
+    allocate their own result pass either form.  A handler that accepted only
+    a sequence would raise `TypeError: 'int' object is not reversible` on
+    installations without numpy.
+    """
+    try:
+        return tuple(dims)
+    except TypeError:
+        return (dims,)
+
+
 class CtypesArrayHandler( formathandler.FormatHandler ):
     """Ctypes Array-type-specific data-type handler for OpenGL"""
     @classmethod
@@ -27,19 +42,33 @@ class CtypesArrayHandler( formathandler.FormatHandler ):
         return ctypes.byref( value )
     @classmethod
     def zeros( cls, dims, typeCode ):
-        """Return Numpy array of zeros in given size"""
+        """Return ctypes array of zeros in given size
+
+        ``dims`` is a shape or a single length, as for ``numpy.zeros``.  An
+        entry point that produces `n` values passes `n`.  Both handlers accept
+        the same call, so a program behaves the same with or without numpy.
+        """
         type = GL_TYPE_TO_ARRAY_MAPPING[ typeCode ]
-        for dim in dims:
+        # build inner-most dimension first so the array indexes outer->inner,
+        # matching numpy's row-major shape (zeros((2,3)) -> 2 rows of 3)
+        for dim in reversed(_as_shape(dims)):
             type *= int(dim)
-        return type() # should expicitly set to 0s
+        return type() # ctypes arrays are zero-initialised
     @classmethod
     def ones( cls, dims, typeCode='d' ):
-        """Return numpy array of ones in given size"""
-        raise NotImplementedError( """Haven't got a good ones implementation yet""" )
-##		type = GL_TYPE_TO_ARRAY_MAPPING[ typeCode ]
-##		for dim in dims:
-##			type *= dim 
-##		return type() # should expicitly set to 0s
+        """Return ctypes array of ones in given size"""
+        result = cls.zeros( dims, typeCode )
+        cls._fill( result, 1 )
+        return result
+    @classmethod
+    def _fill( cls, value, scalar ):
+        """Recursively set every scalar element of a (possibly nested) array"""
+        for i in range( len( value ) ):
+            element = value[i]
+            if isinstance( element, _ctypes.Array ):
+                cls._fill( element, scalar )
+            else:
+                value[i] = scalar
     @classmethod
     def arrayToGLType( cls, value ):
         """Given a value, guess OpenGL type of the corresponding pointer"""
@@ -117,19 +146,25 @@ ARRAY_TO_GL_TYPE_MAPPING = {
     _types.GLfloat: GL_1_1.GL_FLOAT,
     _types.GLint: GL_1_1.GL_INT,
     _types.GLuint: GL_1_1.GL_UNSIGNED_INT,
+    _types.GLuint64: GL_1_1.GL_UNSIGNED_INT64,
+    _types.GLint64: GL_1_1.GL_INT64,
     _types.GLshort: GL_1_1.GL_SHORT,
     _types.GLushort: GL_1_1.GL_UNSIGNED_SHORT,
-        
+
     _types.GLchar: GL_1_1.GL_CHAR,
     _types.GLbyte: GL_1_1.GL_BYTE,
     _types.GLubyte: GL_1_1.GL_UNSIGNED_BYTE,
 }
 GL_TYPE_TO_ARRAY_MAPPING = {
     _types.GL_VOID_P: _types.GLvoidp,
+    GL_1_1.GL_INTPTR: _types.GLintptr,
+    GL_1_1.GL_SIZEIPTR: _types.GLsizeiptr,
     GL_1_1.GL_DOUBLE: _types.GLdouble,
     GL_1_1.GL_FLOAT: _types.GLfloat,
     GL_1_1.GL_INT: _types.GLint,
     GL_1_1.GL_UNSIGNED_INT: _types.GLuint,
+    GL_1_1.GL_UNSIGNED_INT64: _types.GLuint64,
+    GL_1_1.GL_INT64: _types.GLint64,
     GL_1_1.GL_SHORT: _types.GLshort,
     GL_1_1.GL_UNSIGNED_SHORT: _types.GLushort,
         
@@ -142,6 +177,8 @@ GL_TYPE_TO_ARRAY_MAPPING = {
     'I': _types.GLuint,
     'h': _types.GLshort,
     'H': _types.GLushort,
+    'q': _types.GLint64,
+    'Q': _types.GLuint64,
     'b': _types.GLbyte,
     'B': _types.GLubyte,
     's': _types.GLchar,

@@ -1,3 +1,7 @@
+# mypy: ignore-errors
+# The names in this module arrive from the declaration tables at import
+# time, so a checker reading this file sees calls to things it cannot
+# find.  The typed surface is the .pyi stub beside the package.
 '''OpenGL extension EXT.EGL_image_array
 
 This module customises the behaviour of the 
@@ -22,8 +26,8 @@ from OpenGL import platform, constant, arrays
 from OpenGL import extensions, wrapper
 import ctypes
 from OpenGL.raw.GLES2 import _types, _glgets
-from OpenGL.raw.GLES2.EXT.EGL_image_array import *
-from OpenGL.raw.GLES2.EXT.EGL_image_array import _EXTENSION_NAME
+from OpenGL._declarations import define as _define
+_EXTENSION_NAME = _define(globals(), 'OpenGL.raw.GLES2.EXT.EGL_image_array')
 
 def glInitEglImageArrayEXT():
     '''Return boolean indicating whether this extension is available'''

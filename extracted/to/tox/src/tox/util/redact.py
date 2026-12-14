@@ -43,9 +43,9 @@ _SECRET_ENV_VAR_REGEX: Final[re.Pattern[str]] = re.compile(
 # Compile once for command logging; broken quotes, list separators, and line breaks can fuse flags into one token.
 _INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
     r"""
-    (?<! [^\s'"=] | [\r\n] )          # the start of a run of flag name characters, so each run is scanned once
-    (?= (?: [^\s'"=] | [\r\n] )* = )  # that ends in an equals sign, or holds no flag
-    (?: [^\s'"=] | [\r\n] )*?         # the part of the run before the flag
+    (?<! [^=] )                   # scan each span between equals signs once
+    (?= [^=]* = )                 # avoid retrying every dash when there is no equals sign
+    [^=]*?                        # the part before the first flag
     (?P<flag>
         (?:
             (?<! [\w\-/] )        # not inside a word, after a dash, or in a URL path segment
@@ -56,7 +56,7 @@ _INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
             | (?<= \\u (?: 1680 | 200[0-9a] | 202[89f] | 205f | 3000 ) )
         )
         -                         # the dash that starts the flag
-        (?: [^\s'"=] | [\r\n] )*  # the flag name, which may span line breaks in a fused token
+        [^=]*                     # a single argument can contain quotes and spaces
         =                         # the equals sign that ends the flag
     )
     """,
@@ -131,12 +131,15 @@ def _redact_url_userinfo(token: str) -> str:
 # joins a URL to the next words of a script or message.
 _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"""
-        (?<! [a-zA-Z0-9+.-] )                                 # the start of a run of scheme characters
-        (?P<scheme> [0-9+.-]* [a-zA-Z] [a-zA-Z0-9+.-]* :// )  # the URL scheme, after digits or + . - that open the run
+        (?P<scheme>
+            (?<! [a-zA-Z0-9+.-] ) [0-9+.-]* [a-zA-Z] [a-zA-Z0-9+.-]* ://
+            | (?P<relative> (?<! [^\s'"=] ) // )
+        )
         (?P<userinfo>
             (?! / [a-zA-Z] : / )                     # not a drive path, such as file:///C:/repo@main
             (?:
-                [^:\s]* : [^@\s]*                    # the user and password, either may hold / ? #
+                (?(relative) [^:/\s]* : [^@/\s]*     # stop at / to avoid rescanning runs of // pairs
+                  | [^:\s]* : [^@\s]* )              # either may hold / ? #
                 | [^:/]* : [^@/\s]*                  # whitespace in the user, with no /
                 | [^:/\s]* : [^@/]*                  # whitespace in the password, with no /
             )

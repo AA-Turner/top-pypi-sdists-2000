@@ -16,6 +16,9 @@ cdef class MSSQLConnection:
     cdef char *_charset
     cdef int _max_query_size
     cdef bool use_datetime2
+    cdef bool encode_utf16
+    cdef bool send_uuid_output
+    cdef object _input_charset
 
     # class internal variables
     cdef DBPROCESS *dbproc
@@ -25,6 +28,9 @@ cdef class MSSQLConnection:
     cdef int last_msg_line
     cdef int last_dbresults
     cdef int num_columns
+    #: bool: If true, every query is printed to stderr after formatting and
+    #: quoting, just before it is sent to *SQL Server*. This can help if you
+    #: suspect problems with formatting or quoting.
     cdef public bint debug_queries
     cdef char *last_msg_str
     cdef char *last_msg_srv
@@ -43,7 +49,8 @@ cdef class MSSQLConnection:
     cpdef execute_row(self, query, params=?)
     cpdef execute_scalar(self, query, params=?)
     cdef fetch_next_row(self, int, int)
-    cdef format_and_run_query(self, query_string, params=?)
+    cdef input_to_client(self, value)
+    cdef format_and_run_query(self, query_string, params=?, bint encoded=?)
     cdef format_sql_command(self, format, params=?)
     cdef get_result(self)
     cdef get_row(self, int, int)

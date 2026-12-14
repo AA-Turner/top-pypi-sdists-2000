@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """Utility functions for dealing with files"""
+
 from __future__ import annotations
 
 import contextlib
@@ -15,8 +15,8 @@ from typing import Any
 import msgpack
 import pooch
 
+from ..exceptions import ParameterKeyError, ParameterValueError
 from ..version import version as librosa_version
-from .exceptions import ParameterError
 
 __all__ = [
     "find_files",
@@ -29,9 +29,7 @@ __all__ = [
 
 # Instantiate the pooch
 __data_path = os.environ.get("LIBROSA_DATA_DIR", pooch.os_cache("librosa"))
-__GOODBOY = pooch.create(
-    __data_path, base_url="https://librosa.org/data/audio/", registry=None
-)
+__GOODBOY = pooch.create(__data_path, base_url="https://librosa.org/data/audio/", registry=None)
 
 
 @contextlib.contextmanager
@@ -69,7 +67,7 @@ def example(key: str, *, hq: bool = False, url: bool = False) -> str:
     an environment variable ``LIBROSA_DATA_DIR`` prior to importing librosa:
 
     >>> import os
-    >>> os.environ['LIBROSA_DATA_DIR'] = '/path/to/store/data'
+    >>> os.environ["LIBROSA_DATA_DIR"] = "/path/to/store/data"
     >>> import librosa
 
     Parameters
@@ -97,15 +95,15 @@ def example(key: str, *, hq: bool = False, url: bool = False) -> str:
     --------
     Load "Hungarian Dance #5" by Johannes Brahms
 
-    >>> y, sr = librosa.load(librosa.example('brahms'))
+    >>> y, sr = librosa.load(librosa.example("brahms"))
 
     Load "Vibe Ace" by Kevin MacLeod (the example previously packaged with librosa)
     in high-quality mode
 
-    >>> y, sr = librosa.load(librosa.example('vibeace', hq=True))
+    >>> y, sr = librosa.load(librosa.example("vibeace", hq=True))
     """
     if key not in __TRACKMAP:
-        raise ParameterError(f"Unknown example key: {key}")
+        raise ParameterKeyError(f"Unknown example key: {key}")
 
     if hq:
         ext = ".hq.ogg"
@@ -196,7 +194,7 @@ def example_info(key: str, *, html: bool = False) -> str | None:
     pooch.os_cache
     """
     if key not in __TRACKMAP:
-        raise ParameterError(f"Unknown example key: {key}")
+        raise ParameterKeyError(f"Unknown example key: {key}")
 
     license_file = __GOODBOY.fetch(__TRACKMAP[key]["path"] + ".toml")
 
@@ -244,11 +242,7 @@ def example_info(key: str, *, html: bool = False) -> str | None:
             </div>
         """
     else:
-        lines = [
-            title,
-            "=" * len(title),
-            f"Attribution: {attribution}"
-        ]
+        lines = [title, "=" * len(title), f"Attribution: {attribution}"]
         if corpus:
             lines.append(f"Corpus:      {corpus}")
         lines.append(f"License:     {spdx_id}")
@@ -305,26 +299,26 @@ def find_files(
     Examples
     --------
     >>> # Get all audio files in a directory sub-tree
-    >>> files = librosa.util.find_files('~/Music')
+    >>> files = librosa.util.find_files("~/Music")
 
     >>> # Look only within a specific directory, not the sub-tree
-    >>> files = librosa.util.find_files('~/Music', recurse=False)
+    >>> files = librosa.util.find_files("~/Music", recurse=False)
 
     >>> # Only look for mp3 files
-    >>> files = librosa.util.find_files('~/Music', ext='mp3')
+    >>> files = librosa.util.find_files("~/Music", ext="mp3")
 
     >>> # Or just mp3 and ogg
-    >>> files = librosa.util.find_files('~/Music', ext=['mp3', 'ogg'])
+    >>> files = librosa.util.find_files("~/Music", ext=["mp3", "ogg"])
 
     >>> # Only get the first 10 files
-    >>> files = librosa.util.find_files('~/Music', limit=10)
+    >>> files = librosa.util.find_files("~/Music", limit=10)
 
     >>> # Or last 10 files
-    >>> files = librosa.util.find_files('~/Music', offset=-10)
+    >>> files = librosa.util.find_files("~/Music", offset=-10)
 
     >>> # Avoid including search patterns in the path string
     >>> import glob
-    >>> directory = '~/[202206] Music'
+    >>> directory = "~/[202206] Music"
     >>> directory = glob.escape(directory)  # Escape the special characters
     >>> files = librosa.util.find_files(directory)
     """
@@ -375,7 +369,7 @@ def __get_files(dir_name: str | os.PathLike[Any], extensions: set[str]):
     return myfiles
 
 
-def cite(version: str | None=None, *, bib: bool = False) -> str:
+def cite(version: str | None = None, *, bib: bool = False) -> str:
     r"""Print the citation information for librosa.
 
     Parameters
@@ -394,7 +388,7 @@ def cite(version: str | None=None, *, bib: bool = False) -> str:
 
     Raises
     ------
-    ParameterError
+    ParameterValueError
         If the requested version is not found in the citation index.
 
     Examples
@@ -418,10 +412,11 @@ def cite(version: str | None=None, *, bib: bool = False) -> str:
 
     if version not in version_index:
         if "dev" in version:
-            raise ParameterError(f"Version {version} is not yet released and "
-                                 "therefore does not yet have a citable DOI.")
+            raise ParameterValueError(
+                f"Version {version} is not yet released and therefore does not yet have a citable DOI."
+            )
         else:
-            raise ParameterError(f"Version {version} not found in the citation index")
+            raise ParameterValueError(f"Version {version} not found in the citation index")
 
     if bib:
         bib_data = __GOODBOY.fetch("bib_index.msgpack")
@@ -431,6 +426,6 @@ def cite(version: str | None=None, *, bib: bool = False) -> str:
         try:
             return bib_index[version]
         except KeyError as exc:
-            raise ParameterError(f"No BibTeX entry found for version {version}.") from exc
+            raise ParameterValueError(f"No BibTeX entry found for version {version}.") from exc
 
     return f"https://doi.org/{version_index[version]}"

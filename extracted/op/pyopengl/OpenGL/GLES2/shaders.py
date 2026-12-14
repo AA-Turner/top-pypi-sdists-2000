@@ -68,15 +68,18 @@ class ShaderProgram( int ):
         
         returns (format,binaryData) for the shader program
         """
-        from OpenGL.raw.GL._types import GLint,GLenum 
+        from OpenGL.raw.GL._types import GLint,GLenum
         from OpenGL.arrays import GLbyteArray
         size = GLint()
         glGetProgramiv( self, get_program_binary.GL_PROGRAM_BINARY_LENGTH, size )
         result = GLbyteArray.zeros( (size.value,))
         size2 = GLint()
         format = GLenum()
-        get_program_binary.glGetProgramBinary( self, size.value, size2, format, result )
-        return format.value, result 
+        binary, binaryFormat, length = get_program_binary.glGetProgramBinary(
+            self, size.value, size2, format, result
+        )
+        # format was passed in and filled by the call
+        return format.value, binary 
     def load( self, format, binary ):
         """Attempt to load binary-format for a pre-compiled shader
         
@@ -90,12 +93,12 @@ class ShaderProgram( int ):
 def compileProgram(*shaders, **named):
     """Create a new program, attach shaders and validate
 
-    shaders -- arbitrary number of shaders to attach to the
+    shaders - arbitrary number of shaders to attach to the
         generated program.
-    separable (keyword only) -- set the separable flag to allow 
+    separable (keyword only) - set the separable flag to allow 
         for partial installation of shader into the pipeline (see 
         glUseProgramStages)
-    retrievable (keyword only) -- set the retrievable flag to 
+    retrievable (keyword only) - set the retrievable flag to 
         allow retrieval of the program binary representation, (see 
         glProgramBinary, glGetProgramBinary)
 
@@ -137,8 +140,8 @@ def compileProgram(*shaders, **named):
 def compileShader( source, shaderType ):
     """Compile shader source of given type
 
-    source -- GLSL source-code for the shader
-    shaderType -- GLenum GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, etc,
+    source - GLSL source-code for the shader
+    shaderType - GLenum GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, etc,
 
     returns GLuint compiled shader reference
     raises RuntimeError when a compilation failure occurs

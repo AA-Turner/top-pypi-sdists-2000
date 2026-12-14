@@ -6,6 +6,7 @@ __lazy_modules__ = ["concurrent.futures", "sqlite3"]
 
 import os
 import sqlite3
+import typing
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
@@ -56,7 +57,7 @@ class AsyncReadWriteLock(AsyncReadWriteBase[ReadWriteLock]):
         self._fork_invalidated = False
         with fork_transition():
             self._bind(ReadWriteLock(lock_file, timeout, blocking=blocking, is_singleton=is_singleton), loop, executor)
-            self._executor = executor or ThreadPoolExecutor(max_workers=1)
+            self._executor = ThreadPoolExecutor(max_workers=1) if executor is None else executor
             # The child reset needs a fully initialized executor.
             register_fork_object(self)
             if os.getpid() != self._creator_pid:  # pragma: forked child
@@ -77,7 +78,7 @@ class AsyncReadWriteLock(AsyncReadWriteBase[ReadWriteLock]):
 
     async def acquire_read(
         self, timeout: float | None = None, *, blocking: bool | None = None
-    ) -> AsyncAcquireReadWriteReturnProxy:
+    ) -> AsyncAcquireReadWriteReturnProxy[typing.Self]:
         """
         Acquire a shared read lock for the current task.
 
@@ -130,7 +131,7 @@ class AsyncReadWriteLock(AsyncReadWriteBase[ReadWriteLock]):
 
     async def acquire_write(
         self, timeout: float | None = None, *, blocking: bool | None = None
-    ) -> AsyncAcquireReadWriteReturnProxy:
+    ) -> AsyncAcquireReadWriteReturnProxy[typing.Self]:
         """
         Acquire an exclusive write lock for the current task.
 
@@ -153,18 +154,21 @@ class AsyncReadWriteLock(AsyncReadWriteBase[ReadWriteLock]):
         self._forget_inherited_workers()
 
 
-class AsyncAcquireReadWriteReturnProxy(AsyncReadWriteProxy[AsyncReadWriteLock]):
+_LockT = typing.TypeVar("_LockT", bound=AsyncReadWriteLock)
+
+
+class AsyncAcquireReadWriteReturnProxy(AsyncReadWriteProxy[_LockT]):
     """
     Context-aware object that releases the async read/write lock on exit.
 
     :param lock: the lock to release on exit
     """
 
-    def __init__(self, lock: AsyncReadWriteLock) -> None:
+    def __init__(self, lock: _LockT) -> None:
         super().__init__(lock)
 
     @override
-    async def __aenter__(self) -> AsyncReadWriteLock:
+    async def __aenter__(self) -> _LockT:
         return self.lock
 
 

@@ -24,8 +24,6 @@
 """Single path functions implementations"""
 from __future__ import (absolute_import, division)
 
-from itertools import chain
-
 LEFT, RIGHT, INNER = 0, 1, 2
 
 
@@ -99,10 +97,14 @@ def sub_spf1(ni, subtree1, subtree2, op, calculate):
     # pylint: disable=too-many-arguments
     cost = subtree2.sum_cost
     max_cost = cost + op
-    min_ren_minus_op = min(chain([cost], [
+    # The least over the nodes that the single node can be paired with.
+    # The Java implementation starts this minimum at cost: when no node is
+    # below it, the result is 2 * cost, which is the cost of no mapping.
+    # max_cost already stands for pairing the single node with no node
+    min_ren_minus_op = min([
         calculate(subtree1, info)
         for _, info in ni.preorder_ltr(subtree2)
-    ]))
+    ])
     return min(min_ren_minus_op + cost, max_cost)
 
 
@@ -149,19 +151,24 @@ class SinglePathFunction(object):
         # Array used in the algorithm before [1]. Using it does not change
         # the complexity. TODO: Do not use it [1, Section 8.4].
         self.ft = [0] * (self.max_size + 1)
-        # One of distance arrays to store intermediate distances in spfA.
-        self.q = [vcls() for _ in range(self.max_size)]
-
         size1, size2 = self.current1.size + 1, self.current2.size + 1
         self.delta = apted.delta
-        self.s = [
-            [vcls() for _ in range(size2)]
-            for _ in range(size1)
-        ]
-        self.t = [
-            [vcls() for _ in range(size2)]
-            for _ in range(size2)
-        ]
+        # Distance arrays to store intermediate distances in spfA. For int
+        # values they are built without a call for each zero.
+        if vcls is int:
+            self.q = [0] * self.max_size
+            self.s = [[0] * size2 for _ in range(size1)]
+            self.t = [[0] * size2 for _ in range(size2)]
+        else:
+            self.q = [vcls() for _ in range(self.max_size)]
+            self.s = [
+                [vcls() for _ in range(size2)]
+                for _ in range(size1)
+            ]
+            self.t = [
+                [vcls() for _ in range(size2)]
+                for _ in range(size2)
+            ]
 
         # SPF-side
         self.ald = None

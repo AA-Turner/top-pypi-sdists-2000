@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from schemathesis.config._output import MAX_RECORDED_PAYLOAD_SIZE
-from schemathesis.core.failures import Failure
+from schemathesis.core.failures import Failure, labeled_command
 from schemathesis.core.transport import SAFE_METHODS, CallOutcome, Headers, Response
 from schemathesis.engine import Status
 from schemathesis.generation.case import Case
@@ -153,7 +153,7 @@ class ScenarioRecorder:
         request = Request.from_prepared_request(response.request)
         case = self.cases[case_id].value
         schema = case.operation.schema
-        # Judged here, while the run can still report a failing `classify_call_outcome` hook as a case error.
+        # Classified here, while the run can still report a failing `classify_call_outcome` hook as a case error.
         call_outcome = schema.classify_call_outcome(case, response)
         status_code = schema.response_status_code(response)
         limit = self.max_recorded_payload_size
@@ -168,7 +168,7 @@ class ScenarioRecorder:
         self.interactions[case_id] = Interaction(request=Request.from_prepared_request(request), response=None)
 
     def record_network_error(self, *, case_id: str, error: requests.RequestException) -> None:
-        """Record the request of a call that failed with a network-level error, if it carries one."""
+        """Record the request of a call that failed with a network-level error, if it has one."""
         import requests
 
         if isinstance(error.request, requests.Request):
@@ -185,7 +185,7 @@ class ScenarioRecorder:
         ]
 
     def has_responses(self) -> bool:
-        """Whether the server answered anything at all in this scenario."""
+        """Whether the server responded at all in this scenario."""
         return any(interaction.response is not None for interaction in self.interactions.values())
 
     def forget_case(self, *, case_id: str) -> None:
@@ -276,9 +276,14 @@ class ScenarioRecorder:
     def reproduction_steps(self, cases: Iterable[Case], *, failure: Failure, verify: bool) -> list[ReproductionStep]:
         """`cases` as the requests that reproduce `failure`, each with the headers it sent."""
         roles = failure.identity_roles()
+        labels = failure.request_labels()
         return [
             ReproductionStep.from_case(
-                case, headers=self.find_request_headers(case_id=case.id), verify=verify, roles=roles
+                case,
+                headers=self.find_request_headers(case_id=case.id),
+                verify=verify,
+                roles=roles,
+                label=labels.get(case.id),
             )
             for case in cases
         ]
@@ -411,9 +416,15 @@ class ReproductionStep:
 
     @classmethod
     def from_case(
-        cls, case: Case, *, headers: dict[str, Any] | None, verify: bool, roles: Mapping[str, str]
+        cls,
+        case: Case,
+        *,
+        headers: dict[str, Any] | None,
+        verify: bool,
+        roles: Mapping[str, str],
+        label: str | None = None,
     ) -> ReproductionStep:
-        curl = case.as_reproduction_command(headers=headers, verify=verify)
+        curl = labeled_command(case.as_reproduction_command(headers=headers, verify=verify), label)
         # Requests sent as different identities look alike once credentials are masked.
         role = roles.get(case.auth_identity) if case.auth_identity is not None else None
         sender = f"{case.auth_identity} ({role})" if role is not None else None

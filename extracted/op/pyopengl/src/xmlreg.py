@@ -3,6 +3,7 @@
 from lxml import etree as ET
 import os, sys, json, logging
 from OpenGL._bytes import as_8_bit, unicode, as_str
+from typing import ClassVar
 
 log = logging.getLogger(__name__)
 HERE = os.path.dirname(__file__)
@@ -36,9 +37,10 @@ class Registry(object):
         self.apis = {}
         self.feature_set = {}
         self.extension_set = {}
-        self.output_mapping = json.loads(
-            open(os.path.join(HERE, 'gl_out_parameters.json')).read()
-        )
+        with open(
+            os.path.join(HERE, 'gl_out_parameters.json'), encoding='utf-8'
+        ) as handle:
+            self.output_mapping = json.load(handle)
         self.output_enum_groups = {}
 
     def load(self, tree):
@@ -53,7 +55,10 @@ class Registry(object):
                 if method:
                     method(element, context)
                 else:
-                    print('Expand', element.tag)
+                    # An element with no handler is descended into.  This is
+                    # ordinary for the registry's grouping elements, so it is
+                    # a debug note rather than something printed at a caller.
+                    log.debug('Expanding unhandled element %s', element.tag)
                     self.dispatch(element, context)
 
     def type(self, element, context=None):
@@ -89,7 +94,7 @@ class Registry(object):
             context.append(as_str(name))
 
     def debug_enums(self):
-        for name, namespace in self.enum_namespaces.items():
+        for _name, namespace in self.enum_namespaces.items():
             print('Namespace', namespace.namespace)
             for enum in namespace:
                 print('  ', enum)
@@ -153,7 +158,7 @@ class Registry(object):
         return ' '.join([x for x in return_type if x]) or 'void'
 
     def debug_commands(self):
-        for name, command in sorted(self.command_set.items()):
+        for _name, command in sorted(self.command_set.items()):
             print(command)
 
     def feature(self, element, context=None):
@@ -299,11 +304,11 @@ class Command(object):
                 result.append((target, DynamicInput(length)))
             elif '*' in length:
                 params = [x.strip() for x in length.split('*')]
-                in_set = [x for x in params if x in self.argNames]
+                [x for x in params if x in self.argNames]
                 result.append((target, MultiplyInput(params)))
             elif '/' in length:
                 params = [x.strip() for x in length.split('/')]
-                in_set = [x for x in params if x in self.argNames]
+                [x for x in params if x in self.argNames]
                 result.append((target, DivideInput(params)))
             else:
                 raise RuntimeError((target, length))
@@ -400,7 +405,7 @@ class Module(list):
 
 class Feature(Module):
     feature = True
-    NORMALIZERS = {
+    NORMALIZERS: ClassVar[dict] = {
         'GL_VERSION_ES_CM_1_0': 'GLES_VERSION_1_0',
         'GL_ES_VERSION_2_0': 'GLES_VERSION_2_0',
         'GL_ES_VERSION_3_0': 'GLES_VERSION_3_0',
@@ -475,7 +480,8 @@ class Remove(list):
 
 def parse(xmlfile):
     registry = Registry()
-    registry.load(ET.fromstring(open(xmlfile, 'rb').read()))
+    with open(xmlfile, 'rb') as handle:
+        registry.load(ET.fromstring(handle.read()))
     return registry
 
 

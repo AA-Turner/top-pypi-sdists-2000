@@ -1451,7 +1451,10 @@ class Runnable(ABC, Generic[Input, Output]):
         A `StreamEvent` is a dictionary with the following schema:
 
         - `event`: Event names are of the format:
-            `on_[runnable_type]_(start|stream|end)`.
+            `on_[runnable_type]_(start|stream|end|error)`. In v2, a run that raises
+            ends with `error` instead of `end`, with the exception in
+            `data["error"]`. That includes exceptions used for control flow, such
+            as an interrupt or a cancellation.
         - `name`: The name of the `Runnable` that generated the event.
         - `run_id`: Randomly generated ID associated with the given execution of the
             `Runnable` that emitted the event. A child `Runnable` that gets invoked as
@@ -1621,10 +1624,9 @@ class Runnable(ABC, Generic[Input, Output]):
                 protocol and is only supported on `Runnable` subclasses that
                 implement it (currently `BaseChatModel` and
                 `langgraph.CompiledGraph`); on a generic `Runnable` it raises
-                `NotImplementedError`. The `'v3'` API is deprecated; use
-                `astream()` or `astream_events(version="v2")` instead.
-                See the subclass override (e.g. `BaseChatModel.astream_events`)
-                for the v3 return shape.
+                `NotImplementedError`. The `'v3'` API is in beta and may
+                change. See the subclass override (e.g.
+                `BaseChatModel.astream_events`) for the v3 return shape.
 
                 `'v1'` is retained for backwards compatibility and will be
                 deprecated in `0.4.0`. Custom events are only surfaced in
@@ -1780,11 +1782,6 @@ class Runnable(ABC, Generic[Input, Output]):
         that implement the v3 streaming protocol (`BaseChatModel`, `CompiledGraph`)
         override this method. All other versions and base-class calls raise
         `NotImplementedError`.
-
-        !!! warning "Deprecated v3 streaming API"
-
-            `version="v3"` is deprecated. Use `stream()` or
-            `astream_events(version="v2")` instead.
 
         Args:
             input: The input to the `Runnable`.

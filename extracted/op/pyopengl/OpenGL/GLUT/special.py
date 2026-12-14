@@ -24,6 +24,7 @@ from OpenGL.platform import CurrentContextIsValid, GLUT_GUARD_CALLBACKS, PLATFOR
 GLUT = PLATFORM.GLUT
 from OpenGL import contextdata, error, platform, logs
 from OpenGL.raw import GLUT as _simple
+from OpenGL.lazywrapper import lazy
 from OpenGL._bytes import bytes, unicode,as_8_bit
 import ctypes, os, sys, traceback
 PLATFORM = platform.PLATFORM
@@ -43,7 +44,9 @@ if os.name == "nt":
     )
     __glutCreateWindowWithExit = platform.createBaseFunction(
         '__glutCreateWindowWithExit', dll=platform.PLATFORM.GLUT, resultType=ctypes.c_int,
-        argTypes=[ctypes.c_char_p,_exitfunctype],
+        # _simple.STRING and not c_char_p, because the title is a str and the
+        # portable declaration of glutCreateWindow encodes it with STRING.
+        argTypes=[_simple.STRING,_exitfunctype],
         doc='glutCreateWindow( STRING(title) ) -> c_int',
         argNames=('title',),
     )
@@ -54,7 +57,10 @@ if os.name == "nt":
         argNames=('callback',),
     )
 else:
-    # Linux, OSX, etceteras
+    # Linux, OSX, etceteras.  Both names are bound on every platform, because
+    # the block below reads `_exitfunctype`.  A guard testing only whether
+    # `__glutInitWithExit` is set would not ensure `_exitfunctype` exists.
+    _exitfunctype = None
     __glutInitWithExit = None
 if __glutInitWithExit:
     # Normal platforms + Win32 w/ FreeGLUT (SF#2813722)
@@ -95,6 +101,16 @@ _base_glutDestroyWindow = getattr(GLUT, 'glutDestroyWindow', None)
 
 class GLUTCallback( object ):
     """Class implementing GLUT Callback registration functions"""
+
+    #: Whether GLUT exports this registration function.  Calling a missing
+    #: one raises an error that tells the caller to check this flag.
+    resolved = False
+
+    def __nonzero__( self ):
+        """Whether GLUT provides this registration function"""
+        return self.resolved
+    __bool__ = __nonzero__
+
     def __init__( self, typeName, parameterTypes, parameterNames ):
         """Initialise the glut callback instance"""
         self.typeName = typeName
@@ -117,18 +133,20 @@ class GLUTCallback( object ):
                     )
                 )
             self.wrappedOperation = failFunction
+        else:
+            self.resolved = True
         self.callbackType = FUNCTION_TYPE( None, *parameterTypes )
         self.CONTEXT_DATA_KEY = 'glut%sFunc'%(typeName, )
     argNames = ('function',)
     def __call__( self, function, *args ):
-        if GLUT_GUARD_CALLBACKS and hasattr( function,'__call__' ):
+        if GLUT_GUARD_CALLBACKS and callable(function):
             def safeCall( *args, **named ):
                 """Safe calling of GUI callbacks, exits on failures"""
                 try:
                     if not CurrentContextIsValid():
                         raise RuntimeError( """No valid context!""" )
                     return function( *args, **named )
-                except Exception as err:
+                except Exception as err:  # noqa: BLE001 a GUI callback that raises ends the program, after printing its traceback
                     traceback.print_exc()
                     sys.stderr.write( """GLUT %s callback %s with %s,%s failed: returning None %s\n"""%(
                         self.typeName, function, args, named, err, 
@@ -138,7 +156,7 @@ class GLUTCallback( object ):
             finalFunction = safeCall
         else:
             finalFunction = function
-        if hasattr( finalFunction,'__call__' ):
+        if callable(finalFunction):
             cCallback = self.callbackType( finalFunction )
         else:
             cCallback = function
@@ -182,7 +200,7 @@ class GLUTMenuCallback( object ):
     def glutCreateMenu( cls, func ):
         """Create a new (current) menu, return small integer identifier
         
-        func( int ) -- Function taking a single integer reflecting
+        func( int ) - Function taking a single integer reflecting
             the user's choice, the value passed to glutAddMenuEntry
         
         return menuID (small integer)
@@ -191,19 +209,19 @@ class GLUTMenuCallback( object ):
         menu = _simple.glutCreateMenu( cCallback )
         contextdata.setValue( ('menucallback',menu), (cCallback,func) )
         return menu
-    glutCreateMenu.argNames = [ 'func' ]
+    glutCreateMenu.argNames = ('func',)
     glutCreateMenu = classmethod( glutCreateMenu )
     def glutDestroyMenu( cls, menu ):
         """Destroy (cleanup) the given menu
         
-        Deregister's the interal pointer to the menu callback 
+        Deregisters the internal pointer to the menu callback 
         
         returns None
         """
         result = _simple.glutDestroyMenu( menu )
         contextdata.delValue( ('menucallback',menu) )
         return result
-    glutDestroyMenu.argNames = [ 'menu' ]
+    glutDestroyMenu.argNames = ('menu',)
     glutDestroyMenu = classmethod( glutDestroyMenu )
 
 glutCreateMenu = GLUTMenuCallback.glutCreateMenu
@@ -293,7 +311,8 @@ glutTimerFunc = GLUTTimerCallback(
 )
 
 INITIALIZED = False
-def glutInit( *args ):
+@lazy( _base_glutInit )
+def glutInit( baseOperation, *args ):
     """Initialise the GLUT library"""
     global INITIALIZED
     if INITIALIZED:
@@ -330,23 +349,36 @@ def glutInit( *args ):
     currentDirectory = os.getcwd()
     try:
         # XXX need to check for error condition here...
-        _base_glutInit( ctypes.byref(count), holder )
+        baseOperation( ctypes.byref(count), holder )
     finally:
         os.chdir( currentDirectory )
     return [
         holder[i] for i in range( count.value )
     ]
-glutInit.wrappedOperation = _simple.glutInit
 
-def glutDestroyWindow( window ):
-    """Want to destroy the window, we need to do some cleanup..."""
-    context = 0
+def cleanupWindowContext( window ):
+    """Clean up the data stored for a GLUT window's context.
+
+    The stored textures, buffers and arrays belong to a context that is about
+    to be destroyed, so they are removed before the window is destroyed.
+
+    Returns True if the cleanup ran.  A failed cleanup is logged and returns
+    False.  It never raises, because the window is destroyed either way.
+    """
     try:
         GLUT.glutSetWindow(window)
-        context = contextdata.getContext()
-        result = contextdata.cleanupContext( context )
-        _log.info( """Cleaning up context data for window %s: %s""", window, result )
-    except Exception as err:
-        _log.error( """Error attempting to clean up context data for GLUT window %s: %s""", window, result )
-    return _base_glutDestroyWindow( window )
-glutDestroyWindow.wrappedOperation = _simple.glutDestroyWindow
+        result = contextdata.cleanupContext( contextdata.getContext() )
+    except Exception as err:  # noqa: BLE001 the window is destroyed whatever the cleanup raised, and the report carries its traceback
+        _log.exception(
+            """Error attempting to clean up context data for GLUT window %s: %s""",
+            window, err,
+        )
+        return False
+    _log.info( """Cleaning up context data for window %s: %s""", window, result )
+    return True
+
+@lazy( _base_glutDestroyWindow )
+def glutDestroyWindow( baseOperation, window ):
+    """Destroy the window, after cleaning up its context data."""
+    cleanupWindowContext( window )
+    return baseOperation( window )

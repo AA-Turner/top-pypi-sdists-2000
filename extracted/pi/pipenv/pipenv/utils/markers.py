@@ -191,15 +191,38 @@ def normalize_specifier_set(specs: Union[str, SpecifierSet]) -> Optional[Set[Spe
         return specs
     # when we aren't dealing with a string at all, we can normalize this as usual
     elif not isinstance(specs, str):
-        return {_format_pyspec(spec) for spec in specs}
+        return {
+            _format_pyspec(expanded)
+            for spec in specs
+            for expanded in _expand_major_wildcard(str(spec))
+        }
     spec_list = []
     for spec in specs.split(","):
         spec = spec.strip()
+        expanded = _expand_major_wildcard(spec)
+        if len(expanded) > 1:
+            spec_list.extend(expanded)
+            continue
         if spec.endswith(".*"):
             spec = spec[:-2]
         spec = spec.rstrip("*")
         spec_list.append(spec)
     return normalize_specifier_set(SpecifierSet(",".join(spec_list)))
+
+
+def _expand_major_wildcard(spec: str) -> List[str]:
+    """Turn a major-only ``==X.*`` into the range ``>=X.0`` and ``<X+1.0``.
+
+    Dropping the wildcard, as is done for ``==3.7.*``, would leave ``==3``,
+    and the marker ``python_version == "3"`` never matches an interpreter
+    (``python_version`` is ``3.12``, not ``3``).  Every other specifier is
+    returned unchanged.
+    """
+    match = re.fullmatch(r"==\s*(\d+)\.\*", spec.strip())
+    if match is None:
+        return [spec]
+    major = int(match.group(1))
+    return [f">={major}.0", f"<{major + 1}.0"]
 
 
 # TODO: Check if this is used by anything public otherwise make it private
@@ -236,12 +259,12 @@ def cleanup_pyspecs(specs, joiner="or"):
             "and": lambda x: _format_version(min(x)),
         },
         # leave these the same no matter what operator we use
-        ("!=", "==", "~=", "==="): {
+        ("==", "~=", "==="): {
             "or": get_sorted_version_string,
             "and": get_sorted_version_string,
         },
     }
-    # Multiple ``==`` versions become an ``in`` group, which
+    # Alternative ``==`` versions become an ``in`` group, which
     # :func:`format_pyversion` renders as a parenthesized ``or`` of ``==``
     # clauses.  Multiple ``!=`` versions are emitted as separate clauses rather
     # than ``not in``: marker ``in``/``not in`` use string containment, so
@@ -250,18 +273,19 @@ def cleanup_pyspecs(specs, joiner="or"):
         "==": lambda x: "in" if len(x) > 1 else "==",
     }
     translation_keys = list(translation_map.keys())
-    for op_and_version_type, versions in _group_by_op(tuple(specs)):
+    for op_and_version_type, versions in _group_by_op(tuple(specs or ())):
         op = op_and_version_type[0]
         versions = [version[1] for version in versions]
         versions = sorted(dict.fromkeys(versions))  # remove duplicate entries
+        if op == "!=" or (op == "==" and joiner == "and"):
+            for version in versions:
+                value = _format_version(version)
+                results[(op, value)] = value
+            continue
         op_key = next(iter(k for k in translation_keys if op in k), None)
         version_value = versions
         if op_key is not None:
             version_value = translation_map[op_key][joiner](versions)
-        if op == "!=":
-            for version in versions:
-                results[(op, _format_version(version))] = _format_version(version)
-            continue
         if op in op_translations:
             op = op_translations[op](versions)
         results[(op, op_and_version_type[1])] = version_value
@@ -574,9 +598,25 @@ def marker_from_specifier(spec) -> Marker:
         spec = "=={}".format(spec.lstrip("="))
     if not spec:
         return None
+    # A major exclusion works as a PEP 440 wildcard in a version marker.
+    # Keep it out of normalization, which would strip the wildcard to !=X.
+    clauses = [clause.strip() for clause in spec.split(",")]
+    major_exclusions = {
+        clause for clause in clauses if re.fullmatch(r"!=\s*\d+\.\*", clause)
+    }
+    remaining_specs = ",".join(
+        clause for clause in clauses if clause not in major_exclusions
+    )
+    # The comma-separated clauses of a specifier must all hold, so bounds of
+    # the same kind are reduced with "and" (the tightest one wins).
     marker_segments = [
-        format_pyversion(marker_segment) for marker_segment in cleanup_pyspecs(spec)
+        format_pyversion(marker_segment)
+        for marker_segment in cleanup_pyspecs(remaining_specs, joiner="and")
     ]
+    marker_segments.extend(
+        format_pyversion(("!=", Specifier(clause).version))
+        for clause in sorted(major_exclusions)
+    )
     marker_str = " and ".join(marker_segments).replace('"', "'")
     return Marker(marker_str)
 

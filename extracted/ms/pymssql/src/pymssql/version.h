@@ -1,1 +1,1 @@
-const char* PYMSSQL_VERSION = "2.4.7";
+const char* PYMSSQL_VERSION = "2.4.8";

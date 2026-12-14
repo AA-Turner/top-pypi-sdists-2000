@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """Visualizing signals and spectral data.
 
 Librosa display functionality is built on top of matplotlib.
@@ -16,9 +15,9 @@ __all__ = [
     "AdaptiveWaveplot",
     "_AdaptiveWaveplotHandler",
     "ChromaFJSFormatter",
+    "ChromaFifthsFormatter",
     "ChromaFormatter",
     "ChromaSvaraFormatter",
-    "cmap",
     "colorbar_db",
     "colorbar_phase",
     "FJSFormatter",
@@ -35,6 +34,7 @@ __all__ = [
     "Transformf0",
     "wavebars",
     "wavef0",
+    "waveloop",
     "waveshow",
     "_WAVESHOW_ADAPTORS",
     "_WaveplotDecoy",

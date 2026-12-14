@@ -62,7 +62,7 @@ class ExtractedResource:
     field_types: dict[str, frozenset[str]] = field(default_factory=dict)
     # Envelope field identifying the wrapped resource (`/bookingid` next to `/booking`)
     identifier_pointer: str | None = None
-    # Whether only the operation path names the resource, as no `$ref` declares it
+    # Whether only the operation path refers to the resource, as no `$ref` declares it
     named_after_path: bool = False
     # Types a primitive identifier declares (`integer` for a created id); empty for other resources
     value_types: frozenset[str] = frozenset()
@@ -124,7 +124,7 @@ class InferenceState:
             canonicalization_cache={},
             response_resource_cache={},
             nested_fk_cache={},
-            item_collections=naming.item_collections(schema.raw_schema.get("paths") or {}),
+            item_collections=naming.item_collections(schema._get_paths() or {}),
             field_types_cache={},
         )
 
@@ -203,13 +203,19 @@ def iter_resources_from_response(
     # Envelopes like `{data: {...}}` or `{result: {...}, status: ..., time: ...}`
     pointer = None
     properties = resolved.get("properties", {})
+    if not isinstance(properties, dict):
+        properties = {}
     wrapper_field = _envelope_wrapper_field(properties)
     # Next to metadata, referenced lists are pagination wrappers handled below; property-less objects have no fields
-    if wrapper_field is not None and (
-        len(properties) == 1
-        or not (
-            _is_referenced_array(properties[wrapper_field], current_resolver)
-            or _is_object_without_properties(properties[wrapper_field], current_resolver)
+    if (
+        wrapper_field is not None
+        and isinstance(properties[wrapper_field], dict)
+        and (
+            len(properties) == 1
+            or not (
+                _is_referenced_array(properties[wrapper_field], current_resolver)
+                or _is_object_without_properties(properties[wrapper_field], current_resolver)
+            )
         )
     ):
         pointer = f"/{wrapper_field}"
@@ -223,7 +229,7 @@ def iter_resources_from_response(
                 yield primitive_resource
             return None
         if len(properties) > 1 and "$ref" in resolved:
-            # The wrapped schema names the resource; resolve it so the steps below see a nested page (`Page`)
+            # The wrapped schema refers to the resource; resolve it so the steps below see a nested page (`Page`)
             parent_ref = resolved["$ref"]
             parent_uri = resolve_reference_uri(current_resolver.base_uri, parent_ref)
             current_resolver, resolved = maybe_resolve_with_resolver(resolved, current_resolver)
@@ -301,7 +307,7 @@ def iter_resources_from_response(
                 sub_search_resolver, sub_search_schema = maybe_resolve_with_resolver(items, sub_search_resolver)
         properties = sub_search_schema.get("properties")
         if isinstance(properties, dict):
-            for field, subschema in properties.items():
+            for property_name, subschema in properties.items():
                 if isinstance(subschema, dict):
                     reference = subschema.get("$ref")
                     if reference is None:
@@ -320,7 +326,9 @@ def iter_resources_from_response(
                         )
                         if sub_result is not None:
                             subresource, sub_cardinality, sub_fields, sub_field_types, _ = sub_result
-                            subresource_pointer = extend_pointer(pointer, field, parent_cardinality=parent_cardinality)
+                            subresource_pointer = extend_pointer(
+                                pointer, property_name, parent_cardinality=parent_cardinality
+                            )
                             yield ExtractedResource(
                                 resource=subresource,
                                 cardinality=sub_cardinality,
@@ -423,19 +431,24 @@ def _named_after_path(schema: Mapping[str, Any], parent_ref: str | None) -> bool
     )
 
 
-def _recover_ref_from_allof(*, branches: list[dict], pointer: str, resolver: Resolver) -> str | None:
+def _recover_ref_from_allof(*, branches: list[object], pointer: str, resolver: Resolver) -> str | None:
     """`$ref` of the property at `pointer` in the allOf branch declaring it, as canonicalization inlines references."""
     segments = [s for s in pointer.strip("/").split("/") if s]
 
     for branch in branches:
+        if not isinstance(branch, dict):
+            continue
         _, resolved_branch = maybe_resolve_with_resolver(branch, resolver)
         properties = resolved_branch.get("properties", {})
 
-        if segments[-1] in properties:
+        if isinstance(properties, dict) and segments[-1] in properties:
             original_properties = branch.get("properties", {})
             if segments[-1] in original_properties:
                 prop_schema = original_properties[segments[-1]]
-                return prop_schema.get("$ref") or prop_schema.get("items", {}).get("$ref")
+                if not isinstance(prop_schema, dict):
+                    return None
+                items = prop_schema.get("items")
+                return prop_schema.get("$ref") or (items.get("$ref") if isinstance(items, dict) else None)
 
     return None
 
@@ -465,7 +478,7 @@ def _response_can_carry_identifier(response: OpenApiResponse, produces: list[str
     media_type = response.get_raw_schema_media_type()
     if media_type is not None:
         return _can_carry_identifier(media_type)
-    # Open API 2.0 responses name no media type of their own, so the operation's `produces` lists the candidates
+    # Open API 2.0 responses declare no media type of their own, so the operation's `produces` lists the candidates
     return not produces or any(_can_carry_identifier(candidate) for candidate in produces)
 
 
@@ -572,7 +585,7 @@ def _extract_resource_and_cardinality(
     field_types_cache: FieldTypesCache,
     parent_ref: str | None = None,
 ) -> tuple[ResourceDefinition, Cardinality, frozenset[str] | None, dict[str, frozenset[str]], bool] | None:
-    """Extract a resource, its cardinality, the fields it declares with their types and if only the path names it."""
+    """Extract a resource, its cardinality, the fields it declares with their types and if only the path has it."""
     named_after_path = _named_after_path(schema, parent_ref)
     if schema.get("type") == "array" or "items" in schema:
         items = schema.get("items")
@@ -657,11 +670,11 @@ def _extract_resource_from_schema(
         if properties:
             fields = sorted(properties)
             types = {}
-            for field, (field_resolver, subschema) in properties.items():
+            for property_name, (field_resolver, subschema) in properties.items():
                 resolved_subschema: Mapping[str, Any] | bool = subschema
                 if isinstance(subschema, dict):
                     _, resolved_subschema = maybe_resolve_with_resolver(subschema, field_resolver)
-                types[field] = set(get_type(cast(dict, resolved_subschema)))
+                types[property_name] = set(get_type(cast(dict, resolved_subschema)))
             own = resolved.get("properties")
             inherited_fields = frozenset(properties) - frozenset(own if isinstance(own, dict) else ())
             source = DefinitionSource.SCHEMA_WITH_PROPERTIES
@@ -715,7 +728,7 @@ def remove_unused_resources(operations: OperationMap, resources: ResourceMap) ->
 
 
 Properties: TypeAlias = dict[str, tuple[Resolver, JsonSchema]]
-# Properties behind a reference, with every reference consulted while collecting them.
+# Properties behind a reference, with every reference followed while collecting them.
 PropertiesCache: TypeAlias = dict[tuple[str, str], tuple[Properties, frozenset[str]]]
 
 
@@ -731,44 +744,46 @@ def _collect_inherited_properties(
     properties: Properties = {}
     own = schema.get("properties")
     if isinstance(own, dict):
-        properties.update((name, (resolver, subschema)) for name, subschema in own.items())
+        properties.update(
+            (name, (resolver, subschema)) for name, subschema in own.items() if isinstance(subschema, (dict, bool))
+        )
     branches = schema.get("allOf")
     if not isinstance(branches, list):
         return properties, frozenset()
-    consulted: set[str] = set()
+    followed: set[str] = set()
     for branch in branches:
         if not isinstance(branch, dict):
             continue
         reference = branch.get("$ref")
         if reference is None:
-            branch_properties, branch_consulted = _collect_inherited_properties(branch, resolver, seen, cache)
+            branch_properties, branch_followed = _collect_inherited_properties(branch, resolver, seen, cache)
         else:
             if not isinstance(reference, str):
                 continue
             # The same `$ref` text names different schemas in different documents.
             uri = resolve_reference_uri(resolver.base_uri, reference)
-            consulted.add(uri)
+            followed.add(uri)
             if uri in seen:
                 continue
             key = (resolver.base_uri, reference)
             cached = cache.get(key)
-            # Reusable only when no reference it consulted is on the current path, as the cycle guard would differ
+            # Reusable only when no reference it followed is on the current path, as the cycle guard would differ
             if cached is not None and seen.isdisjoint(cached[1]):
-                branch_properties, branch_consulted = cached
+                branch_properties, branch_followed = cached
             else:
                 try:
                     branch_resolver, resolved = maybe_resolve_with_resolver(branch, resolver)
                 except (RefResolutionError, InvalidSchema):
                     continue
-                branch_properties, branch_consulted = _collect_inherited_properties(
+                branch_properties, branch_followed = _collect_inherited_properties(
                     resolved, branch_resolver, seen | {uri}, cache
                 )
-                if seen.isdisjoint(branch_consulted):
-                    cache[key] = (branch_properties, branch_consulted)
-        consulted.update(branch_consulted)
+                if seen.isdisjoint(branch_followed):
+                    cache[key] = (branch_properties, branch_followed)
+        followed.update(branch_followed)
         for name, entry in branch_properties.items():
             properties.setdefault(name, entry)
-    return properties, frozenset(consulted)
+    return properties, frozenset(followed)
 
 
 def write_only_fields(response: OpenApiResponse) -> set[str]:
@@ -799,16 +814,21 @@ def _follow_reference(resolver: Resolver, node: Mapping[str, Any]) -> tuple[Reso
 def referenced_schema_names(response: OpenApiResponse, pointer: str) -> dict[str, str]:
     """Schema each field of the object at `pointer` (of each item, for a list) refers to: `role` -> `NestedRole`."""
     schema_resolver, schema = response.get_raw_schema()
-    # The output at `pointer` was extracted from this schema, so its references resolve.
-    current_resolver, current = maybe_resolve_with_resolver(schema if isinstance(schema, dict) else {}, schema_resolver)
-    for name in (decode_pointer(part) for part in pointer.split("/") if part):
-        entry_resolver, subschema = _collect_properties(current, current_resolver).get(name, (current_resolver, {}))
+    try:
         current_resolver, current = maybe_resolve_with_resolver(
-            subschema if isinstance(subschema, dict) else {}, entry_resolver
+            schema if isinstance(schema, dict) else {}, schema_resolver
         )
-    items = current.get("items")
-    if isinstance(items, dict):
-        current_resolver, current = maybe_resolve_with_resolver(items, current_resolver)
+        for name in (decode_pointer(part) for part in pointer.split("/") if part):
+            entry_resolver, subschema = _collect_properties(current, current_resolver).get(name, (current_resolver, {}))
+            current_resolver, current = maybe_resolve_with_resolver(
+                subschema if isinstance(subschema, dict) else {}, entry_resolver
+            )
+        items = current.get("items")
+        if isinstance(items, dict):
+            current_resolver, current = maybe_resolve_with_resolver(items, current_resolver)
+    except (RefResolutionError, InvalidSchema):
+        # An object behind a broken reference refers to nothing
+        return {}
     names = {}
     for name, (_, subschema) in _collect_properties(current, current_resolver).items():
         field = subschema if isinstance(subschema, dict) else {}
@@ -850,7 +870,7 @@ def allowed_values(schema: Mapping[str, Any], resolver: Resolver | None) -> list
     bundled = schema.get(BUNDLE_STORAGE_KEY)
     values: list[Any] | None = None
     types: set[str] | None = None
-    # Each node carries whether it sits under a nullable schema.
+    # Each node records whether it sits under a nullable schema.
     pending: list[tuple[Resolver | None, Mapping[str, Any], bool]] = [(resolver, schema, False)]
     # `allOf` chains may be recursive.
     seen: set[tuple[int, bool]] = set()
@@ -936,7 +956,7 @@ def _declared_fields(schema: Mapping[str, Any], resolver: Resolver) -> frozenset
     """Fields declared by an object schema, its `allOf` parents, and any of their `oneOf` / `anyOf` alternatives."""
     schema_resolver, resolved = maybe_resolve_with_resolver(schema, resolver)
     if not _may_be_object(resolved):
-        # Binary or scalar bodies carry no fields at all
+        # Binary or scalar bodies have no fields at all
         return frozenset()
     alternative_fields, is_open = _alternative_fields(resolved, schema_resolver, frozenset())
     fields = frozenset(_collect_properties(resolved, schema_resolver)) | alternative_fields

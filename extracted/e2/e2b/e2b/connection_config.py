@@ -64,7 +64,7 @@ def resolve_http_version(http_version: Optional[str] = None) -> HttpVersion:
         raise InvalidArgumentException(
             f"{source} must be '1.1' or '2', got {http_version!r}"
         )
-    return cast(HttpVersion, http_version)
+    return http_version
 
 
 class ApiParams(TypedDict, total=False):
@@ -162,7 +162,7 @@ def merge_api_params(
     if not bound_params:
         return cast(ApiParams, params)
 
-    merged = cast(Dict[str, object], dict(bound_params))
+    merged: Dict[str, object] = dict(bound_params)
     merged.update({k: v for k, v in params.items() if v is not None})
     return cast(ApiParams, merged)
 
@@ -215,7 +215,11 @@ class ConnectionConfig:
         Call once at startup, before any ``ConnectionConfig`` is constructed —
         configs read the value at construction time. Pass ``None`` to clear.
 
-        Internal use only — not part of the public, stable API.
+        For packages that wrap the E2B SDK (framework integrations, plugins,
+        templates). It is left out of the SDK reference because applications
+        calling the SDK directly don't need it.
+
+        :param integration: ``<name>/<version>`` identifier appended to the ``User-Agent`` header, or ``None`` to clear it.
 
         :meta private:
         """
@@ -238,7 +242,7 @@ class ConnectionConfig:
         return os.getenv("E2B_API_URL")
 
     @staticmethod
-    def _sandbox_url():
+    def _env_sandbox_url():
         return os.getenv("E2B_SANDBOX_URL")
 
     @staticmethod
@@ -317,7 +321,7 @@ class ConnectionConfig:
         )
 
         self._sandbox_url: Optional[str] = (
-            sandbox_url or ConnectionConfig._sandbox_url()
+            sandbox_url or ConnectionConfig._env_sandbox_url()
         )
         self.http_version: HttpVersion = resolve_http_version(http_version)
 
@@ -342,7 +346,7 @@ class ConnectionConfig:
         port = self.envd_port if port is None else port
 
         if self._sandbox_url:
-            return self._sandbox_url  # type: ignore[return-value]
+            return self._sandbox_url
 
         if self.debug:
             return f"http://{self.get_host(sandbox_id, sandbox_domain, port)}"
@@ -359,7 +363,7 @@ class ConnectionConfig:
         port = self.envd_port if port is None else port
 
         if self._sandbox_url:
-            return self._sandbox_url  # type: ignore[return-value]
+            return self._sandbox_url
 
         if self.debug:
             return f"http://{self.get_host(sandbox_id, sandbox_domain, port)}"
@@ -442,9 +446,7 @@ class ConnectionConfig:
                 headers=req_headers,
                 proxy=proxy if proxy is not None else self.proxy,
                 sandbox_url=(
-                    sandbox_url
-                    if sandbox_url is not None
-                    else cast(Optional[str], self._sandbox_url)
+                    sandbox_url if sandbox_url is not None else self._sandbox_url
                 ),
                 http_version=(
                     http_version if http_version is not None else self.http_version

@@ -5191,8 +5191,9 @@ class AccessLevelClass(object):
     
     
 class AiContextClass(_Aspect):
-    """AI-specific context attached to a metric, semantic model, or schema field to
-    improve disambiguation, retrieval, and generation quality (OSI ai_context shape)."""
+    """AI-specific context attached to a dataset, metric, semantic model, or schema
+    field to improve disambiguation, retrieval, and generation quality (OSI
+    ai_context shape)."""
 
 
     ASPECT_NAME = 'aiContext'
@@ -5204,6 +5205,7 @@ class AiContextClass(_Aspect):
         instructions: Union[None, str]=None,
         examples: Union[None, List[str]]=None,
         customInstructions: Union[None, str]=None,
+        attribution: Union[None, "MetadataAttributionClass"]=None,
     ):
         super().__init__()
         
@@ -5211,12 +5213,14 @@ class AiContextClass(_Aspect):
         self.instructions = instructions
         self.examples = examples
         self.customInstructions = customInstructions
+        self.attribution = attribution
     
     def _restore_defaults(self) -> None:
         self.synonyms = self.RECORD_SCHEMA.fields_dict["synonyms"].default
         self.instructions = self.RECORD_SCHEMA.fields_dict["instructions"].default
         self.examples = self.RECORD_SCHEMA.fields_dict["examples"].default
         self.customInstructions = self.RECORD_SCHEMA.fields_dict["customInstructions"].default
+        self.attribution = self.RECORD_SCHEMA.fields_dict["attribution"].default
     
     
     @property
@@ -5257,6 +5261,18 @@ class AiContextClass(_Aspect):
     @customInstructions.setter
     def customInstructions(self, value: Union[None, str]) -> None:
         self._inner_dict['customInstructions'] = value
+    
+    
+    @property
+    def attribution(self) -> Union[None, "MetadataAttributionClass"]:
+        """Who stated this context and when: the source entity (for example a data
+    contract), the actor that wrote it, and details. Unset for context written
+    without attribution."""
+        return self._inner_dict.get('attribution')  # type: ignore
+    
+    @attribution.setter
+    def attribution(self, value: Union[None, "MetadataAttributionClass"]) -> None:
+        self._inner_dict['attribution'] = value
     
     
 class AliasesClass(_Aspect):
@@ -9046,7 +9062,7 @@ class ContainerPropertiesClass(_Aspect):
 
 
     ASPECT_NAME = 'containerProperties'
-    ASPECT_INFO = {}
+    ASPECT_INFO = {'schemaVersion': 2}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.container.ContainerProperties")
 
     def __init__(self,
@@ -9055,7 +9071,7 @@ class ContainerPropertiesClass(_Aspect):
         externalUrl: Union[None, str]=None,
         qualifiedName: Union[None, str]=None,
         description: Union[None, str]=None,
-        env: Union[None, Union[str, "FabricTypeClass"]]=None,
+        env: Union[None, str]=None,
         created: Union[None, "TimeStampClass"]=None,
         lastModified: Union[None, "TimeStampClass"]=None,
     ):
@@ -9136,12 +9152,12 @@ class ContainerPropertiesClass(_Aspect):
     
     
     @property
-    def env(self) -> Union[None, Union[str, "FabricTypeClass"]]:
+    def env(self) -> Union[None, str]:
         """Environment for this flow"""
         return self._inner_dict.get('env')  # type: ignore
     
     @env.setter
-    def env(self, value: Union[None, Union[str, "FabricTypeClass"]]) -> None:
+    def env(self, value: Union[None, str]) -> None:
         self._inner_dict['env'] = value
     
     
@@ -9724,6 +9740,7 @@ class DataContractPropertiesClass(_Aspect):
         freshness: Union[None, List["FreshnessContractClass"]]=None,
         dataQuality: Union[None, List["DataQualityContractClass"]]=None,
         rawContract: Union[None, str]=None,
+        externalUrl: Union[None, str]=None,
     ):
         super().__init__()
         
@@ -9732,6 +9749,7 @@ class DataContractPropertiesClass(_Aspect):
         self.freshness = freshness
         self.dataQuality = dataQuality
         self.rawContract = rawContract
+        self.externalUrl = externalUrl
     
     def _restore_defaults(self) -> None:
         self.entity = str()
@@ -9739,6 +9757,7 @@ class DataContractPropertiesClass(_Aspect):
         self.freshness = self.RECORD_SCHEMA.fields_dict["freshness"].default
         self.dataQuality = self.RECORD_SCHEMA.fields_dict["dataQuality"].default
         self.rawContract = self.RECORD_SCHEMA.fields_dict["rawContract"].default
+        self.externalUrl = self.RECORD_SCHEMA.fields_dict["externalUrl"].default
     
     
     @property
@@ -9790,6 +9809,16 @@ class DataContractPropertiesClass(_Aspect):
     @rawContract.setter
     def rawContract(self, value: Union[None, str]) -> None:
         self._inner_dict['rawContract'] = value
+    
+    
+    @property
+    def externalUrl(self) -> Union[None, str]:
+        """A link to where the contract is defined, such as its file in a git repository"""
+        return self._inner_dict.get('externalUrl')  # type: ignore
+    
+    @externalUrl.setter
+    def externalUrl(self, value: Union[None, str]) -> None:
+        self._inner_dict['externalUrl'] = value
     
     
 class DataContractStateClass(object):
@@ -10215,7 +10244,7 @@ class DataFlowInfoClass(_Aspect):
 
 
     ASPECT_NAME = 'dataFlowInfo'
-    ASPECT_INFO = {}
+    ASPECT_INFO = {'schemaVersion': 2}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.datajob.DataFlowInfo")
 
     def __init__(self,
@@ -10226,7 +10255,7 @@ class DataFlowInfoClass(_Aspect):
         project: Union[None, str]=None,
         created: Union[None, "TimeStampClass"]=None,
         lastModified: Union[None, "TimeStampClass"]=None,
-        env: Union[None, Union[str, "FabricTypeClass"]]=None,
+        env: Union[None, str]=None,
     ):
         super().__init__()
         
@@ -10325,12 +10354,12 @@ class DataFlowInfoClass(_Aspect):
     
     
     @property
-    def env(self) -> Union[None, Union[str, "FabricTypeClass"]]:
+    def env(self) -> Union[None, str]:
         """Environment for this flow"""
         return self._inner_dict.get('env')  # type: ignore
     
     @env.setter
-    def env(self, value: Union[None, Union[str, "FabricTypeClass"]]) -> None:
+    def env(self, value: Union[None, str]) -> None:
         self._inner_dict['env'] = value
     
     
@@ -10339,7 +10368,7 @@ class DataJobInfoClass(_Aspect):
 
 
     ASPECT_NAME = 'dataJobInfo'
-    ASPECT_INFO = {}
+    ASPECT_INFO = {'schemaVersion': 2}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.datajob.DataJobInfo")
 
     def __init__(self,
@@ -10352,7 +10381,7 @@ class DataJobInfoClass(_Aspect):
         created: Union[None, "TimeStampClass"]=None,
         lastModified: Union[None, "TimeStampClass"]=None,
         status: Union[None, Union[str, "JobStatusClass"]]=None,
-        env: Union[None, Union[str, "FabricTypeClass"]]=None,
+        env: Union[None, str]=None,
     ):
         super().__init__()
         
@@ -10476,12 +10505,12 @@ class DataJobInfoClass(_Aspect):
     
     
     @property
-    def env(self) -> Union[None, Union[str, "FabricTypeClass"]]:
+    def env(self) -> Union[None, str]:
         """Environment for this job"""
         return self._inner_dict.get('env')  # type: ignore
     
     @env.setter
-    def env(self, value: Union[None, Union[str, "FabricTypeClass"]]) -> None:
+    def env(self, value: Union[None, str]) -> None:
         self._inner_dict['env'] = value
     
     
@@ -11964,7 +11993,7 @@ class IcebergWarehouseInfoClass(_Aspect):
 
 
     ASPECT_NAME = 'icebergWarehouseInfo'
-    ASPECT_INFO = {}
+    ASPECT_INFO = {'schemaVersion': 2}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.dataplatforminstance.IcebergWarehouseInfo")
 
     def __init__(self,
@@ -11972,7 +12001,7 @@ class IcebergWarehouseInfoClass(_Aspect):
         clientId: str,
         clientSecret: str,
         region: str,
-        env: Union[str, "FabricTypeClass"],
+        env: str,
         role: Union[None, str]=None,
         tempCredentialExpirationSeconds: Union[None, int]=None,
     ):
@@ -11993,7 +12022,7 @@ class IcebergWarehouseInfoClass(_Aspect):
         self.region = str()
         self.role = self.RECORD_SCHEMA.fields_dict["role"].default
         self.tempCredentialExpirationSeconds = self.RECORD_SCHEMA.fields_dict["tempCredentialExpirationSeconds"].default
-        self.env = FabricTypeClass.DEV
+        self.env = str()
     
     
     @property
@@ -12057,12 +12086,12 @@ class IcebergWarehouseInfoClass(_Aspect):
     
     
     @property
-    def env(self) -> Union[str, "FabricTypeClass"]:
+    def env(self) -> str:
         # No docs available.
         return self._inner_dict.get('env')  # type: ignore
     
     @env.setter
-    def env(self, value: Union[str, "FabricTypeClass"]) -> None:
+    def env(self, value: str) -> None:
         self._inner_dict['env'] = value
     
     
@@ -15746,6 +15775,53 @@ class StructuredExecutionReportClass(DictWrapper):
     @contentType.setter
     def contentType(self, value: str) -> None:
         self._inner_dict['contentType'] = value
+    
+    
+class CustomFabricTypeInfoClass(_Aspect):
+    """Information about a custom fabric type: an environment name, beyond the built-in FabricType
+    symbols, that entities may use as their env / origin. Creation and modification times come
+    from systemMetadata.aspectCreated and aspectModified.
+    
+    Fields are deliberately not @Searchable: custom fabric types are listed by entity type, and
+    adding fields to the shared V3 mapping would make every V3 index require a reindex."""
+
+
+    ASPECT_NAME = 'customFabricTypeInfo'
+    ASPECT_INFO = {}
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.fabrictype.CustomFabricTypeInfo")
+
+    def __init__(self,
+        displayName: Union[None, str]=None,
+        description: Union[None, str]=None,
+    ):
+        super().__init__()
+        
+        self.displayName = displayName
+        self.description = description
+    
+    def _restore_defaults(self) -> None:
+        self.displayName = self.RECORD_SCHEMA.fields_dict["displayName"].default
+        self.description = self.RECORD_SCHEMA.fields_dict["description"].default
+    
+    
+    @property
+    def displayName(self) -> Union[None, str]:
+        """Human-facing name of the environment. Defaults to the id when absent."""
+        return self._inner_dict.get('displayName')  # type: ignore
+    
+    @displayName.setter
+    def displayName(self, value: Union[None, str]) -> None:
+        self._inner_dict['displayName'] = value
+    
+    
+    @property
+    def description(self) -> Union[None, str]:
+        """Description of what this environment represents."""
+        return self._inner_dict.get('description')  # type: ignore
+    
+    @description.setter
+    def description(self, value: Union[None, str]) -> None:
+        self._inner_dict['description'] = value
     
     
 class BucketStorageLocationClass(DictWrapper):
@@ -19826,6 +19902,36 @@ class CorpUserKeyClass(_Aspect):
         self._inner_dict['username'] = value
     
     
+class CustomFabricTypeKeyClass(_Aspect):
+    """Key for a Custom Fabric Type"""
+
+
+    ASPECT_NAME = 'customFabricTypeKey'
+    ASPECT_INFO = {'keyForEntity': 'customFabricType', 'entityCategory': 'core', 'entityAspects': ['customFabricTypeInfo', 'status', 'ownership', 'deprecation'], 'entityDoc': 'A custom environment (fabric) name, beyond the built-in FabricType values, that entities may use as their env / origin.'}
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.CustomFabricTypeKey")
+
+    def __init__(self,
+        id: str,
+    ):
+        super().__init__()
+        
+        self.id = id
+    
+    def _restore_defaults(self) -> None:
+        self.id = str()
+    
+    
+    @property
+    def id(self) -> str:
+        """The environment name, e.g. "PERF". Uppercase letters, digits and underscores, and never a
+    built-in FabricType symbol. This is the value entities carry as their env / origin."""
+        return self._inner_dict.get('id')  # type: ignore
+    
+    @id.setter
+    def id(self, value: str) -> None:
+        self._inner_dict['id'] = value
+    
+    
 class DashboardKeyClass(_Aspect):
     """Key for a Dashboard"""
 
@@ -20576,13 +20682,13 @@ class DataProcessKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'dataProcessKey'
-    ASPECT_INFO = {'keyForEntity': 'dataProcess', 'entityCategory': '_unset_', 'entityAspects': ['dataProcessInfo', 'ownership', 'status', 'testResults', 'subTypes']}
+    ASPECT_INFO = {'schemaVersion': 2, 'keyForEntity': 'dataProcess', 'entityCategory': '_unset_', 'entityAspects': ['dataProcessInfo', 'ownership', 'status', 'testResults', 'subTypes']}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.DataProcessKey")
 
     def __init__(self,
         name: str,
         orchestrator: str,
-        origin: Union[str, "FabricTypeClass"],
+        origin: str,
     ):
         super().__init__()
         
@@ -20593,7 +20699,7 @@ class DataProcessKeyClass(_Aspect):
     def _restore_defaults(self) -> None:
         self.name = str()
         self.orchestrator = str()
-        self.origin = FabricTypeClass.DEV
+        self.origin = str()
     
     
     @property
@@ -20618,12 +20724,12 @@ class DataProcessKeyClass(_Aspect):
     
     
     @property
-    def origin(self) -> Union[str, "FabricTypeClass"]:
+    def origin(self) -> str:
         """Fabric type where dataset belongs to or where it was generated."""
         return self._inner_dict.get('origin')  # type: ignore
     
     @origin.setter
-    def origin(self, value: Union[str, "FabricTypeClass"]) -> None:
+    def origin(self, value: str) -> None:
         self._inner_dict['origin'] = value
     
     
@@ -20632,13 +20738,13 @@ class DatasetKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'datasetKey'
-    ASPECT_INFO = {'schemaVersion': 2, 'keyForEntity': 'dataset', 'entityCategory': 'core', 'entityAspects': ['viewProperties', 'semanticModelProperties', 'subTypes', 'datasetProfile', 'datasetUsageStatistics', 'usageFeatures', 'storageFeatures', 'operation', 'domains', 'dataProducts', 'applications', 'schemaMetadata', 'status', 'container', 'deprecation', 'testResults', 'siblings', 'embed', 'incidentsSummary', 'datasetProperties', 'editableDatasetProperties', 'datasetDeprecation', 'datasetUpstreamLineage', 'upstreamLineage', 'upstreamMetrics', 'institutionalMemory', 'ownership', 'editableSchemaMetadata', 'editablePrimaryKeys', 'globalTags', 'glossaryTerms', 'browsePaths', 'dataPlatformInstance', 'browsePathsV2', 'access', 'structuredProperties', 'forms', 'partitionsSummary', 'versionProperties', 'icebergCatalogInfo', 'logicalParent', 'assetSettings', 'documentation', 'aliases'], 'entityDoc': 'Datasets represent logical or physical data assets stored or represented in various data platforms. Tables, Views, Streams are all instances of datasets.'}
+    ASPECT_INFO = {'schemaVersion': 3, 'keyForEntity': 'dataset', 'entityCategory': 'core', 'entityAspects': ['viewProperties', 'semanticModelProperties', 'subTypes', 'datasetProfile', 'datasetUsageStatistics', 'usageFeatures', 'storageFeatures', 'operation', 'domains', 'dataProducts', 'applications', 'schemaMetadata', 'status', 'container', 'deprecation', 'testResults', 'siblings', 'embed', 'incidentsSummary', 'datasetProperties', 'editableDatasetProperties', 'datasetDeprecation', 'datasetUpstreamLineage', 'upstreamLineage', 'upstreamMetrics', 'institutionalMemory', 'ownership', 'editableSchemaMetadata', 'editablePrimaryKeys', 'globalTags', 'glossaryTerms', 'browsePaths', 'dataPlatformInstance', 'browsePathsV2', 'access', 'structuredProperties', 'forms', 'partitionsSummary', 'versionProperties', 'icebergCatalogInfo', 'logicalParent', 'assetSettings', 'documentation', 'aliases', 'aiContext'], 'entityDoc': 'Datasets represent logical or physical data assets stored or represented in various data platforms. Tables, Views, Streams are all instances of datasets.'}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.DatasetKey")
 
     def __init__(self,
         platform: str,
         name: str,
-        origin: Union[str, "FabricTypeClass"],
+        origin: str,
     ):
         super().__init__()
         
@@ -20649,7 +20755,7 @@ class DatasetKeyClass(_Aspect):
     def _restore_defaults(self) -> None:
         self.platform = str()
         self.name = str()
-        self.origin = FabricTypeClass.DEV
+        self.origin = str()
     
     
     @property
@@ -20673,12 +20779,12 @@ class DatasetKeyClass(_Aspect):
     
     
     @property
-    def origin(self) -> Union[str, "FabricTypeClass"]:
+    def origin(self) -> str:
         """Fabric type where dataset belongs to or where it was generated."""
         return self._inner_dict.get('origin')  # type: ignore
     
     @origin.setter
-    def origin(self, value: Union[str, "FabricTypeClass"]) -> None:
+    def origin(self, value: str) -> None:
         self._inner_dict['origin'] = value
     
     
@@ -21091,13 +21197,13 @@ class MLModelDeploymentKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'mlModelDeploymentKey'
-    ASPECT_INFO = {'schemaVersion': 2, 'keyForEntity': 'mlModelDeployment', 'entityCategory': 'core', 'entityAspects': ['mlModelDeploymentProperties', 'ownership', 'status', 'deprecation', 'globalTags', 'dataPlatformInstance', 'testResults', 'container']}
+    ASPECT_INFO = {'schemaVersion': 3, 'keyForEntity': 'mlModelDeployment', 'entityCategory': 'core', 'entityAspects': ['mlModelDeploymentProperties', 'ownership', 'status', 'deprecation', 'globalTags', 'dataPlatformInstance', 'testResults', 'container']}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.MLModelDeploymentKey")
 
     def __init__(self,
         platform: str,
         name: str,
-        origin: Union[str, "FabricTypeClass"],
+        origin: str,
     ):
         super().__init__()
         
@@ -21108,7 +21214,7 @@ class MLModelDeploymentKeyClass(_Aspect):
     def _restore_defaults(self) -> None:
         self.platform = str()
         self.name = str()
-        self.origin = FabricTypeClass.DEV
+        self.origin = str()
     
     
     @property
@@ -21132,12 +21238,12 @@ class MLModelDeploymentKeyClass(_Aspect):
     
     
     @property
-    def origin(self) -> Union[str, "FabricTypeClass"]:
+    def origin(self) -> str:
         """Fabric type where model Deployment belongs to or where it was generated"""
         return self._inner_dict.get('origin')  # type: ignore
     
     @origin.setter
-    def origin(self, value: Union[str, "FabricTypeClass"]) -> None:
+    def origin(self, value: str) -> None:
         self._inner_dict['origin'] = value
     
     
@@ -21146,13 +21252,13 @@ class MLModelGroupKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'mlModelGroupKey'
-    ASPECT_INFO = {'schemaVersion': 2, 'keyForEntity': 'mlModelGroup', 'entityCategory': 'core', 'entityAspects': ['glossaryTerms', 'editableMlModelGroupProperties', 'domains', 'dataProducts', 'applications', 'mlModelGroupProperties', 'ownership', 'status', 'deprecation', 'browsePaths', 'globalTags', 'dataPlatformInstance', 'browsePathsV2', 'structuredProperties', 'forms', 'testResults', 'subTypes', 'container', 'institutionalMemory', 'documentation']}
+    ASPECT_INFO = {'schemaVersion': 3, 'keyForEntity': 'mlModelGroup', 'entityCategory': 'core', 'entityAspects': ['glossaryTerms', 'editableMlModelGroupProperties', 'domains', 'dataProducts', 'applications', 'mlModelGroupProperties', 'ownership', 'status', 'deprecation', 'browsePaths', 'globalTags', 'dataPlatformInstance', 'browsePathsV2', 'structuredProperties', 'forms', 'testResults', 'subTypes', 'container', 'institutionalMemory', 'documentation']}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.MLModelGroupKey")
 
     def __init__(self,
         platform: str,
         name: str,
-        origin: Union[str, "FabricTypeClass"],
+        origin: str,
     ):
         super().__init__()
         
@@ -21163,7 +21269,7 @@ class MLModelGroupKeyClass(_Aspect):
     def _restore_defaults(self) -> None:
         self.platform = str()
         self.name = str()
-        self.origin = FabricTypeClass.DEV
+        self.origin = str()
     
     
     @property
@@ -21187,12 +21293,12 @@ class MLModelGroupKeyClass(_Aspect):
     
     
     @property
-    def origin(self) -> Union[str, "FabricTypeClass"]:
+    def origin(self) -> str:
         """Fabric type where model group belongs to or where it was generated"""
         return self._inner_dict.get('origin')  # type: ignore
     
     @origin.setter
-    def origin(self, value: Union[str, "FabricTypeClass"]) -> None:
+    def origin(self, value: str) -> None:
         self._inner_dict['origin'] = value
     
     
@@ -21201,13 +21307,13 @@ class MLModelKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'mlModelKey'
-    ASPECT_INFO = {'schemaVersion': 2, 'keyForEntity': 'mlModel', 'entityCategory': 'core', 'entityAspects': ['glossaryTerms', 'editableMlModelProperties', 'domains', 'dataProducts', 'applications', 'ownership', 'mlModelProperties', 'intendedUse', 'mlModelFactorPrompts', 'mlModelMetrics', 'mlModelEvaluationData', 'mlModelTrainingData', 'mlModelQuantitativeAnalyses', 'mlModelEthicalConsiderations', 'mlModelCaveatsAndRecommendations', 'institutionalMemory', 'sourceCode', 'status', 'cost', 'deprecation', 'browsePaths', 'globalTags', 'dataPlatformInstance', 'browsePathsV2', 'structuredProperties', 'forms', 'testResults', 'incidentsSummary', 'versionProperties', 'subTypes', 'container', 'documentation']}
+    ASPECT_INFO = {'schemaVersion': 3, 'keyForEntity': 'mlModel', 'entityCategory': 'core', 'entityAspects': ['glossaryTerms', 'editableMlModelProperties', 'domains', 'dataProducts', 'applications', 'ownership', 'mlModelProperties', 'intendedUse', 'mlModelFactorPrompts', 'mlModelMetrics', 'mlModelEvaluationData', 'mlModelTrainingData', 'mlModelQuantitativeAnalyses', 'mlModelEthicalConsiderations', 'mlModelCaveatsAndRecommendations', 'institutionalMemory', 'sourceCode', 'status', 'cost', 'deprecation', 'browsePaths', 'globalTags', 'dataPlatformInstance', 'browsePathsV2', 'structuredProperties', 'forms', 'testResults', 'incidentsSummary', 'versionProperties', 'subTypes', 'container', 'documentation']}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.MLModelKey")
 
     def __init__(self,
         platform: str,
         name: str,
-        origin: Union[str, "FabricTypeClass"],
+        origin: str,
     ):
         super().__init__()
         
@@ -21218,7 +21324,7 @@ class MLModelKeyClass(_Aspect):
     def _restore_defaults(self) -> None:
         self.platform = str()
         self.name = str()
-        self.origin = FabricTypeClass.DEV
+        self.origin = str()
     
     
     @property
@@ -21242,12 +21348,12 @@ class MLModelKeyClass(_Aspect):
     
     
     @property
-    def origin(self) -> Union[str, "FabricTypeClass"]:
+    def origin(self) -> str:
         """Fabric type where model belongs to or where it was generated"""
         return self._inner_dict.get('origin')  # type: ignore
     
     @origin.setter
-    def origin(self, value: Union[str, "FabricTypeClass"]) -> None:
+    def origin(self, value: str) -> None:
         self._inner_dict['origin'] = value
     
     
@@ -24344,6 +24450,8 @@ class MLModelGroupPropertiesClass(_Aspect):
         customProperties: Optional[Dict[str, str]]=None,
         trainingJobs: Union[None, List[str]]=None,
         downstreamJobs: Union[None, List[str]]=None,
+        trainingJobEdges: Union[None, List["EdgeClass"]]=None,
+        downstreamJobEdges: Union[None, List["EdgeClass"]]=None,
         externalUrl: Union[None, str]=None,
         name: Union[None, str]=None,
         description: Union[None, str]=None,
@@ -24361,6 +24469,8 @@ class MLModelGroupPropertiesClass(_Aspect):
             self.customProperties = customProperties
         self.trainingJobs = trainingJobs
         self.downstreamJobs = downstreamJobs
+        self.trainingJobEdges = trainingJobEdges
+        self.downstreamJobEdges = downstreamJobEdges
         self.externalUrl = externalUrl
         self.name = name
         self.description = description
@@ -24373,6 +24483,8 @@ class MLModelGroupPropertiesClass(_Aspect):
         self.customProperties = dict()
         self.trainingJobs = self.RECORD_SCHEMA.fields_dict["trainingJobs"].default
         self.downstreamJobs = self.RECORD_SCHEMA.fields_dict["downstreamJobs"].default
+        self.trainingJobEdges = self.RECORD_SCHEMA.fields_dict["trainingJobEdges"].default
+        self.downstreamJobEdges = self.RECORD_SCHEMA.fields_dict["downstreamJobEdges"].default
         self.externalUrl = self.RECORD_SCHEMA.fields_dict["externalUrl"].default
         self.name = self.RECORD_SCHEMA.fields_dict["name"].default
         self.description = self.RECORD_SCHEMA.fields_dict["description"].default
@@ -24394,7 +24506,8 @@ class MLModelGroupPropertiesClass(_Aspect):
     
     @property
     def trainingJobs(self) -> Union[None, List[str]]:
-        """List of jobs or process instances (if any) used to train the model or group. Visible in Lineage. Note that ML Models can also be specified as the output of a specific Data Process Instances (runs) via the DataProcessInstanceOutputs aspect."""
+        """List of jobs or process instances (if any) used to train the model or group. Visible in Lineage. Note that ML Models can also be specified as the output of a specific Data Process Instances (runs) via the DataProcessInstanceOutputs aspect.
+    Deprecated! Use trainingJobEdges instead."""
         return self._inner_dict.get('trainingJobs')  # type: ignore
     
     @trainingJobs.setter
@@ -24404,12 +24517,33 @@ class MLModelGroupPropertiesClass(_Aspect):
     
     @property
     def downstreamJobs(self) -> Union[None, List[str]]:
-        """List of jobs or process instances (if any) that use the model or group."""
+        """List of jobs or process instances (if any) that use the model or group.
+    Deprecated! Use downstreamJobEdges instead."""
         return self._inner_dict.get('downstreamJobs')  # type: ignore
     
     @downstreamJobs.setter
     def downstreamJobs(self, value: Union[None, List[str]]) -> None:
         self._inner_dict['downstreamJobs'] = value
+    
+    
+    @property
+    def trainingJobEdges(self) -> Union[None, List["EdgeClass"]]:
+        """Jobs or process instances (if any) used to train the model or group."""
+        return self._inner_dict.get('trainingJobEdges')  # type: ignore
+    
+    @trainingJobEdges.setter
+    def trainingJobEdges(self, value: Union[None, List["EdgeClass"]]) -> None:
+        self._inner_dict['trainingJobEdges'] = value
+    
+    
+    @property
+    def downstreamJobEdges(self) -> Union[None, List["EdgeClass"]]:
+        """Jobs or process instances (if any) that use the model or group."""
+        return self._inner_dict.get('downstreamJobEdges')  # type: ignore
+    
+    @downstreamJobEdges.setter
+    def downstreamJobEdges(self, value: Union[None, List["EdgeClass"]]) -> None:
+        self._inner_dict['downstreamJobEdges'] = value
     
     
     @property
@@ -24495,6 +24629,8 @@ class MLModelPropertiesClass(_Aspect):
         externalUrl: Union[None, str]=None,
         trainingJobs: Union[None, List[str]]=None,
         downstreamJobs: Union[None, List[str]]=None,
+        trainingJobEdges: Union[None, List["EdgeClass"]]=None,
+        downstreamJobEdges: Union[None, List["EdgeClass"]]=None,
         name: Union[None, str]=None,
         description: Union[None, str]=None,
         date: Union[None, int]=None,
@@ -24521,6 +24657,8 @@ class MLModelPropertiesClass(_Aspect):
         self.externalUrl = externalUrl
         self.trainingJobs = trainingJobs
         self.downstreamJobs = downstreamJobs
+        self.trainingJobEdges = trainingJobEdges
+        self.downstreamJobEdges = downstreamJobEdges
         self.name = name
         self.description = description
         self.date = date
@@ -24546,6 +24684,8 @@ class MLModelPropertiesClass(_Aspect):
         self.externalUrl = self.RECORD_SCHEMA.fields_dict["externalUrl"].default
         self.trainingJobs = self.RECORD_SCHEMA.fields_dict["trainingJobs"].default
         self.downstreamJobs = self.RECORD_SCHEMA.fields_dict["downstreamJobs"].default
+        self.trainingJobEdges = self.RECORD_SCHEMA.fields_dict["trainingJobEdges"].default
+        self.downstreamJobEdges = self.RECORD_SCHEMA.fields_dict["downstreamJobEdges"].default
         self.name = self.RECORD_SCHEMA.fields_dict["name"].default
         self.description = self.RECORD_SCHEMA.fields_dict["description"].default
         self.date = self.RECORD_SCHEMA.fields_dict["date"].default
@@ -24585,7 +24725,8 @@ class MLModelPropertiesClass(_Aspect):
     
     @property
     def trainingJobs(self) -> Union[None, List[str]]:
-        """List of jobs or process instances (if any) used to train the model or group. Visible in Lineage. Note that ML Models can also be specified as the output of a specific Data Process Instances (runs) via the DataProcessInstanceOutputs aspect."""
+        """List of jobs or process instances (if any) used to train the model or group. Visible in Lineage. Note that ML Models can also be specified as the output of a specific Data Process Instances (runs) via the DataProcessInstanceOutputs aspect.
+    Deprecated! Use trainingJobEdges instead."""
         return self._inner_dict.get('trainingJobs')  # type: ignore
     
     @trainingJobs.setter
@@ -24595,12 +24736,33 @@ class MLModelPropertiesClass(_Aspect):
     
     @property
     def downstreamJobs(self) -> Union[None, List[str]]:
-        """List of jobs or process instances (if any) that use the model or group."""
+        """List of jobs or process instances (if any) that use the model or group.
+    Deprecated! Use downstreamJobEdges instead."""
         return self._inner_dict.get('downstreamJobs')  # type: ignore
     
     @downstreamJobs.setter
     def downstreamJobs(self, value: Union[None, List[str]]) -> None:
         self._inner_dict['downstreamJobs'] = value
+    
+    
+    @property
+    def trainingJobEdges(self) -> Union[None, List["EdgeClass"]]:
+        """Jobs or process instances (if any) used to train the model or group."""
+        return self._inner_dict.get('trainingJobEdges')  # type: ignore
+    
+    @trainingJobEdges.setter
+    def trainingJobEdges(self, value: Union[None, List["EdgeClass"]]) -> None:
+        self._inner_dict['trainingJobEdges'] = value
+    
+    
+    @property
+    def downstreamJobEdges(self) -> Union[None, List["EdgeClass"]]:
+        """Jobs or process instances (if any) that use the model or group."""
+        return self._inner_dict.get('downstreamJobEdges')  # type: ignore
+    
+    @downstreamJobEdges.setter
+    def downstreamJobEdges(self, value: Union[None, List["EdgeClass"]]) -> None:
+        self._inner_dict['downstreamJobEdges'] = value
     
     
     @property
@@ -37767,6 +37929,7 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.execution.ExecutionRequestSignal': ExecutionRequestSignalClass,
     'com.linkedin.pegasus2avro.execution.ExecutionRequestSource': ExecutionRequestSourceClass,
     'com.linkedin.pegasus2avro.execution.StructuredExecutionReport': StructuredExecutionReportClass,
+    'com.linkedin.pegasus2avro.fabrictype.CustomFabricTypeInfo': CustomFabricTypeInfoClass,
     'com.linkedin.pegasus2avro.file.BucketStorageLocation': BucketStorageLocationClass,
     'com.linkedin.pegasus2avro.file.DataHubFileInfo': DataHubFileInfoClass,
     'com.linkedin.pegasus2avro.file.FileUploadScenario': FileUploadScenarioClass,
@@ -37839,6 +38002,7 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.metadata.key.ContainerKey': ContainerKeyClass,
     'com.linkedin.pegasus2avro.metadata.key.CorpGroupKey': CorpGroupKeyClass,
     'com.linkedin.pegasus2avro.metadata.key.CorpUserKey': CorpUserKeyClass,
+    'com.linkedin.pegasus2avro.metadata.key.CustomFabricTypeKey': CustomFabricTypeKeyClass,
     'com.linkedin.pegasus2avro.metadata.key.DashboardKey': DashboardKeyClass,
     'com.linkedin.pegasus2avro.metadata.key.DataContractKey': DataContractKeyClass,
     'com.linkedin.pegasus2avro.metadata.key.DataFlowKey': DataFlowKeyClass,
@@ -38438,6 +38602,7 @@ __SCHEMA_TYPES = {
     'ExecutionRequestSignal': ExecutionRequestSignalClass,
     'ExecutionRequestSource': ExecutionRequestSourceClass,
     'StructuredExecutionReport': StructuredExecutionReportClass,
+    'CustomFabricTypeInfo': CustomFabricTypeInfoClass,
     'BucketStorageLocation': BucketStorageLocationClass,
     'DataHubFileInfo': DataHubFileInfoClass,
     'FileUploadScenario': FileUploadScenarioClass,
@@ -38510,6 +38675,7 @@ __SCHEMA_TYPES = {
     'ContainerKey': ContainerKeyClass,
     'CorpGroupKey': CorpGroupKeyClass,
     'CorpUserKey': CorpUserKeyClass,
+    'CustomFabricTypeKey': CustomFabricTypeKeyClass,
     'DashboardKey': DashboardKeyClass,
     'DataContractKey': DataContractKeyClass,
     'DataFlowKey': DataFlowKeyClass,
@@ -38856,6 +39022,7 @@ ASPECT_CLASSES: List[Type[_Aspect]] = [
     GlossaryNodeInfoClass,
     GlossaryTermInfoClass,
     GlossaryRelatedTermsClass,
+    CustomFabricTypeInfoClass,
     OkfPropertiesClass,
     DataHubIngestionSourceInfoClass,
     DataHubIngestionSourceRunSummaryClass,
@@ -38944,6 +39111,7 @@ ASPECT_CLASSES: List[Type[_Aspect]] = [
     MLModelGroupKeyClass,
     DataHubSecretKeyClass,
     DataHubActionKeyClass,
+    CustomFabricTypeKeyClass,
     SemanticModelKeyClass,
     DashboardKeyClass,
     DataHubFileKeyClass,
@@ -39142,6 +39310,7 @@ class AspectBag(TypedDict, total=False):
     glossaryNodeInfo: GlossaryNodeInfoClass
     glossaryTermInfo: GlossaryTermInfoClass
     glossaryRelatedTerms: GlossaryRelatedTermsClass
+    customFabricTypeInfo: CustomFabricTypeInfoClass
     okfProperties: OkfPropertiesClass
     dataHubIngestionSourceInfo: DataHubIngestionSourceInfoClass
     dataHubIngestionSourceRunSummary: DataHubIngestionSourceRunSummaryClass
@@ -39230,6 +39399,7 @@ class AspectBag(TypedDict, total=False):
     mlModelGroupKey: MLModelGroupKeyClass
     dataHubSecretKey: DataHubSecretKeyClass
     dataHubActionKey: DataHubActionKeyClass
+    customFabricTypeKey: CustomFabricTypeKeyClass
     semanticModelKey: SemanticModelKeyClass
     dashboardKey: DashboardKeyClass
     dataHubFileKey: DataHubFileKeyClass
@@ -39478,6 +39648,7 @@ KEY_ASPECTS: Dict[str, Type[_Aspect]] = {
     'mlModelGroup': MLModelGroupKeyClass,
     'dataHubSecret': DataHubSecretKeyClass,
     'dataHubAction': DataHubActionKeyClass,
+    'customFabricType': CustomFabricTypeKeyClass,
     'semanticModel': SemanticModelKeyClass,
     'dashboard': DashboardKeyClass,
     'dataHubFile': DataHubFileKeyClass,
@@ -39555,6 +39726,7 @@ ENTITY_TYPE_NAMES: List[str] = [
     'mlModelGroup',
     'dataHubSecret',
     'dataHubAction',
+    'customFabricType',
     'semanticModel',
     'dashboard',
     'dataHubFile',
@@ -39582,7 +39754,7 @@ ENTITY_TYPE_TO_ASPECT_NAMES: Dict[str, List[str]] = {
     'dataHubExecutionRequest': ['dataHubExecutionRequestInput', 'dataHubExecutionRequestSignal', 'dataHubExecutionRequestResult'],
     'dataHubPersona': ['dataHubPersonaInfo'],
     'dataHubIngestionSource': ['dataHubIngestionSourceInfo', 'dataHubIngestionSourceRunEvent', 'dataHubIngestionSourceRunSummary', 'ownership'],
-    'dataset': ['viewProperties', 'semanticModelProperties', 'subTypes', 'datasetProfile', 'datasetUsageStatistics', 'usageFeatures', 'storageFeatures', 'operation', 'domains', 'dataProducts', 'applications', 'schemaMetadata', 'status', 'container', 'deprecation', 'testResults', 'siblings', 'embed', 'incidentsSummary', 'datasetProperties', 'editableDatasetProperties', 'datasetDeprecation', 'datasetUpstreamLineage', 'upstreamLineage', 'upstreamMetrics', 'institutionalMemory', 'ownership', 'editableSchemaMetadata', 'editablePrimaryKeys', 'globalTags', 'glossaryTerms', 'browsePaths', 'dataPlatformInstance', 'browsePathsV2', 'access', 'structuredProperties', 'forms', 'partitionsSummary', 'versionProperties', 'icebergCatalogInfo', 'logicalParent', 'assetSettings', 'documentation', 'aliases'],
+    'dataset': ['viewProperties', 'semanticModelProperties', 'subTypes', 'datasetProfile', 'datasetUsageStatistics', 'usageFeatures', 'storageFeatures', 'operation', 'domains', 'dataProducts', 'applications', 'schemaMetadata', 'status', 'container', 'deprecation', 'testResults', 'siblings', 'embed', 'incidentsSummary', 'datasetProperties', 'editableDatasetProperties', 'datasetDeprecation', 'datasetUpstreamLineage', 'upstreamLineage', 'upstreamMetrics', 'institutionalMemory', 'ownership', 'editableSchemaMetadata', 'editablePrimaryKeys', 'globalTags', 'glossaryTerms', 'browsePaths', 'dataPlatformInstance', 'browsePathsV2', 'access', 'structuredProperties', 'forms', 'partitionsSummary', 'versionProperties', 'icebergCatalogInfo', 'logicalParent', 'assetSettings', 'documentation', 'aliases', 'aiContext'],
     'domain': ['domainProperties', 'institutionalMemory', 'ownership', 'deprecation', 'structuredProperties', 'forms', 'testResults', 'displayProperties', 'assetSettings'],
     'dataPlatformInstance': ['dataPlatformInstanceProperties', 'ownership', 'globalTags', 'institutionalMemory', 'deprecation', 'status', 'icebergWarehouseInfo'],
     'corpGroup': ['corpGroupInfo', 'corpGroupEditableInfo', 'globalTags', 'ownership', 'status', 'origin', 'roleMembership', 'structuredProperties', 'forms', 'testResults', 'subTypes'],
@@ -39636,6 +39808,7 @@ ENTITY_TYPE_TO_ASPECT_NAMES: Dict[str, List[str]] = {
     'mlModelGroup': ['glossaryTerms', 'editableMlModelGroupProperties', 'domains', 'dataProducts', 'applications', 'mlModelGroupProperties', 'ownership', 'status', 'deprecation', 'browsePaths', 'globalTags', 'dataPlatformInstance', 'browsePathsV2', 'structuredProperties', 'forms', 'testResults', 'subTypes', 'container', 'institutionalMemory', 'documentation'],
     'dataHubSecret': ['dataHubSecretValue'],
     'dataHubAction': [],
+    'customFabricType': ['customFabricTypeInfo', 'status', 'ownership', 'deprecation'],
     'semanticModel': ['semanticModelInfo', 'upstreamLineage', 'ownership', 'domains', 'globalTags', 'glossaryTerms', 'institutionalMemory', 'structuredProperties', 'status', 'deprecation', 'dataPlatformInstance', 'subTypes', 'documentation', 'browsePathsV2', 'applications', 'aiContext'],
     'dashboard': ['domains', 'dataProducts', 'applications', 'container', 'deprecation', 'dashboardUsageStatistics', 'inputFields', 'subTypes', 'embed', 'dashboardInfo', 'upstreamMetrics', 'editableDashboardProperties', 'ownership', 'status', 'globalTags', 'browsePaths', 'glossaryTerms', 'institutionalMemory', 'dataPlatformInstance', 'browsePathsV2', 'structuredProperties', 'incidentsSummary', 'forms', 'testResults', 'documentation', 'access'],
     'dataHubFile': ['dataHubFileInfo', 'status'],
@@ -39711,6 +39884,7 @@ EntityTypeName = Literal[
     'mlModelGroup',
     'dataHubSecret',
     'dataHubAction',
+    'customFabricType',
     'semanticModel',
     'dashboard',
     'dataHubFile',

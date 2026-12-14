@@ -255,7 +255,7 @@ def test_dynamic_body(merge_body, ctx):
 
     state_machine.run(
         settings=settings(
-            # The linked call that carries the dynamic body is one step among many scenarios.
+            # The linked call that has the dynamic body is one step among many scenarios.
             max_examples=100,
             deadline=None,
             suppress_health_check=list(HealthCheck),
@@ -587,6 +587,53 @@ def test_link_body_keeps_generated_fields_of_nested_objects_and_array_items(ctx,
         body for bodies in linked.values() for body in bodies if not all("name" in item for item in _linked_items(body))
     ]
     assert not incomplete, f"Linked bodies lost `name`: {incomplete[:3]!r}"
+
+
+@pytest.mark.parametrize(
+    ("key", "declared", "container", "name"),
+    [
+        ("query.filter.user.name", [("query", "filter.user.name")], "query", "filter.user.name"),
+        ("path.item.id", [("path", "item.id")], "path_parameters", "item.id"),
+        ("body.user.id", [("query", "body.user.id")], "query", "body.user.id"),
+        (
+            "query.filter.name",
+            [("query", "filter.name"), ("query", "query.filter.name")],
+            "query",
+            "query.filter.name",
+        ),
+        ("query.id", [("query", "query.id")], "query", "id"),
+    ],
+    ids=[
+        "query-many-dots",
+        "path",
+        "declared-name-starts-with-location",
+        "declared-name-wins-over-qualified",
+        "single-dot-is-always-qualified",
+    ],
+)
+def test_link_parameter_names_with_dots(ctx, case_factory, response_factory, key, declared, container, name):
+    path = "/items" + "".join(f"/{{{parameter}}}" for location, parameter in declared if location == "path")
+    link = {"operationId": "getItem", "parameters": {key: "$response.body#/id"}}
+    paths = {"/items": {"post": {"responses": {"201": {"description": "Created", "links": {"GetItem": link}}}}}}
+    paths.setdefault(path, {})["get"] = {
+        "operationId": "getItem",
+        "parameters": [
+            ctx.openapi.parameter(location, parameter, {"type": "string"}) for location, parameter in declared
+        ],
+    }
+    schema = ctx.openapi.load_schema(paths)
+    transitions = collect_transitions([result.ok() for result in schema.get_all_operations()])
+    output = StepOutput(
+        response_factory.core(status_code=201, content=b'{"id": "item-1"}'),
+        case_factory(operation=schema["/items"]["POST"]),
+    )
+
+    parameters = transitions.operations["POST /items"].outgoing[0].extract_parameters(output)
+
+    assert {
+        container: {name: extracted.value.ok() for name, extracted in values.items()}
+        for container, values in parameters.items()
+    } == {container: {name: "item-1"}}
 
 
 def test_link_sends_parameter_undeclared_on_target(ctx):
@@ -1114,7 +1161,7 @@ def test_links_to_operations_with_unresolvable_references_are_skipped(ctx, broke
     ] == [("POST /items", "GET /items/{id}")]
 
 
-def test_negative_step_with_link_supplied_parameters_falls_back_to_positive(ctx):
+def test_negative_step_with_link_provided_parameters_falls_back_to_positive(ctx):
     # The link fills the only parameter that could be negated; the step still has to run.
     operation = ctx.openapi.load_operation(
         "GET /users/{userId}",

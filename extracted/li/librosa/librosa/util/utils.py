@@ -1,11 +1,10 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """Utility functions"""
 
 from __future__ import annotations
 
 import itertools
-from typing import TYPE_CHECKING, cast, overload
+from typing import TYPE_CHECKING, cast
 
 import numba
 import numpy as np
@@ -13,16 +12,22 @@ import scipy.sparse
 from numpy.lib.stride_tricks import as_strided
 
 from .._cache import cache
-from .exceptions import ParameterError
+from ..exceptions import (
+    ParameterShapeError,
+    ParameterTypeError,
+    ParameterValueError,
+)
+from ._interp import _interp1d
+from .deprecation import _warn_interp_kind, _warn_spmatrix
 
 if TYPE_CHECKING:
-    from typing import Any, Callable, Literal, Sequence
+    from collections.abc import Callable, Sequence
+    from typing import Any, Literal
 
     from numpy.typing import DTypeLike, NDArray
 
     from .._typing import (
         _Array1D,
-        _Array2D,
         _Complex,
         _ComplexLike_co,
         _FloatLike_co,
@@ -37,11 +42,84 @@ if TYPE_CHECKING:
     type _PeakPickMethod = Literal["greedy", "dp_count", "dp_value"]
 
 
+def _ensure_hz_optional(value: _FloatLike_co | str | None) -> float | None:
+    """Ensure an optional frequency value is in Hz.
+
+    This behaves like `_ensure_hz`, but passes `None` through unchanged.
+
+    Parameters
+    ----------
+    value : float or str or None
+        Frequency in Hz, note name (e.g., 'C2'), or None.
+
+    Returns
+    -------
+    hz : float or None
+        Frequency in Hz, or None if ``value`` is None.
+    """
+    if value is None:
+        return None
+    return _ensure_hz(value)
+
+
+def _ensure_hz(value: _FloatLike_co | str) -> float:
+    """Ensure a frequency value is in Hz.
+
+    If the input is a string, it is interpreted as Scientific Pitch Notation
+    and converted to Hz.
+
+    Parameters
+    ----------
+    value : float or str
+        Frequency in Hz or note name (e.g., 'C2').
+
+    Returns
+    -------
+    hz : float
+        Frequency in Hz.
+    """
+    if isinstance(value, str):
+        from ..core.convert import note_to_hz
+
+        return float(note_to_hz(value))
+    return float(value)
+
+
+def _ensure_pitch_class(value: int | np.integer | str, *, name: str = "value") -> int:
+    """Normalize a pitch class name or chromatic note number into [0, 11].
+
+    Parameters
+    ----------
+    value : int or str
+        Pitch class name (e.g., ``'C'``, ``'F#'``, ``'Eb'``) or chromatic
+        integer note number (reduced modulo 12).
+    name : str, optional
+        Parameter name used in error messages.
+
+    Returns
+    -------
+    pitch_class : int
+        Normalized chromatic pitch class in ``[0, 11]``.
+    """
+    if isinstance(value, bool):
+        raise ParameterTypeError(f"{name}={value!r} must be a pitch class string or integer, not bool")
+    if isinstance(value, str):
+        if value == "":
+            raise ParameterValueError(f"{name} cannot be an empty string")
+        from ..core.convert import note_to_midi
+
+        return int(note_to_midi(value, round_midi=True)) % 12
+    if isinstance(value, (int, np.integer)):
+        return int(value) % 12
+    raise ParameterTypeError(f"{name}={value!r} must be a pitch class string or integer")
+
+
 # Constrain STFT block sizes to 256 KB
 MAX_MEM_BLOCK = 2**8 * 2**10
 
 __all__ = [
     "MAX_MEM_BLOCK",
+    "align_samples",
     "frame",
     "pad_center",
     "expand_to",
@@ -72,19 +150,19 @@ __all__ = [
     "is_unique",
     "abs2",
     "phasor",
-    "interp_broadcast"
+    "interp_broadcast",
 ]
 
 
-def frame(
-    x: np.ndarray,
+def frame[ScalarT: np.generic](
+    x: NDArray[ScalarT],
     *,
     frame_length: int,
     hop_length: int,
     axis: int = -1,
     writeable: bool = False,
     subok: bool = False,
-) -> np.ndarray:
+) -> NDArray[ScalarT]:
     """Slice a data array into (overlapping) frames.
 
     This implementation uses low-level stride manipulation to avoid
@@ -95,18 +173,14 @@ def frame(
     can be framed with frame length 3 and hop length 2 in two ways.
     The first (``axis=-1``), results in the array ``x_frames``::
 
-        [[0, 2, 4],
-         [1, 3, 5],
-         [2, 4, 6]]
+        [[0, 2, 4], [1, 3, 5], [2, 4, 6]]
 
     where each column ``x_frames[:, i]`` contains a contiguous slice of
     the input ``x[i * hop_length : i * hop_length + frame_length]``.
 
     The second way (``axis=0``) results in the array ``x_frames``::
 
-        [[0, 1, 2],
-         [2, 3, 4],
-         [4, 5, 6]]
+        [[0, 1, 2], [2, 3, 4], [4, 5, 6]]
 
     where each row ``x_frames[i]`` contains a contiguous slice of the input.
 
@@ -146,9 +220,9 @@ def frame(
 
     Raises
     ------
-    ParameterError
+    ParameterShapeError
         If ``x.shape[axis] < frame_length``, there is not enough data to fill one frame.
-
+    ParameterValueError
         If ``hop_length < 1``, frames cannot advance.
 
     See Also
@@ -159,7 +233,7 @@ def frame(
     --------
     Extract 2048-sample frames from monophonic signal with a hop of 64 samples per frame
 
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> frames = librosa.util.frame(y, frame_length=2048, hop_length=64)
     >>> frames
     array([[-1.407e-03, -2.604e-02, ..., -1.795e-05, -8.108e-06],
@@ -182,7 +256,7 @@ def frame(
 
     Frame a stereo signal:
 
-    >>> y, sr = librosa.loadx('trumpet', mono=False)
+    >>> y, sr = librosa.loadx("trumpet", mono=False)
     >>> y.shape
     (2, 117601)
     >>> frames = librosa.util.frame(y, frame_length=2048, hop_length=64)
@@ -190,7 +264,7 @@ def frame(
 
     Carve an STFT into fixed-length patches of 32 frames with 50% overlap
 
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> S = np.abs(librosa.stft(y))
     >>> S.shape
     (1025, 230)
@@ -210,24 +284,20 @@ def frame(
     x = np.array(x, copy=False, subok=subok)
 
     if x.shape[axis] < frame_length:
-        raise ParameterError(
-            f"Input is too short (n={x.shape[axis]:d}) for frame_length={frame_length:d}"
-        )
+        raise ParameterShapeError(f"Input is too short (n={x.shape[axis]:d}) for frame_length={frame_length:d}")
 
     if hop_length < 1:
-        raise ParameterError(f"Invalid hop_length: {hop_length:d}")
+        raise ParameterValueError(f"Invalid hop_length: {hop_length:d}")
 
     # put our new within-frame axis at the end for now
-    out_strides = x.strides + tuple([x.strides[axis]])
+    out_strides = (*x.strides, x.strides[axis])
 
     # Reduce the shape on the framing axis
     x_shape_trimmed = list(x.shape)
     x_shape_trimmed[axis] -= frame_length - 1
 
-    out_shape = tuple(x_shape_trimmed) + tuple([frame_length])
-    xw = as_strided(
-        x, strides=out_strides, shape=out_shape, subok=subok, writeable=writeable
-    )
+    out_shape = (*tuple(x_shape_trimmed), frame_length)
+    xw = as_strided(x, strides=out_strides, shape=out_shape, subok=subok, writeable=writeable)
 
     if axis < 0:
         target_axis = axis - 1
@@ -242,7 +312,6 @@ def frame(
     return xw[tuple(slices)]
 
 
-@cache(level=20)
 def valid_audio(y: np.ndarray) -> bool:
     """Determine whether a variable contains valid audio data.
 
@@ -265,16 +334,16 @@ def valid_audio(y: np.ndarray) -> bool:
 
     Raises
     ------
-    ParameterError
-        In any of the conditions specified above fails
+    ParameterTypeError
+        If ``y`` is not a numpy array or is not floating point.
+    ParameterShapeError
+        If ``y`` has zero dimensions.
+    ParameterValueError
+        If ``y`` is not finite everywhere.
 
     See Also
     --------
     numpy.float32
-
-    Notes
-    -----
-    This function caches at level 20.
 
     Examples
     --------
@@ -288,22 +357,19 @@ def valid_audio(y: np.ndarray) -> bool:
 
     >>> y[5] = np.nan
     >>> librosa.util.valid_audio(y)
-    ...
-    ParameterError: Audio buffer is not finite everywhere
+    ParameterValueError: Audio buffer is not finite everywhere
     """
     if not isinstance(y, np.ndarray):
-        raise ParameterError("Audio data must be of type numpy.ndarray")
+        raise ParameterTypeError("Audio data must be of type numpy.ndarray")
 
     if not np.issubdtype(y.dtype, np.floating):
-        raise ParameterError("Audio data must be floating-point")
+        raise ParameterTypeError("Audio data must be floating-point")
 
     if y.ndim == 0:
-        raise ParameterError(
-            f"Audio data must be at least one-dimensional, given y.shape={y.shape}"
-        )
+        raise ParameterShapeError(f"Audio data must be at least one-dimensional, given y.shape={y.shape}")
 
     if not np.isfinite(y).all():
-        raise ParameterError("Audio buffer is not finite everywhere")
+        raise ParameterValueError("Audio buffer is not finite everywhere")
 
     return True
 
@@ -329,19 +395,19 @@ def valid_int(x: float, *, cast: Callable[[float], float] | None = None) -> int:
 
     Raises
     ------
-    ParameterError
+    ParameterTypeError
         If ``cast`` is provided and is not callable.
     """
     if cast is None:
         cast = np.floor
 
     if not callable(cast):
-        raise ParameterError("cast parameter must be callable")
+        raise ParameterTypeError("cast parameter must be callable")
 
     return int(cast(x))
 
 
-def is_positive_int(x: float) -> bool:
+def is_positive_int(x: _FloatLike_co | None) -> bool:
     """Check that x is a positive integer, i.e. 1 or greater.
 
     Parameters
@@ -355,7 +421,100 @@ def is_positive_int(x: float) -> bool:
         True if x is a positive integer, False otherwise
     """
     # Check type first to catch None values.
-    return isinstance(x, (int, np.integer)) and (x > 0)
+    return bool(isinstance(x, (int, np.integer)) and (x > 0))
+
+
+def align_samples(
+    n_samples: int,
+    *,
+    orig_sr: float,
+    target_sr: float | None = None,
+    error: bool = False,
+) -> int | None:
+    """Calculate the integer-aligned sample count when converting between sampling rates.
+
+    This function determines whether a duration spanning `n_samples` at sampling rate
+    `orig_sr` corresponds to an exact integer number of samples at `target_sr` (within
+    numerical precision tolerances).
+
+    This is primarily useful in streaming audio workflows to ensure that block advances
+    or buffer sizes align exactly between the input capture rate and downstream analysis rate
+    without cumulative fractional sample drift.
+
+    Parameters
+    ----------
+    n_samples : int > 0
+        Number of samples at rate `orig_sr`.
+    orig_sr : float > 0
+        Sampling rate corresponding to `n_samples`.
+    target_sr : float > 0, optional
+        Target sampling rate. If None, defaults to `orig_sr`.
+    error : bool, default=False
+        If True, raises `ParameterError` when the sample count does not align
+        to an integer.
+        If False, returns None.
+
+    Returns
+    -------
+    aligned_samples : int or None
+        The corresponding sample count at `target_sr`.
+        If the combination results in a non-integer sample count and `error=False`,
+        returns None.
+
+    Raises
+    ------
+    ParameterValueError
+        If `n_samples` is not a positive integer.
+        If `orig_sr` or `target_sr` is not a positive number.
+        If `error=True` and the sample count does not evaluate to an integer at `target_sr`.
+
+    See Also
+    --------
+    librosa.stream
+    librosa.StreamBridge
+
+    Examples
+    --------
+    Check if a 512-sample hop at 22,050 Hz aligns at 44,100 Hz:
+
+    >>> librosa.util.align_samples(512, orig_sr=22050, target_sr=44100)
+    1024
+
+    Check compatibility between 48,000 Hz and 22,050 Hz:
+
+    >>> librosa.util.align_samples(512, orig_sr=48000, target_sr=22050)
+    None
+
+    Raise an exception on non-integer alignment:
+
+    >>> librosa.util.align_samples(512, orig_sr=48000, target_sr=22050, error=True)
+    Traceback (most recent call last):
+        ...
+    librosa.util.exceptions.ParameterValueError: Sample count of 512 at 48000...
+    """
+    if not is_positive_int(n_samples):
+        raise ParameterValueError(f"n_samples={n_samples} must be a positive integer")
+    if not (np.isfinite(orig_sr) and orig_sr > 0):
+        raise ParameterValueError(f"orig_sr={orig_sr} must be a positive number")
+    if target_sr is not None and not (np.isfinite(target_sr) and target_sr > 0):
+        raise ParameterValueError(f"target_sr={target_sr} must be a positive number")
+
+    if target_sr is None or target_sr == orig_sr:
+        return int(n_samples)
+
+    exact_samples = (int(n_samples) * float(target_sr)) / float(orig_sr)
+    aligned_samples = np.round(exact_samples)
+
+    # Tolerances safely absorb precision errors from float arithmetic
+    if (aligned_samples < 1) or not np.isclose(exact_samples, aligned_samples, rtol=1e-7, atol=1e-5):
+        if error:
+            raise ParameterValueError(
+                f"Sample count of {n_samples} at {orig_sr} Hz results in a "
+                f"fractional sample count ({exact_samples:.4f}) at {target_sr} Hz."
+            )
+        return None
+
+    return int(aligned_samples)
 
 
 def valid_intervals(intervals: np.ndarray) -> bool:
@@ -376,17 +535,17 @@ def valid_intervals(intervals: np.ndarray) -> bool:
         True if ``intervals`` passes validation.
     """
     if intervals.ndim != 2 or intervals.shape[-1] != 2:
-        raise ParameterError("intervals must have shape (n, 2)")
+        raise ParameterShapeError("intervals must have shape (n, 2)")
 
     if np.any(intervals[:, 0] > intervals[:, 1]):
-        raise ParameterError(f"intervals={intervals} must have non-negative durations")
+        raise ParameterValueError(f"intervals={intervals} must have non-negative durations")
 
     return True
 
 
-def pad_center(
-    data: np.ndarray, *, size: int, axis: int = -1, **kwargs: Any
-) -> np.ndarray:
+def pad_center[ScalarT: np.generic](
+    data: NDArray[ScalarT], *, size: int, axis: int = -1, **kwargs: Any
+) -> NDArray[ScalarT]:
     """Pad an array to a target length along a target axis.
 
     This differs from `np.pad` by centering the data prior to padding,
@@ -411,7 +570,7 @@ def pad_center(
 
     Raises
     ------
-    ParameterError
+    ParameterShapeError
         If ``size < data.shape[axis]``
 
     See Also
@@ -422,7 +581,7 @@ def pad_center(
     --------
     >>> # Generate a vector
     >>> data = np.ones(5)
-    >>> librosa.util.pad_center(data, size=10, mode='constant')
+    >>> librosa.util.pad_center(data, size=10, mode="constant")
     array([ 0.,  0.,  1.,  1.,  1.,  1.,  1.,  0.,  0.,  0.])
 
     >>> # Pad a matrix along its first dimension
@@ -451,16 +610,14 @@ def pad_center(
     lengths[axis] = (lpad, int(size - n - lpad))
 
     if lpad < 0:
-        raise ParameterError(
-            f"Target size ({size:d}) must be at least input size ({n:d})"
-        )
+        raise ParameterShapeError(f"Target size ({size:d}) must be at least input size ({n:d})")
 
     return np.pad(data, lengths, **kwargs)
 
 
-def expand_to(
-    x: np.ndarray, *, ndim: int, axes: int | slice | Sequence[int] | Sequence[slice]
-) -> np.ndarray:
+def expand_to[ScalarT: np.generic](
+    x: NDArray[ScalarT], *, ndim: int, axes: int | slice | Sequence[int] | Sequence[slice]
+) -> NDArray[ScalarT]:
     """Expand the dimensions of an input array with
 
     Parameters
@@ -502,7 +659,7 @@ def expand_to(
     Expand a 2d array into (1, n, m, 1) shape
 
     >>> x = np.vander(np.arange(3))
-    >>> librosa.util.expand_to(x, ndim=4, axes=[1,2]).shape
+    >>> librosa.util.expand_to(x, ndim=4, axes=[1, 2]).shape
     (1, 3, 3, 1)
     """
     # Force axes into a tuple
@@ -510,17 +667,13 @@ def expand_to(
     try:
         axes_tup = tuple(axes)  # type: ignore
     except TypeError:
-        axes_tup = tuple([axes])  # type: ignore
+        axes_tup = (axes,)  # type: ignore
 
     if len(axes_tup) != x.ndim:
-        raise ParameterError(
-            f"Shape mismatch between axes={axes_tup} and input x.shape={x.shape}"
-        )
+        raise ParameterShapeError(f"Shape mismatch between axes={axes_tup} and input x.shape={x.shape}")
 
     if ndim < x.ndim:
-        raise ParameterError(
-            f"Cannot expand x.shape={x.shape} to fewer dimensions ndim={ndim}"
-        )
+        raise ParameterShapeError(f"Cannot expand x.shape={x.shape} to fewer dimensions ndim={ndim}")
 
     shape: list[int] = [1] * ndim
     for i, axi in enumerate(axes_tup):
@@ -529,9 +682,9 @@ def expand_to(
     return x.reshape(shape)
 
 
-def fix_length(
-    data: np.ndarray, *, size: int, axis: int = -1, **kwargs: Any
-) -> np.ndarray:
+def fix_length[ScalarT: np.generic](
+    data: NDArray[ScalarT], *, size: int, axis: int = -1, **kwargs: Any
+) -> NDArray[ScalarT]:
     """Fix the length an array ``data`` to exactly ``size`` along a target axis.
 
     If ``data.shape[axis] < n``, pad according to the provided kwargs.
@@ -568,7 +721,7 @@ def fix_length(
     >>> librosa.util.fix_length(y, size=5)
     array([0, 1, 2, 3, 4])
     >>> # Use edge-padding instead of zeros
-    >>> librosa.util.fix_length(y, size=10, mode='edge')
+    >>> librosa.util.fix_length(y, size=10, mode="edge")
     array([0, 1, 2, 3, 4, 5, 6, 6, 6, 6])
     """
     kwargs.setdefault("mode", "constant")
@@ -652,7 +805,7 @@ def fix_frames(
     frames = np.asarray(frames)
 
     if np.any(frames < 0):
-        raise ParameterError("Negative frame index detected")
+        raise ParameterValueError("Negative frame index detected")
 
     # TODO: this whole function could be made more efficient
 
@@ -677,29 +830,13 @@ def fix_frames(
     return unique
 
 
-@overload
-def axis_sort(
-    S: np.ndarray,
-    *,
-    axis: int = ...,
-    index: Literal[False] = ...,
-    value: Callable[..., Any] | None = ...,
-) -> _Array2D[Any]: ...
-@overload
-def axis_sort(
-    S: np.ndarray,
-    *,
-    axis: int = ...,
-    index: Literal[True],
-    value: Callable[..., Any] | None = ...,
-) -> tuple[_Array2D[Any], _Array1D[np.int_]]: ...
 def axis_sort(
     S: np.ndarray,
     *,
     axis: int = -1,
     index: bool = False,
     value: Callable[..., Any] | None = None,
-) -> _Array2D[Any] | tuple[_Array2D[Any], _Array1D[np.int_]]:
+) -> np.ndarray | tuple[np.ndarray, _Array1D[np.int_]]:
     """Sort an array along its rows or columns.
 
     Parameters
@@ -738,7 +875,7 @@ def axis_sort(
     Visualize NMF output for a spectrogram S
 
     >>> # Sort the columns of W by peak frequency bin
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> S = np.abs(librosa.stft(y))
     >>> W, H = librosa.decompose.decompose(S, n_components=64)
     >>> W_sort = librosa.util.axis_sort(W)
@@ -758,28 +895,26 @@ def axis_sort(
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, ncols=2)
-    >>> img_w = librosa.display.specshow(W, vscale='dBFS',
-    ...                                  y_axis='log', ax=ax[0, 0])
-    >>> ax[0, 0].set(title='W')
+    >>> img_w = librosa.display.specshow(W, vscale="dBFS", y_axis="log", ax=ax[0, 0])
+    >>> ax[0, 0].set(title="W")
     >>> ax[0, 0].label_outer()
-    >>> img_act = librosa.display.specshow(H, x_axis='time', ax=ax[0, 1])
-    >>> ax[0, 1].set(title='H')
+    >>> img_act = librosa.display.specshow(H, x_axis="time", ax=ax[0, 1])
+    >>> ax[0, 1].set(title="H")
     >>> ax[0, 1].label_outer()
-    >>> librosa.display.specshow(W_sort, vscale='dBFS',
-    ...                          y_axis='log', ax=ax[1, 0])
-    >>> ax[1, 0].set(title='W sorted')
-    >>> librosa.display.specshow(H_sort, x_axis='time', ax=ax[1, 1])
-    >>> ax[1, 1].set(title='H sorted')
+    >>> librosa.display.specshow(W_sort, vscale="dBFS", y_axis="log", ax=ax[1, 0])
+    >>> ax[1, 0].set(title="W sorted")
+    >>> librosa.display.specshow(H_sort, x_axis="time", ax=ax[1, 1])
+    >>> ax[1, 1].set(title="H sorted")
     >>> ax[1, 1].label_outer()
-    >>> cbar = librosa.display.colorbar_db(img_w, ax=ax[:, 0], orientation='horizontal')
+    >>> cbar = librosa.display.colorbar_db(img_w, ax=ax[:, 0], orientation="horizontal")
     >>> cbar.ax.tick_params("x", rotation=45)
-    >>> fig.colorbar(img_act, ax=ax[:, 1], orientation='horizontal')
+    >>> fig.colorbar(img_act, ax=ax[:, 1], orientation="horizontal")
     """
     if value is None:
         value = np.argmax
 
     if S.ndim != 2:
-        raise ParameterError("axis_sort is only defined for 2D arrays")
+        raise ParameterShapeError("axis_sort is only defined for 2D arrays")
 
     bin_idx = value(S, axis=np.mod(1 - axis, S.ndim))
     idx = np.argsort(bin_idx)
@@ -794,14 +929,14 @@ def axis_sort(
 
 
 @cache(level=40)
-def normalize(
-    S: np.ndarray,
+def normalize[ScalarT: np.number](
+    S: NDArray[ScalarT],
     *,
     norm: float | None = np.inf,
     axis: int | None = 0,
     threshold: _FloatLike_co | None = None,
     fill: bool | None = None,
-) -> np.ndarray:
+) -> NDArray[ScalarT]:
     """Normalize an array along a chosen axis.
 
     Given a norm (described below) and a target axis, the input
@@ -960,13 +1095,13 @@ def normalize(
         threshold = tiny(S)
 
     elif threshold <= 0:
-        raise ParameterError(f"threshold={threshold} must be strictly positive")
+        raise ParameterValueError(f"threshold={threshold} must be strictly positive")
 
     if fill not in [None, False, True]:
-        raise ParameterError(f"fill={fill} must be None or boolean")
+        raise ParameterTypeError(f"fill={fill} must be None or boolean")
 
     if not np.all(np.isfinite(S)):
-        raise ParameterError("Input must be finite")
+        raise ParameterValueError("Input must be finite")
 
     # All norms only depend on magnitude, let's do that first
     mag = np.abs(S).astype(float)
@@ -985,7 +1120,7 @@ def normalize(
 
     elif norm == 0:
         if fill is True:
-            raise ParameterError("Cannot normalize with norm=0 and fill=True")
+            raise ParameterValueError("Cannot normalize with norm=0 and fill=True")
 
         length = np.sum(mag > 0, axis=axis, keepdims=True, dtype=mag.dtype)
 
@@ -998,7 +1133,7 @@ def normalize(
             fill_norm = mag.shape[axis] ** (-1.0 / norm)
 
     else:
-        raise ParameterError(f"Unsupported norm: {norm!r}")
+        raise ParameterValueError(f"Unsupported norm: {norm!r}")
 
     # indices where norm is below the threshold
     small_idx = length < threshold
@@ -1092,7 +1227,7 @@ def localmax(x: np.ndarray, *, axis: int = 0) -> NDArray[np.bool]:
     array([False, False, False,  True, False,  True, False,  True], dtype=bool)
 
     >>> # Two-dimensional example
-    >>> x = np.array([[1,0,1], [2, -1, 0], [2, 1, 3]])
+    >>> x = np.array([[1, 0, 1], [2, -1, 0], [2, 1, 3]])
     >>> librosa.util.localmax(x, axis=0)
     array([[False, False, False],
            [ True, False, False],
@@ -1153,7 +1288,7 @@ def localmin(x: np.ndarray, *, axis: int = 0) -> NDArray[np.bool]:
     array([False,  True, False, False,  True, False,  True, False])
 
     >>> # Two-dimensional example
-    >>> x = np.array([[1,0,1], [2, -1, 0], [2, 1, 3]])
+    >>> x = np.array([[1, 0, 1], [2, -1, 0], [2, 1, 3]])
     >>> librosa.util.localmin(x, axis=0)
     array([[False, False, False],
            [False,  True,  True],
@@ -1236,8 +1371,10 @@ def __peak_pick_dp(x, pre_max, post_max, pre_avg, post_avg, delta, wait, count, 
     pointers = np.zeros(len(x) + 1, dtype=np.int32)
     taken = np.zeros(len(x) + 1, dtype=np.bool_)
 
-    # Use the integral image trick to accelerate partial sums for averages
-    cumulate = np.cumsum(x)
+    # Use the integral image trick to accelerate partial sums for averages.
+    # Accumulate in float64: a float32 running sum loses precision as it grows,
+    # and the window averages taken from it then drift on long signals.
+    cumulate = np.cumsum(x.astype(np.float64))
 
     values[-1] = 0
     pointers[-1] = -1
@@ -1281,35 +1418,6 @@ def __peak_pick_dp(x, pre_max, post_max, pre_avg, post_avg, delta, wait, count, 
         n = pointers[n]
 
 
-@overload
-def peak_pick(
-    x: np.ndarray,
-    *,
-    pre_max: int,
-    post_max: int,
-    pre_avg: int,
-    post_avg: int,
-    delta: float,
-    wait: int,
-    sparse: Literal[False],
-    method: _PeakPickMethod = "greedy",
-    axis: int = -1,
-) -> NDArray[np.bool]: ...
-@overload
-def peak_pick(
-    x: np.ndarray,
-    *,
-    pre_max: int,
-    post_max: int,
-    pre_avg: int,
-    post_avg: int,
-    delta: float,
-    wait: int,
-    sparse: Literal[True] = True,
-    method: _PeakPickMethod = "greedy",
-    axis: int = -1,
-) -> NDArray[np.int_]: ...
-@overload  # this overload should not be needed, but mypy becomes confused without it
 def peak_pick(
     x: np.ndarray,
     *,
@@ -1322,20 +1430,7 @@ def peak_pick(
     sparse: bool = True,
     method: _PeakPickMethod = "greedy",
     axis: int = -1,
-) -> NDArray[np.bool | np.int_]: ...
-def peak_pick(
-    x: np.ndarray,
-    *,
-    pre_max: int,
-    post_max: int,
-    pre_avg: int,
-    post_avg: int,
-    delta: float,
-    wait: int,
-    sparse: bool = True,
-    method: _PeakPickMethod = "greedy",
-    axis: int = -1,
-) -> NDArray[np.bool | np.int_]:
+) -> np.ndarray:
     """Use a flexible heuristic to pick peaks in a signal.
 
     A sample n is selected as an peak if the corresponding ``x[n]``
@@ -1399,46 +1494,62 @@ def peak_pick(
 
     Examples
     --------
-    >>> y, sr = librosa.loadx('trumpet')
-    >>> onset_env = librosa.onset.onset_strength(y=y, sr=sr,
-    ...                                          hop_length=512,
-    ...                                          aggregate=np.median)
-    >>> peaks = librosa.util.peak_pick(onset_env, pre_max=3, post_max=3, pre_avg=3, post_avg=5, delta=0.5, wait=10)
+    >>> y, sr = librosa.loadx("trumpet")
+    >>> onset_env = librosa.onset.onset_strength(
+    ...     y=y, sr=sr, hop_length=512, aggregate=np.median
+    ... )
+    >>> peaks = librosa.util.peak_pick(
+    ...     onset_env, pre_max=3, post_max=3, pre_avg=3, post_avg=5, delta=0.5, wait=10
+    ... )
     >>> peaks
     array([  3,  27,  40,  61,  72,  88, 103])
 
     Using dense output to make a boolean array of peak indicators
-    >>> librosa.util.peak_pick(onset_env, pre_max=3, post_max=3, pre_avg=3, post_avg=5,
-    ...                        delta=0.5, wait=10, sparse=False)
+    >>> librosa.util.peak_pick(
+    ...     onset_env,
+    ...     pre_max=3,
+    ...     post_max=3,
+    ...     pre_avg=3,
+    ...     post_avg=5,
+    ...     delta=0.5,
+    ...     wait=10,
+    ...     sparse=False,
+    ... )
     array([False, False, ..., False, False])
 
     >>> import matplotlib.pyplot as plt
     >>> times = librosa.times_like(onset_env, sr=sr, hop_length=512)
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
     >>> D = np.abs(librosa.stft(y))
-    >>> librosa.display.specshow(D, vscale='dBFS',
-    ...                          y_axis='log', x_axis='time', ax=ax[1])
-    >>> ax[0].plot(times, onset_env, alpha=0.8, label='Onset strength')
-    >>> ax[0].vlines(times[peaks], 0,
-    ...              onset_env.max(), color='r', alpha=0.8,
-    ...              label='Selected peaks')
+    >>> librosa.display.specshow(
+    ...     D, vscale="dBFS", y_axis="log", x_axis="time", ax=ax[1]
+    ... )
+    >>> ax[0].plot(times, onset_env, alpha=0.8, label="Onset strength")
+    >>> ax[0].vlines(
+    ...     times[peaks],
+    ...     0,
+    ...     onset_env.max(),
+    ...     color="r",
+    ...     alpha=0.8,
+    ...     label="Selected peaks",
+    ... )
     >>> ax[0].legend(frameon=True, framealpha=0.8)
     >>> ax[0].label_outer()
     """
     if pre_max < 0:
-        raise ParameterError("pre_max must be non-negative")
+        raise ParameterValueError("pre_max must be non-negative")
     if pre_avg < 0:
-        raise ParameterError("pre_avg must be non-negative")
+        raise ParameterValueError("pre_avg must be non-negative")
     if delta < 0:
-        raise ParameterError("delta must be non-negative")
+        raise ParameterValueError("delta must be non-negative")
     if wait < 0:
-        raise ParameterError("wait must be non-negative")
+        raise ParameterValueError("wait must be non-negative")
     if post_max <= 0:
-        raise ParameterError("post_max must be positive")
+        raise ParameterValueError("post_max must be positive")
     if post_avg <= 0:
-        raise ParameterError("post_avg must be positive")
+        raise ParameterValueError("post_avg must be positive")
     if sparse and x.ndim != 1:
-        raise ParameterError(
+        raise ParameterShapeError(
             f"sparse=True (default) does not support "
             f"{x.ndim}-dimensional inputs. "
             f"Either set sparse=False or process each dimension independently."
@@ -1488,7 +1599,7 @@ def peak_pick(
             peaks.swapaxes(axis, -1),
         )
     else:
-        raise ParameterError(f"Unknown method {method}")
+        raise ParameterValueError(f"Unknown method {method}")
 
     if sparse:
         return np.flatnonzero(peaks)
@@ -1497,9 +1608,7 @@ def peak_pick(
 
 
 @cache(level=40)
-def sparsify_rows(
-    x: np.ndarray, *, quantile: float = 0.01, dtype: DTypeLike | None = None
-) -> scipy.sparse.csr_array:
+def sparsify_rows(x: np.ndarray, *, quantile: float = 0.01, dtype: DTypeLike | None = None) -> scipy.sparse.csr_array:
     """Return a row-sparse array approximating the input
 
     Parameters
@@ -1534,7 +1643,8 @@ def sparsify_rows(
     Examples
     --------
     >>> # Construct a Hann window to sparsify
-    >>> x = scipy.signal.hann(32)
+    >>> import scipy.signal
+    >>> x = scipy.signal.windows.hann(32)
     >>> x
     array([ 0.   ,  0.01 ,  0.041,  0.09 ,  0.156,  0.236,  0.326,
             0.424,  0.525,  0.625,  0.72 ,  0.806,  0.879,  0.937,
@@ -1568,12 +1678,10 @@ def sparsify_rows(
         x = x.reshape((1, -1))
 
     elif x.ndim > 2:
-        raise ParameterError(
-            f"Input must have 2 or fewer dimensions. Provided x.shape={x.shape}."
-        )
+        raise ParameterShapeError(f"Input must have 2 or fewer dimensions. Provided x.shape={x.shape}.")
 
     if not 0.0 <= quantile < 1:
-        raise ParameterError(f"Invalid quantile {quantile:.2f}")
+        raise ParameterValueError(f"Invalid quantile {quantile:.2f}")
 
     if dtype is None:
         dtype = x.dtype
@@ -1597,9 +1705,7 @@ def sparsify_rows(
     return scipy.sparse.csr_array(out)
 
 
-def buf_to_float(
-    x: np.ndarray, *, n_bytes: int = 2, dtype: DTypeLike = np.float32
-) -> np.ndarray:
+def buf_to_float(x: np.ndarray, *, n_bytes: int = 2, dtype: DTypeLike = np.float32) -> np.ndarray:
     """Convert an integer buffer to floating point values.
 
     This is primarily useful when loading integer-valued wav data
@@ -1670,13 +1776,13 @@ def index_to_slice(
     [slice(20, 35, None), slice(35, 50, None), slice(50, 65, None), slice(65, 80, None),
      slice(80, 95, None)]
     >>> # Pad to span the range (0, 100)
-    >>> librosa.util.index_to_slice(np.arange(20, 100, 15),
-    ...                             idx_min=0, idx_max=100)
+    >>> librosa.util.index_to_slice(np.arange(20, 100, 15), idx_min=0, idx_max=100)
     [slice(0, 20, None), slice(20, 35, None), slice(35, 50, None), slice(50, 65, None),
      slice(65, 80, None), slice(80, 95, None), slice(95, 100, None)]
     >>> # Use a step of 5 for each slice
-    >>> librosa.util.index_to_slice(np.arange(20, 100, 15),
-    ...                             idx_min=0, idx_max=100, step=5)
+    >>> librosa.util.index_to_slice(
+    ...     np.arange(20, 100, 15), idx_min=0, idx_max=100, step=5
+    ... )
     [slice(0, 20, 5), slice(20, 35, 5), slice(35, 50, 5), slice(50, 65, 5), slice(65, 80, 5),
      slice(80, 95, 5), slice(95, 100, 5)]
     """
@@ -1688,14 +1794,14 @@ def index_to_slice(
 
 
 @cache(level=40)
-def sync(
-    data: np.ndarray,
+def sync[ScalarT: np.number](
+    data: NDArray[ScalarT],
     idx: Sequence[int] | Sequence[slice],
     *,
     aggregate: Callable[..., Any] | None = None,
     pad: bool = True,
     axis: int = -1,
-) -> np.ndarray:
+) -> NDArray[ScalarT]:
     """Aggregate a multi-dimensional array between specified boundaries.
 
     .. note::
@@ -1727,7 +1833,7 @@ def sync(
 
         For example, a 2-dimensional ``data`` with ``axis=-1`` should satisfy::
 
-            data_sync[:, i] = aggregate(data[:, idx[i-1]:idx[i]], axis=-1)
+            data_sync[:, i] = aggregate(data[:, idx[i - 1] : idx[i]], axis=-1)
 
     Raises
     ------
@@ -1742,7 +1848,7 @@ def sync(
     --------
     Beat-synchronous CQT spectra
 
-    >>> y, sr = librosa.loadx('choice')
+    >>> y, sr = librosa.loadx("choice")
     >>> tempo, beats = librosa.beat.beat_track(y=y, sr=sr, trim=False)
     >>> C = np.abs(librosa.cqt(y=y, sr=sr))
     >>> beats = librosa.util.fix_frames(beats)
@@ -1753,8 +1859,7 @@ def sync(
 
     Use median-aggregation instead of mean
 
-    >>> C_med = librosa.util.sync(C, beats,
-    ...                              aggregate=np.median)
+    >>> C_med = librosa.util.sync(C, beats, aggregate=np.median)
 
     Or sub-beat synchronization
 
@@ -1768,19 +1873,20 @@ def sync(
     >>> beat_t = librosa.frames_to_time(beats, sr=sr)
     >>> subbeat_t = librosa.frames_to_time(sub_beats, sr=sr)
     >>> fig, ax = plt.subplots(nrows=3, sharex=True, sharey=True)
-    >>> librosa.display.specshow(C, vscale='dBFS',
-    ...                          x_axis='time', ax=ax[0])
-    >>> ax[0].set(title='CQT power, shape={}'.format(C.shape))
+    >>> librosa.display.specshow(C, vscale="dBFS", x_axis="time", ax=ax[0])
+    >>> ax[0].set(title="CQT power, shape={}".format(C.shape))
     >>> ax[0].label_outer()
-    >>> librosa.display.specshow(C_med, vscale='dBFS',
-    ...                          x_coords=beat_t, x_axis='time', ax=ax[1])
-    >>> ax[1].set(title='Beat synchronous CQT power, '
-    ...                 'shape={}'.format(C_med.shape))
+    >>> librosa.display.specshow(
+    ...     C_med, vscale="dBFS", x_coords=beat_t, x_axis="time", ax=ax[1]
+    ... )
+    >>> ax[1].set(title="Beat synchronous CQT power, shape={}".format(C_med.shape))
     >>> ax[1].label_outer()
-    >>> librosa.display.specshow(C_med_sub, vscale='dBFS',
-    ...                          x_coords=subbeat_t, x_axis='time', ax=ax[2])
-    >>> ax[2].set(title='Sub-beat synchronous CQT power, '
-    ...                 'shape={}'.format(C_med_sub.shape))
+    >>> librosa.display.specshow(
+    ...     C_med_sub, vscale="dBFS", x_coords=subbeat_t, x_axis="time", ax=ax[2]
+    ... )
+    >>> ax[2].set(
+    ...     title="Sub-beat synchronous CQT power, shape={}".format(C_med_sub.shape)
+    ... )
     """
     if aggregate is None:
         aggregate = np.mean
@@ -1790,18 +1896,14 @@ def sync(
     if np.all([isinstance(_, slice) for _ in idx]):
         slices = idx
     elif np.all([np.issubdtype(type(_), np.integer) for _ in idx]):
-        slices = index_to_slice(
-            np.asarray(idx), idx_min=0, idx_max=shape[axis], pad=pad
-        )
+        slices = index_to_slice(np.asarray(idx), idx_min=0, idx_max=shape[axis], pad=pad)
     else:
-        raise ParameterError(f"Invalid index set: {idx}")
+        raise ParameterTypeError(f"Invalid index set: {idx}")
 
     agg_shape = list(shape)
     agg_shape[axis] = len(slices)
 
-    data_agg = np.empty(
-        agg_shape, order="F" if np.isfortran(data) else "C", dtype=data.dtype
-    )
+    data_agg = np.empty(agg_shape, order="F" if np.isfortran(data) else "C", dtype=data.dtype)
 
     idx_in = [slice(None)] * data.ndim
     idx_agg = [slice(None)] * data_agg.ndim
@@ -1814,9 +1916,7 @@ def sync(
     return data_agg
 
 
-def softmask(
-    X: np.ndarray, X_ref: np.ndarray, *, power: float = 1, split_zeros: bool = False
-) -> np.ndarray:
+def softmask(X: np.ndarray, X_ref: np.ndarray, *, power: float = 1, split_zeros: bool = False) -> np.ndarray:
     """Robustly compute a soft-mask operation.
 
         ``M = X**power / (X**power + X_ref**power)``
@@ -1894,13 +1994,13 @@ def softmask(
            [False, False,  True]], dtype=bool)
     """
     if X.shape != X_ref.shape:
-        raise ParameterError(f"Shape mismatch: {X.shape}!={X_ref.shape}")
+        raise ParameterShapeError(f"Shape mismatch: {X.shape}!={X_ref.shape}")
 
     if np.any(X < 0) or np.any(X_ref < 0):
-        raise ParameterError("X and X_ref must be non-negative")
+        raise ParameterValueError("X and X_ref must be non-negative")
 
     if power <= 0:
-        raise ParameterError("power must be strictly positive")
+        raise ParameterValueError("power must be strictly positive")
 
     # We're working with ints, cast to float.
     dtype = X.dtype
@@ -1932,7 +2032,7 @@ def softmask(
     return mask
 
 
-def tiny(x: complex | np.ndarray) -> np.floating[Any]:
+def tiny(x: complex | np.number | np.ndarray) -> np.floating:
     """Compute the tiny-value corresponding to an input's data type.
 
     This is the smallest "usable" number representable in ``x.dtype``
@@ -1989,14 +2089,12 @@ def tiny(x: complex | np.ndarray) -> np.floating[Any]:
     x = np.asarray(x)
 
     # Only floating types generate a tiny
-    if np.issubdtype(x.dtype, np.floating) or np.issubdtype(
-        x.dtype, np.complexfloating
-    ):
+    if np.issubdtype(x.dtype, np.floating) or np.issubdtype(x.dtype, np.complexfloating):
         dtype = x.dtype
     else:
         dtype = np.dtype(np.float32)
 
-    tiny: np.floating[Any] = np.finfo(dtype).tiny
+    tiny: np.floating = np.finfo(dtype).tiny
     return tiny
 
 
@@ -2053,7 +2151,7 @@ def fill_off_diagonal(x: np.ndarray, *, radius: float, value: float = 0) -> None
     radius = int(np.round(radius * np.min(x.shape)))
 
     nx, ny = x.shape
-    offset = np.abs((x.shape[0] - x.shape[1]))
+    offset = np.abs(x.shape[0] - x.shape[1])
 
     if nx < ny:
         idx_u = np.triu_indices_from(x, k=radius + offset)
@@ -2067,9 +2165,7 @@ def fill_off_diagonal(x: np.ndarray, *, radius: float, value: float = 0) -> None
     x[idx_l] = value
 
 
-def cyclic_gradient(
-    data: np.ndarray, *, edge_order: Literal[1, 2] = 1, axis: int = -1
-) -> np.ndarray:
+def cyclic_gradient(data: np.ndarray, *, edge_order: Literal[1, 2] = 1, axis: int = -1) -> np.ndarray:
     """Estimate the gradient of a function over a uniformly sampled, periodic domain.
 
     This is essentially the same as `np.gradient`, except that edge effects
@@ -2109,13 +2205,12 @@ def cyclic_gradient(
     >>> cyclic_grad = librosa.util.cyclic_gradient(y)
     >>> true_grad = -np.sin(x) * 2 * np.pi / len(x)
     >>> fig, ax = plt.subplots()
-    >>> ax.plot(x, true_grad, label='True gradient', linewidth=5,
-    ...          alpha=0.35)
-    >>> ax.plot(x, cyclic_grad, label='cyclic_gradient')
-    >>> ax.plot(x, grad, label='np.gradient', linestyle=':')
+    >>> ax.plot(x, true_grad, label="True gradient", linewidth=5, alpha=0.35)
+    >>> ax.plot(x, cyclic_grad, label="cyclic_gradient")
+    >>> ax.plot(x, grad, label="np.gradient", linestyle=":")
     >>> ax.legend()
     >>> # Zoom into the first part of the sequence
-    >>> ax.set(xlim=[0, np.pi/16], ylim=[-0.025, 0.025])
+    >>> ax.set(xlim=[0, np.pi / 16], ylim=[-0.025, 0.025])
     """
     # Wrap-pad the data along the target axis by `edge_order` on each side
     padding = [(0, 0)] * data.ndim
@@ -2132,7 +2227,7 @@ def cyclic_gradient(
     return grad_slice
 
 
-@numba.jit(nopython=True, cache=True)  # type: ignore
+@numba.jit(nopython=True, cache=True)
 def __shear_dense(X: np.ndarray, *, factor: int = +1, axis: int = -1) -> np.ndarray:
     """Numba-accelerated shear for dense (ndarray) arrays"""
     if axis == 0:
@@ -2148,9 +2243,12 @@ def __shear_dense(X: np.ndarray, *, factor: int = +1, axis: int = -1) -> np.ndar
 
     return X_shear
 
+
 if TYPE_CHECKING:
+
     def _asformat_sparse(X: _SparseArray | _SparseMatrix, fmt: str) -> _SparseArray | _SparseMatrix: ...
 else:
+
     def _asformat_sparse(X, fmt):
         return X.asformat(fmt)
 
@@ -2165,7 +2263,7 @@ def __shear_sparse(
     the data was originally provided in.
     """
     if X.ndim != 2:
-        raise ParameterError(f"Input must be 2D. Provided shape={X.shape}.")
+        raise ParameterShapeError(f"Input must be 2D. Provided shape={X.shape}.")
 
     fmt = X.format
     is_matrix = isinstance(X, scipy.sparse.spmatrix)
@@ -2198,11 +2296,25 @@ def __shear_sparse(
     # And convert back to the input format
     return _asformat_sparse(X_shear, fmt)
 
-@overload
-def shear(X: np.ndarray, *, factor: int = ..., axis: int = ...) -> np.ndarray: ...
-@overload
-def shear(X: _SparseArray | _SparseMatrix, *,
-          factor: int = ..., axis: int = ...) -> _SparseArray | _SparseMatrix: ...
+
+# Private helper to let internal callers (recurrence_to_lag, lag_to_recurrence)
+# avoid emitting a duplicate spmatrix deprecation warning; fold back into shear
+# once spmatrix support is removed in 2.0.0.
+def _shear(
+    X: np.ndarray | _SparseArray | _SparseMatrix, *, factor: int = 1, axis: int = -1
+) -> np.ndarray | _SparseArray | _SparseMatrix:
+    """Shear an array or matrix without emitting a spmatrix warning."""
+    if not np.issubdtype(type(factor), np.integer):
+        raise ParameterTypeError(f"factor={factor} must be integer-valued")
+
+    # Suppress type checks because mypy doesn't like numba jitting
+    # or scipy sparse conversion
+    if scipy.sparse.issparse(X):
+        return __shear_sparse(X, factor=factor, axis=axis)
+    else:
+        return __shear_dense(X, factor=factor, axis=axis)
+
+
 def shear(
     X: np.ndarray | _SparseArray | _SparseMatrix, *, factor: int = 1, axis: int = -1
 ) -> np.ndarray | _SparseArray | _SparseMatrix:
@@ -2220,6 +2332,10 @@ def shear(
     ----------
     X : np.ndarray [ndim=2] or scipy.sparse array/matrix
         The array/matrix to be sheared
+
+        .. deprecated:: 1.1.0
+            Support for ``scipy.sparse.spmatrix`` inputs is deprecated and will
+            be removed in version 2.0.0. Use ``scipy.sparse`` arrays instead.
     factor : int
         The shear factor: ``X[:, n] -> np.roll(X[:, n], factor * n)``
     axis : int
@@ -2246,18 +2362,11 @@ def shear(
            [0., 0., 1.],
            [0., 1., 0.]])
     """
-    if not np.issubdtype(type(factor), np.integer):
-        raise ParameterError(f"factor={factor} must be integer-valued")
-
-    # Suppress type checks because mypy doesn't like numba jitting
-    # or scipy sparse conversion
-    if scipy.sparse.issparse(X):
-        return __shear_sparse(X, factor=factor, axis=axis)
-    else:
-        return __shear_dense(X, factor=factor, axis=axis)  # type: ignore
+    _warn_spmatrix(X, stacklevel=3)
+    return _shear(X, factor=factor, axis=axis)
 
 
-def stack(arrays: list[np.ndarray], *, axis: int = 0) -> np.ndarray:
+def stack(arrays: Sequence[np.ndarray], *, axis: int = 0) -> np.ndarray:
     """Stack one or more arrays along a target axis.
 
     This function is similar to `np.stack`, except that memory contiguity is
@@ -2335,9 +2444,9 @@ def stack(arrays: list[np.ndarray], *, axis: int = 0) -> np.ndarray:
     """
     shapes = {arr.shape for arr in arrays}
     if len(shapes) > 1:
-        raise ParameterError("all input arrays must have the same shape")
+        raise ParameterShapeError("all input arrays must have the same shape")
     elif len(shapes) < 1:
-        raise ParameterError("at least one input array must be provided for stack")
+        raise ParameterShapeError("at least one input array must be provided for stack")
 
     shape_in = shapes.pop()
 
@@ -2345,7 +2454,7 @@ def stack(arrays: list[np.ndarray], *, axis: int = 0) -> np.ndarray:
         return np.stack(arrays, axis=axis)
     else:
         # If axis is 0, enforce F-ordering
-        shape = tuple([len(arrays), *list(shape_in)])
+        shape = (len(arrays), *list(shape_in))
 
         # Find the common dtype for all inputs
         dtype = np.result_type(*arrays)
@@ -2359,9 +2468,7 @@ def stack(arrays: list[np.ndarray], *, axis: int = 0) -> np.ndarray:
         return result
 
 
-def dtype_r2c(
-    d: DTypeLike, *, default: type[np.complexfloating] = np.complex64
-) -> np.dtype[np.complexfloating]:
+def dtype_r2c(d: DTypeLike, *, default: type[np.complexfloating] = np.complex64) -> np.dtype[np.complexfloating]:
     """Find the complex numpy dtype corresponding to a real dtype.
 
     This is used to maintain numerical precision and memory footprint
@@ -2416,9 +2523,7 @@ def dtype_r2c(
     return np.dtype(mapping.get(dt, default))
 
 
-def dtype_c2r(
-    d: DTypeLike, *, default: type[np.floating] | None = np.float32
-) -> np.dtype[np.floating]:
+def dtype_c2r(d: DTypeLike, *, default: type[np.floating] | None = np.float32) -> np.dtype[np.floating]:
     """Find the real numpy dtype corresponding to a complex dtype.
 
     This is used to maintain numerical precision and memory footprint
@@ -2577,21 +2682,13 @@ def is_unique(data: np.ndarray, *, axis: int = -1) -> NDArray[np.bool]:
     return np.apply_along_axis(__is_unique, axis, data)
 
 
-@numba.vectorize(
-    nopython=True, cache=True, identity=0
-)  # type: ignore
+@numba.vectorize(nopython=True, cache=True, identity=0)  # type: ignore
 def _cabs2(x: _ComplexLike_co) -> _FloatLike_co:  # pragma: no cover
     """Efficiently compute abs2 on complex inputs"""
     return x.real**2 + x.imag**2
 
 
-@overload
-def abs2(x: np.ndarray, dtype: DTypeLike | None = ...) -> np.ndarray: ...
-@overload
-def abs2(x: _Complex, dtype: DTypeLike | None = ...) -> np.floating: ...
-def abs2(
-    x: np.ndarray | _Real | _Complex, dtype: DTypeLike | None = None
-) -> np.ndarray | np.floating:
+def abs2(x: np.ndarray | complex | _Real | _Complex, dtype: DTypeLike | None = None) -> np.ndarray | np.number:
     """Compute the squared magnitude of a real or complex array.
 
     This function is equivalent to calling `np.abs(x)**2` but it
@@ -2615,7 +2712,7 @@ def abs2(
     >>> librosa.util.abs2(3 + 4j)
     25.0
 
-    >>> librosa.util.abs2((0.5j)**np.arange(8))
+    >>> librosa.util.abs2((0.5j) ** np.arange(8))
     array([1.000e+00, 2.500e-01, 6.250e-02, 1.562e-02, 3.906e-03, 9.766e-04,
        2.441e-04, 6.104e-05])
     """
@@ -2625,24 +2722,14 @@ def abs2(
             dtype = dtype_c2r(np.asarray(x).dtype)
         y: np.ndarray = np.empty_like(x, dtype=dtype)
         _cabs2(x, y)
+        if np.isscalar(x):
+            return y[()]
         return y
     else:
         # suppress type check, mypy doesn't know this is real
         return np.square(x, dtype=dtype)
 
 
-@numba.vectorize(
-    nopython=True, cache=True, identity=1
-)  # type: ignore
-def _phasor_angles(x) -> np.complexfloating:
-    return np.cos(x) + 1j * np.sin(x)  # type: ignore
-
-
-
-@overload
-def phasor(angles: np.ndarray, *, mag: np.ndarray | None = ...) -> np.ndarray: ...
-@overload
-def phasor(angles: _Real, *, mag: _Number | None = ...) -> np.complexfloating: ...
 def phasor(
     angles: np.ndarray | _Real,
     *,
@@ -2687,22 +2774,24 @@ def phasor(
     --------
     Construct unit phasors at angles 0, pi/2, and pi:
 
-    >>> librosa.util.phasor([0, np.pi/2, np.pi])
+    >>> librosa.util.phasor([0, np.pi / 2, np.pi])
     array([ 1.000e+00+0.000e+00j,  6.123e-17+1.000e+00j,
            -1.000e+00+1.225e-16j])
 
     Construct a phasor with magnitude 1/2:
 
-    >>> librosa.util.phasor(np.pi/2, mag=0.5)
+    >>> librosa.util.phasor(np.pi / 2, mag=0.5)
     (3.061616997868383e-17+0.5j)
 
     Or arrays of angles and magnitudes:
 
-    >>> librosa.util.phasor(np.array([0, np.pi/2]), mag=np.array([0.5, 1.5]))
+    >>> librosa.util.phasor(np.array([0, np.pi / 2]), mag=np.array([0.5, 1.5]))
     array([5.000e-01+0.j , 9.185e-17+1.5j])
     """
-    z = np.empty_like(angles, dtype=dtype_r2c(np.asarray(angles).dtype))
-    _phasor_angles(angles, z)
+    angles = np.asarray(angles)
+    z = np.empty_like(angles, dtype=dtype_r2c(angles.dtype))
+    np.cos(angles, out=z.real)
+    np.sin(angles, out=z.imag)
 
     if mag is not None:
         z *= mag
@@ -2710,32 +2799,6 @@ def phasor(
     return z[()]
 
 
-@overload
-def interp_broadcast(
-    *,
-    x1: np.ndarray,
-    x1_pos: np.ndarray,
-    x2: np.ndarray,
-    x2_pos: np.ndarray,
-    interp_pos: np.ndarray | None = None,
-    op: None,
-    kind: _InterpKind = "linear",
-    fill_value: float = 0,
-    axis: int = -2,
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]: ...
-@overload
-def interp_broadcast(
-    *,
-    x1: np.ndarray,
-    x1_pos: np.ndarray,
-    x2: np.ndarray,
-    x2_pos: np.ndarray,
-    interp_pos: np.ndarray | None = None,
-    op: Callable[[np.ndarray, np.ndarray], np.ndarray] = np.multiply,
-    kind: _InterpKind = "linear",
-    fill_value: float = 0,
-    axis: int = -2,
-) -> NDArray[np.float64]: ...
 def interp_broadcast(
     *,
     x1: np.ndarray,
@@ -2786,6 +2849,10 @@ def interp_broadcast(
     kind : str
         Interpolation type.  See ``scipy.interpolate.interp1d``.
         Default: ``"linear"``
+
+        .. deprecated:: 1.1.0
+            ``kind='slinear'`` is deprecated and will be removed in version 2.0.0.
+            Use ``kind='linear'`` instead.
     fill_value : float
         The value to fill when extrapolating beyond the observed range.
         Default: ``0``
@@ -2830,34 +2897,18 @@ def interp_broadcast(
 
     min_ndim = min(x1.ndim, x2.ndim)
     if axis < -min_ndim or axis >= min_ndim:
-        raise ParameterError(
-            f"axis={axis} is out of range for minimum ndim={min_ndim}"
-        )
+        raise ParameterShapeError(f"axis={axis} is out of range for minimum ndim={min_ndim}")
 
-    import scipy.interpolate
+    _warn_interp_kind(kind, stacklevel=3)
 
-    x1_interp = scipy.interpolate.interp1d(
-        x1_pos,
-        x1,
-        axis=axis,
-        kind=kind,
-        copy=False,
-        bounds_error=False,
-        fill_value=fill_value
+    y1 = cast(
+        "NDArray[np.float64]",
+        _interp1d(x1_pos, x1, interp_pos, axis=axis, kind=kind, bounds_error=False, fill_value=fill_value),
     )
-
-    x2_interp = scipy.interpolate.interp1d(
-        x2_pos,
-        x2,
-        axis=axis,
-        kind=kind,
-        copy=False,
-        bounds_error=False,
-        fill_value=fill_value
+    y2 = cast(
+        "NDArray[np.float64]",
+        _interp1d(x2_pos, x2, interp_pos, axis=axis, kind=kind, bounds_error=False, fill_value=fill_value),
     )
-
-    y1 = cast("NDArray[np.float64]", x1_interp(interp_pos))
-    y2 = cast("NDArray[np.float64]", x2_interp(interp_pos))
 
     if op is None:
         return y1, y2
@@ -2865,7 +2916,7 @@ def interp_broadcast(
     try:
         np.broadcast_shapes(y1.shape, y2.shape)
     except ValueError as exc:
-        raise ParameterError(
+        raise ParameterShapeError(
             f"Interpolating x1.shape={x1.shape} and x2.shape={x2.shape} along "
             f"axis={axis} leads to y1.shape={y1.shape} and y2.shape={y2.shape}, "
             "which are not broadcast compatible."

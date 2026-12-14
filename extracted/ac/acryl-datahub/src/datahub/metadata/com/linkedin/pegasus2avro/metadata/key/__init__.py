@@ -15,6 +15,7 @@ from ......schema_classes import ChartKeyClass
 from ......schema_classes import ContainerKeyClass
 from ......schema_classes import CorpGroupKeyClass
 from ......schema_classes import CorpUserKeyClass
+from ......schema_classes import CustomFabricTypeKeyClass
 from ......schema_classes import DashboardKeyClass
 from ......schema_classes import DataContractKeyClass
 from ......schema_classes import DataFlowKeyClass
@@ -80,6 +81,7 @@ ChartKey = ChartKeyClass
 ContainerKey = ContainerKeyClass
 CorpGroupKey = CorpGroupKeyClass
 CorpUserKey = CorpUserKeyClass
+CustomFabricTypeKey = CustomFabricTypeKeyClass
 DashboardKey = DashboardKeyClass
 DataContractKey = DataContractKeyClass
 DataFlowKey = DataFlowKeyClass

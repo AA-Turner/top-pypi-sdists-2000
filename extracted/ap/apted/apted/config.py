@@ -31,6 +31,12 @@ class Config(object):
 
     valuecls = int
 
+    # Whether APTED may compute with fast.py when the costs are plain
+    # non-negative ints. It calls delete, insert and rename once per node or
+    # per pair of nodes, before anything else: set it to False for cost
+    # functions whose result depends on more than their arguments
+    fast_path = True
+
     def delete(self, node):
         """Calculates the cost of deleting a node"""
         return 1
@@ -43,6 +49,15 @@ class Config(object):
         """Calculates the cost of renaming the label of the source node
         to the label of the destination node"""
         return int(node1.name != node2.name)
+
+    def cost_key(self, node):
+        """Optional: returns a hashable value that two nodes of a tree
+        share only when renaming either from or into any node of the other
+        tree costs the same. The costs are then computed once per value
+        instead of once per node. None (the default) for a node with no
+        such value"""
+        # pylint: disable=unused-argument
+        return None
 
     def children(self, node):
         """Returns children of node"""
@@ -58,6 +73,11 @@ class Config(object):
         """
         # pylint: disable=too-many-locals
         apted.compute_edit_distance()
+        engine = getattr(apted, "engine", None)
+        if engine is not None and type(self).forest_dist is Config.forest_dist:
+            # The fast path computed the distance: it has the costs of
+            # every node and the savings that stand for delta
+            return engine.mapping()
         it1, it2 = apted.it1, apted.it2
         post_ltr_1, post_ltr_2 = it1.post_ltr_info, it2.post_ltr_info
         size1, size2 = it1.tree_size, it2.tree_size
@@ -258,28 +278,16 @@ def meta_chained_config(config_cls):
             value = apted.compute_edit_distance()
             node_1, node_2 = apted.it1.node_info, apted.it2.node_info
             if apted.mapping is None:
-                result = set()
-                rem_list = set()
-                for pair in value.chain:
-                    if pair[0] == "R":
-                        for rem_pair in pair[1]:
-                            try:
-                                result.remove(rem_pair)
-                            except KeyError:
-                                rem_list.add(rem_pair)
-                    elif pair not in rem_list:
-                        result.add(pair)
-                    else:
-                        rem_list.remove(pair)
-
-                mapping = []
-                for id1, id2 in result:
-                    mapping.append((
+                # The operations whose costs add up to the distance. One
+                # that the differences took out counts 0 times
+                apted.mapping = [
+                    (
                         getattr(node_1.get(id1), 'node', None),
                         getattr(node_2.get(id2), 'node', None)
-                    ))
-
-                apted.mapping = mapping
+                    )
+                    for (id1, id2), times in value.operations().items()
+                    if times
+                ]
 
             return apted.mapping
 

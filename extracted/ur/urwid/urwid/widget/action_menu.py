@@ -28,7 +28,7 @@ from urwid.command_map import Command
 from urwid.signals import connect_signal
 from urwid.util import is_mouse_press
 
-from ._pop_up_list import _bar_settings, _BarSettings, _boxed_list, _PopUpListItem
+from ._pop_up_list import _bar_settings, _BarSettings, _boxed_list, _PopUpListItem, _with_indicator
 from .attr_map import AttrMap
 from .columns import Columns
 from .constants import BOX_SYMBOLS, MouseButton, WrapMode
@@ -39,7 +39,7 @@ from .widget import WidgetWrap
 from .wimp import SelectableIcon
 
 if typing.TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Sequence
+    from collections.abc import Callable, Collection, Hashable, Iterable, Sequence
     from typing import Literal, Self
 
     from urwid.canvas import Canvas, CompositeCanvas
@@ -72,6 +72,7 @@ class MenuItem:
     value: typing.Any = None
     _: dataclasses.KW_ONLY
     #: A disabled item is drawn with the menu's ``disabled_map``, and it cannot be focused or chosen.
+    #: An item cannot change; assigning :attr:`ActionMenu.items` with a changed copy enables or disables it.
     enabled: bool = True
     #: Key that chooses the item while its list is open.
     key: str | None = None
@@ -147,12 +148,12 @@ class _ListLayout:
 
 def _list_layout(items: tuple[MenuItem | None, ...], style: _MenuStyle) -> _ListLayout:
     """Return the size of the open list of `items`."""
-    indicator = style.menu_indicator.pack()[0]
+    indicator = _with_indicator(Text(""), style.menu_indicator)[1]  # the columns a submenu row adds
     key_width = 0
     if style.show_keys:
         key_width = max((Text(item.key).pack()[0] for item in items if item is not None and item.key), default=0)
     content = max(
-        Text(item.label).pack()[0] + (1 + indicator if item.submenu else 0) for item in items if item is not None
+        Text(item.label).pack()[0] + (indicator if item.submenu else 0) for item in items if item is not None
     ) + (key_width + 2 if key_width else 0)
     border = 2 if style.border else 0
     scrolls = len(items) > style.max_visible_items
@@ -172,6 +173,55 @@ class _MenuOwner(PopUpLauncher[typing.Any]):
     _style: _MenuStyle
     #: Whether the list is a child menu, which the key back towards its parent closes.
     _is_submenu: typing.ClassVar[bool] = False
+
+    def __init__(
+        self,
+        launcher: typing.Any,
+        own_launcher: AttrMap[typing.Any] | None,
+        *,
+        signal_open_close: bool = False,
+    ) -> None:
+        """Wrap `launcher`.
+
+        :param launcher: widget that opens the list.
+        :param own_launcher: the part of `launcher` the menu draws itself, ``None`` for none.
+        :param signal_open_close: send ``"open"`` and ``"close"``, see :class:`PopUpLauncher <urwid.PopUpLauncher>`.
+        """
+        super().__init__(
+            launcher,
+            close_on_menu=True,
+            close_on_click_outside=True,
+            signal_open_close=signal_open_close,
+        )
+        # Drawn with its focus map while the list is open.
+        self._own_launcher = own_launcher
+        # The map `_own_launcher` had before the list opened, put back when it closes; None while not swapped.
+        self._closed_attr_map: dict[Hashable, Hashable] | None = None
+
+    def open_pop_up(self) -> None:
+        """Open the list with the launcher the menu draws itself in its focus map.
+
+        The focus moves into the list, so without the swap the launcher would look unfocused under its own list.
+        The swap comes first, so an ``"open"`` handler already sees the launcher as it is while the list is open.
+        """
+        if (
+            self._closed_attr_map is None
+            and self._own_launcher is not None
+            and (focus_map := self._own_launcher.get_focus_map())
+        ):
+            self._closed_attr_map = self._own_launcher.get_attr_map()
+            self._own_launcher.set_attr_map(focus_map)
+        super().open_pop_up()
+
+    def close_pop_up(self) -> None:
+        """Close the list with the launcher in the map it had before the list opened.
+
+        The map comes back first, so a ``"close"`` handler already sees the launcher as it is while the list is closed.
+        """
+        if self._own_launcher is not None and self._closed_attr_map is not None:
+            self._own_launcher.set_attr_map(self._closed_attr_map)
+            self._closed_attr_map = None
+        super().close_pop_up()
 
     def _choose(self, item: MenuItem) -> None:
         """Close the list on a choice of `item`, and pass the choice on."""
@@ -318,7 +368,7 @@ def _labelled_row(
     """Return `label` with the submenu indicator after it and the key column before it, where they apply."""
     row = label
     if item.submenu:
-        row = Columns([row, (style.menu_indicator.pack()[0], style.menu_indicator)], dividechars=1)
+        row = _with_indicator(row, style.menu_indicator)[0]
     if layout.key_width:
         row = Columns([(layout.key_width, Text(item.key or "")), row], dividechars=2)
     return row
@@ -338,9 +388,8 @@ class _SubmenuRow(_MenuOwner):
         parent_list: weakref.ref[_MenuList],
     ) -> None:
         content = _labelled_row(SelectableIcon(item.label, 0, wrap=WrapMode.ELLIPSIS), item, style, parent_layout)
-        super().__init__(AttrMap(content, None, style.focus_map), close_on_menu=True, close_on_click_outside=True)
-        # The row's own attribute map, put back when the child menu closes.
-        self._row_attr_map = self.original_widget.get_attr_map()
+        row = AttrMap(content, None, style.focus_map)
+        super().__init__(row, row)
         self._items = _submenu(item)
         self._style = style
         self._parent_choose = weakref.WeakMethod(parent_choose)
@@ -377,17 +426,6 @@ class _SubmenuRow(_MenuOwner):
             return False
         self.open_pop_up()
         return True
-
-    def open_pop_up(self) -> None:
-        """Open the child menu and draw this row with the focus attribute while it is open."""
-        super().open_pop_up()
-        if self._style.focus_map is not None:
-            self.original_widget.set_attr_map(self.original_widget.get_focus_map())
-
-    def close_pop_up(self) -> None:
-        """Close the child menu and draw this row as usual again."""
-        super().close_pop_up()
-        self.original_widget.set_attr_map(self._row_attr_map)
 
     def _back_command(self) -> Command:
         """Return the arrow that points from the child list back to the parent list, as it was drawn last."""
@@ -478,6 +516,7 @@ class ActionMenu(_MenuOwner):
     """
 
     #: Widget drawn after the label of the default launcher and of a submenu row; a subclass replaces it.
+    #: An empty one leaves no column for it, as a menu bar of bare labels needs.
     menu_indicator: typing.ClassVar[Text] = Text(">")
     #: Character of a separator line; a subclass replaces it.
     separator: typing.ClassVar[str] = BOX_SYMBOLS.LIGHT.HORIZONTAL
@@ -587,12 +626,12 @@ class ActionMenu(_MenuOwner):
         :param attr_map: display attribute of the lists, and of the default launcher while it is not focused
             unless `launcher_attr_map` is given, as for :class:`AttrMap <urwid.AttrMap>`.
         :param focus_map: display attribute of the focused item, of a submenu row while its child is open,
-            and of the default launcher while it is focused unless `launcher_focus_map` is given.
+            and of the default launcher while it is focused or its list is open, unless `launcher_focus_map` is given.
         :param disabled_map: display attribute of a disabled item, and of the default launcher with no item that
             can be chosen, unless `launcher_disabled_map` is given.
         :param launcher_attr_map: display attribute of the default launcher while it is not focused;
             ``None`` for `attr_map`.
-        :param launcher_focus_map: display attribute of the default launcher while it is focused;
+        :param launcher_focus_map: display attribute of the default launcher while it is focused or its list is open;
             ``None`` for `focus_map`.
         :param launcher_disabled_map: display attribute of the default launcher with no item that can be chosen;
             ``None`` for `disabled_map`.
@@ -638,34 +677,66 @@ class ActionMenu(_MenuOwner):
         self._fixed_width: int | None = None
         # Focus of the render in progress, see render().
         self._render_focus = False
+        # Attribute, focus and disabled maps of the default launcher, applied again when `_usable` changes.
+        self._launcher_maps: tuple[_AttrMapLike, _AttrMapLike, _AttrMapLike] | None = None
         if label is not None and launcher is None:
-            indicator_width = self.menu_indicator.pack()[0]
-            self._fixed_width = Text(label).pack()[0] + 1 + indicator_width
-            launcher = Columns(
-                [SelectableIcon(label, 0, wrap=WrapMode.ELLIPSIS), (indicator_width, self.menu_indicator)],
-                dividechars=1,
+            launcher, added = _with_indicator(SelectableIcon(label, 0, wrap=WrapMode.ELLIPSIS), self.menu_indicator)
+            self._fixed_width = Text(label).pack()[0] + added
+            self._launcher_maps = (
+                attr_map if launcher_attr_map is None else launcher_attr_map,
+                focus_map if launcher_focus_map is None else launcher_focus_map,
+                disabled_map if launcher_disabled_map is None else launcher_disabled_map,
             )
             if self._usable:
-                launcher = AttrMap(
-                    launcher,
-                    attr_map if launcher_attr_map is None else launcher_attr_map,
-                    focus_map if launcher_focus_map is None else launcher_focus_map,
-                )
+                launcher = AttrMap(launcher, self._launcher_maps[0], self._launcher_maps[1])
             else:
-                launcher = AttrMap(
-                    launcher,
-                    disabled_map if launcher_disabled_map is None else launcher_disabled_map,
-                )
+                launcher = AttrMap(launcher, self._launcher_maps[2])
         elif label is not None or launcher is None:
             raise ValueError("ActionMenu needs either a label or a launcher widget, not both")
-        super().__init__(launcher, close_on_menu=True, close_on_click_outside=True, signal_open_close=True)
+        own_launcher = launcher if self._fixed_width is not None and isinstance(launcher, AttrMap) else None
+        super().__init__(launcher, own_launcher, signal_open_close=True)
         if on_action is not None:
             connect_signal(self, "action", on_action, user_data)
 
     @property
     def items(self) -> tuple[MenuItem | None, ...]:
-        """Items of the menu in list order, ``None`` for a separator."""
+        """Items of the menu in list order, ``None`` for a separator.
+
+        Assigning it takes entries as the `items` argument does, and replaces the whole list.
+        An item cannot change, so it is enabled or disabled by assigning a copy made with :func:`dataclasses.replace`.
+
+        An open list is built again from the new items, focused on the first item that can be chosen.
+        With no such item left it closes, and the default launcher is drawn with its disabled map
+        until an item can be chosen again.
+
+        >>> import dataclasses
+        >>> menu = ActionMenu("Edit", [MenuItem("Copy", "copy", enabled=False)])
+        >>> menu.selectable()
+        False
+        >>> menu.items = [dataclasses.replace(menu.items[0], enabled=True)]
+        >>> menu.selectable()
+        True
+
+        :raises ValueError: on assignment, there is no item, or two items have the same key.
+            The menu keeps its items.
+        """
         return self._items
+
+    @items.setter
+    def items(self, items: Iterable[_MenuEntry]) -> None:
+        self._items = _menu_entries(items)
+        usable = any(_is_usable(item) for item in self._items)
+        if self.pop_up_widget is not None:
+            if usable:
+                super().open_pop_up()  # builds the list again, keeping the place open_at() gave it
+            else:
+                self.close_pop_up()
+        if usable != self._usable and self._own_launcher is not None and self._launcher_maps is not None:
+            attr, focus, disabled = self._launcher_maps
+            self._own_launcher.set_attr_map(attr if usable else disabled)
+            self._own_launcher.set_focus_map(focus if usable else None)
+        self._usable = usable
+        self._invalidate()
 
     def selectable(self) -> bool:
         """Return whether the launcher takes keys: the default one only while there is an item to choose."""

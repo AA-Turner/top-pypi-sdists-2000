@@ -1,14 +1,16 @@
-"""The wrapping code for providing natural ctypes-based OpenGL interface"""
+"""Wrappers that give ctypes OpenGL functions a natural Python interface"""
 
 import ctypes, logging
-from OpenGL import platform, error
+from OpenGL import platform, error, _configflags
 from OpenGL._configflags import STORE_POINTERS, ERROR_ON_COPY, SIZE_1_ARRAY_UNPACK
 from OpenGL import converters
 from OpenGL.converters import DefaultCConverter
 from OpenGL.converters import returnCArgument, returnPyArgument
 from OpenGL.latebind import LateBind
 from OpenGL.arrays import arrayhelpers, arraydatatype
+from OpenGL._bytes import short_repr_tuple
 from OpenGL._null import NULL
+from OpenGL._string_array import StringArray
 
 from OpenGL import acceleratesupport
 
@@ -52,33 +54,46 @@ def none_or_pass(incoming, function, arguments):
 none_or_pass.optional = True
 
 
+def attach_arguments(err, cArguments):
+    """Attach the arguments the call was about to make to ``err``.
+
+    A ctypes conversion error names the argument it could not convert but
+    not its value, so the converted arguments are added to the error.  They
+    are shortened, because a GL call's arguments are often a mesh or a
+    texture, and formatting one in full produces megabytes of digits.  See
+    :func:`OpenGL._bytes.short_repr` and
+    https://github.com/mcfletch/pyopengl/issues/114.
+    """
+    err.args = err.args + (short_repr_tuple(cArguments),)
+
+
 class Wrapper(LateBind):
     """Wrapper around a ctypes cFunction object providing SWIG-like hooks
 
     Attributes:
 
-        wrappedOperation -- base operation, normally a ctypes function
+        wrappedOperation - base operation, normally a ctypes function
             with data-types and error-checking specified
-        pyConverters -- converters for incoming Python arguments,
+        pyConverters - converters for incoming Python arguments,
             provide 1:1 mapping to incoming Python arguments, can
             suppress an argument from the argument-set as well
                 see setPyConverter
-        pyConverterNames -- caching/storage of the argument names
+        pyConverterNames - caching/storage of the argument names
             for the Python converters
-        cConverters -- converters for incoming C-level arguments
+        cConverters - converters for incoming C-level arguments
             produce Python-level objects in 1:1 mapping to ctypes
             arguments from pyConverters results
                 see setCConverter
-        cResolvers -- converters turning Python-level objects into
+        cResolvers - converters turning Python-level objects into
             ctypes-compatible data-types
                 see setCResolver
 
     Generic Attributes:
 
-        {ARG1}_LOOKUP_{ARG2} -- lookup dictionaries to provide sizes for
+        {ARG1}_LOOKUP_{ARG2} - lookup dictionaries to provide sizes for
             ARG1 output value from the value of ARG2, provided for
             documentation/reference
-        {ARG1}_FROM_{ARG2} -- lookup functions to provide sizes for ARG1
+        {ARG1}_FROM_{ARG2} - lookup functions to provide sizes for ARG1
             output value from the value of ARG2, provided for
             documentation/reference
     """
@@ -120,17 +135,31 @@ class Wrapper(LateBind):
         else:
             return setattr(self.wrappedOperation, key, value)
 
-    def pyArgIndex(self, argName):
-        """Return the Python-argument index for the given argument name"""
+    def pyArgNames(self):
+        """The names of the arguments a Python caller passes, in order
+
+        These are the C argument names, minus the ones ``setPyConverter``
+        removed, such as a count taken from an array's length or an output the
+        wrapper allocates.  The installed converters do not change the result.
+        With ``ERROR_ON_COPY`` an array is passed through without a converter,
+        and the call signature is the same.  Use this attribute to read a
+        wrapper's signature.  ``pyConverterNames`` exists only after a
+        converter has been set.
+        """
         argNames = getattr(self, 'pyConverterNames', None)
         if argNames is None:
             argNames = self.wrappedOperation.argNames
+        return list(argNames)
+
+    def pyArgIndex(self, argName):
+        """Return the Python-argument index for the given argument name"""
+        argNames = self.pyArgNames()
         try:
-            return asList(argNames).index(argName)
+            return argNames.index(argName)
         except (ValueError, IndexError):
             raise KeyError(
                 """No argument %r in argument list %r""" % (argName, argNames)
-            )
+            ) from None
 
     def cArgIndex(self, argName):
         """Return the C-argument index for the given argument name"""
@@ -140,7 +169,7 @@ class Wrapper(LateBind):
         except (ValueError, IndexError):
             raise KeyError(
                 """No argument %r in argument list %r""" % (argName, argNames)
-            )
+            ) from None
 
     def setOutput(
         self,
@@ -153,11 +182,11 @@ class Wrapper(LateBind):
     ):
         """Set the given argName to be an output array
 
-        size -- either a tuple compatible with arrayType.zeros or
+        size - either a tuple compatible with arrayType.zeros or
             a function taking pname to produce such a value.
-        arrayType -- array data-type used to generate the output
+        arrayType - array data-type used to generate the output
             array using the zeros class method...
-        pnameArg -- optional argument passed into size function, that
+        pnameArg - optional argument passed into size function, that
             is, the name of the argument whose *value* will be passed
             to the size function, often the name of an input argument
             to be "sized" to match the output argument.
@@ -181,7 +210,7 @@ class Wrapper(LateBind):
                         )
                     )
         if pnameArg is None:
-            assert not hasattr(size, '__call__')
+            assert not callable(size)
             if orPassIn:
                 cls = converters.OutputOrInput
             else:
@@ -197,7 +226,7 @@ class Wrapper(LateBind):
                 size = size.__getitem__
             else:
                 setattr(self, '%s_FROM_%s' % (outArg, pnameArg), size)
-            assert hasattr(size, '__call__')
+            assert callable(size)
             if orPassIn:
                 cls = converters.SizedOutputOrInput
             else:
@@ -231,33 +260,55 @@ class Wrapper(LateBind):
         def setInputArraySize(self, argName, size=None):
             """Decorate function with vector-handling code for a single argument
 
-            if OpenGL.ERROR_ON_COPY is False, then we return the
-            named argument, converting to the passed array type,
-            optionally checking that the array matches size.
+            This is the version used when OpenGL.ERROR_ON_COPY is False.  It
+            converts the named argument to the passed array type, and checks
+            that the array matches size when size is given.
 
-            if OpenGL.ERROR_ON_COPY is True, then we will dramatically
-            simplify this function, only wrapping if size is True, i.e.
-            only wrapping if we intend to do a size check on the array.
+            When OpenGL.ERROR_ON_COPY is True, a simpler version is used.  It
+            wraps the argument only when a size check is requested.
             """
             arrayType = self.typeOfArg(argName)
+            pointerCConverter = None
             if not hasattr(arrayType, 'asArray'):
                 if arrayType == ctypes.c_void_p:
                     # special case, we will convert to a void * array...
+                    #
+                    # ...unless the caller passed an integer, which for a
+                    # `const void *` parameter is a byte offset into the bound
+                    # buffer rather than data to upload.  See
+                    # `arraydatatype.buffer_offset`.
                     self.setPyConverter(
                         argName,
                         converters.CallFuncPyConverter(
-                            arraydatatype.ArrayDatatype.asArray
+                            arraydatatype.as_offset_or_array
                         ),
                     )
                     self.setCConverter(argName, converters.getPyArgsName(argName))
                     return self
-                elif hasattr(arrayType, '_type_') and hasattr(
-                    arrayType._type_, '_type_'
-                ):
-                    # is a ctypes array-of-pointers data-type...
-                    # requires special handling no matter what...
-                    return self
-                else:
+                element = getattr(arrayType, '_type_', None)
+                if element is not None:
+                    byElement = arraydatatype.arrayTypeForElement(element)
+                    if byElement is not None:
+                        # A pointer to a type an array class covers.  The
+                        # declaration names the pointer type instead of the
+                        # array type (GLintptr and GLsizeiptr parameters do
+                        # this), and the array class still does the conversion.
+                        arrayType = byElement
+                        pointerCConverter = converters.getPyArgsPointer(
+                            argName, byElement)
+                    elif hasattr(element, '_type_'):
+                        # is a ctypes array-of-pointers data-type...
+                        # requires special handling no matter what...
+                        #
+                        # Only when the element is itself a pointer.  A simple
+                        # ctypes type also has a ``_type_``, its struct format
+                        # character, so testing for the attribute alone would
+                        # leave every pointer-to-simple-type unconverted.
+                        if hasattr(element, 'contents') or hasattr(
+                            getattr(element, '_type_', None), '_type_'
+                        ):
+                            return self
+                if not hasattr(arrayType, 'asArray'):
                     raise TypeError(
                         "Should only have array types for output parameters: got %s"
                         % (arrayType,)
@@ -268,7 +319,9 @@ class Wrapper(LateBind):
                 )
             else:
                 self.setPyConverter(argName, arrayhelpers.asArrayType(arrayType))
-            self.setCConverter(argName, converters.getPyArgsName(argName))
+            self.setCConverter(
+                argName, pointerCConverter or converters.getPyArgsName(argName)
+            )
             return self
 
     else:
@@ -276,30 +329,102 @@ class Wrapper(LateBind):
         def setInputArraySize(self, argName, size=None):
             """Decorate function with vector-handling code for a single argument
 
-            if OpenGL.ERROR_ON_COPY is False, then we return the
-            named argument, converting to the passed array type,
-            optionally checking that the array matches size.
+            With ERROR_ON_COPY, the declared type does the conversion wherever
+            it can.  An array class's ``from_param`` accepts any object that
+            already has a data pointer and refuses one that would need a copy.
+            An extra converter would repeat that check and add a call per
+            array argument per draw.
 
-            if OpenGL.ERROR_ON_COPY is True, then we will dramatically
-            simplify this function, only wrapping if size is True, i.e.
-            only wrapping if we intend to do a size check on the array.
+            Two cases still get a converter.  The first is a size, because the
+            type does not check sizes.  The second is a parameter declared as a
+            bare pointer, as GLintptr and GLsizeiptr parameters are.  The
+            ctypes pointer type refuses every array, so the array class for
+            the pointer's element converts it instead, and that class also
+            refuses a copy.
             """
-            if size is not None:
-                arrayType = self.typeOfArg(argName)
-                # return value is always the source array...
-                if hasattr(arrayType, 'asArray'):
+            arrayType = self.typeOfArg(argName)
+            if not hasattr(arrayType, 'asArray'):
+                element = getattr(arrayType, '_type_', None)
+                byElement = (
+                    arraydatatype.arrayTypeForElement(element)
+                    if element is not None
+                    else None
+                )
+                if byElement is None:
+                    # No array class converts this type.  ERROR_ON_COPY forbids
+                    # copies and does not require a conversion, so the argument
+                    # is passed as declared.
+                    return self
+                if size is not None:
                     self.setPyConverter(
-                        argName, arrayhelpers.asArrayTypeSize(arrayType, size)
+                        argName, arrayhelpers.asArrayTypeSize(byElement, size)
                     )
-                    self.setCConverter(argName, converters.getPyArgsName(argName))
+                else:
+                    self.setPyConverter(
+                        argName, arrayhelpers.asArrayType(byElement)
+                    )
+                self.setCConverter(
+                    argName, converters.getPyArgsPointer(argName, byElement)
+                )
+                return self
+            if size is not None:
+                # return value is always the source array...
+                self.setPyConverter(
+                    argName, arrayhelpers.asArrayTypeSize(arrayType, size)
+                )
+                self.setCConverter(argName, converters.getPyArgsName(argName))
             return self
+
+    def setInputArrayCount(self, argName, countArg, multiplier=1):
+        """Convert an input array, refusing fewer than countArg * multiplier elements
+
+        argName - the array argument
+        countArg - the argument giving how many items the driver reads
+        multiplier - elements per item: ``glViewportArrayv`` reads four
+            floats for each of ``count`` viewports
+
+        A longer array is accepted, since the driver reads only the stated
+        count.  A ``GLchar *const *`` argument is counted in strings, with a
+        multiplier of one.  A pointer array the caller built is passed without
+        a check.  With ``ARRAY_SIZE_CHECKING`` off, a numeric array is
+        converted without a check, as ``setInputArraySize(argName, None)``
+        does.  Strings are counted in both cases, for the reason in the
+        comment below.
+        """
+        arrayType = self.typeOfArg(argName)
+        if isinstance(arrayType, type) and issubclass(arrayType, StringArray):
+            # A list of strings counts itself; the argument type converts it.
+            #
+            # Checked whatever ``ARRAY_SIZE_CHECKING`` says.  PyOpenGL
+            # allocates the pointer array the driver reads, sized by the
+            # list's length.  The flag covers arrays the caller owns, and a
+            # count larger than the list would read past the end of this
+            # buffer.
+            self.setPyConverter(
+                argName, arrayhelpers.StringArrayCountChecked(countArg)
+            )
+            self.setCConverter(argName, converters.getPyArgsName(argName))
+            return self
+        if not _configflags.ARRAY_SIZE_CHECKING:
+            return self.setInputArraySize(argName, None)
+        if not hasattr(arrayType, 'asArray'):
+            raise TypeError(
+                "%s.%s is declared %s, which has no array conversion to measure"
+                % (self.wrappedOperation.__name__, argName, arrayType)
+            )
+        self.setPyConverter(
+            argName,
+            arrayhelpers.AsArrayTypedCountChecked(arrayType, countArg, multiplier),
+        )
+        self.setCConverter(argName, converters.getPyArgsName(argName))
+        return self
 
     def setPyConverter(self, argName, function=NULL):
         """Set Python-argument converter for given argument
 
-        argName -- the argument name which will be coerced to a usable internal
+        argName - the argument name which will be coerced to a usable internal
             format using the function provided.
-        function -- None (indicating a simple copy), NULL (default) to eliminate
+        function - None (indicating a simple copy), NULL (default) to eliminate
             the argument from the Python argument-list, or a callable object with
             the signature:
 
@@ -325,7 +450,7 @@ class Wrapper(LateBind):
                     self.wrappedOperation.__name__,
                     self.pyConverterNames,
                 )
-            )
+            ) from None
         if function is NULL:
             del self.pyConverters[i]
             del self.pyConverterNames[i]
@@ -336,9 +461,9 @@ class Wrapper(LateBind):
     def setCConverter(self, argName, function):
         """Set C-argument converter for a given argument
 
-        argName -- the argument name whose C-compatible representation will
+        argName - the argument name whose C-compatible representation will
             be calculated with the passed function.
-        function -- None (indicating a simple copy), a non-callable object to
+        function - None (indicating a simple copy), a non-callable object to
             be copied into the result-list itself, or a callable object with
             the signature:
 
@@ -348,11 +473,10 @@ class Wrapper(LateBind):
             pyConverters already applied, index is the index of the C argument
             and wrappedOperation is the underlying function.
 
-        C-argument converters are your chance to expand/contract a Python
-        argument list (pyArgs) to match the number of arguments expected by
-        the ctypes baseOperation.  You can't have a "null" C-argument converter,
-        as *something* has to be passed to the C-level function in the
-        parameter.
+        C-argument converters expand or contract a Python argument list
+        (pyArgs) to match the number of arguments the ctypes baseOperation
+        expects.  A "null" C-argument converter is not allowed, because the
+        C-level function needs a value for every parameter.
         """
         if not hasattr(self, 'cConverters'):
             self.cConverters = [None] * len(self.wrappedOperation.argNames)
@@ -367,7 +491,7 @@ class Wrapper(LateBind):
                     argName,
                     self.wrappedOperation.argNames,
                 )
-            )
+            ) from None
         if self.cConverters[i] is not None:
             raise RuntimeError(
                 "Double wrapping of output parameter: %r on %s"
@@ -377,7 +501,7 @@ class Wrapper(LateBind):
         return self
 
     def setCResolver(self, argName, function=NULL):
-        """Set C-argument converter for a given argument"""
+        """Set the C-argument resolver for a given argument"""
         if not hasattr(self, 'cResolvers'):
             self.cResolvers = [None] * len(self.wrappedOperation.argNames)
         try:
@@ -391,7 +515,7 @@ class Wrapper(LateBind):
                     argName,
                     self.wrappedOperation.argNames,
                 )
-            )
+            ) from None
         if function is NULL:
             del self.cResolvers[i]
         else:
@@ -445,7 +569,7 @@ class Wrapper(LateBind):
                                     item,
                                     err,
                                 )
-                            )
+                            ) from err
         if hasattr(self, 'cConverters'):
             for i, converter in enumerate(self.cConverters):
                 if isinstance(converter, (type(None), DefaultCConverter)):
@@ -476,11 +600,11 @@ class Wrapper(LateBind):
     def finaliseCall(self):
         """Produce specialised versions of call for finalised wrapper object
 
-        This returns a version of __call__ that only does that work which is
-        required by the particular wrapper object
+        Returns a version of __call__ that does only the work this wrapper
+        object needs.
 
-        This is essentially a huge set of expanded nested functions, very
-        inelegant...
+        The body is a large set of expanded nested functions, one for each
+        combination of the converters and hooks a wrapper can have.
         """
         pyConverters = getattr(self, 'pyConverters', None)
         cConverters = getattr(self, 'cConverters', None)
@@ -506,13 +630,13 @@ class Wrapper(LateBind):
                 def calculate_pyArgs(args):
                     if pyConverters_length > len(args):
                         raise ValueError(
-                            """%s requires %r arguments (%s), received %s: %r"""
+                            """%s requires %r arguments (%s), received %s: %s"""
                             % (
                                 wrappedOperation.__name__,
                                 pyConverters_length,
                                 ", ".join(self.pyConverterNames),
                                 len(args),
-                                args,
+                                short_repr_tuple(args),
                             )
                         )
                     for index, converter, isNone in pyConverters_mapped:
@@ -535,7 +659,7 @@ class Wrapper(LateBind):
                 calculate_cArgs = CArgCalculator(self, cConverters)
             else:
                 cConverters_mapped = [
-                    (i, converter, hasattr(converter, '__call__'))
+                    (i, converter, callable(converter))
                     for (i, converter) in enumerate(cConverters)
                 ]
 
@@ -548,7 +672,7 @@ class Wrapper(LateBind):
                                 if hasattr(err, 'args'):
                                     err.args += (
                                         """Failure in cConverter %r""" % (converter),
-                                        pyArgs,
+                                        short_repr_tuple(pyArgs),
                                         index,
                                         self,
                                     )
@@ -601,8 +725,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -632,8 +756,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -659,8 +783,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -683,8 +807,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -705,8 +829,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -736,8 +860,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -763,7 +887,7 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
+                                    attach_arguments(err, cArguments)
                                     raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
@@ -787,7 +911,7 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
+                                    attach_arguments(err, cArguments)
                                     raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
@@ -810,8 +934,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -841,8 +965,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -868,8 +992,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -892,8 +1016,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -913,8 +1037,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArguments
                                     err.pyArgs = pyArgs
@@ -943,8 +1067,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArguments
                                     err.pyArgs = pyArgs
@@ -969,8 +1093,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArguments
                                     err.pyArgs = pyArgs
@@ -992,8 +1116,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArguments
                                     err.pyArgs = pyArgs
@@ -1014,7 +1138,7 @@ class Wrapper(LateBind):
                                 cArgs = []
                                 for index, converter in enumerate(cConverters):
                                     # move enumerate out...
-                                    if not hasattr(converter, '__call__'):
+                                    if not callable(converter):
                                         cArgs.append(converter)
                                     else:
                                         try:
@@ -1024,7 +1148,7 @@ class Wrapper(LateBind):
                                                 err.args += (
                                                     """Failure in cConverter %r"""
                                                     % (converter),
-                                                    pyArgs,
+                                                    short_repr_tuple(pyArgs),
                                                     index,
                                                 )
                                             raise
@@ -1032,8 +1156,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -1061,7 +1185,7 @@ class Wrapper(LateBind):
                                 cArgs = []
                                 for index, converter in enumerate(cConverters):
                                     # move enumerate out...
-                                    if not hasattr(converter, '__call__'):
+                                    if not callable(converter):
                                         cArgs.append(converter)
                                     else:
                                         try:
@@ -1071,7 +1195,7 @@ class Wrapper(LateBind):
                                                 err.args += (
                                                     """Failure in cConverter %r"""
                                                     % (converter),
-                                                    pyArgs,
+                                                    short_repr_tuple(pyArgs),
                                                     index,
                                                 )
                                             raise
@@ -1079,8 +1203,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -1104,7 +1228,7 @@ class Wrapper(LateBind):
                                 cArgs = []
                                 for index, converter in enumerate(cConverters):
                                     # move enumerate out...
-                                    if not hasattr(converter, '__call__'):
+                                    if not callable(converter):
                                         cArgs.append(converter)
                                     else:
                                         try:
@@ -1114,7 +1238,7 @@ class Wrapper(LateBind):
                                                 err.args += (
                                                     """Failure in cConverter %r"""
                                                     % (converter),
-                                                    pyArgs,
+                                                    short_repr_tuple(pyArgs),
                                                     index,
                                                 )
                                             raise
@@ -1122,8 +1246,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -1144,7 +1268,7 @@ class Wrapper(LateBind):
                                 cArgs = []
                                 for index, converter in enumerate(cConverters):
                                     # move enumerate out...
-                                    if not hasattr(converter, '__call__'):
+                                    if not callable(converter):
                                         cArgs.append(converter)
                                     else:
                                         try:
@@ -1154,7 +1278,7 @@ class Wrapper(LateBind):
                                                 err.args += (
                                                     """Failure in cConverter %r"""
                                                     % (converter),
-                                                    pyArgs,
+                                                    short_repr_tuple(pyArgs),
                                                     index,
                                                 )
                                             raise
@@ -1162,8 +1286,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -1182,7 +1306,7 @@ class Wrapper(LateBind):
                                 cArgs = []
                                 for index, converter in enumerate(cConverters):
                                     # move enumerate out...
-                                    if not hasattr(converter, '__call__'):
+                                    if not callable(converter):
                                         cArgs.append(converter)
                                     else:
                                         try:
@@ -1192,7 +1316,7 @@ class Wrapper(LateBind):
                                                 err.args += (
                                                     """Failure in cConverter %r"""
                                                     % (converter),
-                                                    pyArgs,
+                                                    short_repr_tuple(pyArgs),
                                                     index,
                                                 )
                                             raise
@@ -1200,8 +1324,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -1229,7 +1353,7 @@ class Wrapper(LateBind):
                                 cArgs = []
                                 for index, converter in enumerate(cConverters):
                                     # move enumerate out...
-                                    if not hasattr(converter, '__call__'):
+                                    if not callable(converter):
                                         cArgs.append(converter)
                                     else:
                                         try:
@@ -1239,7 +1363,7 @@ class Wrapper(LateBind):
                                                 err.args += (
                                                     """Failure in cConverter %r"""
                                                     % (converter),
-                                                    pyArgs,
+                                                    short_repr_tuple(pyArgs),
                                                     index,
                                                 )
                                             raise
@@ -1247,8 +1371,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -1272,7 +1396,7 @@ class Wrapper(LateBind):
                                 cArgs = []
                                 for index, converter in enumerate(cConverters):
                                     # move enumerate out...
-                                    if not hasattr(converter, '__call__'):
+                                    if not callable(converter):
                                         cArgs.append(converter)
                                     else:
                                         try:
@@ -1282,7 +1406,7 @@ class Wrapper(LateBind):
                                                 err.args += (
                                                     """Failure in cConverter %r"""
                                                     % (converter),
-                                                    pyArgs,
+                                                    short_repr_tuple(pyArgs),
                                                     index,
                                                 )
                                             raise
@@ -1290,8 +1414,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -1312,7 +1436,7 @@ class Wrapper(LateBind):
                                 cArgs = []
                                 for index, converter in enumerate(cConverters):
                                     # move enumerate out...
-                                    if not hasattr(converter, '__call__'):
+                                    if not callable(converter):
                                         cArgs.append(converter)
                                     else:
                                         try:
@@ -1322,7 +1446,7 @@ class Wrapper(LateBind):
                                                 err.args += (
                                                     """Failure in cConverter %r"""
                                                     % (converter),
-                                                    pyArgs,
+                                                    short_repr_tuple(pyArgs),
                                                     index,
                                                 )
                                             raise
@@ -1330,8 +1454,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = pyArgs
@@ -1352,8 +1476,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = args
@@ -1382,8 +1506,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = args
@@ -1408,8 +1532,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = args
@@ -1431,8 +1555,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArgs
                                     err.pyArgs = args
@@ -1451,8 +1575,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArguments
                                     err.pyArgs = args
@@ -1480,8 +1604,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArguments
                                     err.pyArgs = args
@@ -1505,8 +1629,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArguments
                                     err.pyArgs = args
@@ -1527,8 +1651,8 @@ class Wrapper(LateBind):
                                 try:
                                     result = wrappedOperation(*cArguments)
                                 except ctypes.ArgumentError as err:
-                                    err.args = err.args + (cArguments,)
-                                    raise err
+                                    attach_arguments(err, cArguments)
+                                    raise
                                 except error.GLError as err:
                                     err.cArgs = cArguments
                                     err.pyArgs = args
@@ -1550,13 +1674,13 @@ class Wrapper(LateBind):
         if pyConverters:
             if len(pyConverters) != len(args):
                 raise ValueError(
-                    """%s requires %r arguments (%s), received %s: %r"""
+                    """%s requires %r arguments (%s), received %s: %s"""
                     % (
                         self.wrappedOperation.__name__,
                         len(pyConverters),
                         ", ".join(self.pyConverterNames),
                         len(args),
-                        args,
+                        short_repr_tuple(args),
                     )
                 )
             pyArgs = []
@@ -1571,7 +1695,7 @@ class Wrapper(LateBind):
         if cConverters:
             cArgs = []
             for index, converter in enumerate(cConverters):
-                if not hasattr(converter, '__call__'):
+                if not callable(converter):
                     cArgs.append(converter)
                 else:
                     try:
@@ -1580,7 +1704,7 @@ class Wrapper(LateBind):
                         if hasattr(err, 'args'):
                             err.args += (
                                 """Failure in cConverter %r""" % (converter),
-                                pyArgs,
+                                short_repr_tuple(pyArgs),
                                 index,
                                 self,
                             )
@@ -1600,8 +1724,8 @@ class Wrapper(LateBind):
         try:
             result = self.wrappedOperation(*cArguments)
         except ctypes.ArgumentError as err:
-            err.args = err.args + (cArguments,)
-            raise err
+            attach_arguments(err, cArguments)
+            raise
         except error.GLError as err:
             err.cArgs = cArgs
             err.pyArgs = pyArgs
@@ -1628,11 +1752,25 @@ class Wrapper(LateBind):
 
 
 class MultiReturn(object):
+    """The return of a wrapper with more than one output, in declared order."""
+
     def __init__(self, *children):
         self.children = list(children)
 
     def append(self, child):
         self.children.append(child)
+
+    def finalise(self, wrapper):
+        """Resolve each child's argument names to indices.
+
+        The wrapper finalises its ``returnValues``.  With one output, that is
+        the converter itself.  With several, it is this object, so the
+        children are finalised only here.  Until then, a child that returns a
+        named argument returns argument zero.
+        """
+        for child in self.children:
+            if hasattr(child, 'finalise'):
+                child.finalise(wrapper)
 
     def __call__(self, *args, **named):
         result = []
@@ -1648,10 +1786,9 @@ class MultiReturn(object):
 def wrapper(wrappedOperation):
     """Create a Wrapper sub-class instance for the given wrappedOperation
 
-    The purpose of this function is to create a subclass of Wrapper which
-    has the __doc__ and __name__ of the wrappedOperation so that the instance of
-    the wrapper will show up as <functionname instance @ address> by default,
-    and will have the docstring available naturally in pydoc and the like.
+    The subclass has the __doc__ and __name__ of the wrappedOperation, so the
+    wrapper instance shows up as <functionname instance @ address> by default,
+    and pydoc and similar tools show its docstring.
     """
     if isinstance(wrappedOperation, Wrapper):
         return wrappedOperation

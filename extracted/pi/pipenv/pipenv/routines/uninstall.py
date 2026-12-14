@@ -17,6 +17,7 @@ from pipenv.utils.dependencies import (
     pep423_name,
 )
 from pipenv.utils.processes import run_command, subprocess_run
+from pipenv.utils.project import ensure_project
 from pipenv.utils.resolver import venv_resolve_deps
 from pipenv.utils.shell import cmd_list_to_shell, project_python
 
@@ -95,7 +96,7 @@ def do_uninstall(project: Project, ctx: RoutineContext):
 
     if all_dev:
         console.print(
-            "Un-installing all [yellow][dev-packages][/yellow]...",
+            "Un-installing all [yellow]\\[dev-packages][/yellow]...",
             style="bold",
         )
         # Uninstall all dev-packages from environment
@@ -104,7 +105,7 @@ def do_uninstall(project: Project, ctx: RoutineContext):
                 failure = True
         # Remove the package from the Pipfile
         if project.pipfile.reset_category(category="dev-packages"):
-            console.print("Removed [dev-packages] from Pipfile.")
+            console.print("Removed \\[dev-packages] from Pipfile.")
         # Finalize changes to lockfile
         lockfile_content["develop"] = {}
         lockfile_content.update({"_meta": project.lockfile.meta()})
@@ -125,6 +126,12 @@ def do_uninstall(project: Project, ctx: RoutineContext):
 
     package_args = list(packages) + [f"-e {pkg}" for pkg in editable_packages]
     package_names = {}
+
+    if package_args:
+        # The resolution below runs in the project's interpreter.
+        ensure_project(
+            project, python=target.python, system=system, pypi_mirror=pypi_mirror
+        )
 
     # Determine packages and their dependencies for removal
     for category in categories:

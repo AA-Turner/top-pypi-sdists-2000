@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pymssql
-Version: 2.4.7
+Version: 2.4.8
 Summary: DB-API interface to Microsoft SQL Server for Python. (new Cython-based version)
 Author-email: Damien Churchill <damoxc@gmail.com>
 Maintainer-email: Mikhail Terekhov <termim@gmail.com>
@@ -615,6 +615,120 @@ Recent Changes
 ==============
 
 
+Version 2.4.8 - 2026-12-13 - Mikhail Terekhov
+=============================================
+
+General
+-------
+
+- Update FreeTDS to 1.6.3.
+
+- The query timeout (``timeout`` in ``pymssql.connect()``,
+  ``MSSQLConnection.query_timeout``) now applies to its own connection only.
+  It used to be set for the whole process, so changing it on one connection
+  changed it on all of them. ``login_timeout`` is still process-wide.
+
+- Each failed connect reports its own error. Concurrent failing connects
+  could report another thread's error text, or "Unknown error", and a failed
+  connect could report the error number and severity of an earlier, more
+  severe failure.
+
+- The DB-Library error and message handlers find their connection directly
+  instead of scanning all open connections under a lock for every message.
+
+  Compatibility note: a connection that is dropped without ``close()`` is now
+  freed by the garbage collector, which closes it. It used to stay open until
+  the process ended.
+
+- Fix the UTC offset sent for time zone aware datetimes in query parameters
+  and DATETIMEOFFSET values. The offset was cut out of the zone name, so
+  ``zoneinfo`` zones such as Europe/Paris produced an invalid literal and
+  zones such as America/Sao_Paulo silently lost their offset. Offsets that
+  are not a whole number of minutes now raise ``ValueError``.
+
+- ``MSSQLStoredProcedure.bind()`` and ``Cursor.callproc()`` send the value
+  bound to an ``int``, ``bigint``, ``smallint``, ``tinyint``, ``bit``, ``real``
+  or ``float`` output parameter instead of NULL, as they already did for
+  ``varchar`` and ``decimal`` (fixes #597). Bind ``None`` to send NULL. The
+  value of a ``uniqueidentifier`` output parameter is sent only if FreeTDS
+  supports ``DBSETLCHARCONV``, older versions can't send it and NULL is still
+  sent. Thanks to dirtyvanity and Frediano Ziglio.
+
+  Compatibility note: code that bound a placeholder such as ``0`` to an
+  output parameter used to send NULL and now sends that value, so a procedure
+  that tests ``IF @param IS NULL`` can take a different branch. Bind ``None``
+  to keep the old behaviour.
+
+- An ``int`` or ``bit`` output parameter bound to ``None`` (``SQLINTN``,
+  ``SQLBITN``, or ``pymssql.output(bool)`` in ``callproc()``) is sent as NULL
+  instead of being left out, which made the server report a missing
+  parameter or shifted later positional parameters. Thanks to dirtyvanity.
+
+- ``tinyint``, ``smallint`` and ``bit`` parameters are passed to FreeTDS in
+  their exact size, so their values are right on big-endian platforms, and
+  out-of-range ``tinyint`` and ``smallint`` values raise
+  ``MSSQLDriverException`` instead of being silently truncated. Any non-zero
+  integer bound to a ``bit`` is sent as 1 (``256`` used to be sent as 0).
+  Thanks to dirtyvanity.
+
+- Let FreeTDS convert character data if it supports ``DBSETLCHARCONV``.
+  bulk_copy() now converts strings to the encoding of ``char``, ``varchar``
+  and ``text`` columns instead of storing them encoded in the connection
+  charset. It fails if the column cannot represent them. Thanks to Frediano
+  Ziglio.
+
+- If FreeTDS does the conversion the connection always uses UTF-8 to exchange
+  data with it, so strings are not limited by the ``charset`` parameter. It is
+  still used to decode queries, table names and stored procedure parameters
+  passed as bytes. ``_mssql.MSSQLConnection.charset`` returns ``UTF-8`` and
+  the text of the server messages is encoded in UTF-8. Thanks to Frediano
+  Ziglio.
+
+- ``_mssql.MSSQLConnection.max_query_size``, used by ``executemany()`` to
+  split batches, now defaults to the server's batch limit for the negotiated
+  packet size instead of a fixed 127 MiB. Batches near the limit are no
+  longer dropped by the server with small packets, and larger packets allow
+  larger batches.
+
+- Terminate the message, server name and procedure name buffers in the
+  DB-Library message handler; a message that filled its buffer could be read
+  past its end.
+
+- The ``TypeError`` raised for a ``SQLDATE`` value that is not a
+  ``datetime.date`` shows the type of the value instead of the literal text
+  ``{type(value)}``. Thanks to Alex Glass.
+
+Documentation
+-------------
+
+- The API reference (``docs/ref/pymssql.rst``, ``docs/ref/_mssql.rst``) is now
+  generated from Google-style docstrings in the ``.pyx`` sources by
+  cython-sphinx-plugin and ``sphinx.ext.napoleon``. ``help()``, the ``.pyi`` stubs
+  and the web pages now show the same text; a test keeps the stubs in sync.
+
+- Building the docs requires Sphinx >= 9.0.4, cython-sphinx-plugin >= 1.6.2 and
+  sphinx_rtd_theme >= 3.1.0 (Python >= 3.11).
+
+- Corrected reference facts: the default maximum number of connections is 4096,
+  not 25; the keyword argument of ``MSSQLStoredProcedure.bind()`` is
+  ``param_name``, not ``name``; TDS version 7.4 is supported; ``Connection`` is
+  created by ``pymssql.connect()``, and its documented constructor signature was
+  wrong; there is no ``StandardError`` exception, ``Warning`` and ``Error`` derive
+  from ``Exception``.
+
+Internals
+---------
+
+- Each test session runs in its own temporary database, so test runs no
+  longer clear the configured database or block each other. If the login
+  cannot CREATE DATABASE, the tests fall back to the configured database with
+  a warning.
+- The tests run in parallel with ``pytest -n auto`` and no longer need
+  internet access; the full suite is much faster.
+- Wheel tests run with pytest-xdist; gevent and psutil are installed only from
+  binary wheels, and the macOS jobs cache the OpenSSL and FreeTDS builds.
+
+
 Version 2.4.7 - 2026-12-04 - Mikhail Terekhov
 =============================================
 
@@ -627,13 +741,3 @@ General
 - Update FreeTDS to 1.5.22 for wheels, which matches wildcard certificate
   names when validating the server certificate. Thanks to ralsina.
 - Update OpenSSL to 4.0.4 for WinARM and 4.1.1 for AMD64.
-
-
-Version 2.4.6 - 2026-10-26 - Mikhail Terekhov
-=============================================
-
-General
--------
-
-- Switch to MacOS-14 for building wheels
-- bulk-copy(): fix case of temp tables (fixes #1021), thanks amgcc

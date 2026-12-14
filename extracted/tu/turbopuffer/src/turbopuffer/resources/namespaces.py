@@ -34,7 +34,6 @@ from .._response import (
     async_to_streamed_response_wrapper,
 )
 from .._base_client import make_request_options
-from ..types.custom import Filter, RankBy, GroupBy, RerankBy, AggregateBy
 from ..types.id_param import IDParam
 from ..types.row_param import RowParam
 from ..types.columns_param import ColumnsParam
@@ -63,6 +62,11 @@ from ..types.namespace_hint_cache_warm_response import NamespaceHintCacheWarmRes
 from ..types.namespace_start_copy_from_response import NamespaceStartCopyFromResponse
 
 __all__ = ["NamespacesResource", "AsyncNamespacesResource"]
+
+# Custom (non-generated) imports. Kept below `__all__` rather than in the
+# import block above so that generator changes to imports never conflict with
+# this line when custom code is merged.
+from ..types.custom import Filter, RankBy, GroupBy, RerankBy, AggregateBy
 
 
 class NamespacesResource(SyncAPIResource):
@@ -625,7 +629,8 @@ class NamespacesResource(SyncAPIResource):
           include_ground_truth: Include ground truth data (query vectors and true nearest neighbors) in the
               response.
 
-          num: The number of searches to run.
+          num: The number of searches to run. Defaults to 25 when `rank_by` is omitted. When
+              `rank_by` is set, omit `num` or set it to 1.
 
           rank_by: The ranking function to evaluate recall for. If provided, `num` must be either
               null or 1.
@@ -1552,7 +1557,8 @@ class AsyncNamespacesResource(AsyncAPIResource):
           include_ground_truth: Include ground truth data (query vectors and true nearest neighbors) in the
               response.
 
-          num: The number of searches to run.
+          num: The number of searches to run. Defaults to 25 when `rank_by` is omitted. When
+              `rank_by` is set, omit `num` or set it to 1.
 
           rank_by: The ranking function to evaluate recall for. If provided, `num` must be either
               null or 1.

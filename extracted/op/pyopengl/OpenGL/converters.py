@@ -17,8 +17,8 @@ class Converter(object):
 
     Each Converter has two (class) attributes:
 
-        argNames -- list of argument names for initialisation
-        indexLookups -- set of (indexname, argName,methodName) values
+        argNames - list of argument names for initialisation
+        indexLookups - set of (indexname, argName,methodName) values
             to lookup on wrapper.  These allow us to use argument-name
             references to refer to which arguments to use when
             processing (prevents the need to revise pointers when
@@ -34,8 +34,8 @@ class Converter(object):
     def __init__(self, *args, **named):
         """Store arguments in attributes
 
-        *args -- mapped to self.argNames in order to set attributes
-        **named -- mapped to self.argNames by name to set attributes
+        *args - mapped to self.argNames in order to set attributes
+        **named - mapped to self.argNames by name to set attributes
         """
         argNames = list(self.argNames)
         for a in self.argNames:
@@ -62,11 +62,11 @@ class PyConverter(Converter):
     """
 
     def __call__(self, incoming, function, arguments):
-        """Convert incoming argument into compatable data-types
+        """Convert incoming argument into compatible data-types
 
-        incoming -- the Python argument for this parameter
-        function -- the wrapper.Wrapper class we are supporting
-        arguments -- the complete set of arguments passed to the
+        incoming - the Python argument for this parameter
+        function - the wrapper.Wrapper class we are supporting
+        arguments - the complete set of arguments passed to the
             function
 
 
@@ -86,10 +86,10 @@ class CConverter(Converter):
     def __call__(self, pyArgs, index, baseOperation):
         """Calculate C-compatible Python object from Python arguments
 
-        pyArgs -- set of Python argument objects converted by
+        pyArgs - set of Python argument objects converted by
             pyConverters from the incoming arguments
-        index -- our index in baseOperation.cConverters
-        baseOperation -- the Wrapper object which we are supporting
+        index - our index in baseOperation.cConverters
+        baseOperation - the Wrapper object which we are supporting
         """
         raise NotImplementedError(
             """%s class doesn't implement __call__""" % (self.__class__.__name__,)
@@ -106,10 +106,10 @@ class ReturnValues(Converter):
     def __call__(self, result, baseOperation, pyArgs, cArgs):
         """Return a final value to the caller
 
-        result -- the raw ctypes result value
-        baseOperation -- the Wrapper object which we are supporting
-        pyArgs -- the set of Python arguments produced by pyConverters
-        cArgs -- the set of C-compatible arguments produced by CConverter
+        result - the raw ctypes result value
+        baseOperation - the Wrapper object which we are supporting
+        pyArgs - the set of Python arguments produced by pyConverters
+        cArgs - the set of C-compatible arguments produced by CConverter
 
         return the Python object for the final result
         """
@@ -180,7 +180,7 @@ if CallFuncPyConverter is None:
                 raise ValueError(
                     """Expected parameter index %r, but pyArgs only length %s"""
                     % (self.index, len(pyArgs))
-                )
+                ) from None
 
     class getPyArgsName(CConverter):
         """CConverter returning named Python argument
@@ -190,9 +190,9 @@ if CallFuncPyConverter is None:
         """
 
         argNames = ('name',)
-        indexLookups = [
+        indexLookups = (
             ('index', 'name', 'pyArgIndex'),
-        ]
+        )
         __slots__ = ('index', 'name')
 
         def __call__(self, pyArgs, index, baseOperation):
@@ -202,7 +202,7 @@ if CallFuncPyConverter is None:
             except AttributeError:
                 raise RuntimeError(
                     """"Did not resolve parameter index for %r""" % (self.name)
-                )
+                ) from None
 
     class Output(CConverter):
         """CConverter generating static-size typed output arrays
@@ -220,9 +220,9 @@ if CallFuncPyConverter is None:
         """
 
         argNames = ('name', 'size', 'arrayType')
-        indexLookups = [
+        indexLookups = (
             ('outIndex', 'name', 'cArgIndex'),
-        ]
+        )
         __slots__ = ('index', 'size', 'arrayType', 'outIndex', 'inIndex')
 
         def __call__(self, pyArgs, index, baseOperation):
@@ -232,6 +232,112 @@ if CallFuncPyConverter is None:
         def getSize(self, pyArgs):
             """Retrieve the array size for this argument"""
             return self.size
+
+        def orInput(self, pyArgs, index):
+            """Coerce a passed-in output array, refusing a lossy copy.
+
+            When the caller's array is already an acceptable buffer, asArray
+            returns it unchanged and the GL result is written straight back into
+            it.  When it is the wrong type, asArray must *copy* it to match.  If
+            that copy is smaller than the caller's buffer, the result is written
+            into the copy and never reaches the caller's array, so the caller
+            sees zeroes.  This method raises in that case, so the caller passes
+            a correctly-typed array (or None to allocate one).
+            """
+            value = pyArgs[index]
+            result = self.arrayType.asArray(value)
+            if result is not value:
+                try:
+                    rbytes = self.arrayType.arrayByteCount(result)
+                    vbytes = self.arrayType.arrayByteCount(value)
+                except Exception:  # noqa: BLE001 each format handler refuses an unmeasurable value in its own way
+                    # Not measurable (a list has no byte count of its own), so
+                    # there is no shrinking coercion to detect here.  The size
+                    # the call will write is still checked below.
+                    rbytes = vbytes = 0
+                if rbytes < vbytes:
+                    raise TypeError(
+                        '%s: pass-in output array was coerced to a smaller buffer '
+                        '(%d < %d bytes), so the GL result cannot be written back '
+                        'into your array. Pass a correctly-typed array, or None to '
+                        'have one allocated.' % (self.name, rbytes, vbytes)
+                    )
+            self.checkOutputSize(result, pyArgs)
+            return result
+
+        def expectedElements(self, pyArgs):
+            """Return how many elements the call will write, or ``None``.
+
+            ``getSize`` returns a shape: ``(n,)`` for the count arguments and
+            ``(1,)`` for the fixed single-value getters.  This method returns
+            the number of elements in that shape.  It returns ``None`` when the
+            size cannot be computed, and an unsized output is not checked.
+            """
+            try:
+                shape = self.getSize(pyArgs)
+            except Exception:  # noqa: BLE001 a size is worked out by a callable the wrapper declared, whose failures are its own
+                return None
+            if isinstance(shape, int):
+                return shape
+            if not isinstance(shape, (tuple, list)):
+                return None
+            total = 1
+            for dimension in shape:
+                try:
+                    total *= int(dimension)
+                except (TypeError, ValueError):
+                    return None
+            return total
+
+        #: Whether :meth:`getSize` answers what the call *will* write, rather
+        #: than the most it *could*.  False here: a fixed declared size is a
+        #: maximum, and which of it a call fills depends on the pname --
+        #: ``glGetVertexAttribiv`` declares four and writes one for most of
+        #: them, so a one-element array is legitimate.  True on
+        #: :class:`SizedOutput`, whose size is a count the caller passed.
+        SIZE_IS_A_PROMISE = False
+
+        def checkOutputSize(self, array, pyArgs):
+            """Refuse an output array smaller than the call will write into it.
+
+            The count is an argument: ``glGenTextures(n, textures)`` writes
+            ``n`` names, and the count is independent of the array the caller
+            passes.  If the array is short, the driver writes past its end.
+            That is a heap overrun, which shows up later in unrelated code
+            instead of raising an exception.
+
+            Only a *shortfall* is refused.  A larger array is allowed, so a
+            caller can reuse one buffer for several calls.
+            """
+            if not self.SIZE_IS_A_PROMISE:
+                return
+            wanted = self.expectedElements(pyArgs)
+            if not wanted:
+                return
+            # Compared in bytes.  The count is in units of the type the
+            # *declaration* names: glGetBufferSubData's `size` is a byte
+            # count, and glGenTextures' `n` is a count of GLuint.  The caller
+            # may pass an array of another type that holds the same bytes.  A
+            # GLfloat[5] is a valid destination for twenty bytes, so its five
+            # elements are not compared with twenty.
+            # Only arrays that carry their own length are checked.  A bare
+            # ctypes pointer does not, and the hand-written wrappers in
+            # OpenGL/GL/exceptional.py pass `typedPointer` results straight
+            # down.  arrayByteCount returns the size of a single element for
+            # a pointer, which would make the check refuse valid calls.
+            if not hasattr(array, '__len__'):
+                return
+            try:
+                wanted_bytes = wanted * ctypes.sizeof(self.arrayType.baseType)
+                held_bytes = self.arrayType.arrayByteCount(array)
+            except Exception:  # noqa: BLE001 each format handler refuses an unmeasurable value in its own way
+                return          # not measurable; nothing to compare against
+            if held_bytes < wanted_bytes:
+                raise ValueError(
+                    '%s: output array holds %d byte(s), but the call will '
+                    'write %d. Pass a larger array, or None to have one '
+                    'allocated.' % (self.name, held_bytes, wanted_bytes)
+                )
 
         def oldStyleReturn(self, result, baseOperation, pyArgs, cArgs):
             """Retrieve cArgs[ self.index ]"""
@@ -257,7 +363,7 @@ if CallFuncPyConverter is None:
                     return super(OutputOrInput, self).__call__(
                         pyArgs, index, baseOperation
                     )
-            return self.arrayType.asArray(pyArgs[index])
+            return self.orInput(pyArgs, index)
 
     class SizedOutput(Output):
         """Output generating dynamically-sized typed output arrays
@@ -267,11 +373,30 @@ if CallFuncPyConverter is None:
         to determine the appropriate size for the output array.
         """
 
+        @property
+        def SIZE_IS_A_PROMISE(self):
+            """Return True if the looked-up size is exactly what this call writes.
+
+            That is the case when the size comes from a *count* the caller
+            passed.  ``glGenTextures(n, names)`` writes n names, and
+            ``glGetBufferSubData(target, offset, size, data)`` writes size
+            bytes.  The declaration writes this as ``size=lambda x: (x,)``.
+
+            It is not the case when the size comes from a table keyed on a
+            *pname*.  The table gives the total size of that piece of state,
+            and a call may fill only part of it: ``glGetIntegeri_v`` writes one
+            element of a three-element pname, one index at a time.  The
+            declaration writes this as ``size=<a dict>``, and ``setOutput``
+            passes on the dict's ``__getitem__``.  The object that method is
+            bound to tells the two cases apart.
+            """
+            return not isinstance(getattr(self.lookup, '__self__', None), dict)
+
         argNames = ('name', 'specifier', 'lookup', 'arrayType')
-        indexLookups = [
+        indexLookups = (
             ('outIndex', 'name', 'cArgIndex'),
             ('index', 'specifier', 'pyArgIndex'),
-        ]
+        )
         __slots__ = ('index', 'outIndex', 'specifier', 'lookup', 'arrayType')
 
         def getSize(self, pyArgs):
@@ -281,12 +406,12 @@ if CallFuncPyConverter is None:
             except AttributeError:
                 raise RuntimeError(
                     """"Did not resolve parameter index for %r""" % (self.name)
-                )
+                ) from None
             else:
                 try:
                     return self.lookup(specifier)
                 except KeyError:
-                    raise KeyError("""Unknown specifier %s""" % (specifier))
+                    raise KeyError("""Unknown specifier %s""" % (specifier)) from None
 
     class SizedOutputOrInput(SizedOutput):
         DO_OUTPUT = (None, NULL)
@@ -297,15 +422,15 @@ if CallFuncPyConverter is None:
                     return super(SizedOutputOrInput, self).__call__(
                         pyArgs, index, baseOperation
                     )
-            return self.arrayType.asArray(pyArgs[index])
+            return self.orInput(pyArgs, index)
 
     class returnCArgument(ReturnValues):
         """ReturnValues returning the named cArgs value"""
 
         argNames = ('name',)
-        indexLookups = [
+        indexLookups = (
             ('index', 'name', 'cArgIndex'),
-        ]
+        )
         __slots__ = ('index', 'name')
 
         def __call__(self, result, baseOperation, pyArgs, cArgs):
@@ -316,14 +441,41 @@ if CallFuncPyConverter is None:
         """ReturnValues returning the named pyArgs value"""
 
         argNames = ('name',)
-        indexLookups = [
+        indexLookups = (
             ('index', 'name', 'pyArgIndex'),
-        ]
+        )
         __slots__ = ('index', 'name')
 
         def __call__(self, result, baseOperation, pyArgs, cArgs):
             """Retrieve pyArgs[ self.index ]"""
             return pyArgs[self.index]
+
+
+class getPyArgsPointer(CConverter):
+    """CConverter returning a typed pointer into a named Python argument
+
+    Some parameters are declared as a plain ctypes pointer instead of an
+    array class, as ``GLintptr`` and ``GLsizeiptr`` parameters are.  Such a
+    type has no array ``from_param``, so this converter builds the pointer.
+    The converted array stays in ``pyArgs``, which keeps it alive for the
+    duration of the call.  Without that reference the GL would read freed
+    memory.
+    """
+
+    argNames = ('name', 'arrayType')
+    indexLookups = (
+        ('index', 'name', 'pyArgIndex'),
+    )
+    __slots__ = ('index', 'name', 'arrayType')
+
+    def __call__(self, pyArgs, index, baseOperation):
+        try:
+            value = pyArgs[self.index]
+        except AttributeError:
+            raise RuntimeError(
+                """"Did not resolve parameter index for %r""" % (self.name)
+            ) from None
+        return self.arrayType.typedPointer(value)
 
 
 class StringLengths(CConverter):
@@ -335,20 +487,20 @@ class StringLengths(CConverter):
 
     Provides also:
 
-        stringArray -- PyConverter callable ensuring list-of-strings
+        stringArray - PyConverter callable ensuring list-of-strings
             format for the python argument
 
-        stringArrayForC -- CResolver converting the array to
+        stringArrayForC - CResolver converting the array to
             POINTER(c_char_p) format for passing to C
 
-        totalCount -- CConverter callable giving count of string
+        totalCount - CConverter callable giving count of string
             pointers (that is, length of the pointer array)
     """
 
     argNames = ('name',)
-    indexLookups = [
+    indexLookups = (
         ('index', 'name', 'pyArgIndex'),
-    ]
+    )
     __slots__ = ()
 
     def __call__(self, pyArgs, index, baseOperation):
@@ -364,10 +516,27 @@ class StringLengths(CConverter):
         return len(pyArgs[self.index])
 
     def stringArray(self, arg, baseOperation, args):
-        """Create basic array-of-strings object from pyArg"""
-        if isinstance(arg, (bytes, unicode)):
+        """Create basic array-of-strings object from pyArg
+
+        A single string is treated as a list of one, which is how callers
+        pass a single shader source.  Any item that is not a string raises an
+        error instead of being converted.  ``str(value)`` of a non-text value
+        would be compiled as GLSL source, and the driver's error would name a
+        shader line instead of the argument.
+        """
+        from OpenGL._string_array import as_bytes
+
+        if isinstance(arg, (bytes, bytearray, unicode)):
             arg = [arg]
-        value = [as_8_bit(x) for x in arg]
+        value = []
+        for index, item in enumerate(arg):
+            text = as_bytes(item)
+            if text is None:
+                raise TypeError(
+                    'string %d is %s, not a string'
+                    % (index, type(item).__name__)
+                )
+            value.append(text)
         return value
 
     def stringArrayForC(self, strings):

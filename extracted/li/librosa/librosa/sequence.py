@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- encoding: utf-8 -*-
 """
 librosa.sequence provides functions for sequential processing, such as
 dynamic time warping (DTW), recurrence quantification analysis (RQA), and
@@ -8,19 +7,25 @@ various forms of Viterbi decoding.
 Helper utilities are also provided for constructing transition matrices
 or post-processing alignment paths.
 """
+
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast, overload
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from numba import jit
 
+from ._cache import cache
 from .filters import get_window
 from .util import expand_to, fill_off_diagonal, is_positive_int, pad_center, tiny
-from .util.exceptions import ParameterError
+from .util._interp import _interp1d
+from .util.exceptions import (
+    ParameterShapeError,
+    ParameterValueError,
+)
 
 if TYPE_CHECKING:
-    from typing import Any, Iterable, Literal
+    from collections.abc import Iterable
 
     import numpy.typing as npt
 
@@ -42,122 +47,7 @@ __all__ = [
 ]
 
 
-@overload
-def dtw(
-    X: np.ndarray,
-    Y: np.ndarray,
-    *,
-    metric: str = ...,
-    step_sizes_sigma: np.ndarray | None = ...,
-    weights_add: np.ndarray | None = ...,
-    weights_mul: np.ndarray | None = ...,
-    subseq: bool = ...,
-    backtrack: Literal[False],
-    global_constraints: bool = ...,
-    band_rad: float = ...,
-    return_steps: Literal[False] = ...,
-) -> _Array2D[np.float64]: ...
-@overload
-def dtw(
-    *,
-    C: np.ndarray,
-    metric: str = ...,
-    step_sizes_sigma: np.ndarray | None = ...,
-    weights_add: np.ndarray | None = ...,
-    weights_mul: np.ndarray | None = ...,
-    subseq: bool = ...,
-    backtrack: Literal[False],
-    global_constraints: bool = ...,
-    band_rad: float = ...,
-    return_steps: Literal[False] = ...,
-) -> _Array2D[np.float64]: ...
-@overload
-def dtw(
-    X: np.ndarray,
-    Y: np.ndarray,
-    *,
-    metric: str = ...,
-    step_sizes_sigma: np.ndarray | None = ...,
-    weights_add: np.ndarray | None = ...,
-    weights_mul: np.ndarray | None = ...,
-    subseq: bool = ...,
-    backtrack: Literal[False],
-    global_constraints: bool = ...,
-    band_rad: float = ...,
-    return_steps: Literal[True],
-) -> tuple[_Array2D[np.float64], _Array2D[np.int32]]: ...
-@overload
-def dtw(
-    *,
-    C: np.ndarray,
-    metric: str = ...,
-    step_sizes_sigma: np.ndarray | None = ...,
-    weights_add: np.ndarray | None = ...,
-    weights_mul: np.ndarray | None = ...,
-    subseq: bool = ...,
-    backtrack: Literal[False],
-    global_constraints: bool = ...,
-    band_rad: float = ...,
-    return_steps: Literal[True],
-) -> tuple[_Array2D[np.float64], _Array2D[np.int32]]: ...
-@overload
-def dtw(
-    X: np.ndarray,
-    Y: np.ndarray,
-    *,
-    metric: str = ...,
-    step_sizes_sigma: np.ndarray | None = ...,
-    weights_add: np.ndarray | None = ...,
-    weights_mul: np.ndarray | None = ...,
-    subseq: bool = ...,
-    backtrack: Literal[True] = ...,
-    global_constraints: bool = ...,
-    band_rad: float = ...,
-    return_steps: Literal[False] = ...,
-) -> tuple[_Array2D[np.float64], _Array2D[np.int_]]: ...
-@overload
-def dtw(
-    *,
-    C: np.ndarray,
-    metric: str = ...,
-    step_sizes_sigma: np.ndarray | None = ...,
-    weights_add: np.ndarray | None = ...,
-    weights_mul: np.ndarray | None = ...,
-    subseq: bool = ...,
-    backtrack: Literal[True] = ...,
-    global_constraints: bool = ...,
-    band_rad: float = ...,
-    return_steps: Literal[False] = ...,
-) -> tuple[_Array2D[np.float64], _Array2D[np.int_]]: ...
-@overload
-def dtw(
-    X: np.ndarray,
-    Y: np.ndarray,
-    *,
-    metric: str = ...,
-    step_sizes_sigma: np.ndarray | None = ...,
-    weights_add: np.ndarray | None = ...,
-    weights_mul: np.ndarray | None = ...,
-    subseq: bool = ...,
-    backtrack: Literal[True] = ...,
-    global_constraints: bool = ...,
-    band_rad: float = ...,
-    return_steps: Literal[True],
-) -> tuple[_Array2D[np.float64], _Array2D[np.int_], _Array2D[np.int32]]: ...
-@overload
-def dtw(
-    *,
-    C: np.ndarray,
-    metric: str = ...,
-    step_sizes_sigma: np.ndarray | None = ...,
-    weights_add: np.ndarray | None = ...,
-    weights_mul: np.ndarray | None = ...,
-    subseq: bool = ...,
-    backtrack: Literal[True] = ...,
-    global_constraints: bool = ...,
-    band_rad: float = ...,
-    return_steps: Literal[True],
-) -> tuple[_Array2D[np.float64], _Array2D[np.int_], _Array2D[np.int32]]: ...
+@cache(level=30)
 def dtw(
     X: np.ndarray | None = None,
     Y: np.ndarray | None = None,
@@ -258,29 +148,31 @@ def dtw(
 
         If the cost matrix has NaN values.
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     >>> import numpy as np
     >>> import matplotlib.pyplot as plt
-    >>> y, sr = librosa.loadx('brahms', offset=10, duration=15)
+    >>> y, sr = librosa.loadx("brahms", offset=10, duration=15)
     >>> X = librosa.feature.chroma_cens(y=y, sr=sr)
     >>> noise = np.random.rand(X.shape[0], 200)
     >>> Y = np.concatenate((noise, noise, X, noise), axis=1)
     >>> D, wp = librosa.sequence.dtw(X, Y, subseq=True)
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
-    >>> img = librosa.display.specshow(D, x_axis='frames', y_axis='frames',
-    ...                                ax=ax[0])
+    >>> img = librosa.display.specshow(D, x_axis="frames", y_axis="frames", ax=ax[0])
     >>> hl = librosa.display.highlight(ax=ax[0])
-    >>> ax[0].set(title='DTW cost', xlabel='Noisy sequence', ylabel='Target')
-    >>> ax[0].plot(wp[:, 1], wp[:, 0], label='Optimal path', path_effects=hl)
+    >>> ax[0].set(title="DTW cost", xlabel="Noisy sequence", ylabel="Target")
+    >>> ax[0].plot(wp[:, 1], wp[:, 0], label="Optimal path", path_effects=hl)
     >>> ax[0].legend()
     >>> fig.colorbar(img, ax=ax[0])
     >>> ax[1].plot(D[-1, :] / wp.shape[0])
-    >>> ax[1].set(xlim=[0, Y.shape[1]], ylim=[0, 2],
-    ...           title='Matching cost function')
+    >>> ax[1].set(xlim=[0, Y.shape[1]], ylim=[0, 2], title="Matching cost function")
     """
     # Default Parameters
-    default_steps = np.array([[1, 1], [0, 1], [1, 0]], dtype=np.uint32)
+    default_steps = np.array([[1, 1], [0, 1], [1, 0]], dtype=np.int32)
     default_weights_add = np.zeros(3, dtype=np.float64)
     default_weights_mul = np.ones(3, dtype=np.float64)
 
@@ -312,23 +204,13 @@ def dtw(
         weights_add = np.concatenate((default_weights_add, weights_add))
         weights_mul = np.concatenate((default_weights_mul, weights_mul))
 
-    # These asserts are bad, but mypy cannot trace the code paths properly
-    assert step_sizes_sigma is not None
-    assert weights_add is not None
-    assert weights_mul is not None
-
     if np.any(step_sizes_sigma < 0):
-        raise ParameterError("step_sizes_sigma cannot contain negative values")
+        raise ParameterValueError("step_sizes_sigma cannot contain negative values")
 
     if len(step_sizes_sigma) != len(weights_add):
-        raise ParameterError("len(weights_add) must be equal to len(step_sizes_sigma)")
+        raise ParameterShapeError("len(weights_add) must be equal to len(step_sizes_sigma)")
     if len(step_sizes_sigma) != len(weights_mul):
-        raise ParameterError("len(weights_mul) must be equal to len(step_sizes_sigma)")
-
-    if C is None and (X is None or Y is None):
-        raise ParameterError("If C is not supplied, both X and Y must be supplied")
-    if C is not None and (X is not None or Y is not None):
-        raise ParameterError("If C is supplied, both X and Y must not be supplied")
+        raise ParameterShapeError("len(weights_mul) must be equal to len(step_sizes_sigma)")
 
     c_is_transposed = False
 
@@ -337,29 +219,26 @@ def dtw(
     # by the user (False) or constructed locally (True)
     C_local = False
     if C is None:
+        if X is None or Y is None:
+            raise ParameterValueError("If C is not supplied, both X and Y must be supplied")
         C_local = True
-        # mypy can't figure out that this case does not happen
-        assert X is not None and Y is not None
         # take care of dimensions
         X = np.atleast_2d(X)
         Y = np.atleast_2d(Y)
 
-        # Perform some shape-squashing here
-        # Put the time axes around front
-        # Suppress types because mypy doesn't know these are ndarrays
-        X = np.swapaxes(X, -1, 0)
-        Y = np.swapaxes(Y, -1, 0)
+        # Move time axis to front and flatten feature dimensions in C order
+        X = np.moveaxis(X, -1, 0)
+        Y = np.moveaxis(Y, -1, 0)
 
-        # Flatten the remaining dimensions
-        # Use F-ordering to preserve columns
-        X = X.reshape((X.shape[0], -1), order="F")
-        Y = Y.reshape((Y.shape[0], -1), order="F")
+        X = X.reshape((X.shape[0], -1))
+        Y = Y.reshape((Y.shape[0], -1))
 
         try:
             from scipy.spatial.distance import cdist
+
             C = cdist(X, Y, metric=metric)  # type: ignore[call-overload]
         except ValueError as exc:
-            raise ParameterError(
+            raise ParameterShapeError(
                 "scipy.spatial.distance.cdist returned an error.\n"
                 "Please provide your input in the form X.shape=(K, N) "
                 "and Y.shape=(K, M).\n 1-dimensional sequences should "
@@ -371,25 +250,22 @@ def dtw(
         if subseq and (X.shape[0] > Y.shape[0]):
             C = C.T
             c_is_transposed = True
+    elif X is not None or Y is not None:
+        raise ParameterValueError("If C is supplied, both X and Y must not be supplied")
 
     C = np.atleast_2d(C)
 
     # if diagonal matching, Y has to be longer than X
     # (X simply cannot be contained in Y)
-    if np.array_equal(step_sizes_sigma, np.array([[1, 1]])) and (
-        C.shape[0] > C.shape[1]
-    ):
-        raise ParameterError(
-            "For diagonal matching: Y.shape[-1] >= X.shape[-11] "
-            "(C.shape[1] >= C.shape[0])"
-        )
+    if np.array_equal(step_sizes_sigma, np.array([[1, 1]])) and (C.shape[0] > C.shape[1]):
+        raise ParameterShapeError("For diagonal matching: Y.shape[-1] >= X.shape[-11] (C.shape[1] >= C.shape[0])")
 
     max_0 = step_sizes_sigma[:, 0].max()
     max_1 = step_sizes_sigma[:, 1].max()
 
     # check C here for nans before building global constraints
     if np.any(np.isnan(C)):
-        raise ParameterError("DTW cost matrix C has NaN values. ")
+        raise ParameterValueError("DTW cost matrix C has NaN values. ")
 
     if global_constraints:
         # Apply global constraints to the cost matrix
@@ -416,9 +292,7 @@ def dtw(
     steps[:, 0] = 2
 
     # calculate accumulated cost matrix
-    D, steps = __dtw_calc_accu_cost(
-        C, D, steps, step_sizes_sigma, weights_mul, weights_add, max_0, max_1
-    )
+    D, steps = __dtw_calc_accu_cost(C, D, steps, step_sizes_sigma, weights_mul, weights_add, max_0, max_1)
 
     # delete infinity rows and columns
     D = D[max_0:, max_1:]
@@ -429,34 +303,29 @@ def dtw(
         wp: np.ndarray
         if subseq:
             if np.all(np.isinf(D[-1])):
-                raise ParameterError(
-                    "No valid sub-sequence warping path could "
-                    "be constructed with the given step sizes."
+                raise ParameterValueError(
+                    "No valid sub-sequence warping path could be constructed with the given step sizes."
                 )
             start = np.argmin(D[-1, :])
             _wp = __dtw_backtracking(steps, step_sizes_sigma, subseq, start)
         else:
             # perform warping path backtracking
             if np.isinf(D[-1, -1]):
-                raise ParameterError(
-                    "No valid sub-sequence warping path could "
-                    "be constructed with the given step sizes."
+                raise ParameterValueError(
+                    "No valid sub-sequence warping path could be constructed with the given step sizes."
                 )
 
             _wp = __dtw_backtracking(steps, step_sizes_sigma, subseq)
             if _wp[-1] != (0, 0):
-                raise ParameterError(
-                    "Unable to compute a full DTW warping path. "
-                    "You may want to try again with subseq=True."
+                raise ParameterValueError(
+                    "Unable to compute a full DTW warping path. You may want to try again with subseq=True."
                 )
 
         wp = np.asarray(_wp, dtype=int)
 
         # since we transposed in the beginning, we have to adjust the index pairs back
         if subseq and (
-            (X is not None and Y is not None and X.shape[0] > Y.shape[0])
-            or c_is_transposed
-            or C.shape[0] > C.shape[1]
+            (X is not None and Y is not None and X.shape[0] > Y.shape[0]) or c_is_transposed or C.shape[0] > C.shape[1]
         ):
             wp = np.fliplr(wp)
         return_values = [D, wp]
@@ -474,7 +343,7 @@ def dtw(
         return return_values[0]
 
 
-@jit(nopython=True, cache=True)  # type: ignore
+@jit(nopython=True, cache=True)
 def __dtw_calc_accu_cost(
     C: np.ndarray,
     D: np.ndarray,
@@ -482,8 +351,8 @@ def __dtw_calc_accu_cost(
     step_sizes_sigma: np.ndarray,
     weights_mul: np.ndarray,
     weights_add: np.ndarray,
-    max_0: int,
-    max_1: int,
+    max_0: int | np.integer,
+    max_1: int | np.integer,
 ) -> tuple[np.ndarray, np.ndarray]:  # pragma: no cover
     """Calculate the accumulated cost matrix D.
 
@@ -528,7 +397,7 @@ def __dtw_calc_accu_cost(
             # accumulate costs
             for cur_step_idx, cur_w_add, cur_w_mul in zip(  # noqa: B905
                 range(step_sizes_sigma.shape[0]), weights_add, weights_mul
-                ):
+            ):
                 cur_D = D[
                     cur_n - step_sizes_sigma[cur_step_idx, 0],
                     cur_m - step_sizes_sigma[cur_step_idx, 1],
@@ -547,12 +416,12 @@ def __dtw_calc_accu_cost(
     return D, steps
 
 
-@jit(nopython=True, cache=True)  # type: ignore
+@jit(nopython=True, cache=True)
 def __dtw_backtracking(
     steps: np.ndarray,
     step_sizes_sigma: np.ndarray,
     subseq: bool,
-    start: int | None = None,
+    start: int | np.integer | None = None,
 ) -> list[tuple[int, int]]:  # pragma: no cover
     """Backtrack optimal warping path.
 
@@ -586,7 +455,7 @@ def __dtw_backtracking(
     if start is None:
         cur_idx = (steps.shape[0] - 1, steps.shape[1] - 1)
     else:
-        cur_idx = (steps.shape[0] - 1, start)
+        cur_idx = (steps.shape[0] - 1, int(start))
 
     wp = []
     # Set starting point D(N, M) and append it to the path
@@ -621,7 +490,7 @@ def dtw_backtracking(
     *,
     step_sizes_sigma: np.ndarray | None = None,
     subseq: bool = False,
-    start: int | np.integer[Any] | None = None,
+    start: int | np.integer | None = None,
 ) -> _Array2D[np.int_]:
     """Backtrack a warping path.
 
@@ -638,7 +507,7 @@ def dtw_backtracking(
     subseq : bool
         Enable subsequence DTW, e.g., for retrieval tasks.
     start : int
-        Start column index for backtraing (only allowed for ``subseq=True``)
+        Start column index for backtracking (only allowed for ``subseq=True``)
 
     Returns
     -------
@@ -652,12 +521,12 @@ def dtw_backtracking(
     dtw
     """
     if subseq is False and start is not None:
-        raise ParameterError(
+        raise ParameterValueError(
             f"start is only allowed to be set if subseq is True (start={start}, subseq={subseq})"
         )
 
     # Default Parameters
-    default_steps = np.array([[1, 1], [0, 1], [1, 0]], dtype=np.uint32)
+    default_steps = np.array([[1, 1], [0, 1], [1, 0]], dtype=np.int32)
 
     if step_sizes_sigma is None:
         # Use the default steps
@@ -666,28 +535,28 @@ def dtw_backtracking(
         # Append custom steps and weights to our defaults
         step_sizes_sigma = np.concatenate((default_steps, step_sizes_sigma))
 
+    # The backtracking helper is numba-compiled with bounds checking disabled, so
+    # every index it derives from `steps`, `step_sizes_sigma` and `start` has to be
+    # validated here rather than inside the loop.
+    if steps.ndim != 2 or steps.size == 0:
+        raise ParameterShapeError(f"steps must be a non-empty 2-dimensional array, found shape={steps.shape}")
+
+    if np.any(step_sizes_sigma < 0):
+        raise ParameterValueError("step_sizes_sigma cannot contain negative values")
+
+    if start is not None and not 0 <= start < steps.shape[1]:
+        raise ParameterValueError(f"start={start} must be in the range [0, steps.shape[1]={steps.shape[1]})")
+
+    if steps.min() < 0 or steps.max() >= len(step_sizes_sigma):
+        raise ParameterValueError(
+            f"steps contains an invalid step index; values must be in the range [0, {len(step_sizes_sigma)})"
+        )
+
     wp = __dtw_backtracking(steps, step_sizes_sigma, subseq, start)
     return np.asarray(wp, dtype=int)
 
 
-@overload
-def rqa(
-    sim: np.ndarray,
-    *,
-    gap_onset: float = ...,
-    gap_extend: float = ...,
-    knight_moves: bool = ...,
-    backtrack: Literal[False],
-) -> _Array2D[Any]: ...
-@overload
-def rqa(
-    sim: np.ndarray,
-    *,
-    gap_onset: float = ...,
-    gap_extend: float = ...,
-    knight_moves: bool = ...,
-    backtrack: Literal[True] = ...,
-) -> tuple[_Array2D[Any], _Array2D[np.uint]]: ...
+@cache(level=30)
 def rqa(
     sim: np.ndarray,
     *,
@@ -695,7 +564,7 @@ def rqa(
     gap_extend: float = 1,
     knight_moves: bool = True,
     backtrack: bool = True,
-) -> _Array2D[Any] | tuple[_Array2D[Any], _Array2D[np.uint]]:
+) -> np.ndarray | tuple[np.ndarray, _Array2D[np.uint]]:
     """Recurrence quantification analysis (RQA)
 
     This function implements different forms of RQA as described by
@@ -782,32 +651,35 @@ def rqa(
     librosa.segment.cross_similarity
     dtw
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Simple diagonal path enhancement (L-mode)
 
     >>> import numpy as np
     >>> import matplotlib.pyplot as plt
-    >>> y, sr = librosa.loadx('nutcracker', duration=30)
+    >>> y, sr = librosa.loadx("nutcracker", duration=30)
     >>> chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
     >>> # Use time-delay embedding to reduce noise
     >>> chroma_stack = librosa.feature.stack_memory(chroma, n_steps=10, delay=3)
     >>> # Build recurrence, suppress self-loops within 1 second
-    >>> rec = librosa.segment.recurrence_matrix(chroma_stack, width=43,
-    ...                                         mode='affinity',
-    ...                                         metric='cosine')
+    >>> rec = librosa.segment.recurrence_matrix(
+    ...     chroma_stack, width=43, mode="affinity", metric="cosine"
+    ... )
     >>> # using infinite cost for gaps enforces strict path continuation
-    >>> L_score, L_path = librosa.sequence.rqa(rec,
-    ...                                        gap_onset=np.inf,
-    ...                                        gap_extend=np.inf,
-    ...                                        knight_moves=False)
+    >>> L_score, L_path = librosa.sequence.rqa(
+    ...     rec, gap_onset=np.inf, gap_extend=np.inf, knight_moves=False
+    ... )
     >>> fig, ax = plt.subplots(ncols=2)
-    >>> librosa.display.specshow(rec, x_axis='frames', y_axis='frames', ax=ax[0])
-    >>> ax[0].set(title='Recurrence matrix')
-    >>> librosa.display.specshow(L_score, x_axis='frames', y_axis='frames', ax=ax[1])
+    >>> librosa.display.specshow(rec, x_axis="frames", y_axis="frames", ax=ax[0])
+    >>> ax[0].set(title="Recurrence matrix")
+    >>> librosa.display.specshow(L_score, x_axis="frames", y_axis="frames", ax=ax[1])
     >>> hl = librosa.display.highlight(ax=ax[1])
-    >>> ax[1].set(title='Alignment score matrix')
-    >>> ax[1].plot(L_path[:, 1], L_path[:, 0], label='Optimal path', path_effects=hl)
+    >>> ax[1].set(title="Alignment score matrix")
+    >>> ax[1].plot(L_path[:, 1], L_path[:, 0], label="Optimal path", path_effects=hl)
     >>> ax[1].legend()
     >>> ax[1].label_outer()
     >>> plt.show()
@@ -817,20 +689,20 @@ def rqa(
     >>> # New gaps cost 5, extending old gaps cost 10 for each step
     >>> score, path = librosa.sequence.rqa(rec, gap_onset=5, gap_extend=10)
     >>> fig, ax = plt.subplots(ncols=2, sharex=True, sharey=True)
-    >>> librosa.display.specshow(rec, x_axis='frames', y_axis='frames', ax=ax[0])
-    >>> ax[0].set(title='Recurrence matrix')
-    >>> librosa.display.specshow(score, x_axis='frames', y_axis='frames', ax=ax[1])
-    >>> ax[1].set(title='Alignment score matrix')
+    >>> librosa.display.specshow(rec, x_axis="frames", y_axis="frames", ax=ax[0])
+    >>> ax[0].set(title="Recurrence matrix")
+    >>> librosa.display.specshow(score, x_axis="frames", y_axis="frames", ax=ax[1])
+    >>> ax[1].set(title="Alignment score matrix")
     >>> hl = librosa.display.highlight(ax=ax[1])
-    >>> ax[1].plot(path[:, 1], path[:, 0], label='Optimal path', path_effects=hl)
+    >>> ax[1].plot(path[:, 1], path[:, 0], label="Optimal path", path_effects=hl)
     >>> ax[1].legend()
     >>> ax[1].label_outer()
     >>> plt.show()
     """
     if gap_onset < 0:
-        raise ParameterError("gap_onset={} must be strictly positive")
+        raise ParameterValueError("gap_onset={} must be strictly positive")
     if gap_extend < 0:
-        raise ParameterError("gap_extend={} must be strictly positive")
+        raise ParameterValueError("gap_extend={} must be strictly positive")
 
     score: np.ndarray
     pointers: np.ndarray
@@ -842,7 +714,7 @@ def rqa(
     return score
 
 
-@jit(nopython=True, cache=True)  # type: ignore
+@jit(nopython=True, cache=True)
 def __rqa_dp(
     sim: np.ndarray, gap_onset: float, gap_extend: float, knight: bool
 ) -> tuple[np.ndarray, npt.NDArray[np.int8]]:  # pragma: no cover
@@ -927,9 +799,7 @@ def __rqa_dp(
             score[i, j] = score_values[backtrack[i, j]] + sim[i, j]  # or + 1 for binary
         else:
             vec[:init_limit] = (
-                score_values[:init_limit]
-                - t_values[:init_limit] * gap_onset
-                - (~t_values[:init_limit]) * gap_extend
+                score_values[:init_limit] - t_values[:init_limit] * gap_onset - (~t_values[:init_limit]) * gap_extend
             )
 
             backtrack[i, j] = np.argmax(vec[:init_limit])
@@ -950,9 +820,7 @@ def __rqa_dp(
 
         else:
             vec[:init_limit] = (
-                score_values[:init_limit]
-                - t_values[:init_limit] * gap_onset
-                - (~t_values[:init_limit]) * gap_extend
+                score_values[:init_limit] - t_values[:init_limit] * gap_onset - (~t_values[:init_limit]) * gap_extend
             )
 
             backtrack[i, j] = np.argmax(vec[:init_limit])
@@ -977,18 +845,12 @@ def __rqa_dp(
                 # for backtracking purposes, if the max is 0 then it's the start of a new sequence
                 # if the max is non-zero, then we extend the existing sequence
                 backtrack[i, j] = np.argmax(score_values[:limit])
-                score[i, j] = (
-                    score_values[backtrack[i, j]] + sim[i, j]
-                )  # or + 1 for binary
+                score[i, j] = score_values[backtrack[i, j]] + sim[i, j]  # or + 1 for binary
 
             else:
                 # if the max of our options is negative, then it's a hard reset
                 # otherwise, it's a skip move
-                vec[:limit] = (
-                    score_values[:limit]
-                    - t_values[:limit] * gap_onset
-                    - (~t_values[:limit]) * gap_extend
-                )
+                vec[:limit] = score_values[:limit] - t_values[:limit] * gap_onset - (~t_values[:limit]) * gap_extend
 
                 backtrack[i, j] = np.argmax(vec[:limit])
                 score[i, j] = max(0, vec[backtrack[i, j]])
@@ -1124,36 +986,32 @@ def path_to_steps(path: np.ndarray, *, inverse: bool = False) -> npt.NDArray[np.
     >>> y1_vocoded = librosa.istft(D1_vocoded, length=len(y2))
 
     >>> fig, ax = plt.subplots(nrows=3, sharex=True, sharey=True)
-    >>> librosa.display.specshow(C1, x_axis='time', y_axis='chroma', ax=ax[0])
-    >>> ax[0].set(title='Chroma 1: fast')
-    >>> librosa.display.specshow(C2, x_axis='time', y_axis='chroma', ax=ax[1])
-    >>> ax[1].set(title='Chroma 2: slow')
+    >>> librosa.display.specshow(C1, x_axis="time", y_axis="chroma", ax=ax[0])
+    >>> ax[0].set(title="Chroma 1: fast")
+    >>> librosa.display.specshow(C2, x_axis="time", y_axis="chroma", ax=ax[1])
+    >>> ax[1].set(title="Chroma 2: slow")
     >>> C3 = librosa.feature.chroma_cqt(y=y1_vocoded, sr=22050)
-    >>> librosa.display.specshow(C3, x_axis='time', y_axis='chroma', ax=ax[2])
-    >>> ax[2].set(title='Chroma 1 vocoded to match Chroma 2')
+    >>> librosa.display.specshow(C3, x_axis="time", y_axis="chroma", ax=ax[2])
+    >>> ax[2].set(title="Chroma 1 vocoded to match Chroma 2")
     """
     if inverse:
         idx_from, idx_to = 1, 0
     else:
         idx_from, idx_to = 0, 1
 
-    import scipy.interpolate
-    step_interp = scipy.interpolate.interp1d(
-        path[:, idx_to], path[:, idx_from], kind="linear"
-    )
     frames_in = np.arange(path[:, idx_to].min(), path[:, idx_to].max() + 1)
-    steps = step_interp(frames_in)
+    steps = _interp1d(path[:, idx_to], path[:, idx_from], frames_in, kind="linear")
 
     return cast("npt.NDArray[np.float64]", steps)
 
 
-@jit(nopython=True, cache=True)  # type: ignore
+@jit(nopython=True, cache=True)
 def _viterbi(
     log_prob: np.ndarray,
     log_trans: np.ndarray,
     log_p_init: np.ndarray,
     log_trans_threshold: float,
-) -> tuple[npt.NDArray[np.uint16], npt.NDArray[np.float64]]:  # pragma: no cover
+) -> tuple[npt.NDArray[np.int32], npt.NDArray[np.float64]]:  # pragma: no cover
     """Core Viterbi algorithm.
 
     This is intended for internal use only.
@@ -1181,9 +1039,9 @@ def _viterbi(
     """
     n_steps, n_states = log_prob.shape
 
-    state = np.zeros(n_steps, dtype=np.uint16)
+    state = np.zeros(n_steps, dtype=np.int32)
     value = np.zeros((n_steps, n_states), dtype=np.float64)
-    ptr = np.zeros((n_steps, n_states), dtype=np.uint16)
+    ptr = np.zeros((n_steps, n_states), dtype=np.int32)
 
     # factor in initial state distribution
     value[0] = log_prob[0] + log_p_init
@@ -1193,7 +1051,7 @@ def _viterbi(
         for j in range(n_states):
             possible_states = np.flatnonzero(log_trans[:, j] >= log_trans_threshold)
             if len(possible_states) == 0:
-                raise ParameterError(
+                raise ParameterValueError(
                     f"Empty transition matrix detected for state {j} in Viterbi. "
                     f"Try reducing your minimum transition probability threshold."
                 )
@@ -1235,24 +1093,7 @@ def _viterbi(
     return state, logp
 
 
-@overload
-def viterbi(
-    prob: np.ndarray,
-    transition: np.ndarray,
-    *,
-    p_init: np.ndarray | None = ...,
-    return_logp: Literal[True],
-    transition_min_prob: float | None = ...,
-) -> tuple[npt.NDArray[np.uint16], npt.NDArray[np.float64]]: ...
-@overload
-def viterbi(
-    prob: np.ndarray,
-    transition: np.ndarray,
-    *,
-    p_init: np.ndarray | None = ...,
-    return_logp: Literal[False] = ...,
-    transition_min_prob: float | None = ...,
-) -> npt.NDArray[np.uint16]: ...
+@cache(level=30)
 def viterbi(
     prob: np.ndarray,
     transition: np.ndarray,
@@ -1260,7 +1101,7 @@ def viterbi(
     p_init: np.ndarray | None = None,
     return_logp: bool = False,
     transition_min_prob: float | None = None,
-) -> npt.NDArray[np.uint16] | tuple[npt.NDArray[np.uint16], npt.NDArray[np.float64]]:
+) -> npt.NDArray[np.int32] | tuple[npt.NDArray[np.int32], npt.NDArray[np.float64]]:
     """Viterbi decoding from observation likelihoods.
 
     Given a sequence of observation likelihoods ``prob[s, t]``,
@@ -1306,6 +1147,10 @@ def viterbi(
     --------
     viterbi_discriminative : Viterbi decoding from state likelihoods
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Example from https://en.wikipedia.org/wiki/Viterbi_algorithm#Example
@@ -1329,30 +1174,26 @@ def viterbi(
     corresponding days, which we compute with the Viterbi algorithm below.
 
     >>> p_init = np.array([0.6, 0.4])
-    >>> p_emit = np.array([[0.5, 0.4, 0.1],
-    ...                    [0.1, 0.3, 0.6]])
+    >>> p_emit = np.array([[0.5, 0.4, 0.1], [0.1, 0.3, 0.6]])
     >>> p_trans = np.array([[0.7, 0.3], [0.4, 0.6]])
-    >>> path, logp = librosa.sequence.viterbi(p_emit, p_trans, p_init=p_init,
-    ...                                       return_logp=True)
+    >>> path, logp = librosa.sequence.viterbi(
+    ...     p_emit, p_trans, p_init=p_init, return_logp=True
+    ... )
     >>> print(logp, path)
     -4.19173690823075 [0 0 1]
     """
     n_states, _n_steps = prob.shape[-2:]
 
     if transition.shape != (n_states, n_states):
-        raise ParameterError(
-            f"transition.shape={transition.shape}, must be "
-            f"(n_states, n_states)={n_states, n_states}"
+        raise ParameterShapeError(
+            f"transition.shape={transition.shape}, must be (n_states, n_states)={n_states, n_states}"
         )
 
     if np.any(transition < 0) or not np.allclose(transition.sum(axis=1), 1):
-        raise ParameterError(
-            "Invalid transition matrix: must be non-negative "
-            "and sum to 1 on each row."
-        )
+        raise ParameterValueError("Invalid transition matrix: must be non-negative and sum to 1 on each row.")
 
     if np.any(prob < 0) or np.any(prob > 1):
-        raise ParameterError("Invalid probability values: must be between 0 and 1.")
+        raise ParameterValueError("Invalid probability values: must be between 0 and 1.")
 
     # Compute log-likelihoods while avoiding log-underflow
     epsilon = tiny(prob)
@@ -1360,12 +1201,12 @@ def viterbi(
     if p_init is None:
         p_init = np.empty(n_states)
         p_init.fill(1.0 / n_states)
-    elif (
-        np.any(p_init < 0)
-        or not np.allclose(p_init.sum(), 1)
-        or p_init.shape != (n_states,)
-    ):
-        raise ParameterError(f"Invalid initial state distribution: p_init={p_init}")
+    elif p_init.shape != (n_states,):
+        raise ParameterShapeError(
+            f"Initial distribution p_init must have shape (n_states,). Got p_init.shape={p_init.shape}"
+        )
+    elif np.any(p_init < 0) or not np.allclose(p_init.sum(), 1):
+        raise ParameterValueError(f"Invalid initial state distribution: p_init={p_init}")
 
     log_trans = np.log(transition + epsilon)
     log_prob = np.log(prob + epsilon)
@@ -1376,11 +1217,9 @@ def viterbi(
     elif transition_min_prob is None or transition_min_prob == 0:
         log_trans_threshold = -np.inf
     else:
-        raise ParameterError(
-            f"Invalid transition_min_prob={transition_min_prob}, must be None or non-negative."
-        )
+        raise ParameterValueError(f"Invalid transition_min_prob={transition_min_prob}, must be None or non-negative.")
 
-    def _helper(lp) -> tuple[npt.NDArray[np.uint16], npt.NDArray[np.float64]]:
+    def _helper(lp) -> tuple[npt.NDArray[np.int32], npt.NDArray[np.float64]]:
         # Transpose input
         _state, logp = _viterbi(lp.T, log_trans, log_p_init, log_trans_threshold)
         # Transpose outputs for return
@@ -1393,9 +1232,7 @@ def viterbi(
         states, logp = _helper(log_prob)
     else:
         # Vectorize the helper
-        __viterbi = np.vectorize(
-            _helper, otypes=[np.uint16, np.float64], signature="(s,t)->(t),(1)"
-        )
+        __viterbi = np.vectorize(_helper, otypes=[np.int32, np.float64], signature="(s,t)->(t),(1)")
 
         states, logp = __viterbi(log_prob)
 
@@ -1408,26 +1245,6 @@ def viterbi(
     return states
 
 
-@overload
-def viterbi_discriminative(
-    prob: np.ndarray,
-    transition: np.ndarray,
-    *,
-    p_state: np.ndarray | None = ...,
-    p_init: np.ndarray | None = ...,
-    return_logp: Literal[False] = ...,
-    transition_min_prob: float | None = ...,
-) -> npt.NDArray[np.uint16]: ...
-@overload
-def viterbi_discriminative(
-    prob: np.ndarray,
-    transition: np.ndarray,
-    *,
-    p_state: np.ndarray | None = ...,
-    p_init: np.ndarray | None = ...,
-    return_logp: Literal[True],
-    transition_min_prob: float | None = ...,
-) -> tuple[npt.NDArray[np.uint16], npt.NDArray[np.float64]]: ...
 def viterbi_discriminative(
     prob: np.ndarray,
     transition: np.ndarray,
@@ -1436,7 +1253,7 @@ def viterbi_discriminative(
     p_init: np.ndarray | None = None,
     return_logp: bool = False,
     transition_min_prob: float | None = None,
-) -> npt.NDArray[np.uint16] | tuple[npt.NDArray[np.uint16], npt.NDArray[np.float64]]:
+) -> npt.NDArray[np.int32] | tuple[npt.NDArray[np.int32], npt.NDArray[np.float64]]:
     """Viterbi decoding from discriminative state predictions.
 
     Given a sequence of conditional state predictions ``prob[s, t]``,
@@ -1505,31 +1322,57 @@ def viterbi_discriminative(
             intended to demonstrate how to use discriminative Viterbi decoding.
 
     >>> # Create templates for major, minor, and no-chord qualities
-    >>> maj_template = np.array([1,0,0, 0,1,0, 0,1,0, 0,0,0])
-    >>> min_template = np.array([1,0,0, 1,0,0, 0,1,0, 0,0,0])
-    >>> N_template   = np.array([1,1,1, 1,1,1, 1,1,1, 1,1,1.]) / 4.
+    >>> maj_template = np.array([1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0])
+    >>> min_template = np.array([1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0])
+    >>> N_template = np.array([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.0]) / 4.0
     >>> # Generate the weighting matrix that maps chroma to labels
     >>> weights = np.zeros((25, 12), dtype=float)
-    >>> labels = ['C:maj', 'C#:maj', 'D:maj', 'D#:maj', 'E:maj', 'F:maj',
-    ...           'F#:maj', 'G:maj', 'G#:maj', 'A:maj', 'A#:maj', 'B:maj',
-    ...           'C:min', 'C#:min', 'D:min', 'D#:min', 'E:min', 'F:min',
-    ...           'F#:min', 'G:min', 'G#:min', 'A:min', 'A#:min', 'B:min',
-    ...           'N']
+    >>> labels = [
+    ...     "C:maj",
+    ...     "C#:maj",
+    ...     "D:maj",
+    ...     "D#:maj",
+    ...     "E:maj",
+    ...     "F:maj",
+    ...     "F#:maj",
+    ...     "G:maj",
+    ...     "G#:maj",
+    ...     "A:maj",
+    ...     "A#:maj",
+    ...     "B:maj",
+    ...     "C:min",
+    ...     "C#:min",
+    ...     "D:min",
+    ...     "D#:min",
+    ...     "E:min",
+    ...     "F:min",
+    ...     "F#:min",
+    ...     "G:min",
+    ...     "G#:min",
+    ...     "A:min",
+    ...     "A#:min",
+    ...     "B:min",
+    ...     "N",
+    ... ]
     >>> for c in range(12):
-    ...     weights[c, :] = np.roll(maj_template, c) # c:maj
+    ...     weights[c, :] = np.roll(maj_template, c)  # c:maj
     ...     weights[c + 12, :] = np.roll(min_template, c)  # c:min
     >>> weights[-1] = N_template  # the last row is the no-chord class
     >>> # Make a self-loop transition matrix over 25 states
     >>> trans = librosa.sequence.transition_loop(25, 0.9)
 
     >>> # Load in audio and make features
-    >>> y, sr = librosa.loadx('nutcracker', duration=15)
+    >>> y, sr = librosa.loadx("nutcracker", duration=15)
     >>> # Suppress percussive elements
     >>> y = librosa.effects.harmonic(y, margin=4)
     >>> chroma = librosa.feature.chroma_cqt(y=y, sr=sr, threshold=0.25)
     >>> # Map chroma (observations) to class (state) likelihoods
-    >>> probs = np.exp(weights.dot(chroma))  # P[class | chroma] ~= exp(template' chroma)
-    >>> probs /= probs.sum(axis=0, keepdims=True)  # probabilities must sum to 1 in each column
+    >>> probs = np.exp(
+    ...     weights.dot(chroma)
+    ... )  # P[class | chroma] ~= exp(template' chroma)
+    >>> probs /= probs.sum(
+    ...     axis=0, keepdims=True
+    ... )  # probabilities must sum to 1 in each column
     >>> # Compute independent frame-wise estimates
     >>> chords_ind = np.argmax(probs, axis=0)
     >>> # And viterbi estimates
@@ -1538,45 +1381,56 @@ def viterbi_discriminative(
     >>> # Plot the features and prediction map
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2)
-    >>> librosa.display.specshow(chroma, x_axis='time', y_axis='chroma', ax=ax[0])
-    >>> librosa.display.specshow(weights, x_axis='chroma', ax=ax[1])
-    >>> ax[1].set(yticks=np.arange(25) + 0.5, yticklabels=labels, ylabel='Chord')
+    >>> librosa.display.specshow(chroma, x_axis="time", y_axis="chroma", ax=ax[0])
+    >>> librosa.display.specshow(weights, x_axis="chroma", ax=ax[1])
+    >>> ax[1].set(yticks=np.arange(25) + 0.5, yticklabels=labels, ylabel="Chord")
     >>> plt.show()
 
     >>> # And plot the results
     >>> fig, ax = plt.subplots()
-    >>> img = librosa.display.specshow(probs, x_axis='time', ax=ax, div_thresh=1./25)
+    >>> img = librosa.display.specshow(probs, x_axis="time", ax=ax, div_thresh=1.0 / 25)
     >>> hl = librosa.display.highlight(ax=ax, alpha=0.1)
-    >>> fig.colorbar(img, ax=ax, label='Frame-wise class probability')
+    >>> fig.colorbar(img, ax=ax, label="Frame-wise class probability")
     >>> times = librosa.times_like(chords_vit)
-    >>> ax.scatter(times, chords_ind + 0.25, alpha=0.85, marker='x', color='k',
-    ...            s=15, label='Independent', path_effects=hl)
-    >>> ax.scatter(times, chords_vit - 0.25, alpha=0.85, marker='o', color='g',
-    ...            s=15, label='Viterbi', path_effects=hl)
-    >>> ax.set(yticks=np.unique(chords_vit),
-    ...        yticklabels=[labels[i] for i in np.unique(chords_vit)])
-    >>> ax.legend(loc='upper right', ncols=2)
+    >>> ax.scatter(
+    ...     times,
+    ...     chords_ind + 0.25,
+    ...     alpha=0.85,
+    ...     marker="x",
+    ...     color="k",
+    ...     s=15,
+    ...     label="Independent",
+    ...     path_effects=hl,
+    ... )
+    >>> ax.scatter(
+    ...     times,
+    ...     chords_vit - 0.25,
+    ...     alpha=0.85,
+    ...     marker="o",
+    ...     color="g",
+    ...     s=15,
+    ...     label="Viterbi",
+    ...     path_effects=hl,
+    ... )
+    >>> ax.set(
+    ...     yticks=np.unique(chords_vit),
+    ...     yticklabels=[labels[i] for i in np.unique(chords_vit)],
+    ... )
+    >>> ax.legend(loc="upper right", ncols=2)
     >>> plt.show()
     """
     n_states, _n_steps = prob.shape[-2:]
 
     if transition.shape != (n_states, n_states):
-        raise ParameterError(
-            f"transition.shape={transition.shape}, must be "
-            f"(n_states, n_states)={n_states, n_states}"
+        raise ParameterShapeError(
+            f"transition.shape={transition.shape}, must be (n_states, n_states)={n_states, n_states}"
         )
 
     if np.any(transition < 0) or not np.allclose(transition.sum(axis=1), 1):
-        raise ParameterError(
-            "Invalid transition matrix: must be non-negative "
-            "and sum to 1 on each row."
-        )
+        raise ParameterValueError("Invalid transition matrix: must be non-negative and sum to 1 on each row.")
 
     if np.any(prob < 0) or not np.allclose(prob.sum(axis=-2), 1):
-        raise ParameterError(
-            "Invalid probability values: each column must "
-            "sum to 1 and be non-negative"
-        )
+        raise ParameterValueError("Invalid probability values: each column must sum to 1 and be non-negative")
 
     # Compute log-likelihoods while avoiding log-underflow
     epsilon = tiny(prob)
@@ -1586,22 +1440,21 @@ def viterbi_discriminative(
         p_state = np.empty(n_states)
         p_state.fill(1.0 / n_states)
     elif p_state.shape != (n_states,):
-        raise ParameterError(
-            "Marginal distribution p_state must have shape (n_states,). "
-            f"Got p_state.shape={p_state.shape}"
+        raise ParameterShapeError(
+            f"Marginal distribution p_state must have shape (n_states,). Got p_state.shape={p_state.shape}"
         )
     elif np.any(p_state < 0) or not np.allclose(p_state.sum(axis=-1), 1):
-        raise ParameterError(f"Invalid marginal state distribution: p_state={p_state}")
+        raise ParameterValueError(f"Invalid marginal state distribution: p_state={p_state}")
 
     if p_init is None:
         p_init = np.empty(n_states)
         p_init.fill(1.0 / n_states)
-    elif (
-        np.any(p_init < 0)
-        or not np.allclose(p_init.sum(), 1)
-        or p_init.shape != (n_states,)
-    ):
-        raise ParameterError(f"Invalid initial state distribution: p_init={p_init}")
+    elif p_init.shape != (n_states,):
+        raise ParameterShapeError(
+            f"Initial distribution p_init must have shape (n_states,). Got p_init.shape={p_init.shape}"
+        )
+    elif np.any(p_init < 0) or not np.allclose(p_init.sum(), 1):
+        raise ParameterValueError(f"Invalid initial state distribution: p_init={p_init}")
 
     # By Bayes' rule, P[X | Y] * P[Y] = P[Y | X] * P[X]
     # P[X] is constant for the sake of maximum likelihood inference
@@ -1619,9 +1472,7 @@ def viterbi_discriminative(
     elif transition_min_prob is None or transition_min_prob == 0:
         log_trans_threshold = -np.inf
     else:
-        raise ParameterError(
-            f"Invalid transition_min_prob={transition_min_prob}, must be None or non-negative."
-        )
+        raise ParameterValueError(f"Invalid transition_min_prob={transition_min_prob}, must be None or non-negative.")
 
     # reshape to broadcast against prob
     log_marginal = expand_to(log_marginal, ndim=prob.ndim, axes=-2)
@@ -1640,9 +1491,7 @@ def viterbi_discriminative(
         states, logp = _helper(log_prob)
     else:
         # Vectorize the helper
-        __viterbi = np.vectorize(
-            _helper, otypes=[np.uint16, np.float64], signature="(s,t)->(t),(1)"
-        )
+        __viterbi = np.vectorize(_helper, otypes=[np.int32, np.float64], signature="(s,t)->(t),(1)")
 
         states, logp = __viterbi(log_prob)
 
@@ -1655,26 +1504,6 @@ def viterbi_discriminative(
     return states
 
 
-@overload
-def viterbi_binary(
-    prob: np.ndarray,
-    transition: np.ndarray,
-    *,
-    p_state: np.ndarray | None = ...,
-    p_init: np.ndarray | None = ...,
-    return_logp: Literal[False] = ...,
-    transition_min_prob: float | None = ...,
-) -> npt.NDArray[np.uint16]: ...
-@overload
-def viterbi_binary(
-    prob: np.ndarray,
-    transition: np.ndarray,
-    *,
-    p_state: np.ndarray | None = ...,
-    p_init: np.ndarray | None = ...,
-    return_logp: Literal[True],
-    transition_min_prob: float | None = ...,
-) -> tuple[npt.NDArray[np.uint16], npt.NDArray[np.float64]]: ...
 def viterbi_binary(
     prob: np.ndarray,
     transition: np.ndarray,
@@ -1683,7 +1512,7 @@ def viterbi_binary(
     p_init: np.ndarray | None = None,
     return_logp: bool = False,
     transition_min_prob: float | None = None,
-) -> npt.NDArray[np.uint16] | tuple[npt.NDArray[np.uint16], npt.NDArray[np.float64]]:
+) -> npt.NDArray[np.int32] | tuple[npt.NDArray[np.int32], npt.NDArray[np.float64]]:
     """Viterbi decoding from binary (multi-label), discriminative state predictions.
 
     Given a sequence of conditional state predictions ``prob[s, t]``,
@@ -1781,19 +1610,15 @@ def viterbi_binary(
     if transition.shape == (2, 2):
         transition = np.tile(transition, (n_states, 1, 1))
     elif transition.shape != (n_states, 2, 2):
-        raise ParameterError(
-            f"transition.shape={transition.shape}, must be (2, 2) or "
-            f"(n_states, 2, 2)={n_states}"
+        raise ParameterShapeError(
+            f"transition.shape={transition.shape}, must be (2, 2) or (n_states, 2, 2)={n_states}"
         )
 
     if np.any(transition < 0) or not np.allclose(transition.sum(axis=-1), 1):
-        raise ParameterError(
-            "Invalid transition matrix: must be non-negative "
-            "and sum to 1 on each row."
-        )
+        raise ParameterValueError("Invalid transition matrix: must be non-negative and sum to 1 on each row.")
 
     if np.any(prob < 0) or np.any(prob > 1):
-        raise ParameterError("Invalid probability values: prob must be between [0, 1]")
+        raise ParameterValueError("Invalid probability values: prob must be between [0, 1]")
 
     if p_state is None:
         p_state = np.empty(n_states)
@@ -1801,10 +1626,12 @@ def viterbi_binary(
     else:
         p_state = np.atleast_1d(p_state)
 
-    assert p_state is not None
-
-    if p_state.shape != (n_states,) or np.any(p_state < 0) or np.any(p_state > 1):
-        raise ParameterError(f"Invalid marginal state distributions: p_state={p_state}")
+    if p_state.shape != (n_states,):
+        raise ParameterShapeError(
+            f"Marginal distribution p_state must have shape (n_states,). Got p_state.shape={p_state.shape}"
+        )
+    elif np.any(p_state < 0) or np.any(p_state > 1):
+        raise ParameterValueError(f"Invalid marginal state distributions: p_state={p_state}")
 
     if p_init is None:
         p_init = np.empty(n_states)
@@ -1812,13 +1639,15 @@ def viterbi_binary(
     else:
         p_init = np.atleast_1d(p_init)
 
-    assert p_init is not None
-
-    if p_init.shape != (n_states,) or np.any(p_init < 0) or np.any(p_init > 1):
-        raise ParameterError(f"Invalid initial state distributions: p_init={p_init}")
+    if p_init.shape != (n_states,):
+        raise ParameterShapeError(
+            f"Initial distribution p_init must have shape (n_states,). Got p_init.shape={p_init.shape}"
+        )
+    elif np.any(p_init < 0) or np.any(p_init > 1):
+        raise ParameterValueError(f"Invalid initial state distributions: p_init={p_init}")
 
     shape_prefix = list(prob.shape[:-2])
-    states = np.empty([*shape_prefix, n_states, n_steps], dtype=np.uint16)
+    states = np.empty([*shape_prefix, n_states, n_steps], dtype=np.int32)
     logp = np.empty([*shape_prefix, n_states])
 
     prob_binary = np.empty([*shape_prefix, 2, n_steps])
@@ -1871,7 +1700,7 @@ def transition_uniform(n_states: int) -> _Array2D[np.float64]:
            [0.333, 0.333, 0.333]])
     """
     if not is_positive_int(n_states):
-        raise ParameterError(f"n_states={n_states} must be a positive integer")
+        raise ParameterValueError(f"n_states={n_states} must be a positive integer")
 
     transition = np.empty((n_states, n_states), dtype=np.float64)
     transition.fill(1.0 / n_states)
@@ -1918,7 +1747,7 @@ def transition_loop(n_states: int, prob: float | Iterable[float]) -> _Array2D[np
            [0.375, 0.375, 0.25 ]])
     """
     if not (is_positive_int(n_states) and (n_states > 1)):
-        raise ParameterError(f"n_states={n_states} must be a positive integer > 1")
+        raise ParameterValueError(f"n_states={n_states} must be a positive integer > 1")
 
     transition = np.empty((n_states, n_states), dtype=np.float64)
 
@@ -1929,12 +1758,10 @@ def transition_loop(n_states: int, prob: float | Iterable[float]) -> _Array2D[np
         prob = np.tile(prob, n_states)
 
     if prob.shape != (n_states,):
-        raise ParameterError(
-            f"prob={prob} must have length equal to n_states={n_states}"
-        )
+        raise ParameterShapeError(f"prob={prob} must have length equal to n_states={n_states}")
 
     if np.any(prob < 0) or np.any(prob > 1):
-        raise ParameterError(f"prob={prob} must have values in the range [0, 1]")
+        raise ParameterValueError(f"prob={prob} must have values in the range [0, 1]")
 
     for i, prob_i in enumerate(prob):
         transition[i] = (1.0 - prob_i) / (n_states - 1)
@@ -1982,7 +1809,7 @@ def transition_cycle(n_states: int, prob: float | Iterable[float]) -> _Array2D[n
            [0.1, 0. , 0. , 0.9]])
     """
     if not (is_positive_int(n_states) and n_states > 1):
-        raise ParameterError(f"n_states={n_states} must be a positive integer > 1")
+        raise ParameterValueError(f"n_states={n_states} must be a positive integer > 1")
 
     transition = np.zeros((n_states, n_states), dtype=np.float64)
 
@@ -1993,12 +1820,10 @@ def transition_cycle(n_states: int, prob: float | Iterable[float]) -> _Array2D[n
         prob = np.tile(prob, n_states)
 
     if prob.shape != (n_states,):
-        raise ParameterError(
-            f"prob={prob} must have length equal to n_states={n_states}"
-        )
+        raise ParameterShapeError(f"prob={prob} must have length equal to n_states={n_states}")
 
     if np.any(prob < 0) or np.any(prob > 1):
-        raise ParameterError(f"prob={prob} must have values in the range [0, 1]")
+        raise ParameterValueError(f"prob={prob} must have values in the range [0, 1]")
 
     for i, prob_i in enumerate(prob):
         transition[i, np.mod(i + 1, n_states)] = 1.0 - prob_i
@@ -2062,14 +1887,14 @@ def transition_local(
     --------
     Triangular distributions with and without wrapping
 
-    >>> librosa.sequence.transition_local(5, 3, window='triangle', wrap=False)
+    >>> librosa.sequence.transition_local(5, 3, window="triangle", wrap=False)
     array([[0.667, 0.333, 0.   , 0.   , 0.   ],
            [0.25 , 0.5  , 0.25 , 0.   , 0.   ],
            [0.   , 0.25 , 0.5  , 0.25 , 0.   ],
            [0.   , 0.   , 0.25 , 0.5  , 0.25 ],
            [0.   , 0.   , 0.   , 0.333, 0.667]])
 
-    >>> librosa.sequence.transition_local(5, 3, window='triangle', wrap=True)
+    >>> librosa.sequence.transition_local(5, 3, window="triangle", wrap=True)
     array([[0.5 , 0.25, 0.  , 0.  , 0.25],
            [0.25, 0.5 , 0.25, 0.  , 0.  ],
            [0.  , 0.25, 0.5 , 0.25, 0.  ],
@@ -2078,7 +1903,7 @@ def transition_local(
 
     Uniform local distributions with variable widths and no wrapping
 
-    >>> librosa.sequence.transition_local(5, [1, 2, 3, 3, 1], window='ones', wrap=False)
+    >>> librosa.sequence.transition_local(5, [1, 2, 3, 3, 1], window="ones", wrap=False)
     array([[1.   , 0.   , 0.   , 0.   , 0.   ],
            [0.5  , 0.5  , 0.   , 0.   , 0.   ],
            [0.   , 0.333, 0.333, 0.333, 0.   ],
@@ -2086,27 +1911,23 @@ def transition_local(
            [0.   , 0.   , 0.   , 0.   , 1.   ]])
     """
     if not (is_positive_int(n_states) and n_states > 1):
-        raise ParameterError(f"n_states={n_states} must be a positive integer > 1")
+        raise ParameterValueError(f"n_states={n_states} must be a positive integer > 1")
 
     width = np.asarray(width, dtype=int)
     if width.ndim == 0:
         width = np.tile(width, n_states)
 
     if width.shape != (n_states,):
-        raise ParameterError(
-            f"width={width} must have length equal to n_states={n_states}"
-        )
+        raise ParameterShapeError(f"width={width} must have length equal to n_states={n_states}")
 
     if np.any(width < 1):
-        raise ParameterError(f"width={width} must be at least 1")
+        raise ParameterValueError(f"width={width} must be at least 1")
 
     transition = np.zeros((n_states, n_states), dtype=np.float64)
 
     # Fill in the widths.  This is inefficient, but simple
     for i, width_i in enumerate(width):
-        trans_row = pad_center(
-            get_window(window, width_i, fftbins=False), size=n_states
-        )
+        trans_row = pad_center(get_window(window, width_i, fftbins=False), size=n_states)
         trans_row = np.roll(trans_row, n_states // 2 + i + 1)
 
         if not wrap:

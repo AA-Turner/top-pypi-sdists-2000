@@ -1,6 +1,8 @@
 import os
 
 import pytest
+from jupyter_server.serverapp import ServerApp
+from jupyter_server.serverapp import flags as serverapp_flags
 from tornado.httpclient import HTTPClientError
 
 from notebook.app import JupyterNotebookApp, NotebookHandler, TreeHandler
@@ -16,6 +18,25 @@ def notebooks(jp_create_notebook, notebookapp):
     for nb in nbpaths:
         jp_create_notebook(nb)
     return nbpaths
+
+
+def test_notebook_app_flags_are_isolated():
+    notebook_flags = {"custom-css", "expose-app-in-browser"}
+
+    assert JupyterNotebookApp.flags is not serverapp_flags
+    assert notebook_flags <= JupyterNotebookApp.flags.keys()
+    assert notebook_flags.isdisjoint(serverapp_flags)
+
+
+def test_notebook_app_flags_reach_serverapp():
+    ServerApp.clear_instance()
+    try:
+        serverapp = JupyterNotebookApp.make_serverapp()
+        serverapp.parse_command_line(["--expose-app-in-browser", "--custom-css"])
+        assert serverapp.config.JupyterNotebookApp.expose_app_in_browser is True
+        assert serverapp.config.JupyterNotebookApp.custom_css is True
+    finally:
+        ServerApp.clear_instance()
 
 
 async def test_notebook_handler(notebooks, jp_fetch):
@@ -67,6 +88,12 @@ async def test_tree_handler(notebooks, notebookapp, jp_fetch):
 
     await jp_fetch("tree", "foo.txt")
     assert redirected_url == "/a%40b/files/foo.txt"
+
+    await jp_fetch("tree", "notebook1.ipynb", params={"open-with": "json"})
+    assert redirected_url == "/a%40b/edit/notebook1.ipynb?open-with=json"
+
+    await jp_fetch("tree", "foo.txt", params={"open-with": "Markdown Preview"})
+    assert redirected_url == "/a%40b/edit/foo.txt?open-with=Markdown+Preview"
 
     with pytest.raises(HTTPClientError):
         await jp_fetch("tree", "does_not_exist.ipynb")

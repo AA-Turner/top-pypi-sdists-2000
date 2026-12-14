@@ -5,6 +5,7 @@ Test connection to database.
 
 from __future__ import with_statement
 from os import path, makedirs, environ
+import logging
 import re
 import unittest
 import tempfile
@@ -13,7 +14,10 @@ import pytest
 
 from pymssql import _mssql
 
-from .helpers import config, mssqlconn, pymssqlconn
+from .helpers import DroppingServer, config, mssqlconn, pymssqlconn
+
+log = logging.getLogger(__name__)
+
 server = config.server
 username = config.user
 password = config.password
@@ -139,30 +143,42 @@ class TestCons(unittest.TestCase):
         conn.close()
 
 
-@pytest.mark.slow
 class TestFailedConnection(unittest.TestCase):
 
-    @pytest.mark.xfail(strict=False, reason="Could timeout, or fail with different error messages")
-    @pytest.mark.timeout(600)
+    @pytest.mark.timeout(30)
     def test_repeated_failed_connections(self):
         # This is a test for https://github.com/pymssql/pymssql/issues/145
         # (Repeated failed connections result in error string getting longer
-        # and longer)
-
-        _mssql.login_timeout = 5
+        # and longer): the error handler appends each entry to the message
+        # buffer, and the buffer was not cleared between connects, so every
+        # message began with the previous one. Consecutive messages may
+        # differ (the login may be retried, the server may close or reset the
+        # connection), but none may begin with the previous one and add more.
+        #
+        # A local listener that hangs up makes each connect fail at once on
+        # every platform (a closed port is slow on Windows), without network
+        # and without login_timeout (which is process-wide).
         last_exc_message = None
-        for i in range(5):
-            try:
-                _mssql.connect(
-                    server='www.google.com',
-                    port=81,
-                    user='joe',
-                    password='secret',
-                    database='tempdb')
-            except Exception as exc:
-                exc_message = exc.args[0][1]
+        with DroppingServer() as dropper:
+            for i in range(5):
+                try:
+                    _mssql.connect(
+                        server='127.0.0.1',
+                        port=str(dropper.port),
+                        user='joe',
+                        password='secret',
+                        database='tempdb')
+                except Exception as exc:
+                    exc_number = exc.args[0][0]
+                    exc_message = exc.args[0][1]
+                    log.debug("failed connect %d: error %s, message length %d",
+                              i, exc_number, len(exc_message))
 
-                if last_exc_message:
-                    self.assertEqual(exc_message, last_exc_message)
+                    if last_exc_message:
+                        assert not (exc_message.startswith(last_exc_message)
+                                    and exc_message != last_exc_message), (
+                            "error message begins with the previous failure's")
 
-                last_exc_message = exc_message
+                    last_exc_message = exc_message
+                else:
+                    self.fail("connect to a server that hangs up succeeded")

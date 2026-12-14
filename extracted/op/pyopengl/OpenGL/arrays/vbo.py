@@ -34,7 +34,8 @@ implementation of the VBO functions.
 from OpenGL.arrays.arraydatatype import ArrayDatatype
 from OpenGL.arrays.formathandler import FormatHandler
 from OpenGL.raw.GL import _types
-from OpenGL import error
+from OpenGL._scalar import as_int
+from OpenGL import dispatch, error, platform
 from OpenGL._bytes import bytes, unicode, as_8_bit
 import ctypes, logging
 
@@ -42,6 +43,7 @@ _log = logging.getLogger('OpenGL.arrays.vbo')
 from OpenGL._bytes import long, integer_types
 
 import weakref
+from typing import TYPE_CHECKING, ClassVar
 
 __all__ = ('VBO', 'VBOHandler', 'mapVBO')
 
@@ -49,7 +51,7 @@ __all__ = ('VBO', 'VBOHandler', 'mapVBO')
 class Implementation(object):
     """Abstraction point for the various implementations that can be used"""
 
-    IMPLEMENTATION_CLASSES = []
+    IMPLEMENTATION_CLASSES: ClassVar[list] = []
     CHOSEN = None
 
     @classmethod
@@ -108,20 +110,46 @@ class Implementation(object):
 
     __bool__ = __nonzero__
 
-    def deleter(self, buffers, key):
-        """Produce a deleter callback to delete the given buffer"""
+    def deleter(self, buffers, key, owner):
+        """Produce a deleter callback to delete the given buffers
+
+        owner - the :func:`OpenGL.dispatch.context_identity` of the context
+            the buffers were made in; they are deleted only while that same
+            context is current
+        """
         # these values are stored here to avoid them being cleaned up
         # to non during module deletion and causing errors to be raised
         nfe = error.NullFunctionError
         gluint = _types.GLuint
+        current_identity = dispatch.context_identity
 
         def doBufferDeletion(*args, **named):
+            # A deleter runs from a weakref callback, on whichever thread the
+            # garbage collector runs.  In a program that loads in the
+            # background this is often a worker thread with no GL context
+            # current.  In a program with several contexts, another context
+            # may be current.  Buffer names belong to the context that made
+            # them, and each context numbers its own from 1.  With no context
+            # current, the call does nothing or, on some drivers, crashes the
+            # process.  With another context current, it deletes that
+            # context's buffer with the same number.  So the names are deleted
+            # only in their own context, identified by context identity
+            # because the driver reuses handles.  Elsewhere they are dropped,
+            # and the driver frees them with their context.
+            try:
+                deletable = owner is not None and current_identity() is owner
+            except Exception:  # noqa: BLE001 at interpreter shutdown any global it reads may already be None
+                # During interpreter shutdown the globals it reads may already
+                # be None, and nothing can be freed.
+                deletable = False
             while buffers:
                 try:
                     buffer = buffers.pop()
                 except IndexError as err:
                     break
                 else:
+                    if not deletable:
+                        continue
                     try:
                         # Note that to avoid ERROR_ON_COPY issues
                         # we have to pass an array-compatible type here...
@@ -136,25 +164,30 @@ class Implementation(object):
 
         return doBufferDeletion
 
-    _DELETERS_ = {}
+    _DELETERS_: ClassVar[dict] = {}
 
 
 get_implementation = Implementation.get_implementation
 
 from OpenGL import acceleratesupport
 
-VBO = None
-if acceleratesupport.ACCELERATE_AVAILABLE:
+
+def _accelerated():
+    """OpenGL_accelerate's ``vbo`` module, or None where it is not available"""
+    if not acceleratesupport.ACCELERATE_AVAILABLE:
+        return None
     try:
-        from OpenGL_accelerate.vbo import (
-            VBO,
-            VBOOffset,
-            VBOHandler,
-            VBOOffsetHandler,
-        )
-    except ImportError as err:
+        from OpenGL_accelerate import vbo
+    except ImportError:
         _log.warning("Unable to load VBO accelerator from OpenGL_accelerate")
-if VBO is None:
+        return None
+    return vbo
+
+
+_ACCELERATED = _accelerated()
+# A type checker reads the Python classes: OpenGL_accelerate's have the same
+# interface and ship no declarations of their own.
+if TYPE_CHECKING or _ACCELERATED is None:
 
     class VBO(object):
         """Instances can be passed into array-handling routines
@@ -179,8 +212,8 @@ if VBO is None:
         ):
             """Initialize the VBO object
 
-            data -- PyOpenGL-compatible array-data structure, numpy arrays, ctypes arrays, etc.
-            usage -- OpenGL usage constant describing expected data-flow patterns (this is a hint
+            data - PyOpenGL-compatible array-data structure, numpy arrays, ctypes arrays, etc.
+            usage - OpenGL usage constant describing expected data-flow patterns (this is a hint
                 to the GL about where/how to cache the data)
 
                 GL_STATIC_DRAW_ARB
@@ -203,14 +236,14 @@ if VBO is None:
                 STREAM suggests that the data will be updated approximately every time that it is
                 used (that is, it will likely only be used once).
 
-            target -- VBO target to which to bind (array or indices)
-                GL_ARRAY_BUFFER -- array-data binding
-                GL_ELEMENT_ARRAY_BUFFER -- index-data binding
-                GL_UNIFORM_BUFFER -- used to pass mid-size arrays of data packed into a buffer
-                GL_TEXTURE_BUFFER -- used to pass large arrays of data as a pseudo-texture
-                GL_TRANSFORM_FEEDBACK_BUFFER -- used to receive transformed vertices for processing
+            target - VBO target to which to bind (array or indices)
+                GL_ARRAY_BUFFER - array-data binding
+                GL_ELEMENT_ARRAY_BUFFER - index-data binding
+                GL_UNIFORM_BUFFER - used to pass mid-size arrays of data packed into a buffer
+                GL_TEXTURE_BUFFER - used to pass large arrays of data as a pseudo-texture
+                GL_TRANSFORM_FEEDBACK_BUFFER - used to receive transformed vertices for processing
 
-            size -- if not provided, will use arrayByteCount to determine the size of the data-array,
+            size - if not provided, will use arrayByteCount to determine the size of the data-array,
                 thus this value (number of bytes) is required when using opaque data-structures,
                 (such as ctypes pointers) as the array data-source.
             """
@@ -234,8 +267,8 @@ if VBO is None:
         def set_array(self, data, size=None):
             """Update our entire array with new data
 
-            data -- PyOpenGL-compatible array-data structure, numpy arrays, ctypes arrays, etc.
-            size -- if not provided, will use arrayByteCount to determine the size of the data-array,
+            data - PyOpenGL-compatible array-data structure, numpy arrays, ctypes arrays, etc.
+            size - if not provided, will use arrayByteCount to determine the size of the data-array,
                 thus this value (number of bytes) is required when using opaque data-structures,
                 (such as ctypes pointers) as the array data-source.
             """
@@ -249,9 +282,9 @@ if VBO is None:
         def __setitem__(self, slice, array):
             """Set slice of data on the array and vbo (if copied already)
 
-            slice -- the Python slice object determining how the data should
+            slice - the Python slice object determining how the data should
                 be copied into the vbo/array
-            array -- something array-compatible that will be used as the
+            array - something array-compatible that will be used as the
                 source of the data, note that the data-format will have to
                 be the same as the internal data-array to work properly, if
                 not, the amount of data copied will be wrong.
@@ -320,11 +353,18 @@ if VBO is None:
         def create_buffers(self):
             """Create the internal buffer(s)"""
             assert not self.buffers, """Already created the buffer"""
-            self.buffers = [long(self.implementation.glGenBuffers(1))]
+            # Uses `as_int`, because `SIZE_1_ARRAY_UNPACK` decides whether
+            # a call that makes one object returns the name or a
+            # one-element array holding it.  The caller sets that flag, so
+            # both forms are accepted.
+            self.buffers = [as_int(self.implementation.glGenBuffers(1))]
             self.target = self.resolve(self.target)
             self.usage = self.resolve(self.usage)
             self.implementation._DELETERS_[id(self)] = weakref.ref(
-                self, self.implementation.deleter(self.buffers, id(self))
+                self,
+                self.implementation.deleter(
+                    self.buffers, id(self), dispatch.context_identity()
+                ),
             )
             return self.buffers
 
@@ -361,7 +401,12 @@ if VBO is None:
             if self.buffers:
                 while self.buffers:
                     try:
-                        self.implementation.glDeleteBuffers(1, self.buffers.pop(0))
+                        # An array instead of the bare name, as in the deleter
+                        # that runs at collection.  With ERROR_ON_COPY set, a
+                        # bare int is refused and the buffer could not be
+                        # deleted.
+                        name = _types.GLuint(self.buffers.pop(0))
+                        self.implementation.glDeleteBuffers(1, name)
                     except (AttributeError, error.NullFunctionError) as err:
                         pass
 
@@ -497,6 +542,12 @@ if VBO is None:
         def from_param(self, instance, typeCode=None):
             """Returns a c_void_p( instance.offset )"""
             return ctypes.c_void_p(instance.offset)
+
+else:
+    VBO = _ACCELERATED.VBO
+    VBOOffset = _ACCELERATED.VBOOffset
+    VBOHandler = _ACCELERATED.VBOHandler
+    VBOOffsetHandler = _ACCELERATED.VBOOffsetHandler
 
 
 _cleaners = {}

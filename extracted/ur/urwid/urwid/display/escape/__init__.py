@@ -57,6 +57,7 @@ from urwid.display.escape._mouse import (
 from urwid.display.escape._mouse import _mouse_button as _mouse_button
 from urwid.display.escape._sequences import _C0_CONTROLS as _C0_CONTROLS
 from urwid.display.escape._sequences import _C1_CONTROLS as _C1_CONTROLS
+from urwid.display.escape._sequences import _DEC_SPECIAL_GRAPHICS as _DEC_SPECIAL_GRAPHICS
 from urwid.display.escape._sequences import _MOUSE_MODES as _MOUSE_MODES
 from urwid.display.escape._sequences import _SI_BYTES as _SI_BYTES
 from urwid.display.escape._sequences import _SI_SO as _SI_SO
@@ -76,6 +77,7 @@ from urwid.display.escape._sequences import (
     DECRQM_RECOGNIZED_VALUES,
     DECRQM_SETTABLE_VALUES,
     DESIGNATE_G1_SPECIAL,
+    ERASE_IN_DISPLAY_BELOW,
     ERASE_IN_LINE_RIGHT,
     ESC,
     HIDE_CURSOR,
@@ -97,14 +99,20 @@ from urwid.display.escape._sequences import (
     MOUSE_TRACKING_ON,
     NUM_KEYPAD_MODE,
     OSC,
+    PROGRESS_MAX,
+    PROGRESS_STATES,
+    REPORT_COLOR_SCHEME,
     REPORT_CURSOR_POSITION,
     REPORT_DEFAULT_COLORS,
     REPORT_DEVICE_ATTRIBUTES,
+    REPORT_NOTIFICATIONS,
     REPORT_STATUS,
     REPORT_TERMINAL_VERSION,
+    REPORT_TEXT_AREA_SIZE,
     REQUEST_RENDITION,
     SAFE_ASCII_DEC_SPECIAL_RE,
     SET_CLIPBOARD,
+    SET_PROGRESS,
     SET_TITLE,
     SHOW_CURSOR,
     SI,
@@ -124,6 +132,7 @@ from urwid.display.escape._sequences import (
     window_size_report,
     within_double_byte,
 )
+from urwid.display.escape._sequences import _checked_progress as _checked_progress
 from urwid.display.escape._trie import _CSI_PARAMETERS_MAX_LEN as _CSI_PARAMETERS_MAX_LEN
 from urwid.display.escape._trie import _ORD_0 as _ORD_0
 from urwid.display.escape._trie import _ORD_9 as _ORD_9
@@ -146,6 +155,7 @@ __all__ = (
     "DEC_SPECIAL_RE",
     "DEC_TAG",
     "DESIGNATE_G1_SPECIAL",
+    "ERASE_IN_DISPLAY_BELOW",
     "ERASE_IN_LINE_RIGHT",
     "ESC",
     "HIDE_CURSOR",
@@ -173,14 +183,20 @@ __all__ = (
     "MOUSE_X10_PAST_END",
     "NUM_KEYPAD_MODE",
     "OSC",
+    "PROGRESS_MAX",
+    "PROGRESS_STATES",
+    "REPORT_COLOR_SCHEME",
     "REPORT_CURSOR_POSITION",
     "REPORT_DEFAULT_COLORS",
     "REPORT_DEVICE_ATTRIBUTES",
+    "REPORT_NOTIFICATIONS",
     "REPORT_STATUS",
     "REPORT_TERMINAL_VERSION",
+    "REPORT_TEXT_AREA_SIZE",
     "REQUEST_RENDITION",
     "SAFE_ASCII_DEC_SPECIAL_RE",
     "SET_CLIPBOARD",
+    "SET_PROGRESS",
     "SET_TITLE",
     "SHOW_CURSOR",
     "SI",

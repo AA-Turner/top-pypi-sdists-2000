@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Container
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from collections.abc import Collection, Container, Sequence
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 import jsonschema_rs
 from hypothesis import event, note, reject
@@ -67,6 +67,7 @@ from schemathesis.resources import PoolDraw, SemanticDraw
 from schemathesis.schemas import APIOperation
 from schemathesis.specs.openapi.adapter.parameters import (
     OpenApiBody,
+    OpenApiParameter,
     OpenApiParameterSet,
     build_constants_overlay_strategy,
     collect_object_properties,
@@ -172,6 +173,9 @@ def openapi_cases(
         },
         body_is_generated=body is NOT_SET,
     )
+    if generation_mode.is_negative and negated is None and phase != TestPhase.STATEFUL:
+        # No location can hold a negated value, so reject before drawing any value.
+        _reject_without_negated_values(generation_config)
 
     pairs = _dictionary_pairs(operation, generation_config)
     entries = draw_paired_entries(draw(uniform_randoms()), pairs) if pairs else {}
@@ -230,9 +234,7 @@ def openapi_cases(
         and phase != TestPhase.STATEFUL
         and not any_negated_values([query_, cookies_, headers_, path_parameters_, body_])
     ):
-        if generation_config.modes == [GenerationMode.NEGATIVE]:
-            raise SkipTest("Impossible to generate negative test cases")
-        reject()
+        _reject_without_negated_values(generation_config)
 
     effective_generation_mode, phase_data = _describe_generation(
         generation_mode, phase, (query_, cookies_, headers_, path_parameters_, body_)
@@ -271,17 +273,23 @@ def openapi_cases(
         operation=operation,
         app=operation.app,
     )
-    supplied = _supplied_parameters(headers, query, cookies, pool_draws)
+    provided = _provided_parameters(headers, query, cookies, pool_draws)
     log = feedback.auth_header_log if generation_mode.is_positive and operation.headers else None
     declared = [parameter.name for parameter in operation.headers] if log is not None else []
     before = {name: instance.headers.get(name) for name in declared}
-    auths.set_on_generated_case(instance, auth_context, auth_storage, supplied)
+    auths.set_on_generated_case(instance, auth_context, auth_storage, provided)
     if log is not None:
         # Auth may replace the container with a plain dict, so look names up case-insensitively.
         after = CaseInsensitiveDict(instance.headers)
         written = {name for name in declared if name in after and after[name] is not before[name]}
         log.record(operation.label, written=written, kept=set(declared) - written)
     return instance
+
+
+def _reject_without_negated_values(generation_config: GenerationConfig) -> NoReturn:
+    if generation_config.modes == [GenerationMode.NEGATIVE]:
+        raise SkipTest("Impossible to generate negative test cases")
+    reject()
 
 
 def _mode_for(
@@ -393,7 +401,7 @@ def _draw_body_media_type(draw: st.DrawFn, operation: APIOperation, parameter: O
 
 
 def _prepare_urlencoded_form(value: Any) -> Any:
-    # Keep the per-property content types a form body carries.
+    # Keep the per-property content types a form body has.
     if isinstance(value, FormBodyWithContentTypes):
         return FormBodyWithContentTypes(body=prepare_urlencoded(value.body), content_types=value.content_types)
     return prepare_urlencoded(value)
@@ -423,7 +431,7 @@ def _describe_generation(
         and first_invalid_dictionary_draw is None
     ):
         return GenerationMode.POSITIVE, build_phase_data(phase, "Positive test case")
-    # Every negated container contributes; each mutation carries the location it was applied to.
+    # Every negated container contributes; each mutation records the location it was applied to.
     metadata = MutationMetadata(
         mutations=tuple(
             mutation
@@ -490,7 +498,7 @@ def _component_modes(
     }
 
 
-def _supplied_parameters(
+def _provided_parameters(
     headers: dict[str, Any] | None,
     query: dict[str, Any] | None,
     cookies: dict[str, Any] | None,
@@ -544,7 +552,7 @@ def _maybe_set_optional_body(
     if _body_required_per_feedback(operation, error_feedback):
         return strategy
     if not parameter.is_required and (
-        # An optional body whose schema admits no value can only be omitted.
+        # An optional body whose schema allows no value can only be omitted.
         strategy is EMPTY_STRATEGY
         or draw(st.floats(min_value=0.0, max_value=1.0, allow_infinity=False, allow_nan=False, allow_subnormal=False))
         < OPTIONAL_BODY_RATE
@@ -862,7 +870,7 @@ class ValueContainer:
 def _pin_content_type_header(
     operation: APIOperation, headers: dict[str, Any], explicit: dict[str, Any] | None, media_type: str
 ) -> dict[str, Any]:
-    """Point a generated `Content-Type` header parameter at the body media type when its schema admits it."""
+    """Point a generated `Content-Type` header parameter at the body media type when its schema accepts it."""
     explicit_names = {name.lower() for name in explicit or ()}
     validator_cls = operation.schema.adapter.jsonschema_validator_cls
     for parameter in operation.headers:
@@ -871,7 +879,7 @@ def _pin_content_type_header(
             name.lower() == "content-type"
             and name in headers
             and "content-type" not in explicit_names
-            and parameter.admits(media_type, validator_cls)
+            and parameter.accepts(media_type, validator_cls)
         ):
             return {**headers, name: media_type}
     return headers
@@ -990,9 +998,9 @@ def _draw_negated_locations(
         properties = cast(OpenApiParameterSet, operation.get_parameter_set(location)).schema["properties"]
         # Explicit values are sent as given, so a location they fully cover has nothing left to negate.
         # Only header names are case-insensitive.
-        fold = str.lower if location == ParameterLocation.HEADER else str
-        given = {fold(name) for name in explicit[location] or ()}
-        if not properties or {fold(name) for name in properties} <= given:
+        normalize_name = str.lower if location == ParameterLocation.HEADER else str
+        given = {normalize_name(name) for name in explicit[location] or ()}
+        if not properties or {normalize_name(name) for name in properties} <= given:
             continue
         if location == ParameterLocation.PATH and not can_negate_path_parameters(operation):
             continue
@@ -1140,10 +1148,10 @@ def _build_custom_formats_uncached(
                 return draw(header_values(**header_values_kwargs))
 
             custom_formats[HEADER_FORMAT] = header_strategy()
-    # Bearer tokens follow the header character set in force, so positive ones stay ASCII.
+    # Bearer tokens follow the header character set in use, so positive ones stay ASCII.
     custom_formats["_bearer_auth"] = custom_formats[HEADER_FORMAT].map("Bearer {}".format)
     custom_formats.update(get_header_format_strategies(mode, custom_formats[HEADER_FORMAT]))
-    # Pinned to the character set in force, since this map goes to callers that cannot supply one.
+    # Pinned to the character set in use, since this map goes to callers that cannot pass one.
     alphabet = Alphabet(allow_x00=generation_config.allow_x00, codec=generation_config.codec).as_strategy()
     for name, make_strategy in get_alphabet_format_strategies().items():
         custom_formats[name] = make_strategy(alphabet)
@@ -1262,6 +1270,7 @@ def make_positive_strategy(
     name_to_uri: dict[str, str] | None = None,
     validation_schema: JsonSchema | None = None,
     target_descriptors: tuple | None = None,
+    parameters: Sequence[OpenApiParameter] = (),
 ) -> st.SearchStrategy:
     """Strategy for generating values that fit the schema."""
     schema = snapped_float32_clone(schema)
@@ -1279,6 +1288,9 @@ def _canonical_strategy(
     """Strategy for a fully modeled document; raises `UnsupportedSchema` when the schema is not one."""
     # Header rules are about characters, so they become the alphabet; length and pattern keywords keep working.
     alphabet = alphabet_for(location, generation_config)
+    if media_types.is_multipart(media_type):
+        # Part names are quoted strings where servers disagree on whether `\` escapes, so no encoding of it survives.
+        alphabet = replace(alphabet, exclude_name_characters="\\")
     if location is not None and location.is_in_header:
         formats = _build_header_formats(generation_config, GenerationMode.POSITIVE)
     else:
@@ -1295,7 +1307,7 @@ def _canonical_strategy(
 
 
 def _build_header_formats(generation_config: GenerationConfig, mode: GenerationMode) -> dict[str, st.SearchStrategy]:
-    """Header format generators without the plain header-value one, which no length or pattern keyword could steer."""
+    """Header format generators without the plain header-value one, which no length or pattern keyword could limit."""
     cache_key = (*_custom_formats_cache_key(generation_config, mode), "header")
     cached = custom_formats_cache.get(cache_key)
     if cached is not MISSING:
@@ -1311,7 +1323,7 @@ def _build_header_formats(generation_config: GenerationConfig, mode: GenerationM
 
 def _can_skip_header_filter(schema: dict[str, Any]) -> bool:
     # All headers should have a known format key in order to avoid the header filter.
-    # A header written as a boolean names no format, and claims either every value or none.
+    # A header schema written as a boolean has no format, and matches either every value or none.
     return all(
         isinstance(sub_schema, dict) and sub_schema.get("format") in PLAIN_HEADER_FORMATS
         for sub_schema in schema.get("properties", {}).values()
@@ -1328,6 +1340,7 @@ def make_negative_strategy(
     name_to_uri: dict[str, str] | None = None,
     validation_schema: JsonSchema | None = None,
     target_descriptors: tuple | None = None,
+    parameters: Sequence[OpenApiParameter] = (),
 ) -> st.SearchStrategy:
     custom_formats = _build_custom_formats(generation_config, GenerationMode.NEGATIVE)
     return st.deferred(
@@ -1342,6 +1355,7 @@ def make_negative_strategy(
             validation_schema=validation_schema,
             name_to_uri=name_to_uri,
             target_descriptors=target_descriptors,
+            parameters=parameters,
         )
     )
 

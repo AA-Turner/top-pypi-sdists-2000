@@ -23,9 +23,11 @@
 from __future__ import annotations
 
 import abc
+import errno
 import logging
 import os
 import sys
+import threading
 import types
 import typing
 
@@ -43,17 +45,22 @@ from urwid.display.common._colors import (
 from urwid.util import LayeredAttr, StoppingContext
 
 if typing.TYPE_CHECKING:
-    from collections.abc import Hashable, Iterable, Mapping
+    from collections.abc import Callable, Hashable, Iterable, Mapping
     from typing import Literal
 
     from urwid import Canvas
 
+    _SignalKey = Literal["undefined"] | int | bytes | None
+    # intr, quit, start, stop and susp, in the order of tty_signal_keys()
+    _SignalKeys = tuple[_SignalKey, _SignalKey, _SignalKey, _SignalKey, _SignalKey]
+
     # One register_palette() item:
-    # (name, like_other_name)
+    # (name, like_other_name), (name, PaletteEntrySpecs)
     # or the 3, 4 or 6 positional arguments of register_palette_entry().
     # A name is any hashable value, None being the default attribute.
     PaletteEntry = (
         tuple[Hashable, Hashable]
+        | tuple[Hashable, "PaletteEntrySpecs"]
         | tuple[Hashable, str, str]
         | tuple[Hashable, str, str, str | tuple[str, ...] | None]
         | tuple[
@@ -74,6 +81,10 @@ UNPRINTABLE_TRANS_TABLE = bytes.maketrans(bytes(range(32)), b"?" * 32)
 # for replacing decoded C1 control characters (U+0080-U+009F) with '?'
 UNPRINTABLE_C1_TRANS_TABLE = str.maketrans(dict.fromkeys(range(0x80, 0xA0), "?"))
 
+# the errors of a write to a terminal that hung up (EIO, or ENXIO on FreeBSD) or to a closed output pipe (EPIPE),
+# which leave a screen nothing to restore or erase
+HANG_UP_ERRNOS: typing.Final = frozenset((errno.EIO, errno.ENXIO, errno.EPIPE))
+
 
 # signals sent by BaseScreen
 UPDATE_PALETTE_ENTRY = "update palette entry"
@@ -83,13 +94,124 @@ INPUT_DESCRIPTORS_CHANGED = "input descriptors changed"
 class RealTerminal:
     """Mixin providing access to the real terminal's signal key settings."""
 
-    def __init__(self) -> None:
-        """Initialize with no signal keys saved yet."""
-        super().__init__()
-        self._signal_keys_set = False
-        self._old_signal_keys: tuple[bytes, bytes, bytes, bytes, bytes] | None = None
+    # nothing kept; a class attribute as well, so a stand-in made from the class can be read like a screen
+    _kept_signal_keys: _SignalKeys = (None, None, None, None, None)
+    # held while keys are read, set and recorded, so that calls from several threads apply in one order;
+    # one for all screens, which also serves a subclass that does not run this __init__
+    _signal_keys_lock: typing.ClassVar[threading.Lock] = threading.Lock()
 
-    if IS_WINDOWS:
+    def __init__(self) -> None:
+        """Initialize with no signal keys saved or kept yet."""
+        super().__init__()
+        # the keys the terminal had when the screen started, put back when it stops
+        self._old_signal_keys: tuple[bytes, bytes, bytes, bytes, bytes] | None = None
+        # intr, quit, start, stop and susp as set with keep=True, None for a key not kept; set again at each start.
+        # Replaced whole, never changed in place: a start on another thread reads it once.
+        self._kept_signal_keys: _SignalKeys = (None, None, None, None, None)
+
+    def _keep_signal_keys(self, keys: _SignalKeys, keep: bool) -> None:
+        """Keep the keys a call set, for the starts that follow, or stop keeping them.
+
+        :param keys: intr, quit, start, stop and susp as given, ``None`` for a key left alone.
+        :param keep: whether the keys given are kept from now on, or released.
+        """
+        kept = self._kept_signal_keys
+        self._kept_signal_keys = (
+            kept[0] if keys[0] is None else keys[0] if keep else None,
+            kept[1] if keys[1] is None else keys[1] if keep else None,
+            kept[2] if keys[2] is None else keys[2] if keep else None,
+            kept[3] if keys[3] is None else keys[3] if keep else None,
+            kept[4] if keys[4] is None else keys[4] if keep else None,
+        )
+
+    def _restore_kept_signal_keys(self, kept: _SignalKeys) -> None:
+        """Put back the kept keys a :class:`~urwid.Terminal` turned off while it had the keys; the tty is not changed.
+
+        A key kept otherwise since, by the application, stays as it is.
+
+        :param kept: the kept keys as they were before the widget took the keys.
+        """
+
+        def restored(now: _SignalKey, before: _SignalKey) -> _SignalKey:
+            # compared by type first: comparing bytes with str raises BytesWarning under `python -bb`
+            return before if isinstance(now, str) and now == "undefined" else now
+
+        with self._signal_keys_lock:
+            now = self._kept_signal_keys
+            self._kept_signal_keys = (
+                restored(now[0], kept[0]),
+                restored(now[1], kept[1]),
+                restored(now[2], kept[2]),
+                restored(now[3], kept[3]),
+                restored(now[4], kept[4]),
+            )
+
+    def _kept_while_stopped(self, keys: _SignalKeys, keep: bool | None) -> bool:
+        """Change only what is kept, without changing the terminal.
+
+        It applies to a call with *keep* on a screen that is not running. The next start saves the keys the
+        terminal has then and sets the kept ones, and another program may own the terminal meanwhile.
+        Call it with the keys lock held.
+
+        :param keys: intr, quit, start, stop and susp as given, ``None`` for a key left alone.
+        :param keep: the call's *keep*.
+        :returns: whether the call was such a change; the call then only reads the keys.
+        :raises TypeError: a key is none of ``"undefined"``, an integer that is not a bool, or one byte;
+            nothing is kept then.
+        :raises ValueError: an integer key is outside 0 to 255, which a terminal cannot hold; nothing is kept then.
+        """
+        if keep is None or not isinstance(self, BaseScreen) or self.started:
+            return False
+        for key in keys:
+            # compared by type first: comparing bytes with str raises BytesWarning under `python -bb`
+            valid = (
+                key is None
+                or (isinstance(key, str) and key == "undefined")
+                or (isinstance(key, int) and not isinstance(key, bool))
+                or (isinstance(key, bytes) and len(key) == 1)
+            )
+            if not valid:
+                raise TypeError(f"{key!r} is no signal key")
+            if isinstance(key, int) and not 0 <= key <= 255:
+                raise ValueError(f"{key!r} is no signal key: a terminal holds 0 to 255")
+        self._keep_signal_keys(keys, keep)
+        return True
+
+    def _start_signal_keys(self, fileno: int | None = None) -> None:
+        """Save the terminal's signal keys for the stop, then set the kept ones.
+
+        The screen calls it as it starts, before it writes to the terminal.
+
+        :param fileno: the terminal's descriptor, ``None`` for the one :meth:`tty_signal_keys` uses by default.
+        """
+        self._old_signal_keys = self.tty_signal_keys(fileno=fileno)
+        self._set_kept_signal_keys(fileno)
+
+    def _set_kept_signal_keys(self, fileno: int | None = None) -> None:
+        """Set the keys kept with ``keep=True`` on the terminal, when there are any.
+
+        :param fileno: the terminal's descriptor, ``None`` for the one :meth:`tty_signal_keys` uses by default.
+        """
+        kept = self._kept_signal_keys
+        if any(key is not None for key in kept):
+            self.tty_signal_keys(*kept, fileno=fileno)
+
+    def _stop_signal_keys(self, fileno: int | None = None) -> None:
+        """Put back the signal keys the last start saved, once.
+
+        The screen calls it as it stops. Keys that could not be put back stay saved, for a stop that is tried again.
+
+        :param fileno: the terminal's descriptor, ``None`` for the one :meth:`tty_signal_keys` uses by default.
+        """
+        if old := self._old_signal_keys:
+            self.tty_signal_keys(*old, fileno=fileno)
+        self._old_signal_keys = None
+
+    def _tty_fileno(self) -> int | None:
+        """Return the descriptor of the terminal :meth:`tty_signal_keys` acts on when it is given none."""
+        return sys.stdin.fileno()
+
+    if sys.platform == "win32":
 
         def tty_signal_keys(
             self,
@@ -99,22 +221,62 @@ class RealTerminal:
             stop: Literal["undefined"] | int | bytes | None = None,
             susp: Literal["undefined"] | int | bytes | None = None,
             fileno: int | None = None,
+            *,
+            keep: bool | None = None,
         ) -> tuple[bytes, bytes, bytes, bytes, bytes] | None:
-            r"""Read and/or set the tty's signal character settings.
+            r"""Read and/or set the console's signal key, Ctrl+C.
 
-            This function returns the current settings as a tuple of one-byte strings,
-            as termios reports them, which may be passed back to restore them.
+            A Windows console has no signal keys to map: its processed input mode turns Ctrl+C into a signal,
+            and Ctrl+Break is a signal always. So only *intr* has an effect:
 
-            Use the string 'undefined' to unmap keys from their signals.
-            The value None is used when no change is being made.
-            Setting signal keys is done using the integer ascii
-            code for the key, eg.  3 for CTRL+C, or its one-byte string, eg. b"\x03".
+            - ``'undefined'``, 0 or ``b"\x00"`` turns the processed input mode off, so Ctrl+C arrives as a key.
+            - Any other key turns it on again.
 
-            If this function is called after start() has been called
-            then the original settings will be restored when stop()
-            is called.
+            *quit*, *start*, *stop* and *susp* have no counterpart and are left alone.
+            *fileno* is not used: the console input is the one of standard input.
+            *keep* has the meaning it has on other platforms, including on a screen that is not running.
+
+            :returns: the current settings, in the shape termios reports them so they may be passed back:
+                *intr* is ``b"\x03"`` while Ctrl+C is a signal and ``b"\x00"`` while it is a key,
+                and the other four are ``b"\x00"``; ``None`` when the input is no console.
+            :raises OSError: the console refused the new mode.
+            :raises TypeError: on a screen that is not running, a key given with *keep* is no signal key.
+            :raises ValueError: on a screen that is not running, an integer key given with *keep* is outside 0 to 255.
             """
-            return None
+            with self._signal_keys_lock:
+                if self._kept_while_stopped((intr, quit, start, stop, susp), keep):
+                    intr = quit = start = stop = susp = keep = None  # noqa: A001
+                # imported here: this module is imported on every platform, and _win32 binds windll when imported
+                import ctypes
+                import ctypes.wintypes
+
+                from urwid.display import _win32
+
+                handle = _win32.GetStdHandle(_win32.STD_INPUT_HANDLE)
+                mode = ctypes.wintypes.DWORD(0)
+                if not _win32.GetConsoleMode(handle, ctypes.byref(mode)):
+                    if keep is not None:
+                        self._keep_signal_keys((intr, quit, start, stop, susp), keep)
+                    return None
+                flag = _win32.ConsoleInputMode.ENABLE_PROCESSED_INPUT
+                processed = bool(mode.value & flag)
+                skeys = (b"\x03" if processed else b"\x00", b"\x00", b"\x00", b"\x00", b"\x00")
+
+                if intr is None:
+                    return skeys
+                # compared by type first: comparing bytes with str raises BytesWarning under `python -bb`
+                as_key = not (
+                    (isinstance(intr, str) and intr == "undefined")
+                    or (isinstance(intr, int) and intr == 0)
+                    or (isinstance(intr, bytes) and intr == b"\x00")
+                )
+                if as_key != processed:
+                    new_mode = mode.value | flag if as_key else mode.value & ~int(flag)
+                    if not _win32.SetConsoleMode(handle, new_mode):
+                        raise ctypes.WinError()
+                if keep is not None:
+                    self._keep_signal_keys((intr, quit, start, stop, susp), keep)
+                return skeys
 
     else:
 
@@ -126,6 +288,8 @@ class RealTerminal:
             stop: Literal["undefined"] | int | bytes | None = None,
             susp: Literal["undefined"] | int | bytes | None = None,
             fileno: int | None = None,
+            *,
+            keep: bool | None = None,
         ) -> tuple[bytes, bytes, bytes, bytes, bytes] | None:
             r"""Read and/or set the tty's signal character settings.
 
@@ -137,57 +301,86 @@ class RealTerminal:
             Setting signal keys is done using the integer ascii
             code for the key, eg.  3 for CTRL+C, or its one-byte string, eg. b"\x03".
 
-            If this function is called after start() has been called
-            then the original settings will be restored when stop()
-            is called.
+            The keys change at once, without waiting for output that is still being sent.
+
+            Each start of the screen saves the settings the terminal has then, and its stop puts them back,
+            so a change made while the screen runs lasts until it stops,
+            and one made while it is stopped stays after the next run.
+
+            With ``keep=True``, the screen also sets the keys this call changes again each time it starts, until a
+            later call with *keep* changes them. ``keep=False`` sets the keys the call names and stops keeping them,
+            so passing the keys this method returned before releases what an earlier call kept.
+            Without *keep* the kept keys stay as they are.
+            On a screen that is not running, a call with *keep* only changes what is kept and leaves the terminal as
+            it is: the next start saves the keys the terminal has then and sets the kept ones, and its stop puts the
+            saved ones back. So keeping keys before a run and releasing them after it, on the thread that starts and
+            stops the screen, leaves the terminal's own keys. *fileno* has no effect on such a call: kept keys are
+            set on the terminal the screen reads.
+            The kept keys are set again also after a start the application does not make itself,
+            such as the screen's restart after a suspend.
+
+            Without *fileno* it acts on the terminal the screen reads: :data:`sys.stdin`,
+            or the input a raw screen was given.
+
+            :raises TypeError: on a screen that is not running, a key given with *keep* is no signal key.
+            :raises ValueError: on a screen that is not running, an integer key given with *keep* is outside 0 to 255.
             """
-            import termios
+            with self._signal_keys_lock:
+                if self._kept_while_stopped((intr, quit, start, stop, susp), keep):
+                    intr = quit = start = stop = susp = keep = None  # noqa: A001
+                import termios
 
-            if fileno is None:
-                fileno = sys.stdin.fileno()
-            if not os.isatty(fileno):
-                return None
+                given = (intr, quit, start, stop, susp)
+                if fileno is None:
+                    fileno = self._tty_fileno()
+                if fileno is None or not os.isatty(fileno):
+                    if keep is not None:
+                        self._keep_signal_keys(given, keep)
+                    return None
 
-            tattr = termios.tcgetattr(fileno)
-            sattr = tattr[6]
-            skeys = (
-                sattr[termios.VINTR],
-                sattr[termios.VQUIT],
-                sattr[termios.VSTART],
-                sattr[termios.VSTOP],
-                sattr[termios.VSUSP],
-            )
+                tattr = termios.tcgetattr(fileno)
+                sattr = tattr[6]
+                skeys = (
+                    sattr[termios.VINTR],
+                    sattr[termios.VQUIT],
+                    sattr[termios.VSTART],
+                    sattr[termios.VSTOP],
+                    sattr[termios.VSUSP],
+                )
 
-            # termios reports these keys as bytes, and the tuple returned below is passed back
-            # here to restore them, so check the type first: comparing bytes with str raises
-            # BytesWarning under `python -bb`.
-            if isinstance(intr, str) and intr == "undefined":
-                intr = 0
-            if isinstance(quit, str) and quit == "undefined":
-                quit = 0  # noqa: A001
-            if isinstance(start, str) and start == "undefined":
-                start = 0
-            if isinstance(stop, str) and stop == "undefined":
-                stop = 0
-            if isinstance(susp, str) and susp == "undefined":
-                susp = 0
+                # termios reports these keys as bytes, and the tuple returned below is passed back
+                # here to restore them, so check the type first: comparing bytes with str raises
+                # BytesWarning under `python -bb`.
+                if isinstance(intr, str) and intr == "undefined":
+                    intr = 0
+                if isinstance(quit, str) and quit == "undefined":
+                    quit = 0  # noqa: A001
+                if isinstance(start, str) and start == "undefined":
+                    start = 0
+                if isinstance(stop, str) and stop == "undefined":
+                    stop = 0
+                if isinstance(susp, str) and susp == "undefined":
+                    susp = 0
 
-            if intr is not None:
-                tattr[6][termios.VINTR] = intr
-            if quit is not None:
-                tattr[6][termios.VQUIT] = quit
-            if start is not None:
-                tattr[6][termios.VSTART] = start
-            if stop is not None:
-                tattr[6][termios.VSTOP] = stop
-            if susp is not None:
-                tattr[6][termios.VSUSP] = susp
+                if intr is not None:
+                    tattr[6][termios.VINTR] = intr
+                if quit is not None:
+                    tattr[6][termios.VQUIT] = quit
+                if start is not None:
+                    tattr[6][termios.VSTART] = start
+                if stop is not None:
+                    tattr[6][termios.VSTOP] = stop
+                if susp is not None:
+                    tattr[6][termios.VSUSP] = susp
 
-            if any(item is not None for item in (intr, quit, start, stop, susp)):
-                termios.tcsetattr(fileno, termios.TCSADRAIN, tattr)
-                self._signal_keys_set = True
+                if any(item is not None for item in (intr, quit, start, stop, susp)):
+                    # at once: only the control characters change, and waiting for the output to drain would hang
+                    # for as long as the output is stopped with ctrl s
+                    termios.tcsetattr(fileno, termios.TCSANOW, tattr)
+                if keep is not None:
+                    self._keep_signal_keys(given, keep)
 
-            return skeys
+                return skeys
 
 
 class ScreenError(Exception):
@@ -236,6 +429,8 @@ class BaseScreen(abc.ABC, metaclass=signals.MetaSignals):
         # resolve_attr() results by (attr, index), and _drawn_attr() results by (attr, index, draws)
         self._resolved_attrs: dict[tuple[Hashable, ...], AttrSpec] = {}
         self._started: bool = False
+        # the arguments of the last start, which a start without arguments uses again
+        self._start_arguments: tuple[tuple[typing.Any, ...], dict[str, typing.Any]] = ((), {})
 
     @property
     def started(self) -> bool:
@@ -247,7 +442,8 @@ class BaseScreen(abc.ABC, metaclass=signals.MetaSignals):
         """Return a read-only view of the registered palette entries.
 
         The view follows later changes to the palette.
-        Change the palette with :meth:`register_palette` and :meth:`register_palette_entry`.
+        Change the palette with :meth:`register_palette`, :meth:`register_palette_entry`
+        and :meth:`remove_palette_entry`.
 
         >>> from urwid.display.html_fragment import HtmlGenerator
         >>> screen = HtmlGenerator()
@@ -273,6 +469,14 @@ class BaseScreen(abc.ABC, metaclass=signals.MetaSignals):
         You shouldn't override this method in a subclass; instead, override
         :meth:`_start`.
 
+        The arguments are passed to :meth:`_start` and recorded, also when :meth:`_start` raises.
+        A call without arguments starts with the recorded ones, so a screen stopped and started again comes back
+        as it was started.
+        Before any start was given arguments, :meth:`_start` gets none.
+        To go back to the defaults, pass them, such as ``start(alternate_buffer=None)`` on a raw screen,
+        which starts in the buffer the screen was made with.
+        A call on a started screen changes nothing, also not the record.
+
         When :meth:`_start` raises, :meth:`_stop` undoes what it set up and the screen is left stopped,
         so nothing that only a started screen sends, such as a window title, reaches a terminal left unprepared.
 
@@ -280,6 +484,11 @@ class BaseScreen(abc.ABC, metaclass=signals.MetaSignals):
             or whatever :meth:`_stop` raises while undoing it, with the error of :meth:`_start` as its context.
         """
         if not self._started:
+            if args or kwargs:
+                # recorded before _start() runs, so a start that failed is repeated the same way
+                self._start_arguments = (args, kwargs)
+            else:
+                args, kwargs = self._start_arguments
             self._started = True
             try:
                 self._start(*args, **kwargs)
@@ -338,9 +547,11 @@ class BaseScreen(abc.ABC, metaclass=signals.MetaSignals):
     def register_palette(self, palette: Iterable[PaletteEntry], *, replace: bool = False) -> None:
         """Register a set of palette entries.
 
-        With *replace*, the entries that *palette* does not name are removed once all of its entries are registered.
-        A removed name is drawn in the terminal's default colors, as a name that was never registered is.
+        With *replace*, the entries that *palette* does not name are removed once all of its entries are registered,
+        as :meth:`remove_palette_entry` removes one.
         The ``None`` entry is kept unless *palette* names it, so the screen keeps its default attribute.
+
+        A (name, specs) pair, with specs read from :attr:`palette` earlier, puts that entry back as it was.
 
         >>> from urwid.display.html_fragment import HtmlGenerator
         >>> screen = HtmlGenerator()
@@ -349,7 +560,7 @@ class BaseScreen(abc.ABC, metaclass=signals.MetaSignals):
         >>> list(screen.palette)
         [None, 'body']
 
-        :param palette: a list of (name, like_other_name) or
+        :param palette: a list of (name, like_other_name), (name, :class:`~urwid.display.PaletteEntrySpecs`) or
             (name, foreground, background, mono, foreground_high, background_high) tuples
         :param replace: remove the entries that *palette* does not name
         :raises ScreenError: an entry is neither a 2-, 3-, 4- nor 6-tuple, or copies a name that is not registered yet.
@@ -373,26 +584,47 @@ class BaseScreen(abc.ABC, metaclass=signals.MetaSignals):
                 continue
             if len(item) != 2:
                 raise ScreenError(f"Invalid register_palette entry: {item!r}")
-            name, like_name = item
-            if like_name not in self._palette:
-                raise ScreenError(f"palette entry '{like_name}' doesn't exist")
-            signals.emit_signal(self, UPDATE_PALETTE_ENTRY, name, *self._palette[like_name])
-            self._palette[name] = self._palette[like_name]
+            name, source = item
+            if isinstance(source, PaletteEntrySpecs):
+                entry = source
+            elif source in self._palette:
+                entry = self._palette[source]
+            else:
+                raise ScreenError(f"palette entry '{source}' doesn't exist")
+            signals.emit_signal(self, UPDATE_PALETTE_ENTRY, name, *entry)
+            self._palette[name] = entry
             self._resolved_attrs.clear()
             names.add(name)
         if not replace:
             return
-        removed = [name for name in self._palette if name not in names]
-        if not removed:
-            return
-        # what a removed name is drawn with from now on, sent so that displays caching per name draw it again
+        for name in [name for name in self._palette if name not in names]:
+            self.remove_palette_entry(name)
+
+    def remove_palette_entry(self, name: Hashable) -> None:
+        """Remove the palette entry *name*.
+
+        A removed name is drawn in the terminal's default colors, as a name that was never registered is.
+        The ``None`` entry can be removed too: the screen's default attribute is then the terminal's default colors.
+
+        >>> from urwid.display.html_fragment import HtmlGenerator
+        >>> screen = HtmlGenerator()
+        >>> screen.register_palette_entry("title", "white", "dark blue")
+        >>> screen.remove_palette_entry("title")
+        >>> "title" in screen.palette
+        False
+
+        :param name: the entry name.
+        :raises ScreenError: no entry is registered as *name*.
+        """
+        if name not in self._palette:
+            raise ScreenError(f"palette entry {name!r} doesn't exist")
+        # what the name is drawn with from now on, sent so that displays caching per name draw it again
         default_specs = PaletteEntrySpecs(
             *(AttrSpec(DEFAULT, DEFAULT, colors) for colors in (16, 1, 88, 256, 16777216))
         )
-        for name in removed:
-            signals.emit_signal(self, UPDATE_PALETTE_ENTRY, name, *default_specs)
-            del self._palette[name]
-            self._resolved_attrs.clear()
+        signals.emit_signal(self, UPDATE_PALETTE_ENTRY, name, *default_specs)
+        del self._palette[name]
+        self._resolved_attrs.clear()
 
     def register_palette_entry(
         self,
@@ -419,7 +651,7 @@ class BaseScreen(abc.ABC, metaclass=signals.MetaSignals):
             'light magenta', 'light cyan', 'white'
 
             Settings:
-            'bold', 'underline', 'blink', 'standout', 'strikethrough'
+            'bold', 'italics', 'underline', 'blink', 'standout', 'strikethrough', 'faint', 'overline'
 
             Some terminals use 'bold' for bright colors.  Most terminals
             ignore the 'blink' setting.  If the color is not given then
@@ -553,25 +785,12 @@ class BaseScreen(abc.ABC, metaclass=signals.MetaSignals):
 
     def __layered(self, attr: Hashable, index: int, *, colors: Literal[88] | None) -> AttrSpec:
         """Return the layers of *attr* placed over each other with :meth:`AttrSpec.layered_over` in *colors*."""
-        if isinstance(attr, LayeredAttr):
-            layers: tuple[Hashable, ...] = (*attr.layers, None)
-        elif attr is None:
-            layers = (None,)
-        else:
-            layers = (attr, None)
-        result: AttrSpec | None = None
-        for layer in reversed(layers):
-            if isinstance(layer, AttrSpec):
-                spec = layer
-            elif (entry := self._palette.get(layer)) is not None:
-                spec = entry[index]
-            elif layer is None:
-                continue
-            else:
-                self.logger.debug(f"Undefined attribute: {layer!r}")
-                spec = AttrSpec(DEFAULT, DEFAULT)
-            result = spec if result is None else spec.layered_over(result, colors=colors)
-        return AttrSpec(DEFAULT, DEFAULT) if result is None else result
+        return _layered(
+            attr,
+            lambda name: entry[index] if (entry := self._palette.get(name)) is not None else None,
+            colors=colors,
+            logger=self.logger,
+        )
 
     def __remember(self, key: tuple[Hashable, ...], result: AttrSpec) -> AttrSpec:
         """Keep *result* in the bounded cache of resolved attributes under *key*, and return it."""
@@ -579,3 +798,42 @@ class BaseScreen(abc.ABC, metaclass=signals.MetaSignals):
             self._resolved_attrs.clear()
         self._resolved_attrs[key] = result
         return result
+
+
+def _layered(
+    attr: Hashable,
+    lookup: Callable[[Hashable], AttrSpec | None],
+    *,
+    colors: Literal[88] | None,
+    logger: logging.Logger,
+) -> AttrSpec:
+    """Return the layers of *attr* placed over each other with :meth:`AttrSpec.layered_over` in *colors*.
+
+    A layer that is a name is replaced by what *lookup* gives for it.
+    The ``None`` layer is under every attribute and is skipped when *lookup* has nothing for it.
+    Any other name *lookup* has nothing for is drawn with 'default' colors, hiding the layers under it.
+
+    :param attr: a name, an :class:`AttrSpec`, a :class:`LayeredAttr` or ``None``.
+    :param lookup: the :class:`AttrSpec` of a name, or ``None`` for a name it does not define.
+    :param colors: the color mode :meth:`AttrSpec.layered_over` places the layers in.
+    :param logger: where an undefined name is reported, at debug level.
+    """
+    if isinstance(attr, LayeredAttr):
+        layers: tuple[Hashable, ...] = (*attr.layers, None)
+    elif attr is None:
+        layers = (None,)
+    else:
+        layers = (attr, None)
+    result: AttrSpec | None = None
+    for layer in reversed(layers):
+        if isinstance(layer, AttrSpec):
+            spec = layer
+        elif (found := lookup(layer)) is not None:
+            spec = found
+        elif layer is None:
+            continue
+        else:
+            logger.debug(f"Undefined attribute: {layer!r}")
+            spec = AttrSpec(DEFAULT, DEFAULT)
+        result = spec if result is None else spec.layered_over(result, colors=colors)
+    return AttrSpec(DEFAULT, DEFAULT) if result is None else result

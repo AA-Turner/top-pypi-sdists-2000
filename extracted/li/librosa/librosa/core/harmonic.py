@@ -1,19 +1,20 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """Harmonic calculations for frequency representations"""
 
 from __future__ import annotations
 
-import warnings
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from ..util import is_unique
-from ..util.exceptions import ParameterError
+from .._cache import cache
+from ..exceptions import ParameterShapeError
+from ..util._interp import _interp1d
+from ..util.deprecation import _warn_interp_kind
+from .interpolate import _validate_coords, interp_frequency
 
 if TYPE_CHECKING:
-    from typing import Callable, Sequence
+    from collections.abc import Callable, Sequence
 
     from numpy.typing import ArrayLike
 
@@ -22,11 +23,12 @@ if TYPE_CHECKING:
 __all__ = ["salience", "interp_harmonics", "f0_harmonics"]
 
 
+@cache(level=30)
 def salience(
     S: np.ndarray,
     *,
     freqs: np.ndarray,
-    harmonics: Sequence[float],
+    harmonics: Sequence[float] | np.ndarray,
     weights: ArrayLike | None = None,
     aggregate: Callable | None = None,
     filter_peaks: bool = True,
@@ -80,6 +82,10 @@ def salience(
         Interpolation type for harmonic estimation.
         See `scipy.interpolate.interp1d`.
 
+        .. deprecated:: 1.1.0
+            ``kind='slinear'`` is deprecated and will be removed in version 2.0.0.
+            Use ``kind='linear'`` instead.
+
     axis : int
         The axis along which to compute harmonics
 
@@ -93,36 +99,45 @@ def salience(
     --------
     interp_harmonics
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
-    >>> y, sr = librosa.loadx('trumpet', duration=3)
+    >>> y, sr = librosa.loadx("trumpet", duration=3)
     >>> S = np.abs(librosa.stft(y))
     >>> freqs = librosa.fft_frequencies(sr=sr)
     >>> harms = [1, 2, 3, 4]
     >>> weights = [1.0, 0.5, 0.33, 0.25]
-    >>> S_sal = librosa.salience(S, freqs=freqs, harmonics=harms, weights=weights, fill_value=0)
+    >>> S_sal = librosa.salience(
+    ...     S, freqs=freqs, harmonics=harms, weights=weights, fill_value=0
+    ... )
     >>> print(S_sal.shape)
     (1025, 115)
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, sharex=True, sharey=True)
-    >>> librosa.display.specshow(S, vscale='dBFS',
-    ...                          sr=sr, y_axis='log', x_axis='time', ax=ax[0])
-    >>> ax[0].set(title='Magnitude spectrogram')
+    >>> librosa.display.specshow(
+    ...     S, vscale="dBFS", sr=sr, y_axis="log", x_axis="time", ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Magnitude spectrogram")
     >>> ax[0].label_outer()
-    >>> img = librosa.display.specshow(S_sal, vscale='dBFS',
-    ...                                sr=sr, y_axis='log', x_axis='time', ax=ax[1])
-    >>> ax[1].set(title='Salience spectrogram')
+    >>> img = librosa.display.specshow(
+    ...     S_sal, vscale="dBFS", sr=sr, y_axis="log", x_axis="time", ax=ax[1]
+    ... )
+    >>> ax[1].set(title="Salience spectrogram")
     >>> librosa.display.colorbar_db(img, ax=ax)
     """
     if aggregate is None:
         aggregate = np.average
 
-    if weights is None:
-        weights = np.ones((len(harmonics),))
-    else:
-        weights = np.array(weights, dtype=float)
-
     S_harm = interp_harmonics(S, freqs=freqs, harmonics=harmonics, kind=kind, axis=axis)
+
+    weights_dtype = S_harm.real.dtype
+    if weights is None:
+        weights = np.ones((len(harmonics),), dtype=weights_dtype)
+    else:
+        weights = np.array(weights, dtype=weights_dtype)
 
     S_sal: np.ndarray
     if aggregate is np.average:
@@ -134,8 +149,8 @@ def salience(
         import scipy.signal
 
         S_peaks = scipy.signal.argrelmax(S, axis=axis)
-        S_out = np.empty(S.shape)
-        S_out.fill(fill_value)
+        out_dtype = S_sal.dtype if np.issubdtype(S_sal.dtype, np.inexact) else np.result_type(S_sal.dtype, fill_value)
+        S_out = np.full(S_sal.shape, fill_value, dtype=out_dtype)
         S_out[S_peaks] = S_sal[S_peaks]
 
         S_sal = S_out
@@ -143,6 +158,7 @@ def salience(
     return S_sal
 
 
+@cache(level=30)
 def interp_harmonics(
     x: np.ndarray,
     *,
@@ -176,6 +192,10 @@ def interp_harmonics(
         Values less than one (e.g., 1/2) correspond to sub-harmonics.
     kind : str
         Interpolation type.  See `scipy.interpolate.interp1d`.
+
+        .. deprecated:: 1.1.0
+            ``kind='slinear'`` is deprecated and will be removed in version 2.0.0.
+            Use ``kind='linear'`` instead.
     fill_value : float
         The value to fill when extrapolating beyond the observed
         frequency range.
@@ -194,122 +214,108 @@ def interp_harmonics(
     --------
     scipy.interpolate.interp1d
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Estimate the harmonics of a time-averaged tempogram
 
-    >>> y, sr = librosa.loadx('sweetwaltz')
+    >>> y, sr = librosa.loadx("sweetwaltz")
     >>> # Compute the time-varying tempogram and average over time
     >>> tempi = np.mean(librosa.feature.tempogram(y=y, sr=sr), axis=1)
     >>> # We'll measure the first five harmonics
     >>> harmonics = [1, 2, 3, 4, 5]
     >>> f_tempo = librosa.tempo_frequencies(len(tempi), sr=sr)
     >>> # Build the harmonic tensor; we only have one axis here (tempo)
-    >>> t_harmonics = librosa.interp_harmonics(tempi, freqs=f_tempo, harmonics=harmonics, axis=0)
+    >>> t_harmonics = librosa.interp_harmonics(
+    ...     tempi, freqs=f_tempo, harmonics=harmonics, axis=0
+    ... )
     >>> print(t_harmonics.shape)
     (5, 384)
 
     >>> # And plot the results
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots()
-    >>> librosa.display.specshow(t_harmonics, x_axis='tempo', sr=sr, ax=ax)
-    >>> ax.set(yticks=np.arange(len(harmonics)),
-    ...        yticklabels=['{:.3g}'.format(_) for _ in harmonics],
-    ...        ylabel='Harmonic', xlabel='Tempo (BPM)')
+    >>> librosa.display.specshow(t_harmonics, x_axis="tempo", sr=sr, ax=ax)
+    >>> ax.set(
+    ...     yticks=np.arange(len(harmonics)),
+    ...     yticklabels=["{:.3g}".format(_) for _ in harmonics],
+    ...     ylabel="Harmonic",
+    ...     xlabel="Tempo (BPM)",
+    ... )
     >>> plt.show()
 
     We can also compute frequency harmonics for spectrograms.
     To calculate sub-harmonic energy, use values < 1.
 
-    >>> y, sr = librosa.loadx('trumpet', duration=3)
-    >>> harmonics = [1./3, 1./2, 1, 2, 3, 4]
+    >>> y, sr = librosa.loadx("trumpet", duration=3)
+    >>> harmonics = [1.0 / 3, 1.0 / 2, 1, 2, 3, 4]
     >>> S = np.abs(librosa.stft(y))
     >>> ref_value = np.max(S)  # Common reference for dB scaling
     >>> fft_freqs = librosa.fft_frequencies(sr=sr)
-    >>> S_harm = librosa.interp_harmonics(S, freqs=fft_freqs, harmonics=harmonics, axis=0)
+    >>> S_harm = librosa.interp_harmonics(
+    ...     S, freqs=fft_freqs, harmonics=harmonics, axis=0
+    ... )
     >>> print(S_harm.shape)
     (6, 1025, 646)
 
     >>> fig, ax = plt.subplots(nrows=3, ncols=2, sharex=True, sharey=True)
     >>> for i, _sh in enumerate(S_harm):
-    ...     img = librosa.display.specshow(_sh, vscale=f'dB[{ref_value}]',
-    ...                              sr=sr, y_axis='log', x_axis='time',
-    ...                              ax=ax.flat[i])
-    ...     ax.flat[i].set(title='h={:.3g}'.format(harmonics[i]))
+    ...     img = librosa.display.specshow(
+    ...         _sh,
+    ...         vscale=f"dB[{ref_value}]",
+    ...         sr=sr,
+    ...         y_axis="log",
+    ...         x_axis="time",
+    ...         ax=ax.flat[i],
+    ...     )
+    ...     ax.flat[i].set(title="h={:.3g}".format(harmonics[i]))
     ...     ax.flat[i].label_outer()
     >>> librosa.display.colorbar_db(img, ax=ax)
     >>> plt.show()
     """
-    import scipy.interpolate
+    _warn_interp_kind(kind, stacklevel=3)
+    _validate_coords(freqs, x.shape[axis], axis, name="Frequencies")
 
-    if freqs.ndim == 1 and len(freqs) == x.shape[axis]:
+    if freqs.ndim == 1:
         # Build the 1-D interpolator.
         # All frames have a common domain, so we only need one interpolator here.
-
-        # First, verify that the input frequencies are unique
-        if not is_unique(freqs, axis=0):
-            warnings.warn(
-                "Frequencies are not unique. This may produce incorrect harmonic interpolations.",
-                stacklevel=2,
-            )
-
-        f_interp = scipy.interpolate.interp1d(
+        f_out = np.multiply.outer(harmonics, freqs)
+        return _interp1d(
             freqs,
             x,
+            f_out,
             axis=axis,
             bounds_error=False,
-            copy=False,
             kind=kind,
             fill_value=fill_value,
         )
 
-        # Set the interpolation points
-        f_out = np.multiply.outer(harmonics, freqs)
-
-        # Interpolate; suppress type checks
-        return f_interp(f_out)
-
     elif freqs.shape == x.shape:
-        if not np.all(is_unique(freqs, axis=axis)):
-            warnings.warn(
-                "Frequencies are not unique. This may produce incorrect harmonic interpolations.",
-                stacklevel=2,
-            )
-
         # If we have time-varying frequencies, then it must match exactly the shape of the input
+        norm_axis = axis % x.ndim
 
-        # We'll define a frame-wise interpolator helper function that we will vectorize over
-        # the entire input array
-        def _f_interp(_a, _b):
-            interp = scipy.interpolate.interp1d(
-                _a, _b, bounds_error=False, copy=False, kind=kind, fill_value=fill_value
+        def _f_interp(_a: np.ndarray, _b: np.ndarray) -> np.ndarray:
+            return _interp1d(
+                _a,
+                _b,
+                np.multiply.outer(harmonics, _a),
+                axis=0,
+                bounds_error=False,
+                kind=kind,
+                fill_value=fill_value,
             )
 
-            return interp(np.multiply.outer(_a, harmonics))
-
-        # Signature is expanding frequency into a new dimension
-        xfunc = np.vectorize(_f_interp, signature="(f),(f)->(f,h)")
-
-        # Rotate the vectorizing axis to the tail so that we get parallelism over frames
-        # Afterward, we're swapping (-1, axis-1) instead of (-1,axis)
-        # because a new dimension has been inserted
-        return (  # type: ignore
-            xfunc(freqs.swapaxes(axis, -1), x.swapaxes(axis, -1))
-            .swapaxes(
-                # Return the original target axis to its place
-                -2,
-                axis,
-            )
-            .swapaxes(
-                # Put the new harmonic axis directly in front of the target axis
-                -1,
-                axis - 1,
-            )
-        )
+        # Array API note: np.vectorize is NumPy-only; replace with backend vmap, batched
+        # gather, or _fallback_to_numpy for non-NumPy backends in v2.0 (Milestone M3).
+        # Signature expands frequency into (harmonics, frequency)
+        xfunc = np.vectorize(_f_interp, signature="(f),(f)->(h,f)")
+        out = xfunc(np.moveaxis(freqs, norm_axis, -1), np.moveaxis(x, norm_axis, -1))
+        return np.moveaxis(out, (-2, -1), (norm_axis, norm_axis + 1))
     else:
-        raise ParameterError(
-            f"freqs.shape={freqs.shape} is incompatible with input shape={x.shape}"
-        )
+        raise ParameterShapeError(f"freqs.shape={freqs.shape} is incompatible with input shape={x.shape}")
 
 
 def f0_harmonics(
@@ -351,6 +357,10 @@ def f0_harmonics(
         Values less than one (e.g., 1/2) correspond to sub-harmonics.
     kind : str
         Interpolation type.  See `scipy.interpolate.interp1d`.
+
+        .. deprecated:: 1.1.0
+            ``kind='slinear'`` is deprecated and will be removed in version 2.0.0.
+            Use ``kind='linear'`` instead.
     fill_value : float
         The value to fill when extrapolating beyond the observed
         frequency range.
@@ -373,7 +383,7 @@ def f0_harmonics(
     This example estimates the fundamental (f0), and then extracts the first
     12 harmonics
 
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> f0, voicing, voicing_p = librosa.pyin(y=y, sr=sr, fmin=200, fmax=700)
     >>> S = np.abs(librosa.stft(y))
     >>> freqs = librosa.fft_frequencies(sr=sr)
@@ -381,85 +391,30 @@ def f0_harmonics(
     >>> f0_harm = librosa.f0_harmonics(S, freqs=freqs, f0=f0, harmonics=harmonics)
 
     >>> import matplotlib.pyplot as plt
-    >>> fig, ax =plt.subplots(nrows=2, sharex=True)
-    >>> librosa.display.specshow(S, vscale='dBFS',
-    ...                          x_axis='time', y_axis='log', ax=ax[0])
+    >>> fig, ax = plt.subplots(nrows=2, sharex=True)
+    >>> librosa.display.specshow(
+    ...     S, vscale="dBFS", x_axis="time", y_axis="log", ax=ax[0]
+    ... )
     >>> times = librosa.times_like(f0)
     >>> highlight = librosa.display.highlight(ax=ax[0])
     >>> for h in harmonics:
     ...     ax[0].plot(times, h * f0, label=f"{h}*f0", path_effects=highlight)
-    >>> ax[0].legend(ncols=4, loc='lower right')
+    >>> ax[0].legend(ncols=4, loc="lower right")
     >>> ax[0].label_outer()
-    >>> librosa.display.specshow(f0_harm, vscale='dBFS',
-    ...                          x_axis='time', ax=ax[1])
-    >>> ax[1].set_yticks(harmonics-1)
+    >>> librosa.display.specshow(f0_harm, vscale="dBFS", x_axis="time", ax=ax[1])
+    >>> ax[1].set_yticks(harmonics - 1)
     >>> ax[1].set_yticklabels(harmonics)
-    >>> ax[1].set(ylabel='Harmonics')
+    >>> ax[1].set(ylabel="Harmonics")
     """
-    result: np.ndarray
-    import scipy.interpolate
+    if freqs.ndim != 1 and freqs.shape != x.shape:
+        raise ParameterShapeError(f"freqs.shape={freqs.shape} is incompatible with input shape={x.shape}")
 
-    if freqs.ndim == 1 and len(freqs) == x.shape[axis]:
-        if not is_unique(freqs, axis=0):
-            warnings.warn(
-                "Frequencies are not unique. This may produce incorrect harmonic interpolations.",
-                stacklevel=2,
-            )
-
-        # We have a fixed frequency grid
-        idx = np.isfinite(freqs)
-
-        def _f_interps(data, f):
-            interp = scipy.interpolate.interp1d(
-                freqs[idx],
-                data[idx],
-                axis=0,
-                bounds_error=False,
-                copy=False,
-                assume_sorted=False,
-                kind=kind,
-                fill_value=fill_value,
-            )
-            return interp(f)
-
-        xfunc = np.vectorize(_f_interps, signature="(f),(h)->(h)")
-        result = xfunc(x.swapaxes(axis, -1), np.multiply.outer(f0, harmonics)).swapaxes(
-            axis, -1
-        )
-
-    elif freqs.shape == x.shape:
-        if not np.all(is_unique(freqs, axis=axis)):
-            warnings.warn(
-                "Frequencies are not unique. This may produce incorrect harmonic interpolations.",
-                stacklevel=2,
-            )
-
-        # We have a dynamic frequency grid, not so bad
-        def _f_interpd(data, frequencies, f):
-            idx = np.isfinite(frequencies)
-            interp = scipy.interpolate.interp1d(
-                frequencies[idx],
-                data[idx],
-                axis=0,
-                bounds_error=False,
-                copy=False,
-                assume_sorted=False,
-                kind=kind,
-                fill_value=fill_value,
-            )
-            return interp(f)
-
-        xfunc = np.vectorize(_f_interpd, signature="(f),(f),(h)->(h)")
-        result = xfunc(
-            x.swapaxes(axis, -1),
-            freqs.swapaxes(axis, -1),
-            np.multiply.outer(f0, harmonics),
-        ).swapaxes(axis, -1)
-
-    else:
-        raise ParameterError(
-            f"freqs.shape={freqs.shape} is incompatible with input shape={x.shape}"
-        )
-
-    result = np.nan_to_num(result, copy=False, nan=fill_value)
-    return result
+    target_freqs = np.moveaxis(np.multiply.outer(f0, harmonics), -1, axis)
+    return interp_frequency(
+        x,
+        target_freqs=target_freqs,
+        freqs=freqs,
+        kind=kind,
+        fill_value=fill_value,
+        axis=axis,
+    )

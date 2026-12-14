@@ -215,13 +215,14 @@ class Sources:
             source["verify_ssl"] = str(source["verify_ssl"]).lower() == "true"
         return source
 
-    def pipfile_sources(self, expand_vars=True):
+    def pipfile_sources(self, expand_vars=True, *, apply_mirror=True):
         project = self._project
+        mirror = os.environ.get("PIPENV_PYPI_MIRROR") if apply_mirror else None
         if project.pipfile.is_empty or "source" not in project.pipfile.parsed:
-            sources = [project.default_source]
-            if os.environ.get("PIPENV_PYPI_MIRROR"):
-                sources[0]["url"] = os.environ["PIPENV_PYPI_MIRROR"]
-            return sources
+            source = project.default_source.copy()
+            if mirror:
+                source["url"] = mirror
+            return [source]
         # Expand environment variables in the source URLs.
         # For the "url" field we use expand_url_credentials() which URL-encodes
         # the expanded credential values so that passwords with special characters
@@ -238,8 +239,8 @@ class Sources:
             for source in project.pipfile.parsed["source"]
         ]
         for source in sources:
-            if os.environ.get("PIPENV_PYPI_MIRROR") and is_pypi_url(source.get("url")):
-                source["url"] = os.environ["PIPENV_PYPI_MIRROR"]
+            if mirror and is_pypi_url(source.get("url")):
+                source["url"] = mirror
         return sources
 
     def get_default_index(self):
@@ -404,7 +405,7 @@ class Sources:
             raise PipenvUsageError(
                 f"Index '{index}' was not found in Pipfile sources and is not a valid URL.\n"
                 f"Available sources: {available_sources or 'none'}\n"
-                f"Hint: Use a valid URL or add the index to your Pipfile [[source]] section."
+                f"Hint: Use a valid URL or add the index to your Pipfile [\\[source]] section."
             )
 
         # Create and add the new source

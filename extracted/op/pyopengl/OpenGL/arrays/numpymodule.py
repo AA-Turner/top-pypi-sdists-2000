@@ -11,13 +11,13 @@ _log = logging.getLogger( __name__ )
 try:
     import numpy
 except ImportError as err:
-    raise ImportError( """No numpy module present: %s"""%(err))
+    raise ImportError( """No numpy module present: %s"""%(err)) from err
 import OpenGL
 assert OpenGL
 import ctypes
 from OpenGL._bytes import long
+from OpenGL.arrays import _arrayconstants
 from OpenGL.raw.GL import _types 
-from OpenGL.raw.GL.VERSION import GL_1_1
 from OpenGL import error
 from OpenGL.arrays import formathandler
 c_void_p = ctypes.c_void_p
@@ -70,7 +70,7 @@ if NumpyHandler is None:
 
         Attributes:
 
-            ERROR_ON_COPY -- if True, will raise errors
+            ERROR_ON_COPY - if True, will raise errors
                 if we have to copy an array object in order to produce
                 a contiguous array of the correct type.
         """
@@ -139,7 +139,7 @@ if NumpyHandler is None:
                     raise error.CopyError(
                         """Non-numpy array passed to numpy arrayByteCount: %s""",
                         type(value),
-                    )
+                    ) from None
                 value = cls.asArray( value, typeCode )
                 return value.nbytes
         @classmethod
@@ -154,11 +154,11 @@ if NumpyHandler is None:
         def contiguous( cls, source, typeCode=None ):
             """Get contiguous array from source
 
-            source -- numpy Python array (or compatible object)
+            source - numpy Python array (or compatible object)
                 for use as the data source.  If this is not a contiguous
                 array of the given typeCode, a copy will be made,
                 otherwise will just be returned unchanged.
-            typeCode -- optional 1-character typeCode specifier for
+            typeCode - optional 1-character typeCode specifier for
                 the numpy.array function.
 
             All gl*Pointer calls should use contiguous arrays, as non-
@@ -223,41 +223,48 @@ if NumpyHandler is None:
                     )
                 return c_void_p( pointer )
 
-try:
-    numpy.array( [1], 's' )
-    SHORT_TYPE = 's'
-except TypeError as err:
-    SHORT_TYPE = 'h'
-    USHORT_TYPE = 'H'
+#: numpy's typecodes for the two 16-bit integers.
+SHORT_TYPE = 'h'
+USHORT_TYPE = 'H'
 
 def lookupDtype( char ):
     return numpy.zeros( (1,), dtype=char ).dtype
 
 ARRAY_TO_GL_TYPE_MAPPING = {
-    lookupDtype('d'): GL_1_1.GL_DOUBLE,
-    lookupDtype('f'): GL_1_1.GL_FLOAT,
+    lookupDtype('d'): _arrayconstants.GL_DOUBLE,
+    lookupDtype('f'): _arrayconstants.GL_FLOAT,
     lookupDtype('e'): _types.GL_HALF_FLOAT,
-    lookupDtype('i'): GL_1_1.GL_INT,
-    lookupDtype(SHORT_TYPE): GL_1_1.GL_SHORT,
-    lookupDtype(USHORT_TYPE): GL_1_1.GL_UNSIGNED_SHORT,
-    lookupDtype('B'): GL_1_1.GL_UNSIGNED_BYTE,
-    lookupDtype('c'): GL_1_1.GL_UNSIGNED_BYTE,
-    lookupDtype('b'): GL_1_1.GL_BYTE,
-    lookupDtype('I'): GL_1_1.GL_UNSIGNED_INT,
+    lookupDtype('i'): _arrayconstants.GL_INT,
+    lookupDtype(SHORT_TYPE): _arrayconstants.GL_SHORT,
+    lookupDtype(USHORT_TYPE): _arrayconstants.GL_UNSIGNED_SHORT,
+    lookupDtype('B'): _arrayconstants.GL_UNSIGNED_BYTE,
+    lookupDtype('c'): _arrayconstants.GL_UNSIGNED_BYTE,
+    lookupDtype('b'): _arrayconstants.GL_BYTE,
+    lookupDtype('I'): _arrayconstants.GL_UNSIGNED_INT,
+    lookupDtype('Q'): _arrayconstants.GL_UNSIGNED_INT64,
+    lookupDtype('q'): _arrayconstants.GL_INT64,
     #lookupDtype('P'), _types.GL_VOID_P, # normally duplicates another type (e.g. 'I')
     None: None,
 }
 GL_TYPE_TO_ARRAY_MAPPING = {
-    GL_1_1.GL_DOUBLE: lookupDtype('d'),
-    GL_1_1.GL_FLOAT:lookupDtype('f'),
+    _arrayconstants.GL_DOUBLE: lookupDtype('d'),
+    _arrayconstants.GL_FLOAT:lookupDtype('f'),
     _types.GL_HALF_FLOAT: lookupDtype('e'),
-    GL_1_1.GL_INT: lookupDtype('i'),
-    GL_1_1.GL_BYTE: lookupDtype('b'),
-    GL_1_1.GL_SHORT: lookupDtype(SHORT_TYPE),
-    GL_1_1.GL_UNSIGNED_INT: lookupDtype('I'),
-    GL_1_1.GL_UNSIGNED_BYTE: lookupDtype('B'),
-    GL_1_1.GL_UNSIGNED_SHORT: lookupDtype(USHORT_TYPE),
+    _arrayconstants.GL_INT: lookupDtype('i'),
+    _arrayconstants.GL_BYTE: lookupDtype('b'),
+    _arrayconstants.GL_SHORT: lookupDtype(SHORT_TYPE),
+    _arrayconstants.GL_UNSIGNED_INT: lookupDtype('I'),
+    _arrayconstants.GL_UNSIGNED_INT64: lookupDtype('Q'),
+    _arrayconstants.GL_INT64: lookupDtype('q'),
+    _arrayconstants.GL_UNSIGNED_BYTE: lookupDtype('B'),
+    _arrayconstants.GL_UNSIGNED_SHORT: lookupDtype(USHORT_TYPE),
     _types.GL_VOID_P: lookupDtype('P'),
+    # GLintptr is as wide as a pointer, and numpy's 'p' is that dtype.  The
+    # mapping is one-way, as for GL_VOID_P.  On a 64-bit build 'p' equals
+    # 'q', so a reverse mapping would return GL_INTPTR for every 64-bit
+    # integer array.
+    _arrayconstants.GL_INTPTR: lookupDtype('p'),
+    _arrayconstants.GL_SIZEIPTR: lookupDtype('P'),
     None: None,
     'e': lookupDtype('e'),
     'f': lookupDtype('f'),
@@ -268,5 +275,7 @@ GL_TYPE_TO_ARRAY_MAPPING = {
     'H': lookupDtype('H'),
     'b': lookupDtype('b'),
     'B': lookupDtype('B'),
+    'Q': lookupDtype('Q'),
+    'q': lookupDtype('q'),
     's': lookupDtype('B'),
 }

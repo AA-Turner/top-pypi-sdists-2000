@@ -1,3 +1,7 @@
+# mypy: ignore-errors
+# The names in this module arrive from the declaration tables at import
+# time, so a checker reading this file sees calls to things it cannot
+# find.  The typed surface is the .pyi stub beside the package.
 '''OpenGL extension SGIX.texture_add_env
 
 This module customises the behaviour of the 
@@ -22,8 +26,8 @@ from OpenGL import platform, constant, arrays
 from OpenGL import extensions, wrapper
 import ctypes
 from OpenGL.raw.GL import _types, _glgets
-from OpenGL.raw.GL.SGIX.texture_add_env import *
-from OpenGL.raw.GL.SGIX.texture_add_env import _EXTENSION_NAME
+from OpenGL._declarations import define as _define
+_EXTENSION_NAME = _define(globals(), 'OpenGL.raw.GL.SGIX.texture_add_env')
 
 def glInitTextureAddEnvSGIX():
     '''Return boolean indicating whether this extension is available'''

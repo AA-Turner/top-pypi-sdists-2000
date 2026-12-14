@@ -1,7 +1,7 @@
 #!/usr/bin/env python
-# -*- encoding: utf-8 -*-
 # CREATED:2015-02-15 10:06:03 by Brian McFee <brian.mcfee@nyu.edu>
 """Helpful tools for deprecation"""
+
 from __future__ import annotations
 
 import functools
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     @type_check_only
     class _Decorator(Protocol):
         def __call__[**P, R](self, fn: Callable[P, R], /) -> Callable[P, R]: ...
+
 
 __all__ = ["moved", "deprecated", "vectorize"]
 
@@ -48,12 +49,10 @@ def moved(*, moved_from: str, version: str, version_removed: str) -> _Decorator:
     def __wrapper[**P, R](func: Callable[P, R], *args: P.args, **kwargs: P.kwargs) -> R:
         """Warn the user, and then proceed."""
         warnings.warn(
-            "{:s}\n\tThis function was moved to '{:s}.{:s}' in "
-            "librosa version {:s}."
+            f"{moved_from:s}\n\tThis function was moved to '{func.__module__:s}.{func.__name__:s}' in "
+            f"librosa version {version:s}."
             "\n\tThis alias will be removed in librosa version "
-            "{:s}.".format(
-                moved_from, func.__module__, func.__name__, version, version_removed
-            ),
+            f"{version_removed:s}.",
             category=FutureWarning,
             stacklevel=3,  # Would be 2, but the decorator adds a level
         )
@@ -83,10 +82,8 @@ def deprecated(*, version: str, version_removed: str) -> _Decorator:
     def __wrapper[**P, R](func: Callable[P, R], *args: P.args, **kwargs: P.kwargs) -> R:
         """Warn the user, and then proceed."""
         warnings.warn(
-            "{:s}.{:s}\n\tDeprecated as of librosa version {:s}."
-            "\n\tIt will be removed in librosa version {:s}.".format(
-                func.__module__, func.__name__, version, version_removed
-            ),
+            f"{func.__module__:s}.{func.__name__:s}\n\tDeprecated as of librosa version {version:s}."
+            f"\n\tIt will be removed in librosa version {version_removed:s}.",
             category=FutureWarning,
             stacklevel=3,  # Would be 2, but the decorator adds a level
         )
@@ -176,6 +173,7 @@ def future_default(*, param_name: str, old_default: Any, new_default: Any, versi
     decorator : Callable
         A decorator that can be applied to the function to warn about the future change in default value
     """
+
     def decorator[**P, R](func: Callable[P, R]) -> Callable[P, R]:
         sig = inspect.signature(func)
 
@@ -190,9 +188,11 @@ def future_default(*, param_name: str, old_default: Any, new_default: Any, versi
                     f"{old_default!r} to {new_default!r} in librosa version {version}. "
                     f"To suppress this warning, explicitly pass '{param_name}={old_default!r}'.",
                     FutureWarning,
-                    stacklevel=2
+                    stacklevel=2,
                 )
 
             return func(*args, **kwargs)
+
         return __wrapper
+
     return decorator

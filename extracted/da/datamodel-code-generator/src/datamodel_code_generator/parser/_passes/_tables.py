@@ -646,6 +646,16 @@ PIPELINE: tuple[StepLike[PipelineHost, _PipelineRun[Any, Any, Any]], ...] = (
                 late(modules.write_plain_aliases_for_recursive_models),
                 when=lambda self, _: self.data_model_type._READ_BY_PYDANTIC,
             ),
+            PassSpec(
+                "write_aliases_read_by_class_namespaces_after_their_classes",
+                lambda self, run: modules.write_aliases_read_by_class_namespaces_after_their_classes(
+                    self,
+                    run,
+                    use_deferred_annotations=run.config.use_deferred_annotations,
+                    bases_in_other_modules=self.untrusted_input,
+                ),
+                when=lambda self, _: modules.renames_hiding_fields(self),
+            ),
         ),
     ),
     Segment(

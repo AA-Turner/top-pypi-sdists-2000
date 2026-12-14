@@ -1,83 +1,33 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """The librosa.beat module provides two functions for estimating beat locations from an audio signal."""
+
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import TYPE_CHECKING
 
 import numba
 import numpy as np
 import scipy
 
 from . import core, onset, util
+from ._cache import cache
 from .feature import fourier_tempogram
 from .feature import tempo as _tempo
-from .util.exceptions import ParameterError
+from .util.exceptions import (
+    ParameterShapeError,
+    ParameterValueError,
+)
 
 if TYPE_CHECKING:
     import numpy.typing as npt
     import scipy.stats
-    from typing_extensions import TypeVar
 
-    from ._typing import _Array1D
-
-    type _BpmLike = (
-        float | np.floating[Any] | np.integer[Any] | npt.NDArray[np.floating[Any]]
-    )
-
-    # `typing_extensions.TypeVar` is only needed until Python 3.13, which adds support
-    # for type parameter defaults (PEP 696).
-    _SparseBpmT = TypeVar("_SparseBpmT", bound=_BpmLike, default=float | npt.NDArray[np.float64])
-    _DenseBpmT = TypeVar("_DenseBpmT", bound=_BpmLike, default=npt.NDArray[np.float64])
+    type _BpmLike = float | np.floating | np.integer | npt.NDArray[np.floating]
 
 __all__ = ["beat_track", "plp"]
 
 
-@overload  # units="frames" | "samples", sparse=True (default)
-def beat_track(
-    *,
-    y: npt.NDArray[np.floating[Any]] | None = None,
-    sr: float = 22050,
-    onset_envelope: npt.NDArray[np.floating[Any]] | None = None,
-    hop_length: int = 512,
-    start_bpm: float = 120.0,
-    tightness: float = 100,
-    trim: bool = True,
-    bpm: _SparseBpmT | None = None,
-    prior: scipy.stats.rv_continuous | None = None,
-    units: Literal["frames", "samples"] = "frames",
-    sparse: Literal[True] = True,
-) -> tuple[_SparseBpmT, npt.NDArray[np.int_]]: ...
-@overload  # units="time", sparse=True (default)
-def beat_track(
-    *,
-    y: npt.NDArray[np.floating[Any]] | None = None,
-    sr: float = 22050,
-    onset_envelope: npt.NDArray[np.floating[Any]] | None = None,
-    hop_length: int = 512,
-    start_bpm: float = 120.0,
-    tightness: float = 100,
-    trim: bool = True,
-    bpm: _SparseBpmT | None = None,
-    prior: scipy.stats.rv_continuous | None = None,
-    units: Literal["time"],
-    sparse: Literal[True] = True,
-) -> tuple[_SparseBpmT, npt.NDArray[np.float64]]: ...
-@overload  # sparse=False
-def beat_track(
-    *,
-    y: npt.NDArray[np.floating[Any]] | None = None,
-    sr: float = 22050,
-    onset_envelope: npt.NDArray[np.floating[Any]] | None = None,
-    hop_length: int = 512,
-    start_bpm: float = 120.0,
-    tightness: float = 100,
-    trim: bool = True,
-    bpm: _DenseBpmT | None = None,
-    prior: scipy.stats.rv_continuous | None = None,
-    units: Literal["frames", "samples", "time"] = "frames",
-    sparse: Literal[False],
-) -> tuple[_DenseBpmT, npt.NDArray[np.bool]]: ...
+@cache(level=30)
 def beat_track(
     *,
     y: np.ndarray | None = None,
@@ -90,8 +40,8 @@ def beat_track(
     bpm: _BpmLike | None = None,
     prior: scipy.stats.rv_continuous | None = None,
     units: str = "frames",
-    sparse: bool = True
-) -> tuple[float | np.floating[Any] | np.integer[Any] | np.ndarray, np.ndarray]:
+    sparse: bool = True,
+) -> tuple[float | np.floating | np.integer | np.ndarray, np.ndarray]:
     r"""Dynamic programming beat tracker.
 
     Beats are detected in three stages, following the method of [#]_:
@@ -182,19 +132,25 @@ def beat_track(
 
     Raises
     ------
-    ParameterError
-        if neither ``y`` nor ``onset_envelope`` are provided,
-        or if ``units`` is not one of 'frames', 'samples', or 'time'
+    ParameterValueError
+        If neither ``y`` nor ``onset_envelope`` are provided,
+        or if ``units`` is not one of 'frames', 'samples', or 'time'.
+    ParameterShapeError
+        If ``sparse=True`` and ``onset_envelope`` is multidimensional.
 
     See Also
     --------
     librosa.onset.onset_strength
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Track beats using time series input
 
-    >>> y, sr = librosa.loadx('choice', duration=10)
+    >>> y, sr = librosa.loadx("choice", duration=10)
 
     >>> tempo, beats = librosa.beat.beat_track(y=y, sr=sr)
     >>> tempo
@@ -226,10 +182,8 @@ def beat_track(
 
     Track beats using a pre-computed onset envelope
 
-    >>> onset_env = librosa.onset.onset_strength(y=y, sr=sr,
-    ...                                          aggregate=np.median)
-    >>> tempo, beats = librosa.beat.beat_track(onset_envelope=onset_env,
-    ...                                        sr=sr)
+    >>> onset_env = librosa.onset.onset_strength(y=y, sr=sr, aggregate=np.median)
+    >>> tempo, beats = librosa.beat.beat_track(onset_envelope=onset_env, sr=sr)
     >>> tempo
     135.99917763157896
     >>> beats
@@ -243,38 +197,42 @@ def beat_track(
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
     >>> times = librosa.times_like(onset_env, sr=sr, hop_length=hop_length)
     >>> M = librosa.feature.melspectrogram(y=y, sr=sr, hop_length=hop_length)
-    >>> librosa.display.specshow(M, vscale='dBFS[power]',
-    ...                          y_axis='mel', x_axis='time', hop_length=hop_length,
-    ...                          ax=ax[0])
+    >>> librosa.display.specshow(
+    ...     M,
+    ...     vscale="dBFS[power]",
+    ...     y_axis="mel",
+    ...     x_axis="time",
+    ...     hop_length=hop_length,
+    ...     ax=ax[0],
+    ... )
     >>> ax[0].label_outer()
-    >>> ax[0].set(title='Mel spectrogram')
-    >>> ax[1].plot(times, librosa.util.normalize(onset_env),
-    ...          label='Onset strength')
-    >>> ax[1].vlines(times[beats], 0, 1, alpha=0.5, color='r',
-    ...            linestyle='--', label='Beats')
+    >>> ax[0].set(title="Mel spectrogram")
+    >>> ax[1].plot(times, librosa.util.normalize(onset_env), label="Onset strength")
+    >>> ax[1].vlines(
+    ...     times[beats], 0, 1, alpha=0.5, color="r", linestyle="--", label="Beats"
+    ... )
     >>> ax[1].legend()
     """
     # First, get the frame->beat strength profile if we don't already have one
     if onset_envelope is None:
         if y is None:
-            raise ParameterError("y or onset_envelope must be provided")
+            raise ParameterValueError("y or onset_envelope must be provided")
 
-        onset_envelope = onset.onset_strength(
-            y=y, sr=sr, hop_length=hop_length, aggregate=np.median
-        )
+        onset_envelope = onset.onset_strength(y=y, sr=sr, hop_length=hop_length, aggregate=np.median)
 
     if sparse and onset_envelope.ndim != 1:
-        raise ParameterError(f"sparse=True (default) does not support "
-                f"{onset_envelope.ndim}-dimensional inputs. "
-                f"Either set sparse=False or convert the signal to mono.")
+        raise ParameterShapeError(
+            f"sparse=True (default) does not support "
+            f"{onset_envelope.ndim}-dimensional inputs. "
+            f"Either set sparse=False or convert the signal to mono."
+        )
 
     # Do we have any onsets to grab?
     if not onset_envelope.any():
         if sparse:
             return (0.0, np.array([], dtype=int))
         else:
-            return (np.zeros(shape=onset_envelope.shape[:-1], dtype=float),
-                    np.zeros_like(onset_envelope, dtype=bool))
+            return (np.zeros(shape=onset_envelope.shape[:-1], dtype=float), np.zeros_like(onset_envelope, dtype=bool))
 
     # Estimate BPM if one was not provided
     if bpm is None:
@@ -288,9 +246,7 @@ def beat_track(
 
     # Ensure that tempo is in a shape that is compatible with vectorization
     _bpm = np.atleast_1d(bpm)
-    bpm_expanded = util.expand_to(_bpm,
-                                  ndim=onset_envelope.ndim,
-                                  axes=range(_bpm.ndim))
+    bpm_expanded = util.expand_to(_bpm, ndim=onset_envelope.ndim, axes=range(_bpm.ndim))
 
     # Then, run the tracker
     beats = __beat_tracker(onset_envelope, bpm_expanded, float(sr) / hop_length, tightness, trim)
@@ -301,25 +257,26 @@ def beat_track(
         if units == "frames":
             pass
         elif units == "samples":
-            return (bpm, core.frames_to_samples(beats, hop_length=hop_length))
+            return (bpm, np.asarray(core.frames_to_samples(beats, hop_length=hop_length)))
         elif units == "time":
-            return (bpm, core.frames_to_time(beats, hop_length=hop_length, sr=sr))
+            return (bpm, np.asarray(core.frames_to_time(beats, hop_length=hop_length, sr=sr)))
         else:
-            raise ParameterError(f"Invalid unit type: {units}")
+            raise ParameterValueError(f"Invalid unit type: {units}")
     return (bpm, beats)
 
 
-def plp[FloatT: np.floating[Any]](
+@cache(level=30)
+def plp(
     *,
-    y: npt.NDArray[FloatT] | None = None,
+    y: np.ndarray | None = None,
     sr: float = 22050,
-    onset_envelope: npt.NDArray[FloatT] | None = None,
+    onset_envelope: np.ndarray | None = None,
     hop_length: int = 512,
     win_length: int = 384,
     tempo_min: float | None = 30,
     tempo_max: float | None = 300,
     prior: scipy.stats.rv_continuous | None = None,
-) -> npt.NDArray[FloatT]:
+) -> np.ndarray:
     """Predominant local pulse (PLP) estimation. [#]_
 
     The PLP method analyzes the onset strength envelope in the frequency domain
@@ -380,42 +337,54 @@ def plp[FloatT: np.floating[Any]](
     librosa.onset.onset_strength
     librosa.feature.fourier_tempogram
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Visualize the PLP compared to an onset strength envelope.
     Both are normalized here to make comparison easier.
 
-    >>> y, sr = librosa.loadx('brahms')
+    >>> y, sr = librosa.loadx("brahms")
     >>> onset_env = librosa.onset.onset_strength(y=y, sr=sr)
     >>> pulse = librosa.beat.plp(onset_envelope=onset_env, sr=sr)
     >>> # Or compute pulse with an alternate prior, like log-normal
     >>> import scipy.stats
     >>> prior = scipy.stats.lognorm(loc=np.log(120), scale=120, s=1)
-    >>> pulse_lognorm = librosa.beat.plp(onset_envelope=onset_env, sr=sr,
-    ...                                  prior=prior)
+    >>> pulse_lognorm = librosa.beat.plp(onset_envelope=onset_env, sr=sr, prior=prior)
     >>> melspec = librosa.feature.melspectrogram(y=y, sr=sr)
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=3, sharex=True)
-    >>> librosa.display.specshow(melspec, vscale='dBFS[power]',
-    ...                          x_axis='time', y_axis='mel', ax=ax[0])
-    >>> ax[0].set(title='Mel spectrogram')
+    >>> librosa.display.specshow(
+    ...     melspec, vscale="dBFS[power]", x_axis="time", y_axis="mel", ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Mel spectrogram")
     >>> ax[0].label_outer()
-    >>> ax[1].plot(librosa.times_like(onset_env),
-    ...          librosa.util.normalize(onset_env),
-    ...          label='Onset strength')
-    >>> ax[1].plot(librosa.times_like(pulse),
-    ...          librosa.util.normalize(pulse),
-    ...          label='Predominant local pulse (PLP)')
-    >>> ax[1].set(title='Uniform tempo prior [30, 300]')
+    >>> ax[1].plot(
+    ...     librosa.times_like(onset_env),
+    ...     librosa.util.normalize(onset_env),
+    ...     label="Onset strength",
+    ... )
+    >>> ax[1].plot(
+    ...     librosa.times_like(pulse),
+    ...     librosa.util.normalize(pulse),
+    ...     label="Predominant local pulse (PLP)",
+    ... )
+    >>> ax[1].set(title="Uniform tempo prior [30, 300]")
     >>> ax[1].label_outer()
-    >>> ax[2].plot(librosa.times_like(onset_env),
-    ...          librosa.util.normalize(onset_env),
-    ...          label='Onset strength')
-    >>> ax[2].plot(librosa.times_like(pulse_lognorm),
-    ...          librosa.util.normalize(pulse_lognorm),
-    ...          label='Predominant local pulse (PLP)')
-    >>> ax[2].set(title='Log-normal tempo prior, mean=120', xlim=[5, 20])
+    >>> ax[2].plot(
+    ...     librosa.times_like(onset_env),
+    ...     librosa.util.normalize(onset_env),
+    ...     label="Onset strength",
+    ... )
+    >>> ax[2].plot(
+    ...     librosa.times_like(pulse_lognorm),
+    ...     librosa.util.normalize(pulse_lognorm),
+    ...     label="Predominant local pulse (PLP)",
+    ... )
+    >>> ax[2].set(title="Log-normal tempo prior, mean=120", xlim=[5, 20])
     >>> ax[2].legend()
     >>> plt.show()
 
@@ -426,34 +395,36 @@ def plp[FloatT: np.floating[Any]](
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, sharex=True, sharey=True)
     >>> times = librosa.times_like(onset_env, sr=sr)
-    >>> ax[0].plot(times, librosa.util.normalize(onset_env),
-    ...          label='Onset strength')
-    >>> ax[0].vlines(times[beats], 0, 1, alpha=0.5, color='r',
-    ...            linestyle='--', label='Beats')
+    >>> ax[0].plot(times, librosa.util.normalize(onset_env), label="Onset strength")
+    >>> ax[0].vlines(
+    ...     times[beats], 0, 1, alpha=0.5, color="r", linestyle="--", label="Beats"
+    ... )
     >>> ax[0].legend()
-    >>> ax[0].set(title='librosa.beat.beat_track')
+    >>> ax[0].set(title="librosa.beat.beat_track")
     >>> ax[0].label_outer()
     >>> # Limit the plot to a 15-second window
     >>> times = librosa.times_like(pulse, sr=sr)
-    >>> ax[1].plot(times, librosa.util.normalize(pulse),
-    ...          label='PLP')
-    >>> ax[1].vlines(times[beats_plp], 0, 1, alpha=0.5, color='r',
-    ...            linestyle='--', label='PLP Beats')
+    >>> ax[1].plot(times, librosa.util.normalize(pulse), label="PLP")
+    >>> ax[1].vlines(
+    ...     times[beats_plp],
+    ...     0,
+    ...     1,
+    ...     alpha=0.5,
+    ...     color="r",
+    ...     linestyle="--",
+    ...     label="PLP Beats",
+    ... )
     >>> ax[1].legend()
-    >>> ax[1].set(title='librosa.beat.plp', xlim=[5, 20])
+    >>> ax[1].set(title="librosa.beat.plp", xlim=[5, 20])
     >>> ax[1].xaxis.set_major_formatter(librosa.display.TimeFormatter())
     >>> plt.show()
     """
     # Step 1: get the onset envelope
     if onset_envelope is None:
-        onset_envelope = onset.onset_strength(
-            y=y, sr=sr, hop_length=hop_length, aggregate=np.median
-        )
+        onset_envelope = onset.onset_strength(y=y, sr=sr, hop_length=hop_length, aggregate=np.median)
 
     if tempo_min is not None and tempo_max is not None and tempo_max <= tempo_min:
-        raise ParameterError(
-            f"tempo_max={tempo_max} must be larger than tempo_min={tempo_min}"
-        )
+        raise ParameterValueError(f"tempo_max={tempo_max} must be larger than tempo_min={tempo_min}")
 
     # Step 2: get the fourier tempogram
     ftgram = fourier_tempogram(
@@ -464,9 +435,7 @@ def plp[FloatT: np.floating[Any]](
     )
 
     # Step 3: pin to the feasible tempo range
-    tempo_frequencies = core.fourier_tempo_frequencies(
-        sr=sr, hop_length=hop_length, win_length=win_length
-    )
+    tempo_frequencies = core.fourier_tempo_frequencies(sr=sr, hop_length=hop_length, win_length=win_length)
 
     if tempo_min is not None:
         ftgram[..., tempo_frequencies < tempo_min, :] = 0
@@ -488,9 +457,7 @@ def plp[FloatT: np.floating[Any]](
     ftgram /= util.tiny(ftgram) ** 0.5 + np.abs(ftgram.max(axis=-2, keepdims=True))
 
     # Step 5: invert the Fourier tempogram to get the pulse
-    pulse = core.istft(
-        ftgram, hop_length=1, n_fft=win_length, length=onset_envelope.shape[-1]
-    )
+    pulse = core.istft(ftgram, hop_length=1, n_fft=win_length, length=onset_envelope.shape[-1])
 
     # Step 6: retain only the positive part of the pulse cycle
     pulse = np.clip(pulse, 0, None, pulse)
@@ -501,7 +468,7 @@ def plp[FloatT: np.floating[Any]](
 
 def __beat_tracker(
     onset_envelope: np.ndarray, bpm: np.ndarray, frame_rate: float, tightness: float, trim: bool
-) -> _Array1D[np.bool]:
+) -> npt.NDArray[np.bool]:
     """Track beats in an onset strength envelope.
 
     Parameters
@@ -523,15 +490,16 @@ def __beat_tracker(
         frame numbers of beat events
     """
     if np.any(bpm <= 0):
-        raise ParameterError(f"bpm={bpm} must be strictly positive")
+        raise ParameterValueError(f"bpm={bpm} must be strictly positive")
 
     if tightness <= 0:
-        raise ParameterError("tightness must be strictly positive")
+        raise ParameterValueError("tightness must be strictly positive")
 
     # TODO: this might be better accomplished with a np.broadcast_shapes check
     if bpm.shape[-1] not in (1, onset_envelope.shape[-1]):
-        raise ParameterError(f"Invalid bpm shape={bpm.shape} does not match "
-                             f"onset envelope shape={onset_envelope.shape}")
+        raise ParameterShapeError(
+            f"Invalid bpm shape={bpm.shape} does not match onset envelope shape={onset_envelope.shape}"
+        )
 
     # convert bpm to frames per beat (rounded)
     # [frames / sec] * [60 sec / min] / [beat / min] = [frames / beat]
@@ -562,52 +530,43 @@ def __normalize_onsets(onsets):
     return onsets / (norm + util.tiny(onsets))
 
 
-@numba.guvectorize(
-        "(t),(n)->(t)",
-        nopython=True, cache=False)
+@numba.guvectorize("(t),(n)->(t)", nopython=True, cache=False)
 def __beat_local_score(onset_envelope, frames_per_beat, localscore):
     # This function essentially implements a same-mode convolution,
     # but also allows for a time-varying convolution-like filter to support dynamic tempo.
-
 
     N = len(onset_envelope)
 
     if len(frames_per_beat) == 1:
         # Static tempo mode
-        # NOTE: when we can bump the minimum numba to 0.58, we can eliminate this branch and just use
-        # np.convolve(..., mode='same') directly
-        window = np.exp(-0.5 * (np.arange(-frames_per_beat[0],
-                                          frames_per_beat[0] + 1) * 32.0 / frames_per_beat[0]) ** 2)
-        K = len(window)
-        # This is a vanilla same-mode convolution
-        for i in range(len(onset_envelope)):
-            localscore[i] = 0.
-            # we need i + K // 2 - k < N ==> k > i + K //2 - N
-            # and i + K // 2 - k >= 0 ==>    k <= i + K // 2
-            for k in range(max(0, i + K // 2 - N + 1), min(i + K // 2, K)):
-                localscore[i] += window[k] * onset_envelope[i + K//2 -k]
+        window = np.exp(
+            -0.5 * (np.arange(-frames_per_beat[0], frames_per_beat[0] + 1) * 32.0 / frames_per_beat[0]) ** 2
+        )
+        localscore[:] = np.convolve(onset_envelope, window, mode="same")
 
     elif len(frames_per_beat) == len(onset_envelope):
         # Time-varying tempo estimates
         # This isn't exactly a convolution anymore, since the filter is time-varying, but it's pretty close
         for i in range(len(onset_envelope)):
-            window = np.exp(-0.5 * (np.arange(-frames_per_beat[i],
-                                              frames_per_beat[i] + 1) * 32.0 / frames_per_beat[i]) ** 2)
+            window = np.exp(
+                -0.5 * (np.arange(-frames_per_beat[i], frames_per_beat[i] + 1) * 32.0 / frames_per_beat[i]) ** 2
+            )
             K = 2 * int(frames_per_beat[i]) + 1
 
-            localscore[i] = 0.
+            localscore[i] = 0.0
             for k in range(max(0, i + K // 2 - N + 1), min(i + K // 2, K)):
                 localscore[i] += window[k] * onset_envelope[i + K // 2 - k]
 
 
-
 @numba.guvectorize(
-        [
-            "void(float32[:], float32[:], float32, int32[:], float32[:])",
-            "void(float64[:], float64[:], float32, int32[:], float64[:])",
-        ],
-        "(t),(n),()->(t),(t)",
-        nopython=True, cache=True)
+    [
+        "void(float32[:], float32[:], float32, int32[:], float32[:])",
+        "void(float64[:], float64[:], float32, int32[:], float64[:])",
+    ],
+    "(t),(n),()->(t),(t)",
+    nopython=True,
+    cache=True,
+)
 def __beat_track_dp(localscore, frames_per_beat, tightness, backlink, cumscore):
     """Core dynamic program for beat tracking"""
     # Threshold for the first beat to exceed
@@ -623,16 +582,16 @@ def __beat_track_dp(localscore, frames_per_beat, tightness, backlink, cumscore):
     tv = int(len(frames_per_beat) > 1)
 
     for i, score_i in enumerate(localscore):
-        best_score = - np.inf
+        best_score = -np.inf
         beat_location = -1
         # Search over all possible predecessors to find the best preceding beat
         # NOTE: to provide time-varying tempo estimates, we replace
         # frames_per_beat[0] by frames_per_beat[i] in this loop body.
-        for loc in range(i - round(frames_per_beat[tv * i] / 2), int(i - 2 * frames_per_beat[tv * i] - 1), - 1):
+        for loc in range(i - round(frames_per_beat[tv * i] / 2), int(i - 2 * frames_per_beat[tv * i] - 1), -1):
             # Once we're searching past the start, break out
             if loc < 0:
                 break
-            score = cumscore[loc] - tightness * (np.log(i - loc) - np.log(frames_per_beat[tv * i]))**2
+            score = cumscore[loc] - tightness * (np.log(i - loc) - np.log(frames_per_beat[tv * i])) ** 2
             if score > best_score:
                 best_score = score
                 beat_location = loc
@@ -652,10 +611,7 @@ def __beat_track_dp(localscore, frames_per_beat, tightness, backlink, cumscore):
             first_beat = False
 
 
-@numba.guvectorize(
-    "(t),(t),()->(t)",
-    nopython=True, cache=True
-    )
+@numba.guvectorize("(t),(t),()->(t)", nopython=True, cache=True)
 def __trim_beats(localscore, beats, trim, beats_trimmed):
     """Remove spurious leading and trailing beats from the detection array"""
     # Populate the trimmed beats array with the existing values
@@ -663,13 +619,11 @@ def __trim_beats(localscore, beats, trim, beats_trimmed):
 
     # Compute the threshold: 1/2 RMS of the smoothed beat envelope
     w = np.hanning(5)
-    # Slicing here to implement same-mode convolution in older numba where
-    # mode='same' is not yet supported
-    smooth_boe = np.convolve(localscore[beats], w)[len(w)//2:len(localscore)+len(w)//2]
+    smooth_boe = np.convolve(localscore[beats], w, mode="same")
 
     # This logic is to preserve old behavior and always discard beats detected with oenv==0
     if trim:
-        threshold = 0.5 * ((smooth_boe**2).mean()**0.5)
+        threshold = 0.5 * ((smooth_boe**2).mean() ** 0.5)
     else:
         threshold = 0.0
 
@@ -683,17 +637,20 @@ def __trim_beats(localscore, beats, trim, beats_trimmed):
     while localscore[n] <= threshold:
         beats_trimmed[n] = False
         n -= 1
-    pass
 
 
 def __last_beat(cumscore):
     """Identify the position of the last detected beat"""
-    # Use a masked array to support multidimensional statistics
-    # We negate the mask here because of numpy masked array semantics
     mask = ~util.localmax(cumscore, axis=-1)
-    masked_scores: np.ma.masked_array = np.ma.masked_array(data=cumscore, mask=mask)
-    medians = np.ma.median(masked_scores, axis=-1)
-    thresholds = 0.5 * np.ma.getdata(medians)
+    has_peak = np.any(~mask, axis=-1)
+    scores_nan = np.where(mask, np.nan, cumscore)
+    if np.all(has_peak):
+        medians = np.nanmedian(scores_nan, axis=-1)
+    else:
+        medians = np.zeros(cumscore.shape[:-1], dtype=np.result_type(cumscore, np.float64))
+        if np.any(has_peak):
+            medians[has_peak] = np.nanmedian(scores_nan[has_peak], axis=-1)
+    thresholds = 0.5 * medians
 
     # Also find the last beat positions
     tail = np.empty(shape=cumscore.shape[:-1], dtype=int)
@@ -701,10 +658,7 @@ def __last_beat(cumscore):
     return tail
 
 
-@numba.guvectorize(
-        "(t),(t),()->()",
-        nopython=True, cache=True
-        )
+@numba.guvectorize("(t),(t),()->()", nopython=True, cache=True)
 def __last_beat_selector(cumscore, mask, threshold, out):
     """Vectorized helper to identify the last valid beat position:
 
@@ -721,10 +675,7 @@ def __last_beat_selector(cumscore, mask, threshold, out):
             n -= 1
 
 
-@numba.guvectorize(
-        "(t),()->(t)",
-        nopython=True, cache=True
-        )
+@numba.guvectorize("(t),()->(t)", nopython=True, cache=True)
 def __dp_backtrack(backlinks, tail, beats):
     """Populate the beat indicator array from a sequence of backlinks"""
     n = tail

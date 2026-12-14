@@ -19,6 +19,7 @@ def glVertexPointerd( array ):
 from OpenGL import platform, error, wrapper, contextdata, converters, constant
 from OpenGL.arrays import arrayhelpers, arraydatatype
 from OpenGL.raw.GL.VERSION import GL_1_1 as _simple
+from OpenGL._scalar import as_int
 import ctypes
 
 GLsizei = ctypes.c_int
@@ -77,8 +78,10 @@ POINTER_FUNCTION_DATA = [
     ('glIndexPointeri',  _simple.glIndexPointer, _simple.GL_INT, _simple.GL_INDEX_ARRAY_POINTER, 1, None),
     ('glIndexPointerub', _simple.glIndexPointer, _simple.GL_UNSIGNED_BYTE, _simple.GL_INDEX_ARRAY_POINTER, 1, None),
     ('glIndexPointers',  _simple.glIndexPointer, _simple.GL_SHORT, _simple.GL_INDEX_ARRAY_POINTER, 1, None),
-    # these data-types are mapped from diff Numeric types
-    ('glIndexPointerb',  _simple.glIndexPointer, _simple.GL_BYTE, _simple.GL_INDEX_ARRAY_POINTER, 1, None),
+    # glIndexPointer, glTexCoordPointer and glVertexPointer take no GL_BYTE, so
+    # their `b` variants pass signed bytes widened to GL_INT, as
+    # glVertexPointerb always has.
+    ('glIndexPointerb',  _simple.glIndexPointer, _simple.GL_INT, _simple.GL_INDEX_ARRAY_POINTER, 1, None),
 
     ('glNormalPointerd',  _simple.glNormalPointer, _simple.GL_DOUBLE, _simple.GL_NORMAL_ARRAY_POINTER, 1, None),
     ('glNormalPointerf',  _simple.glNormalPointer, _simple.GL_FLOAT, _simple.GL_NORMAL_ARRAY_POINTER, 1, None),
@@ -89,7 +92,7 @@ POINTER_FUNCTION_DATA = [
     ('glTexCoordPointerd',  _simple.glTexCoordPointer, _simple.GL_DOUBLE, _simple.GL_TEXTURE_COORD_ARRAY_POINTER, 0, 2),
     ('glTexCoordPointerf',  _simple.glTexCoordPointer, _simple.GL_FLOAT, _simple.GL_TEXTURE_COORD_ARRAY_POINTER, 0, 2),
     ('glTexCoordPointeri',  _simple.glTexCoordPointer, _simple.GL_INT, _simple.GL_TEXTURE_COORD_ARRAY_POINTER, 0, 2),
-    ('glTexCoordPointerb',  _simple.glTexCoordPointer, _simple.GL_BYTE, _simple.GL_TEXTURE_COORD_ARRAY_POINTER, 0, 2),
+    ('glTexCoordPointerb',  _simple.glTexCoordPointer, _simple.GL_INT, _simple.GL_TEXTURE_COORD_ARRAY_POINTER, 0, 2),
     ('glTexCoordPointers',  _simple.glTexCoordPointer, _simple.GL_SHORT, _simple.GL_TEXTURE_COORD_ARRAY_POINTER, 0, 2),
 
     ('glVertexPointerd', _simple.glVertexPointer, _simple.GL_DOUBLE, _simple.GL_VERTEX_ARRAY_POINTER, 0, 3),
@@ -106,23 +109,28 @@ def wrapPointerFunction( name, baseFunction, glType, arrayType,startArgs, defaul
     else:
         pointer_name = 'pointer'
     assert not getattr( function, 'pyConverters', None ), """Reusing wrappers?"""
+    # Each setter's return value is assigned back to `function`.  A setter may
+    # return a different object.  The C dispatch layer does so when a call
+    # changes which arguments the entry point takes, as removing size, type
+    # and stride does here.  Ignoring the return value would give the typed
+    # variant the base function's signature.
     if arrayType:
         arrayModuleType = arraydatatype.GL_CONSTANT_TO_ARRAY_TYPE[ glType ]
-        function.setPyConverter( pointer_name, arrayhelpers.asArrayType(arrayModuleType) )
+        function = function.setPyConverter( pointer_name, arrayhelpers.asArrayType(arrayModuleType) )
     else:
-        function.setPyConverter( pointer_name, arrayhelpers.AsArrayOfType(pointer_name,'type') )
-    function.setCConverter( pointer_name, converters.getPyArgsName( pointer_name ) )
+        function = function.setPyConverter( pointer_name, arrayhelpers.AsArrayOfType(pointer_name,'type') )
+    function = function.setCConverter( pointer_name, converters.getPyArgsName( pointer_name ) )
     if 'size' in function.argNames:
-        function.setPyConverter( 'size' )
-        function.setCConverter( 'size', arrayhelpers.arraySizeOfFirstType(arrayModuleType,defaultSize) )
+        function = function.setPyConverter( 'size' )
+        function = function.setCConverter( 'size', arrayhelpers.arraySizeOfFirstType(arrayModuleType,defaultSize) )
     if 'type' in function.argNames:
-        function.setPyConverter( 'type' )
-        function.setCConverter( 'type', glType )
+        function = function.setPyConverter( 'type' )
+        function = function.setCConverter( 'type', glType )
     if 'stride' in function.argNames:
-        function.setPyConverter( 'stride' )
-        function.setCConverter( 'stride', 0 )
-    function.setStoreValues( arrayhelpers.storePointerType( pointer_name, arrayType ) )
-    function.setReturnValues( wrapper.returnPyArgument( pointer_name ) )
+        function = function.setPyConverter( 'stride' )
+        function = function.setCConverter( 'stride', 0 )
+    function = function.setStoreValues( arrayhelpers.storePointerType( pointer_name, arrayType ) )
+    function = function.setReturnValues( wrapper.returnPyArgument( pointer_name ) )
     return name,function
 
 
@@ -166,8 +174,9 @@ glIndexPointer = wrapper.wrapper( _simple.glIndexPointer ).setPyConverter(
     wrapper.returnPyArgument( 'pointer' )
 )
 glEdgeFlagPointer = wrapper.wrapper( _simple.glEdgeFlagPointer ).setPyConverter(
-    # XXX type is wrong!
-    'pointer', arrayhelpers.AsArrayTyped( 'pointer', arraydatatype.GLushortArray ),
+    # An edge-flag array is GLboolean, which is an unsigned byte.  A GLushort
+    # declaration would widen the caller's array to two bytes per element.
+    'pointer', arrayhelpers.AsArrayTyped( 'pointer', arraydatatype.GLbooleanArray ),
 ).setStoreValues(
     arrayhelpers.storePointerType( 'pointer', _simple.GL_EDGE_FLAG_ARRAY_POINTER )
 ).setReturnValues(
@@ -226,7 +235,11 @@ def glSelectBuffer( size, buffer = None ):
     contextdata.setValue( _simple.GL_SELECTION_BUFFER_POINTER, buffer )
     return buffer
 def glFeedbackBuffer( size, type, buffer = None ):
-    """Create a selection buffer of the given size
+    """Return the feedback buffer, after passing it to glFeedbackBuffer
+
+    ``buffer`` defaults to a new array of ``size`` floats.  The buffer and
+    ``type`` are stored in the context data, so the buffer stays alive while
+    GL writes to it.
     """
     if buffer is None:
         buffer = arraydatatype.GLfloatArray.zeros( (size,) )
@@ -252,8 +265,10 @@ def glRenderMode( newMode ):
     if currentMode in (_simple.GL_RENDER,0):
         # no array needs to be returned...
         return _simple.glRenderMode( newMode )
-    result = _simple.glRenderMode( newMode )
-    # result is now an integer telling us how many elements were copied...
+    # The count of elements copied.  Like any size-1 query, SIZE_1_ARRAY_UNPACK
+    # decides whether it is a number or a one-element array, so it is
+    # converted to an int before the comparisons below.
+    result = as_int(_simple.glRenderMode( newMode ))
 
     if result < 0:
         if currentMode == _simple.GL_SELECT:

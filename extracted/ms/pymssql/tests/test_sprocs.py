@@ -8,6 +8,7 @@ import decimal
 import datetime
 import os
 import unittest
+import uuid
 
 import pymssql
 from pymssql import _mssql
@@ -15,6 +16,17 @@ from pymssql import _mssql
 import pytest
 
 from .helpers import mssqlconn, pymssqlconn
+
+
+def freetds_sends_uuid():
+    """
+    Check if FreeTDS can send uniqueidentifier values to stored procedures.
+
+    Releases supporting DBSETLCHARCONV have also the fix for this. If this
+    option is supported the connection uses UTF-8 whatever charset is passed.
+    """
+    with pymssqlconn(charset='ISO-8859-1') as conn:
+        return conn._conn.charset == 'UTF-8'
 
 
 @contextmanager
@@ -249,9 +261,8 @@ class TestFixedTypeConversion(unittest.TestCase):
         self.assertEqual(input, proc.parameters['@otinyint'])
 
     def testUuid(self):
-        if os.environ.get('FREETDS_VERSION') != '0.91':
-            pytest.skip("UNIQUEIDENTIFIER as a SP param doesn't work with FreeTDS >= 0.95")
-        import uuid
+        if os.environ.get('FREETDS_VERSION') != '0.91' and not freetds_sends_uuid():
+            pytest.skip("UNIQUEIDENTIFIER as a SP param doesn't work with this FreeTDS version")
         input = uuid.uuid4()
         proc = self.mssql.init_procedure('pymssqlTestUniqueIdentifier')
         proc.bind(input, _mssql.SQLUUID, '@iuniqueidentifier')
@@ -288,7 +299,7 @@ class TestDateTimeConversion:
                 datetime.date(2009, 8, 27),
                 datetime.date(9999, 12, 31), # max supported
                 ):
-                with subtests.test(date=input):
+                with subtests.test(date=repr(input)):
                     proc = mssql_conn.init_procedure(proc_name)
                     proc.bind(input, _mssql.SQLDATE, '@inp')
                     proc.bind(None, _mssql.SQLDATE, '@out', output=True)
@@ -303,7 +314,7 @@ class TestDateTimeConversion:
                 datetime.time(23, 59, 59, 0),
                 datetime.time(23, 59, 59, 999999), # max supported
                 ):
-                with subtests.test(time=input):
+                with subtests.test(time=repr(input)):
                     proc = mssql_conn.init_procedure(proc_name)
                     proc.bind(input, _mssql.SQLTIME, '@inp')
                     proc.bind(None, _mssql.SQLTIME, '@out', output=True)
@@ -319,7 +330,7 @@ class TestDateTimeConversion:
                 datetime.datetime(2009, 8, 27, 23, 59, 59, 997000),
                 datetime.datetime(9999, 12, 31, 23, 59, 59, 997000), # max supported
                 ):
-                with subtests.test(datetime=input):
+                with subtests.test(datetime=repr(input)):
                     proc = mssql_conn.init_procedure(proc_name)
                     proc.bind(input, _mssql.SQLDATETIME, '@inp')
                     proc.bind(None, _mssql.SQLDATETIME, '@out', output=True)
@@ -337,7 +348,7 @@ class TestDateTimeConversion:
                 datetime.datetime(2009, 8, 27, 23, 59, 59, 999999),
                 datetime.datetime(9999, 12, 31, 23, 59, 59, 999999), # max supported
                 ):
-                with subtests.test(datetime=input):
+                with subtests.test(datetime=repr(input)):
                     proc = mssql_conn.init_procedure(proc_name)
                     proc.bind(input, _mssql.SQLDATETIME2, '@inp')
                     proc.bind(None, _mssql.SQLDATETIME2, '@out', output=True)
@@ -354,13 +365,205 @@ class TestDateTimeConversion:
                         datetime.datetime(10, 1, 2, tzinfo=tz), # min supported
                         datetime.datetime(2999, 12, 31, 23, 59, 59, 999999, tzinfo=tz), # max supported
                         ):
-                        with subtests.test(datetime=input):
+                        with subtests.test(datetime=repr(input)):
                             proc = mssql_conn.init_procedure(proc_name)
                             proc.bind(input, _mssql.SQLDATETIMEOFFSET, '@inp')
                             proc.bind(None, _mssql.SQLDATETIMEOFFSET, '@out', output=True)
                             res = proc.execute()
                             assert res == 0
                             assert input == proc.parameters['@out']
+
+    def test_datetimeoffset_zoneinfo(self, mssql_conn, subtests):
+        zoneinfo = pytest.importorskip('zoneinfo')
+        with stored_proc(mssql_conn, 'datetimeoffset') as proc_name:
+            for name in ('Europe/Paris', 'America/Sao_Paulo', 'Asia/Kolkata', 'UTC'):
+                try:
+                    tz = zoneinfo.ZoneInfo(name)
+                except zoneinfo.ZoneInfoNotFoundError:
+                    continue
+                input = datetime.datetime(2024, 6, 15, 13, 45, 1, 123456, tzinfo=tz)
+                with subtests.test(datetime=repr(input)):
+                    proc = mssql_conn.init_procedure(proc_name)
+                    proc.bind(input, _mssql.SQLDATETIMEOFFSET, '@inp')
+                    proc.bind(None, _mssql.SQLDATETIMEOFFSET, '@out', output=True)
+                    res = proc.execute()
+                    assert res == 0
+                    output = proc.parameters['@out']
+                    assert output == input
+                    assert output.utcoffset() == input.utcoffset()
+
+
+@contextmanager
+def inout_proc(mssqlcon, identifier):
+
+    name = "pymssqlTestInOut"
+    mssqlcon.execute_non_query(f"""
+        CREATE PROCEDURE [dbo].[{name}]
+            @io {identifier} output
+        AS
+        BEGIN
+            SET @io = @io;
+            RETURN 0;
+        END
+    """)
+    try:
+        yield name
+    finally:
+        mssqlcon.execute_non_query(f'DROP PROCEDURE [dbo].[{name}]')
+
+
+@pytest.mark.mssql_server_required
+class TestInputOutputParam:
+    """
+    The value bound to an output parameter is sent to the server (#597).
+    """
+
+    @pytest.mark.parametrize('dbtype, identifier, value', (
+        (_mssql.SQLINT1, 'tinyint', 101),
+        (_mssql.SQLINT2, 'smallint', 10056),
+        (_mssql.SQLINT4, 'int', 10056),
+        (_mssql.SQLINT8, 'bigint', 123456789012),
+        (_mssql.SQLBITN, 'bit', True),
+        (_mssql.SQLBITN, 'bit', False),
+        (_mssql.SQLREAL, 'real', 2.5),
+        (_mssql.SQLFLT8, 'float', 3.25),
+        ))
+    def test_bind(self, mssql_conn, dbtype, identifier, value):
+        with inout_proc(mssql_conn, identifier) as proc_name:
+            proc = mssql_conn.init_procedure(proc_name)
+            proc.bind(value, dbtype, '@io', output=True)
+            res = proc.execute()
+            assert res == 0
+            assert proc.parameters['@io'] == value
+
+    def test_bind_null(self, mssql_conn):
+        with inout_proc(mssql_conn, 'int') as proc_name:
+            proc = mssql_conn.init_procedure(proc_name)
+            proc.bind(5, _mssql.SQLINT4, '@io', output=True, null=True)
+            res = proc.execute()
+            assert res == 0
+            assert proc.parameters['@io'] is None
+
+    def test_bind_none(self, mssql_conn):
+        with inout_proc(mssql_conn, 'int') as proc_name:
+            proc = mssql_conn.init_procedure(proc_name)
+            proc.bind(None, _mssql.SQLINT4, '@io', output=True)
+            res = proc.execute()
+            assert res == 0
+            assert proc.parameters['@io'] is None
+
+    @pytest.mark.parametrize('dbtype, identifier', (
+        (_mssql.SQLINTN, 'int'),
+        (_mssql.SQLBITN, 'bit'),
+        ))
+    def test_bind_none_nullable(self, mssql_conn, dbtype, identifier):
+        # The parameter has no default, so it must be sent as NULL rather
+        # than left out.
+        with inout_proc(mssql_conn, identifier) as proc_name:
+            proc = mssql_conn.init_procedure(proc_name)
+            proc.bind(None, dbtype, '@io', output=True)
+            res = proc.execute()
+            assert res == 0
+            assert proc.parameters['@io'] is None
+
+    @pytest.mark.parametrize('dbtype, value', (
+        (_mssql.SQLINT1, 256),
+        (_mssql.SQLINT1, -1),
+        (_mssql.SQLINT2, 32768),
+        (_mssql.SQLINT2, -32769),
+        ))
+    @pytest.mark.parametrize('output', (False, True))
+    def test_bind_out_of_range(self, mssql_conn, dbtype, value, output):
+        # Out-of-range values raise instead of being truncated.
+        identifier = {_mssql.SQLINT1: 'tinyint', _mssql.SQLINT2: 'smallint'}[dbtype]
+        with inout_proc(mssql_conn, identifier) as proc_name:
+            proc = mssql_conn.init_procedure(proc_name)
+            with pytest.raises(_mssql.MSSQLDriverException, match='value cannot be'):
+                proc.bind(value, dbtype, '@io', output=output)
+            proc.bind(1, dbtype, '@io', output=True)
+            proc.execute()
+            assert proc.parameters['@io'] == 1
+
+    @pytest.mark.parametrize('dbtype, identifier, value', (
+        (_mssql.SQLINT1, 'tinyint', 0),
+        (_mssql.SQLINT1, 'tinyint', 255),
+        (_mssql.SQLINT2, 'smallint', -32768),
+        (_mssql.SQLINT2, 'smallint', 32767),
+        ))
+    def test_bind_range_limits(self, mssql_conn, dbtype, identifier, value):
+        with inout_proc(mssql_conn, identifier) as proc_name:
+            proc = mssql_conn.init_procedure(proc_name)
+            proc.bind(value, dbtype, '@io', output=True)
+            proc.execute()
+            assert proc.parameters['@io'] == value
+
+    @pytest.mark.parametrize('value, expected', (
+        (0, False),
+        (1, True),
+        (2, True),
+        (256, True),
+        ))
+    def test_bind_bit_int(self, mssql_conn, value, expected):
+        # Any non-zero integer is true, not only one with a non-zero low byte.
+        with inout_proc(mssql_conn, 'bit') as proc_name:
+            proc = mssql_conn.init_procedure(proc_name)
+            proc.bind(value, _mssql.SQLBIT, '@io', output=True)
+            proc.execute()
+            assert proc.parameters['@io'] is expected
+
+    @pytest.mark.parametrize('output', (False, True))
+    def test_bind_bit_not_a_number(self, mssql_conn, output):
+        # '0' must not be sent as true.
+        with inout_proc(mssql_conn, 'bit') as proc_name:
+            proc = mssql_conn.init_procedure(proc_name)
+            with pytest.raises(TypeError):
+                proc.bind('0', _mssql.SQLBIT, '@io', output=output)
+            proc.bind(True, _mssql.SQLBIT, '@io', output=True)
+            proc.execute()
+            assert proc.parameters['@io'] is True
+
+    def test_bind_uuid(self, mssql_conn):
+        # Older FreeTDS versions can't send a uniqueidentifier value to a
+        # stored procedure (see testUuid), binding one to an output parameter
+        # still sends NULL instead of failing.
+        value = uuid.uuid4()
+        expected = value if freetds_sends_uuid() else None
+        with inout_proc(mssql_conn, 'uniqueidentifier') as proc_name:
+            proc = mssql_conn.init_procedure(proc_name)
+            proc.bind(value, _mssql.SQLUUID, '@io', output=True)
+            res = proc.execute()
+            assert res == 0
+            assert proc.parameters['@io'] == expected
+
+    @pytest.mark.parametrize('value, null', (
+        (None, False),
+        (uuid.UUID('14cf216a-ce44-42e6-abe0-d9be790c4d4b'), True),
+        ))
+    def test_bind_uuid_null(self, mssql_conn, value, null):
+        with inout_proc(mssql_conn, 'uniqueidentifier') as proc_name:
+            proc = mssql_conn.init_procedure(proc_name)
+            proc.bind(value, _mssql.SQLUUID, '@io', output=True, null=null)
+            res = proc.execute()
+            assert res == 0
+            assert proc.parameters['@io'] is None
+
+    @pytest.mark.parametrize('param, expected', (
+        (pymssql.output(int, 10056), 10056),
+        (pymssql.output(int, 123456789012), 123456789012),
+        (pymssql.output(bool, True), True),
+        (pymssql.output(float, 3.25), 3.25),
+        (pymssql.output(int), None),
+        (pymssql.output(bool), None),
+        ))
+    def test_callproc(self, mssql_conn, param, expected):
+        identifier = {int: 'bigint', bool: 'bit', float: 'float'}[param.type]
+        with inout_proc(mssql_conn, identifier) as proc_name:
+            conn = pymssqlconn()
+            try:
+                retval = conn.cursor().callproc(proc_name, (param,))
+            finally:
+                conn.close()
+            assert retval == (expected,)
 
 
 @pytest.mark.mssql_server_required

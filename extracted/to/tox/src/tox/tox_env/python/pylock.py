@@ -5,6 +5,7 @@ __lazy_modules__ = [
     "packaging.pylock",
     "tomllib",
     "tox.tox_env.errors",
+    "tox.util.redact",
 ]
 
 import tomllib
@@ -16,6 +17,7 @@ from packaging.pylock import Package, PylockValidationError
 from packaging.pylock import Pylock as PackagingPylock
 
 from tox.tox_env.errors import Fail
+from tox.util.redact import redact_argv
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -53,7 +55,7 @@ class Pylock:
                 tomllib.loads(self.path.read_text(encoding="utf-8-sig"))
             )
         except (UnicodeDecodeError, tomllib.TOMLDecodeError, PylockValidationError) as exc:
-            msg = f"invalid pylock file {self.path}: {exc}"
+            msg = f"invalid pylock file {self.path}: {redact_argv([str(exc)])[0]}"
             raise Fail(msg) from exc
         self._check_target(parsed)
         # PEP 751: when no dependency groups are selected, the lock's default-groups apply
@@ -69,10 +71,7 @@ class Pylock:
 
     def _check_target(self, lock: PackagingPylock) -> None:
         if lock.requires_python is not None:
-            version = self.marker_env.get("python_full_version") or default_environment()["python_full_version"]
-            # Untagged Python builds can end in a bare +, which needs a local version label for PEP 440.
-            if version.endswith("+"):
-                version += "local"
+            version: Final[str] = self._target_python_version()
             if not lock.requires_python.contains(version, prereleases=True):
                 msg = f"target Python {version} does not satisfy requires-python {lock.requires_python} in {self.path}"
                 raise Fail(msg)
@@ -86,6 +85,11 @@ class Pylock:
             raise Fail(msg) from exc
         msg = f"target does not match any environments in {self.path}"
         raise Fail(msg)
+
+    def _target_python_version(self) -> str:
+        version: Final[str] = self.marker_env.get("python_full_version") or default_environment()["python_full_version"]
+        # Untagged Python builds can end in a bare +, which needs a local version label for PEP 440.
+        return f"{version}local" if version.endswith("+") else version
 
     def _to_entry(self, pkg: Package) -> tuple[str, list[str]]:
         if pkg.directory is not None:
@@ -127,7 +131,7 @@ class Pylock:
         for name, value in fields.items():
             if value is not None and (not value or any(char.isspace() or not char.isprintable() for char in value)):
                 msg = (
-                    f"invalid pylock file {self.path}: package {pkg.name!r} {name} {value!r}"
+                    f"invalid pylock file {self.path}: package {pkg.name!r} {name} {redact_argv([value])[0]!r}"
                     " must be non-empty and contain no whitespace or control characters"
                 )
                 raise Fail(msg)
@@ -156,9 +160,8 @@ class Pylock:
             env["dependency_groups"] = groups
         if pkg.marker is not None and not pkg.marker.evaluate(env, context="lock_file"):
             return False
-        full_version = self.marker_env.get("python_full_version")
-        if pkg.requires_python is not None and full_version is not None:
-            return pkg.requires_python.contains(full_version, prereleases=True)
+        if pkg.requires_python is not None:
+            return pkg.requires_python.contains(self._target_python_version(), prereleases=True)
         return True
 
 

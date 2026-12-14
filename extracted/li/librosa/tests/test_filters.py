@@ -12,22 +12,21 @@
 #
 
 # Disable cache
+import contextlib
 import os
 
-try:
+with contextlib.suppress(KeyError):
     os.environ.pop("LIBROSA_CACHE_DIR")
-except KeyError:
-    pass
 
+from contextlib import AbstractContextManager as ContextManager
 from contextlib import nullcontext as dnr
-import warnings
-import glob
+from typing import Any, Literal, assert_type
+
 import numpy as np
+import numpy.typing as npt
+import pytest
 import scipy.io
 import scipy.signal
-from typing import Any, ContextManager
-
-import pytest
 
 import librosa
 
@@ -41,7 +40,7 @@ def test_hz_to_mel_htk():
     assert np.allclose(mel_est, mels)
 
     # Test the scalar version as well
-    for f, m in zip(freqs, mels):
+    for f, m in zip(freqs, mels, strict=False):
         m_est = librosa.hz_to_mel(f, htk=True)
         assert np.isclose(m_est, m)
 
@@ -54,7 +53,7 @@ def test_hz_to_mel_sl():
     assert np.allclose(mel_est, mels)
 
     # Test the scalar version as well
-    for f, m in zip(freqs, mels):
+    for f, m in zip(freqs, mels, strict=False):
         m_est = librosa.hz_to_mel(f, htk=False)
         assert np.isclose(m_est, m)
 
@@ -79,7 +78,7 @@ def test_mel_to_hz_htk():
     freq_est = librosa.mel_to_hz(mels, htk=True)
     assert np.allclose(freq_est, freqs)
 
-    for f, m in zip(freqs, mels):
+    for f, m in zip(freqs, mels, strict=False):
         f_est = librosa.mel_to_hz(m, htk=True)
         assert np.isclose(f_est, f)
 
@@ -87,13 +86,11 @@ def test_mel_to_hz_htk():
 def test_mel_to_hz_sl():
     # Test the Slaney mel scale
     mels = np.array([0, 5, 10, 15, 25, 30])
-    freqs = np.array(
-        [0.0, 333.33333333, 666.66666667, 1000.0, 1988.77281813, 2804.64413074]
-    )
+    freqs = np.array([0.0, 333.33333333, 666.66666667, 1000.0, 1988.77281813, 2804.64413074])
     freq_est = librosa.mel_to_hz(mels, htk=False)
     assert np.allclose(freq_est, freqs)
 
-    for f, m in zip(freqs, mels):
+    for f, m in zip(freqs, mels, strict=False):
         f_est = librosa.mel_to_hz(m, htk=False)
         assert np.isclose(f_est, f)
 
@@ -104,7 +101,7 @@ def test_hz_to_octs_440():
 
     octs_est = librosa.hz_to_octs(freqs)
     assert np.allclose(octs_est, octs)
-    for f, o in zip(freqs, octs):
+    for f, o in zip(freqs, octs, strict=False):
         o_est = librosa.hz_to_octs(f)
         assert np.isclose(o_est, o)
 
@@ -154,9 +151,7 @@ def test_melfb(sr, n_fft, n_mels, fmin, fmax, htk):
     #   1. the peak may lie in between two DFT bins, so we allow a tolerance proportional to the spacing
     #   2. because of how the filter bank is constructed, we over-allocate two mel bins and discard the edges
     #      this is inherited from the fft2melmx.m logic here: https://www.ee.columbia.edu/~dpwe/resources/matlab/rastamat/fft2melmx.m
-    real_freqs = librosa.mel_frequencies(
-        fmin=fmin, fmax=real_fmax, n_mels=n_mels + 2, htk=htk
-    )[1:-1]
+    real_freqs = librosa.mel_frequencies(fmin=fmin, fmax=real_fmax, n_mels=n_mels + 2, htk=htk)[1:-1]
     fft_freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
     peak_freqs = fft_freqs[np.argmax(melfb, axis=1)]
 
@@ -189,9 +184,9 @@ def test_mel_norm(norm):
         assert np.max(np.abs(msum * fft_spacing - 1)) < 5e-2
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_mel_badnorm():
-    librosa.filters.mel(sr=22050, n_fft=2048, norm="garbage")  # type: ignore
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.mel(sr=22050, n_fft=2048, norm="garbage")  # type: ignore
 
 
 def test_mel_gap():
@@ -205,9 +200,7 @@ def test_mel_gap():
     htk = True
 
     with pytest.warns(UserWarning, match="Empty filters"):
-        librosa.filters.mel(
-            sr=sr, n_fft=n_fft, n_mels=n_mels, fmin=fmin, fmax=fmax, htk=htk
-        )
+        librosa.filters.mel(sr=sr, n_fft=n_fft, n_mels=n_mels, fmin=fmin, fmax=fmax, htk=htk)
 
 
 @pytest.mark.parametrize("n_chroma", [12, 24])
@@ -220,12 +213,8 @@ def test_chroma_shape(n_chroma, n_fft):
 
 @pytest.mark.parametrize("norm", [1, 2, np.inf, None])
 def test_chroma_norm(norm):
-    cfbnonorm = librosa.filters.chroma(
-        sr=22050, n_fft=128, n_chroma=12, norm=None, octwidth=None
-    )
-    cfb = librosa.filters.chroma(
-        sr=22050, n_fft=128, n_chroma=12, norm=norm, octwidth=None
-    )
+    cfbnonorm = librosa.filters.chroma(sr=22050, n_fft=128, n_chroma=12, norm=None, octwidth=None)
+    cfb = librosa.filters.chroma(sr=22050, n_fft=128, n_chroma=12, norm=norm, octwidth=None)
 
     assert np.allclose(librosa.util.normalize(cfbnonorm, norm=norm, axis=0), cfb)
 
@@ -243,9 +232,7 @@ def test_chroma_basec(n_chroma):
 def test_chroma_tuning(n_chroma, tuning):
     # Generate two chroma banks, with tuning off by one semitone
     cfb_a = librosa.filters.chroma(sr=22050, n_fft=128, n_chroma=n_chroma, tuning=0)
-    cfb_b = librosa.filters.chroma(
-        sr=22050, n_fft=128, n_chroma=n_chroma, tuning=tuning
-    )
+    cfb_b = librosa.filters.chroma(sr=22050, n_fft=128, n_chroma=n_chroma, tuning=tuning)
 
     # These won't line up identically due to sampling accuracy, but the filters
     # should be close to a circular shift of each other
@@ -283,9 +270,7 @@ def test_chroma_dtype(dtype):
 def test_chroma_issue1295(freq):
 
     tone_1 = librosa.tone(frequency=freq, sr=22050, duration=1)
-    chroma_1 = librosa.feature.chroma_stft(
-        y=tone_1, sr=22050, n_chroma=120, base_c=True
-    )
+    chroma_1 = librosa.feature.chroma_stft(y=tone_1, sr=22050, n_chroma=120, base_c=True)
 
     actual_argmax = np.unravel_index(chroma_1.argmax(), chroma_1.shape)
 
@@ -339,9 +324,7 @@ def test__window(n, window_name):
 @pytest.mark.parametrize("gamma", [0, 10, None])
 def test_wavelet(sr, fmin, n_bins, bins_per_octave, filter_scale, pad_fft, norm, gamma):
 
-    freqs = librosa.cqt_frequencies(
-        fmin=fmin, n_bins=n_bins, bins_per_octave=bins_per_octave
-    )
+    freqs = librosa.cqt_frequencies(fmin=fmin, n_bins=n_bins, bins_per_octave=bins_per_octave)
 
     F, lengths = librosa.filters.wavelet(
         freqs=freqs,
@@ -368,29 +351,29 @@ def test_wavelet(sr, fmin, n_bins, bins_per_octave, filter_scale, pad_fft, norm,
     assert np.max(F_fft[:, -F_fft.shape[1] // 2 :]) < 1e-3
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_wavelet_lengths_badscale():
-    librosa.filters.wavelet_lengths(freqs=2 ** np.arange(3), filter_scale=-1)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.wavelet_lengths(freqs=2 ** np.arange(3), filter_scale=-1)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_wavelet_lengths_badgamma():
-    librosa.filters.wavelet_lengths(freqs=2 ** np.arange(3), gamma=-1)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.wavelet_lengths(freqs=2 ** np.arange(3), gamma=-1)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_wavelet_lengths_badfreqs():
-    librosa.filters.wavelet_lengths(freqs=2 ** np.arange(3) - 20)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.wavelet_lengths(freqs=2 ** np.arange(3) - 20)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_wavelet_lengths_badfreqsorder():
-    librosa.filters.wavelet_lengths(freqs=2 ** np.arange(3)[::-1])
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.wavelet_lengths(freqs=2 ** np.arange(3)[::-1])
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_wavelet_lengths_noalpha():
-    librosa.filters.wavelet_lengths(freqs=[64], alpha=None)
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.filters.wavelet_lengths(freqs=[64], alpha=None)
 
 
 def test_window_bandwidth():
@@ -408,9 +391,9 @@ def test_window_bandwidth_dynamic():
     assert librosa.filters.window_bandwidth(lambda n: np.ones(n)) == 1
 
 
-@pytest.mark.xfail(raises=ValueError)
 def test_window_bandwidth_missing():
-    librosa.filters.window_bandwidth("made up window name")
+    with pytest.raises(ValueError):
+        librosa.filters.window_bandwidth("made up window name")
 
 
 def binstr(m):
@@ -427,7 +410,7 @@ def binstr(m):
 @pytest.mark.parametrize("n_octaves", [2, 3, 4])
 @pytest.mark.parametrize("semitones", [1, 3])
 @pytest.mark.parametrize("n_chroma", [12, 24, 36])
-@pytest.mark.parametrize("fmin", [None] + list(librosa.midi_to_hz(range(48, 61))))
+@pytest.mark.parametrize("fmin", [None, *list(librosa.midi_to_hz(range(48, 61)))])
 @pytest.mark.parametrize("base_c", [False, True])
 @pytest.mark.parametrize("window", [None, [1]])
 def test_cq_to_chroma(n_octaves, semitones, n_chroma, fmin, base_c, window):
@@ -437,7 +420,7 @@ def test_cq_to_chroma(n_octaves, semitones, n_chroma, fmin, base_c, window):
 
     ctx: ContextManager[Any]
     if np.mod(bins_per_octave, n_chroma) != 0:
-        ctx = pytest.raises(librosa.ParameterError)
+        ctx = pytest.raises(librosa.ParameterValueError)
     else:
         ctx = dnr()
 
@@ -460,14 +443,15 @@ def test_cq_to_chroma(n_octaves, semitones, n_chroma, fmin, base_c, window):
         midi_notes = np.around(midi_notes, decimals=2)
         C = np.diag(midi_notes)
 
-        cq2chr = librosa.filters.cq_to_chroma(
-            n_input=C.shape[0],
-            bins_per_octave=bins_per_octave,
-            n_chroma=n_chroma,
-            fmin=fmin,
-            base_c=base_c,
-            window=window,
-        )
+        with pytest.warns(FutureWarning, match=r"[Dd]eprecated"):
+            cq2chr = librosa.filters.cq_to_chroma(
+                n_input=C.shape[0],
+                bins_per_octave=bins_per_octave,
+                n_chroma=n_chroma,
+                fmin=fmin,
+                base_c=base_c,
+                window=window,
+            )
 
         chroma = cq2chr.dot(C)
         for i in range(n_chroma):
@@ -483,10 +467,10 @@ def test_cq_to_chroma(n_octaves, semitones, n_chroma, fmin, base_c, window):
             assert np.allclose(np.mod(i - resid, 12), 0.0), i - resid
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_get_window_fail():
 
-    librosa.filters.get_window(None, 32)  # type: ignore
+    with pytest.raises(librosa.ParameterTypeError):
+        librosa.filters.get_window(None, 32)  # type: ignore
 
 
 @pytest.mark.parametrize("window", ["hann", "hann", 4.0, ("kaiser", 4.0)])
@@ -518,15 +502,11 @@ def test_semitone_filterbank():
     freqs = librosa.midi_to_hz(np.arange(60, 96))
     srs = np.array([8000] * len(freqs))
     # Only test in SOS mode, we'll do the tf mode compatibility check in a different test
-    sos_fb, sos_srs = librosa.filters.semitone_filterbank(
-        center_freqs=freqs, sample_rates=srs, flayout="sos"
-    )
+    sos_fb, sos_srs = librosa.filters.semitone_filterbank(center_freqs=freqs, sample_rates=srs, flayout="sos")
     # Verify that each filter is centered on the corresponding frequency
     for i in range(len(freqs)):
         # evaluate the z-transform of the filter
-        # TODO: when we bump scipy to 1.15, we can revise this to the newer name
-        # freqz_sos
-        _, h = scipy.signal.sosfreqz(sos_fb[i], worN=freqs, fs=sos_srs[i])
+        _, h = scipy.signal.freqz_sos(sos_fb[i], worN=freqs, fs=sos_srs[i])
         hmag = np.abs(h)
         # The filter should have a flat response that's log-symmetric around the center frequency
         # We'll just check that the peak is not far off from the max (ie due to ripple)
@@ -540,9 +520,7 @@ def test_semitone_filterbank_defaults(tuning):
     freqs = librosa.filters.mr_frequencies(tuning=tuning)[0]
     for i in range(len(freqs)):
         # evaluate the z-transform of the filter
-        # TODO: when we bump scipy to 1.15, we can revise this to the newer name
-        # freqz_sos
-        _, h = scipy.signal.sosfreqz(sos_fb[i], worN=freqs, fs=sos_srs[i])
+        _, h = scipy.signal.freqz_sos(sos_fb[i], worN=freqs, fs=sos_srs[i])
         hmag = np.abs(h)
         # The filter should have a flat response that's log-symmetric around the center frequency
         # We'll just check that the peak is not far off from the max (ie due to ripple)
@@ -553,12 +531,10 @@ def test_semitone_filterbank_defaults(tuning):
 def test_semitone_filterbank_layout():
     freqs = librosa.midi_to_hz(np.arange(60, 96))
     srs = np.array([8000] * len(freqs))
-    ba_fb, ba_srs = librosa.filters.semitone_filterbank(
-        center_freqs=freqs, sample_rates=srs, flayout="ba"
-    )
-    sos_fb, sos_srs = librosa.filters.semitone_filterbank(
-        center_freqs=freqs, sample_rates=srs, flayout="sos"
-    )
+    with pytest.warns(FutureWarning, match="flayout='ba'") as record:
+        ba_fb, ba_srs = librosa.filters.semitone_filterbank(center_freqs=freqs, sample_rates=srs, flayout="ba")
+    assert len(record) == 1
+    sos_fb, sos_srs = librosa.filters.semitone_filterbank(center_freqs=freqs, sample_rates=srs, flayout="sos")
     assert np.allclose(ba_srs, sos_srs)
     assert np.allclose(ba_srs, srs)
 
@@ -569,6 +545,32 @@ def test_semitone_filterbank_layout():
         assert np.allclose(tf[1], ba_fb[i][1])
 
 
+def test_semitone_filterbank_future_default():
+    freqs = librosa.midi_to_hz(np.arange(60, 64))
+    srs = np.array([8000] * len(freqs))
+    with pytest.warns(FutureWarning) as record:
+        librosa.filters.semitone_filterbank(center_freqs=freqs, sample_rates=srs)
+    messages = [str(w.message) for w in record]
+    assert any(
+        "default value of 'flayout' will change from 'ba' to 'sos' in librosa version 2.0.0" in m for m in messages
+    )
+    assert any("flayout='ba' is deprecated" in m for m in messages)
+
+
+def test_semitone_filterbank_bad_inputs():
+    freqs = np.array([440.0, 880.0])
+    srs = np.array([8000, 8000])
+
+    with pytest.raises(librosa.ParameterValueError, match="center_freqs must be provided"):
+        librosa.filters.semitone_filterbank(center_freqs=None, sample_rates=srs, flayout="sos")
+
+    with pytest.raises(librosa.ParameterValueError, match="sample_rates must be provided"):
+        librosa.filters.semitone_filterbank(center_freqs=freqs, sample_rates=None, flayout="sos")
+
+    with pytest.raises(librosa.ParameterShapeError, match="must be equal"):
+        librosa.filters.semitone_filterbank(center_freqs=freqs, sample_rates=srs[:1], flayout="sos")
+
+
 @pytest.mark.parametrize("n", [9, 17])
 @pytest.mark.parametrize("window", ["hann", "rect"])
 @pytest.mark.parametrize("angle", [None, np.pi / 4, np.pi / 6])
@@ -576,9 +578,7 @@ def test_semitone_filterbank_layout():
 @pytest.mark.parametrize("zero_mean", [False, True])
 def test_diagonal_filter(n, window, angle, slope, zero_mean):
 
-    kernel = librosa.filters.diagonal_filter(
-        window, n, slope=slope, angle=angle, zero_mean=zero_mean
-    )
+    kernel = librosa.filters.diagonal_filter(window, n, slope=slope, angle=angle, zero_mean=zero_mean)
 
     # In the no-rotation case, check that the filter is shaped correctly
     if angle == np.pi / 4 and not zero_mean:
@@ -596,14 +596,652 @@ def test_diagonal_filter(n, window, angle, slope, zero_mean):
     if angle is None:
         # If we're using the slope API, then the transposed kernel
         # will have slope 1/slope
-        k2 = librosa.filters.diagonal_filter(
-            window, n, slope=1.0 / slope, angle=angle, zero_mean=zero_mean
-        )
+        k2 = librosa.filters.diagonal_filter(window, n, slope=1.0 / slope, angle=angle, zero_mean=zero_mean)
     else:
         # If we're using the angle API, then the transposed kernel
         # will have angle pi/2 - angle
-        k2 = librosa.filters.diagonal_filter(
-            window, n, slope=slope, angle=np.pi / 2 - angle, zero_mean=zero_mean
-        )
+        k2 = librosa.filters.diagonal_filter(window, n, slope=slope, angle=np.pi / 2 - angle, zero_mean=zero_mean)
 
     assert np.allclose(k2, kernel.T)
+
+
+@pytest.mark.parametrize("n", [1, 2, 5, 16, 33])
+def test_checkerboard_kernel_shapes(n):
+    kernel = librosa.filters.checkerboard_kernel(n)
+    assert kernel.shape == (n, n)
+    assert np.all(np.isfinite(kernel))
+
+
+def test_checkerboard_kernel_bad_params():
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.checkerboard_kernel(0)
+
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.checkerboard_kernel(-5)
+
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.checkerboard_kernel(15, window="gaussian", var=0.0)
+
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.checkerboard_kernel(15, window="gaussian", var=-0.5)
+
+
+@pytest.mark.parametrize("n", [5, 17])
+@pytest.mark.parametrize("window", ["boxcar", "gaussian", "hann"])
+def test_checkerboard_kernel_symmetry_and_zero_mean(n, window):
+    kernel = librosa.filters.checkerboard_kernel(n, window=window, norm=1)
+
+    # Transpose symmetry
+    assert np.allclose(kernel, kernel.T)
+
+    # Central symmetry (rotation by 180 degrees)
+    assert np.allclose(kernel, kernel[::-1, ::-1])
+
+    # Zero mean for symmetric window
+    assert np.isclose(kernel.sum(), 0.0, atol=1e-7)
+
+    # Normalized L1 sum of absolute values equals 1
+    assert np.isclose(np.sum(np.abs(kernel)), 1.0)
+
+
+def test_checkerboard_kernel_explicit_zero_mean():
+    # Symmetric window with zero_mean=True
+    k1 = librosa.filters.checkerboard_kernel(15, window="boxcar", zero_mean=True)
+    assert np.isclose(k1.sum(), 0.0)
+
+    # Asymmetric window where zero_mean branch adjusts the non-zero mean
+    w_asym = np.linspace(0.1, 1.0, 15)
+    k2 = librosa.filters.checkerboard_kernel(15, window=w_asym, zero_mean=True, dtype=np.float64)
+    assert np.isclose(k2.sum(), 0.0)
+
+
+def test_checkerboard_kernel_boxcar_signs():
+    n = 5
+    kernel = librosa.filters.checkerboard_kernel(n, window="boxcar", norm=None)
+    # Signs in quadrants:
+    # Top-left (i < 2, j < 2) is +1
+    assert np.all(kernel[:2, :2] == 1.0)
+    # Bottom-right (i > 2, j > 2) is +1
+    assert np.all(kernel[3:, 3:] == 1.0)
+    # Top-right (i < 2, j > 2) is -1
+    assert np.all(kernel[:2, 3:] == -1.0)
+    # Bottom-left (i > 2, j < 2) is -1
+    assert np.all(kernel[3:, :2] == -1.0)
+    # Center cross (i == 2 or j == 2) is 0
+    assert np.all(kernel[2, :] == 0.0)
+    assert np.all(kernel[:, 2] == 0.0)
+
+
+@pytest.mark.parametrize("norm", [None, False, 1, True, 2])
+def test_checkerboard_kernel_norms(norm):
+    kernel = librosa.filters.checkerboard_kernel(11, window="boxcar", norm=norm)
+    if norm in (1, True):
+        assert np.isclose(np.sum(np.abs(kernel)), 1.0)
+    elif norm == 2:
+        assert np.isclose(np.linalg.norm(kernel), 1.0)
+    else:
+        # Unnormalized boxcar has values in {-1, 0, 1}
+        assert np.all(np.isin(kernel, [-1.0, 0.0, 1.0]))
+
+
+@pytest.mark.parametrize("L", [5, 10, 16])
+@pytest.mark.parametrize("var", [0.5, 1.0])
+def test_checkerboard_kernel_libfmp_parity(L, var):
+    # Reference formula from libfmp.c4.compute_kernel_checkerboard_gaussian
+    s = np.arange(-L, L + 1)
+    X, Y = np.meshgrid(s, s)
+    kernel_box = np.sign(X) * np.sign(Y)
+    gaussian2D = np.exp(-0.5 * (X**2 + Y**2) / (var * L) ** 2)
+    ref = kernel_box * gaussian2D
+    ref /= np.sum(np.abs(ref))
+
+    n = 2 * L + 1
+    ours = librosa.filters.checkerboard_kernel(n, window="gaussian", var=var, norm=1)
+    assert np.allclose(ref, ours, atol=1e-6)
+
+
+def test_frequency_filterbank_shapes_and_windows():
+    sr, n_fft = 22050, 2048
+    f_in = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
+    f_out = np.linspace(200, 4000, 32)
+
+    norm_types: list[Literal["slaney"] | float | None] = [None, "slaney", 1.0, 2.0]
+    for win in ["triangle", "triang", "boxcar", "rect", "rectangular", "hann", "cosine", "gaussian"]:
+        for norm in norm_types:
+            fb = librosa.filters.frequency_filterbank(f_in, f_out, window=win, norm=norm)
+            assert fb.shape == (32, 1025)
+            assert not np.isnan(fb).any()
+            assert not np.isinf(fb).any()
+            assert np.all(fb >= 0)
+
+    # Test callable window
+    def custom_win(x):
+        return np.cos(np.pi * x / 2.0) ** 2
+
+    fb_custom = librosa.filters.frequency_filterbank(f_in, f_out, window=custom_win)
+    assert fb_custom.shape == (32, 1025)
+    assert not np.isnan(fb_custom).any()
+
+
+def test_frequency_filterbank_partition_of_unity():
+    # Linear scale partition of unity
+    f_out_lin = np.linspace(200, 4000, 20)
+    f_in_lin = np.linspace(200, 4000, 2000)
+
+    for win in ["triangle", "hann", "boxcar"]:
+        fb = librosa.filters.frequency_filterbank(f_in_lin, f_out_lin, window=win, scale="linear")
+        col_sum = fb.sum(axis=0)
+        assert np.allclose(col_sum, 1.0, atol=1e-5), f"Failed for {win} linear"
+
+    # Log scale partition of unity
+    f_out_log = 440.0 * 2.0 ** (np.arange(24) / 12.0)
+    f_in_log = np.geomspace(f_out_log[0], f_out_log[-1], 2000)
+
+    for win in ["triangle", "hann", "boxcar"]:
+        fb = librosa.filters.frequency_filterbank(f_in_log, f_out_log, window=win, scale="log")
+        col_sum = fb.sum(axis=0)
+        assert np.allclose(col_sum, 1.0, atol=1e-5), f"Failed for {win} log"
+
+
+def test_frequency_filterbank_explicit_bandwidths():
+    f_in = np.linspace(100, 5000, 1000)
+    f_out = np.array([500.0, 1000.0, 2000.0])
+    bws = np.array([200.0, 400.0, 800.0])
+
+    fb = librosa.filters.frequency_filterbank(f_in, f_out, bandwidths=bws, window="triangle")
+    assert fb.shape == (3, 1000)
+    # Check that filter 0 is zero outside [400, 600]
+    assert np.all(fb[0, f_in < 400] == 0)
+    assert np.all(fb[0, f_in > 600] == 0)
+    assert np.isclose(fb[0, np.argmin(np.abs(f_in - 500))], 1.0, atol=0.05)
+
+
+def test_frequency_filterbank_validation_errors():
+    f_in = np.linspace(100, 5000, 50)
+    f_out = np.linspace(200, 4000, 10)
+
+    # freq_in not 1D
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.filters.frequency_filterbank(f_in[:, None], f_out)
+
+    # freq_out not 1D
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.filters.frequency_filterbank(f_in, f_out[:, None])
+
+    # freq_out empty
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.filters.frequency_filterbank(f_in, [])
+
+    # freq_in non-monotonic
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.frequency_filterbank(f_in[::-1], f_out)
+
+    # freq_out non-strictly increasing
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.frequency_filterbank(f_in, [200, 200, 300])
+
+    # scale invalid
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.frequency_filterbank(f_in, f_out, scale="mel")  # type: ignore
+
+    # scale log with non-positive freq_out
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.frequency_filterbank(f_in, [0.0, 100.0, 200.0], scale="log")
+
+    # single freq_out without bandwidths
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.frequency_filterbank(f_in, [500.0])
+
+    # unsupported window
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.frequency_filterbank(f_in, f_out, window="nonexistent")
+
+    # unsupported norm
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.frequency_filterbank(f_in, f_out, norm="unsupported")  # type: ignore[call-overload]
+
+    # negative bandwidths
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.frequency_filterbank(f_in, f_out, bandwidths=-10.0)
+
+
+def test_logfrequency_filterbank():
+    sr, n_fft = 22050, 2048
+    fb = librosa.filters.logfrequency(sr=sr, n_fft=n_fft, bins_per_octave=12, fmin=32.7)
+    assert fb.shape[1] == 1025
+    assert fb.shape[0] > 0
+    assert not np.isnan(fb).any()
+
+    # Fixed n_bins configuration (e.g. 7 octaves at 24 bpo)
+    fb_custom = librosa.filters.logfrequency(
+        sr=44100, n_fft=2048, n_bins=168, bins_per_octave=24, fmin=30.0, window="triangle", norm="slaney"
+    )
+    assert fb_custom.shape == (168, 1025)
+    assert np.all(fb_custom >= 0)
+
+    # Note name as fmin and tuning
+    fb_note = librosa.filters.logfrequency(sr=sr, n_fft=n_fft, n_bins=84, bins_per_octave=12, fmin="C1", tuning=0.5)
+    assert fb_note.shape == (84, 1025)
+
+    # With explicit freq_in
+    cqt_freqs = librosa.cqt_frequencies(n_bins=84, fmin=32.7)
+    fb_cqt = librosa.filters.logfrequency(freq_in=cqt_freqs, fmin=32.7, n_bins=84, bins_per_octave=12)
+    assert fb_cqt.shape[1] == 84
+
+    # Validation errors
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.logfrequency()  # neither sr nor freq_in
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.logfrequency(sr=22050, n_fft=2048, fmin=-10)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.logfrequency(sr=22050, n_fft=2048, fmin=15000)  # fmin >= Nyquist
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.logfrequency(sr=22050, n_fft=2048, n_bins=-5)
+
+
+def test_pitch_filterbank_libfmp_equivalence():
+    Fs = 22050
+    N = 4096
+    k_freq = np.arange(N // 2 + 1) * Fs / N
+
+    # libfmp definition:
+    def f_pitch_fmp(p, pitch_ref=69, freq_ref=440.0):
+        return freq_ref * (2.0 ** ((p - pitch_ref) / 12.0))
+
+    def pool_pitch_fmp(p):
+        lower = f_pitch_fmp(p - 0.5)
+        upper = f_pitch_fmp(p + 0.5)
+        return np.where((lower <= k_freq) & (k_freq < upper))[0]
+
+    # Our pitch filterbank:
+    fb = librosa.filters.pitch_filterbank(sr=Fs, n_fft=N, n_pitches=128, window=None, norm=None)
+    assert fb.shape == (128, N // 2 + 1)
+
+    for p in range(128):
+        fmp_bins = pool_pitch_fmp(p)
+        our_bins = np.where(fb[p] > 0)[0]
+        assert np.array_equal(fmp_bins, our_bins), f"Mismatch for pitch {p}"
+        # Indicator weights should be exactly 1.0
+        if len(our_bins) > 0:
+            assert np.all(fb[p, our_bins] == 1.0)
+
+
+def test_pitch_filterbank_temperaments():
+    sr, n_fft = 22050, 2048
+
+    for intervals in ["equal", "pythagorean", "ji3", "ji5", "ji7"]:
+        fb = librosa.filters.pitch_filterbank(sr=sr, n_fft=n_fft, intervals=intervals, fmin="C1", n_pitches=60)
+        assert fb.shape == (60, 1025)
+        assert not np.isnan(fb).any()
+
+    # Custom ratios
+    custom_ratios = [1.0, 9 / 8, 5 / 4, 4 / 3, 3 / 2, 5 / 3, 15 / 8]
+    fb_custom = librosa.filters.pitch_filterbank(sr=sr, n_fft=n_fft, intervals=custom_ratios, fmin=55.0, n_pitches=21)
+    assert fb_custom.shape == (21, 1025)
+
+    # Different window shapes
+    for win in ["triangle", "hann", "cosine", "gaussian", "ones", "boxcar", None]:
+        fb_win = librosa.filters.pitch_filterbank(sr=sr, n_fft=n_fft, window=win, fmin="C1", n_pitches=60)
+        assert fb_win.shape == (60, 1025)
+        assert not np.isnan(fb_win).any()
+
+    # fmin=None with non-equal intervals defaults to C1
+    fb_fmin_none = librosa.filters.pitch_filterbank(sr=sr, n_fft=n_fft, intervals="pythagorean", fmin=None)
+    assert fb_fmin_none.shape == (128, 1025)
+
+    # With explicit freq_in
+    f_in = np.linspace(0, 11025, 1025)
+    fb_freq_in = librosa.filters.pitch_filterbank(freq_in=f_in, n_pitches=60)
+    assert fb_freq_in.shape == (60, 1025)
+
+    # Missing sr/n_fft and freq_in raises ParameterError
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.pitch_filterbank()
+
+
+def test_dct_residual_basis():
+    from librosa.filters import _dct_residual_basis
+
+    for n_res in [0, 1, 2, 3, 5]:
+        res = _dct_residual_basis(513, n_residual=n_res)
+        assert res.shape == (513, n_res)
+        assert not np.isnan(res).any()
+        if n_res > 0:
+            assert np.all(res >= 0)
+            # Check unit L2 norm
+            assert np.allclose(np.linalg.norm(res, axis=0), 1.0)
+
+    # Check properties of components
+    res5 = _dct_residual_basis(100, n_residual=5)
+    # k=0: flat broadband
+    assert np.allclose(res5[:, 0], res5[0, 0])
+    # k=1: low shelf (monotonically non-increasing)
+    assert np.all(np.diff(res5[:, 1]) <= 1e-6)
+    # k=1 neg: high shelf (monotonically non-decreasing)
+    assert np.all(np.diff(res5[:, 2]) >= -1e-6)
+
+
+def test_pitch_basis():
+    sr, n_fft = 22050, 2048
+    # Default parameters: 84 pitches + 5 residual = 89
+    basis = librosa.filters.pitch_basis(sr=sr, n_fft=n_fft)
+    assert basis.shape == (1025, 89)
+    assert not np.isnan(basis).any()
+    assert np.all(basis > 0)
+    assert np.allclose(np.linalg.norm(basis, axis=0), 1.0)
+
+    # Fundamental only without residual
+    basis_fund = librosa.filters.pitch_basis(sr=sr, n_fft=n_fft, harmonics=[1], n_residual=0)
+    assert basis_fund.shape == (1025, 84)
+    assert np.all(basis_fund > 0)
+
+    # Specific harmonics and weights
+    basis_harms = librosa.filters.pitch_basis(
+        sr=sr, n_fft=n_fft, harmonics=[1, 2, 3], harmonic_weights=[1.0, 0.5, 0.25], n_residual=1
+    )
+    assert basis_harms.shape == (1025, 85)
+
+    # Custom residual array (2D and 1D)
+    custom_res = np.ones((1025, 2))
+    basis_custom_res = librosa.filters.pitch_basis(sr=sr, n_fft=n_fft, residual=custom_res)
+    assert basis_custom_res.shape == (1025, 86)
+
+    custom_res_1d = np.ones(1025)
+    basis_custom_res_1d = librosa.filters.pitch_basis(sr=sr, n_fft=n_fft, residual=custom_res_1d)
+    assert basis_custom_res_1d.shape == (1025, 85)
+
+    # Explicit freq_in and fmin note string
+    basis_explicit = librosa.filters.pitch_basis(freq_in=np.linspace(0, 11025, 1025), n_pitches=36, fmin="C2")
+    assert basis_explicit.shape == (1025, 41)
+
+    # 128 pitches with fmin=None defaults to MIDI 0 (~8.18 Hz)
+    basis_128 = librosa.filters.pitch_basis(sr=sr, n_fft=n_fft, n_pitches=128)
+    assert basis_128.shape == (1025, 133)
+
+    # Different windows
+    for win in ["triangle", "boxcar", "hann", "cosine", "gaussian", "ones", None]:
+        b = librosa.filters.pitch_basis(sr=sr, n_fft=n_fft, window=win, n_pitches=24)
+        assert b.shape == (1025, 29)
+        assert not np.isnan(b).any()
+
+    # Callable window
+    b_callable = librosa.filters.pitch_basis(
+        sr=sr, n_fft=n_fft, window=lambda x: np.maximum(0, 1 - np.abs(x)), n_pitches=12
+    )
+    assert b_callable.shape == (1025, 17)
+
+    # Different norms
+    for norm in [1, 2, None]:
+        b = librosa.filters.pitch_basis(sr=sr, n_fft=n_fft, norm=norm, n_pitches=12)
+        if norm is not None:
+            assert np.allclose(np.linalg.norm(b, ord=norm, axis=0), 1.0)
+
+    # Error handling
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.pitch_basis()  # No sr/n_fft or freq_in
+
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.pitch_basis(sr=sr, n_fft=n_fft, offset=-1.0)
+
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.filters.pitch_basis(sr=sr, n_fft=n_fft, harmonics=[1, 2], harmonic_weights=[1.0])
+
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.filters.pitch_basis(sr=sr, n_fft=n_fft, residual=np.ones((512, 1)))
+
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.pitch_basis(sr=sr, n_fft=n_fft, window="unsupported_window")
+
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.filters.pitch_basis(freq_in=np.array([]))
+
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.pitch_basis(freq_in=np.array([100.0, 50.0]))
+
+
+def test_pitch_to_chroma_and_deprecation():
+    # Check pitch_to_chroma bases
+    p2c_c = librosa.filters.pitch_to_chroma(84, base="C")
+    p2c_a = librosa.filters.pitch_to_chroma(84, base="A")
+    assert p2c_c.shape == (12, 84)
+    assert p2c_a.shape == (12, 84)
+
+    # Circular shift between C and A base: A is 9 semitones above C (or 3 semitones below)
+    assert np.allclose(np.roll(p2c_c, -9, axis=0), p2c_a)
+
+    # Numeric base (0 for C, 9 for A)
+    p2c_0 = librosa.filters.pitch_to_chroma(84, base=0)
+    p2c_9 = librosa.filters.pitch_to_chroma(84, base=9)
+    assert np.array_equal(p2c_c, p2c_0)
+    assert np.array_equal(p2c_a, p2c_9)
+
+    # Check that cq_to_chroma raises a FutureWarning and produces exact match
+    with pytest.warns(FutureWarning, match="[Dd]eprecated"):
+        cq_c = librosa.filters.cq_to_chroma(84, base_c=True)
+    assert np.array_equal(cq_c, p2c_c)
+
+    with pytest.warns(FutureWarning, match="[Dd]eprecated"):
+        cq_a = librosa.filters.cq_to_chroma(84, base_c=False)
+    assert np.array_equal(cq_a, p2c_a)
+
+    # Check error cases
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.filters.pitch_to_chroma(84, bins_per_octave=13, n_chroma=12)
+    with pytest.raises(librosa.ParameterTypeError):
+        librosa.filters.pitch_to_chroma(84, base=None)  # type: ignore
+
+
+def test_mel_vectorized_regression():
+    for sr in [16000, 22050, 44100]:
+        for n_fft in [1024, 2048]:
+            for n_mels in [40, 80, 128]:
+                for htk in [False, True]:
+                    norm_vals: list[Literal["slaney"] | float | None] = ["slaney", 1.0, 2.0, None]
+                    for norm in norm_vals:
+                        for dtype in [np.float32, np.float64]:
+                            fb = librosa.filters.mel(
+                                sr=sr,
+                                n_fft=n_fft,
+                                n_mels=n_mels,
+                                htk=htk,
+                                norm=norm,
+                                dtype=dtype,
+                            )
+                            assert fb.shape == (n_mels, 1 + n_fft // 2)
+                            assert fb.dtype == dtype
+                            assert not np.isnan(fb).any()
+                            assert np.all(fb >= 0)
+                            active = fb.max(axis=-1) > 0
+                            if norm == 1:
+                                assert np.allclose(fb[active].sum(axis=-1), 1.0, atol=1e-5)
+                            elif norm == 2:
+                                assert np.allclose(np.linalg.norm(fb[active], axis=-1), 1.0, atol=1e-5)
+
+
+def test_pitch_to_chroma_window_dtype():
+    win = np.ones(3, dtype=np.float64)
+    p2c = librosa.filters.pitch_to_chroma(84, window=win, dtype=np.float32)
+    assert p2c.dtype == np.float32
+
+    with pytest.warns(FutureWarning, match="[Dd]eprecated"):
+        cq2c = librosa.filters.cq_to_chroma(84, window=win, dtype=np.float32)
+    assert cq2c.dtype == np.float32
+
+
+def test_filters_return_types():
+    sr = 22050
+    n_fft = 2048
+    fft_freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
+    freq_out = np.array([100.0, 200.0, 400.0])
+
+    # Deprecated cq_to_chroma remains untyped (np.ndarray)
+    with pytest.warns(FutureWarning, match="[Dd]eprecated"):
+        cq_def = librosa.filters.cq_to_chroma(84)
+        cq_64 = librosa.filters.cq_to_chroma(84, dtype=np.float64)
+        cq_str = librosa.filters.cq_to_chroma(84, dtype="float64")
+    assert_type(cq_def, np.ndarray)
+    assert_type(cq_64, np.ndarray)
+    assert_type(cq_str, np.ndarray)
+    assert cq_def.dtype == np.float32
+    assert cq_64.dtype == np.float64
+    assert cq_str.dtype == np.float64
+
+    # 9 dtype=np.float32 builders
+
+    for name, a32, a64, astr in [
+        (
+            "mel",
+            librosa.filters.mel(sr=sr, n_fft=n_fft),
+            librosa.filters.mel(sr=sr, n_fft=n_fft, dtype=np.float64),
+            librosa.filters.mel(sr=sr, n_fft=n_fft, dtype="float64"),
+        ),
+        (
+            "chroma",
+            librosa.filters.chroma(sr=sr, n_fft=n_fft),
+            librosa.filters.chroma(sr=sr, n_fft=n_fft, dtype=np.float64),
+            librosa.filters.chroma(sr=sr, n_fft=n_fft, dtype="float64"),
+        ),
+        (
+            "frequency_filterbank",
+            librosa.filters.frequency_filterbank(fft_freqs, freq_out),
+            librosa.filters.frequency_filterbank(fft_freqs, freq_out, dtype=np.float64),
+            librosa.filters.frequency_filterbank(fft_freqs, freq_out, dtype="float64"),
+        ),
+        (
+            "logfrequency",
+            librosa.filters.logfrequency(sr=sr, n_fft=n_fft),
+            librosa.filters.logfrequency(sr=sr, n_fft=n_fft, dtype=np.float64),
+            librosa.filters.logfrequency(sr=sr, n_fft=n_fft, dtype="float64"),
+        ),
+        (
+            "pitch_filterbank",
+            librosa.filters.pitch_filterbank(sr=sr, n_fft=n_fft),
+            librosa.filters.pitch_filterbank(sr=sr, n_fft=n_fft, dtype=np.float64),
+            librosa.filters.pitch_filterbank(sr=sr, n_fft=n_fft, dtype="float64"),
+        ),
+        (
+            "pitch_basis",
+            librosa.filters.pitch_basis(sr=sr, n_fft=n_fft),
+            librosa.filters.pitch_basis(sr=sr, n_fft=n_fft, dtype=np.float64),
+            librosa.filters.pitch_basis(sr=sr, n_fft=n_fft, dtype="float64"),
+        ),
+        (
+            "pitch_to_chroma",
+            librosa.filters.pitch_to_chroma(84),
+            librosa.filters.pitch_to_chroma(84, dtype=np.float64),
+            librosa.filters.pitch_to_chroma(84, dtype="float64"),
+        ),
+        (
+            "window_sumsquare",
+            librosa.filters.window_sumsquare(window="hann", n_frames=10),
+            librosa.filters.window_sumsquare(window="hann", n_frames=10, dtype=np.float64),
+            librosa.filters.window_sumsquare(window="hann", n_frames=10, dtype="float64"),
+        ),
+        (
+            "checkerboard_kernel",
+            librosa.filters.checkerboard_kernel(5),
+            librosa.filters.checkerboard_kernel(5, dtype=np.float64),
+            librosa.filters.checkerboard_kernel(5, dtype="float64"),
+        ),
+    ]:
+        assert_type(a32, npt.NDArray[np.float32])
+        assert_type(a64, npt.NDArray[np.float64])
+        assert_type(astr, np.ndarray)
+        assert a32.dtype == np.float32, name
+        assert a64.dtype == np.float64, name
+        assert astr.dtype == np.float64, name
+
+    # wavelet
+    freqs = np.array([100.0, 200.0])
+    w64, wl64 = librosa.filters.wavelet(freqs=freqs)
+    assert_type(w64, npt.NDArray[np.complex64])
+    assert_type(wl64, np.ndarray)
+    assert w64.dtype == np.complex64
+    assert wl64.dtype == np.float64
+
+    w32, wl32 = librosa.filters.wavelet(freqs=np.array([100.0, 200.0], dtype=np.float32))
+    assert_type(w32, npt.NDArray[np.complex64])
+    assert_type(wl32, np.ndarray)
+    assert wl32.dtype == np.float32
+
+    w128, wl128 = librosa.filters.wavelet(freqs=freqs, dtype=np.complex128)
+    assert_type(w128, npt.NDArray[np.complex128])
+    assert_type(wl128, np.ndarray)
+    assert w128.dtype == np.complex128
+
+    wstr, wlstr = librosa.filters.wavelet(freqs=freqs, dtype="complex128")
+    assert_type(wstr, np.ndarray)
+    assert_type(wlstr, np.ndarray)
+    assert wstr.dtype == np.complex128
+
+    # pitch_to_chroma preserves dtype after window convolution
+    win64 = np.ones(12, dtype=np.float64)
+    p2c_win = librosa.filters.pitch_to_chroma(84, window=win64)
+    assert_type(p2c_win, npt.NDArray[np.float32])
+    assert p2c_win.dtype == np.float32
+    with pytest.warns(FutureWarning, match="[Dd]eprecated"):
+        cq_win = librosa.filters.cq_to_chroma(84, window=win64)
+    assert_type(cq_win, np.ndarray)
+    assert cq_win.dtype == np.float32
+
+    # get_window & diagonal_filter
+    win_str = librosa.filters.get_window("hann", 16)
+    assert_type(win_str, npt.NDArray[np.float64])
+    assert win_str.dtype == np.float64
+
+    arr32 = np.ones(16, dtype=np.float32)
+    win_arr = librosa.filters.get_window(arr32, 16)
+    assert_type(win_arr, npt.NDArray[np.float32])
+    assert win_arr.dtype == np.float32
+
+    def _win_fn(n: int) -> npt.NDArray[np.float32]:
+        return np.ones(n, dtype=np.float32)
+
+    win_cb = librosa.filters.get_window(_win_fn, 16)
+    assert_type(win_cb, npt.NDArray[np.float32])
+    assert win_cb.dtype == np.float32
+
+    df_str = librosa.filters.diagonal_filter("hann", 5)
+    assert_type(df_str, npt.NDArray[np.float64])
+    assert df_str.dtype == np.float64
+
+    df_arr = librosa.filters.diagonal_filter(np.ones(5, dtype=np.float32), 5, angle=0.5)
+    assert_type(df_arr, npt.NDArray[np.float32])
+    assert df_arr.dtype == np.float32
+
+    # mr_frequencies
+    mr_f, mr_s = librosa.filters.mr_frequencies(0.0)
+    assert_type(mr_f, npt.NDArray[np.float64])
+    assert_type(mr_s, npt.NDArray[np.float64])
+    assert mr_f.dtype == np.float64
+    assert mr_s.dtype == np.float64
+
+    # semitone_filterbank
+    fb_sos, sr_sos = librosa.filters.semitone_filterbank(flayout="sos")
+    assert_type(fb_sos, list[npt.NDArray[np.float64]])
+    assert_type(sr_sos, np.ndarray)
+    assert fb_sos[0].dtype == np.float64
+    assert sr_sos.dtype == np.float64
+
+    sr32 = np.array([22050.0], dtype=np.float32)
+    cf = np.array([440.0])
+    fb_sos32, sr_sos32 = librosa.filters.semitone_filterbank(center_freqs=cf, sample_rates=sr32, flayout="sos")
+    assert_type(fb_sos32, list[npt.NDArray[np.float64]])
+    assert_type(sr_sos32, np.ndarray)
+    assert sr_sos32.dtype == np.float32
+
+    with pytest.warns(FutureWarning, match="flayout='ba'"):
+        fb_ba, sr_ba = librosa.filters.semitone_filterbank(flayout="ba")
+        fb_ba32, sr_ba32 = librosa.filters.semitone_filterbank(center_freqs=cf, sample_rates=sr32, flayout="ba")
+    assert_type(fb_ba, list[tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]])
+    assert_type(sr_ba, np.ndarray)
+    assert_type(fb_ba32, list[tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]])
+    assert_type(sr_ba32, np.ndarray)
+    assert sr_ba32.dtype == np.float32
+
+    # Negative checks
+    mel32 = librosa.filters.mel(sr=sr, n_fft=n_fft)
+    bad_mel: npt.NDArray[np.float64] = mel32  # type: ignore[assignment]
+    bad_wav: npt.NDArray[np.complex128] = w64  # type: ignore[assignment]
+    assert bad_mel.dtype == np.float32
+    assert bad_wav.dtype == np.complex64

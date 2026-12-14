@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import inf, isinf, nextafter
 from typing import Any, Literal, TypeAlias
 
 from schemathesis.core.error_feedback.store import ParameterPath
@@ -30,7 +31,7 @@ FORMATS = ("uuid", "email", "date-time", "date")
 
 
 def has_value_targets(schema: JsonValue) -> bool:
-    """Whether any subschema carries a keyword the value channel can break; over-approximates."""
+    """Whether any subschema has a keyword the value channel can break; over-approximates."""
     if isinstance(schema, dict):
         if schema.get("format") in FORMATS or any(
             keyword in schema for keyword in (*STRING_KEYWORDS, *NUMBER_KEYWORDS, "required")
@@ -80,12 +81,30 @@ def violate_max_length(original: str, max_length: int) -> str:
     return original + "*" * (max_length - len(original) + 1)
 
 
+# Past this magnitude a server reading numbers as doubles rounds integers, possibly back onto a valid value.
+_MAX_SAFE_INTEGER = 2**53 - 1
+
+
+def _step_past(bound: float | int, direction: int) -> float | int:
+    """A value beyond `bound` in `direction` that stays beyond it when read as a double."""
+    candidate = bound + direction
+    if abs(candidate) <= _MAX_SAFE_INTEGER:
+        return candidate
+    try:
+        as_double = nextafter(float(bound), inf * direction)
+    except OverflowError:
+        return candidate
+    if isinf(as_double):
+        return candidate
+    return int(as_double) if isinstance(bound, int) else as_double
+
+
 def violate_minimum(original: float | int, minimum: float | int) -> float | int:
-    return minimum - 1
+    return _step_past(minimum, -1)
 
 
 def violate_maximum(original: float | int, maximum: float | int) -> float | int:
-    return maximum + 1
+    return _step_past(maximum, 1)
 
 
 def violate_enum(original: JsonValue, enum: list[JsonValue]) -> str:
@@ -96,7 +115,12 @@ def violate_enum(original: JsonValue, enum: list[JsonValue]) -> str:
 
 
 def violate_multiple_of(original: float | int, multiple_of: float | int) -> float | int:
-    return original + 1
+    candidate = original + 1
+    if abs(candidate) <= _MAX_SAFE_INTEGER:
+        return candidate
+    # Past the safe range every double may be a multiple (all are even past 2**53), so step back inside it.
+    edge = _MAX_SAFE_INTEGER if _MAX_SAFE_INTEGER % multiple_of != 0 else _MAX_SAFE_INTEGER - 1
+    return edge if candidate > 0 else -edge
 
 
 def collect_value_targets(
@@ -121,19 +145,25 @@ def collect_value_targets(
 
     ref = schema.get("$ref")
     if isinstance(ref, str) and ref.startswith(REFERENCE_TO_BUNDLE_PREFIX):
-        target_name = ref.rsplit("/", 1)[-1]
-        target = bundle.get(target_name) if isinstance(bundle, dict) else None
-        if isinstance(target, dict):
-            return collect_value_targets(
-                body, target, path, bundle, definition_location(target_name, name_to_uri), name_to_uri
-            )
-        return targets
+        # A reference chain that returns to itself constrains nothing.
+        visited: set[str] = set()
+        while True:
+            target_name = ref.rsplit("/", 1)[-1]
+            target = bundle.get(target_name) if isinstance(bundle, dict) else None
+            if not isinstance(target, dict) or target_name in visited:
+                return targets
+            visited.add(target_name)
+            ref = target.get("$ref")
+            if not isinstance(ref, str) or not ref.startswith(REFERENCE_TO_BUNDLE_PREFIX):
+                return collect_value_targets(
+                    body, target, path, bundle, definition_location(target_name, name_to_uri), name_to_uri
+                )
 
     if isinstance(body, dict):
         properties_schema = schema.get("properties", {})
         if isinstance(properties_schema, dict):
             for name, prop_schema in properties_schema.items():
-                # Boolean property schemas carry no constraints
+                # Boolean property schemas have no constraints
                 if name in body and isinstance(prop_schema, dict):
                     targets.extend(
                         collect_value_targets(

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: optype
-Version: 0.19.0
+Version: 0.20.0
 Summary: Building Blocks for Precise & Flexible Type Hints
 Keywords: annotations,basedpyright,checker,checking,hinting,hints,mypy,numpy,numpy-typing-compat,pyright,protocols,stubs,type,typechecking,typehinting,typehints,typing
 Author: Joren Hammudoglu
@@ -20,14 +20,16 @@ Classifier: Topic :: Scientific/Engineering
 Classifier: Topic :: Software Development
 Classifier: Typing :: Typed
 Requires-Dist: typing-extensions>=4.10 ; python_full_version < '3.13'
+Requires-Dist: beartype>=0.23.1,<1 ; extra == 'beartype'
 Requires-Dist: numpy>=2.0,<2.8 ; extra == 'numpy'
-Requires-Dist: numpy-typing-compat>=20260602.2.0,<20260603 ; extra == 'numpy'
+Requires-Dist: numpy-typing-compat>=20260602.2.0,<20261210 ; extra == 'numpy'
 Requires-Python: >=3.12
 Project-URL: Repository, https://github.com/jorenham/optype/
 Project-URL: Documentation, https://jorenham.github.io/optype/
 Project-URL: Issues, https://github.com/jorenham/optype/issues
 Project-URL: Changelog, https://github.com/jorenham/optype/releases
 Project-URL: Funding, https://github.com/sponsors/jorenham
+Provides-Extra: beartype
 Provides-Extra: numpy
 Description-Content-Type: text/markdown
 

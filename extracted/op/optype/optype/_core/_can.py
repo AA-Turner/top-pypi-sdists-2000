@@ -390,7 +390,7 @@ class CanEq(Protocol[_T_object_contra, _T_bool_co]):  # ruff: ignore[eq-without-
     """
 
     @override
-    def __eq__(self, rhs: _T_object_contra, /) -> _T_bool_co: ...  # type: ignore[override]  # pyright:ignore[reportIncompatibleMethodOverride]  # pyrefly: ignore[bad-override]  # ty: ignore[invalid-method-override]
+    def __eq__(self, rhs: _T_object_contra, /) -> _T_bool_co: ...  # type: ignore[override]  # pyright:ignore[reportIncompatibleMethodOverride]  # pyrefly: ignore[bad-override]  # ty: ignore[incompatible-method-override]
 
 
 @runtime_checkable
@@ -401,7 +401,7 @@ class CanNe(Protocol[_T_object_contra, _T_bool_co]):
     """
 
     @override
-    def __ne__(self, rhs: _T_object_contra, /) -> _T_bool_co: ...  # type: ignore[override]  # pyright:ignore[reportIncompatibleMethodOverride]  # pyrefly: ignore[bad-override]  # ty: ignore[invalid-method-override]
+    def __ne__(self, rhs: _T_object_contra, /) -> _T_bool_co: ...  # type: ignore[override]  # pyright:ignore[reportIncompatibleMethodOverride]  # pyrefly: ignore[bad-override]  # ty: ignore[incompatible-method-override]
 
 
 @runtime_checkable
@@ -483,13 +483,13 @@ class CanSetattr(Protocol[_T_object_contra]):
     """Note that `isinstance(x, CanSetattr)` is always true."""
 
     @override
-    def __setattr__(self, name: str, value: _T_object_contra, /) -> _Ignored: ...  # type: ignore[misc, override]  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[invalid-method-override]
+    def __setattr__(self, name: str, value: _T_object_contra, /) -> _Ignored: ...  # type: ignore[misc, override]  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-method-override]
 
 
 @runtime_checkable
 class CanDelattr(Protocol):
     @override
-    def __delattr__(self, name: str, /) -> _Ignored: ...  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]  # pyrefly: ignore[bad-override]  # ty: ignore[invalid-method-override]
+    def __delattr__(self, name: str, /) -> _Ignored: ...  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]  # pyrefly: ignore[bad-override]  # ty: ignore[incompatible-method-override]
 
 
 @runtime_checkable
@@ -1579,14 +1579,11 @@ class CanEnterSelf(Protocol):
 
 @runtime_checkable
 class CanExit(Protocol[_T_None_co]):
-    @overload
-    def __exit__(self, exc_type: None, exc: None, tb: None, /) -> None: ...
-    @overload
-    def __exit__[ExcT: BaseException](  # ruff: ignore[bad-exit-annotation]
+    def __exit__(
         self,
-        exc_type: type[ExcT],
-        exc: ExcT,
-        tb: types.TracebackType,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: types.TracebackType | None,
         /,
     ) -> _T_None_co: ...
 
@@ -1617,14 +1614,11 @@ class CanAEnterSelf(Protocol):
 
 @runtime_checkable
 class CanAExit(Protocol[_T_None_co]):
-    @overload
-    def __aexit__(self, exc_type: None, exc: None, tb: None, /) -> CanAwait[None]: ...
-    @overload
-    def __aexit__[ExcT: BaseException](
+    def __aexit__(
         self,
-        exc_type: type[ExcT],
-        exc_: ExcT,
-        tb: types.TracebackType,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: types.TracebackType | None,
         /,
     ) -> CanAwait[_T_None_co]: ...
 

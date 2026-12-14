@@ -70,6 +70,9 @@ def to_json_schema(
         nullable_keyword=nullable_keyword,
         is_response_schema=is_response_schema,
         update_quantifiers=update_quantifiers,
+        exact_definitions=_exact_definitions(schema)
+        if update_quantifiers and isinstance(schema, dict)
+        else frozenset(),
         upgrade_legacy_exclusive_bounds=upgrade_legacy_exclusive_bounds,
         convert_prefix_items=convert_prefix_items,
         convert_if_then_else=convert_if_then_else,
@@ -83,6 +86,8 @@ def _to_json_schema(
     *,
     nullable_keyword: str,
     is_negated: bool = False,
+    is_exact: bool = False,
+    exact_definitions: frozenset[str] = frozenset(),
     is_response_schema: bool = False,
     update_quantifiers: bool = True,
     upgrade_legacy_exclusive_bounds: bool = False,
@@ -153,7 +158,8 @@ def _to_json_schema(
     if not isinstance(schema.get("examples", []), list):
         # Anything but a list holds no examples to read.
         del schema["examples"]
-    if update_quantifiers:
+    # Narrowing a pattern drops values its schema allows, which widens an enclosing `not` or `oneOf`.
+    if update_quantifiers and not is_exact:
         update_pattern_in_schema(schema)
     # Some schemas put a boolean `required` on the property itself
     properties = schema.get("properties")
@@ -210,6 +216,8 @@ def _to_json_schema(
                 value,
                 nullable_keyword=nullable_keyword,
                 is_negated=is_negated != (keyword == "not"),
+                is_exact=is_exact or keyword in EXACT_KEYWORDS,
+                exact_definitions=exact_definitions,
                 is_response_schema=is_response_schema,
                 update_quantifiers=update_quantifiers,
                 upgrade_legacy_exclusive_bounds=upgrade_legacy_exclusive_bounds,
@@ -225,6 +233,8 @@ def _to_json_schema(
                     subschema,
                     nullable_keyword=nullable_keyword,
                     is_negated=is_negated,
+                    is_exact=is_exact or keyword in EXACT_KEYWORDS,
+                    exact_definitions=exact_definitions,
                     is_response_schema=is_response_schema,
                     update_quantifiers=update_quantifiers,
                     upgrade_legacy_exclusive_bounds=upgrade_legacy_exclusive_bounds,
@@ -240,6 +250,8 @@ def _to_json_schema(
                     subschema,
                     nullable_keyword=nullable_keyword,
                     is_negated=is_negated,
+                    is_exact=is_exact or (keyword == BUNDLE_STORAGE_KEY and name in exact_definitions),
+                    exact_definitions=exact_definitions,
                     is_response_schema=is_response_schema,
                     update_quantifiers=update_quantifiers,
                     upgrade_legacy_exclusive_bounds=upgrade_legacy_exclusive_bounds,
@@ -307,7 +319,7 @@ def _pin_discriminator_property(
     if not property_name:
         return
     explicit_mapping: dict[str, object] = discriminator.get("mapping") or {}
-    # Several values may map to one schema, given by its name or a URI ending in it; an empty value carries no tag
+    # Several values may map to one schema, given by its name or a URI ending in it; an empty value has no tag
     name_to_values: dict[str, list[str]] = {}
     for value, target in explicit_mapping.items():
         if not isinstance(target, str):
@@ -376,7 +388,7 @@ def _pin_discriminator_property(
                 if value and isinstance(target, str) and get_implicit_discriminator_value(target) != default_name
             )
             if routed:
-                # The default branch takes an absent tag and every value no other branch claims
+                # The default branch takes an absent tag and every value no other branch matches
                 pin = {"properties": {property_name: {"not": {"enum": sorted(routed)}}}}
                 items[default_index] = {"allOf": [items[default_index], pin]}
 
@@ -434,7 +446,7 @@ def _tag_literals(schema: JsonSchema | None) -> set[str] | None:
     enum = schema.get("enum")
     if isinstance(enum, list):
         return {value for value in enum if isinstance(value, str)} or None
-    # A nullable tag is spelled as a union in OpenAPI 3.1, putting its literals one level down.
+    # A nullable tag is written as a union in OpenAPI 3.1, putting its literals one level down.
     for keyword in ("anyOf", "oneOf"):
         variants = schema.get(keyword)
         if not isinstance(variants, list):
@@ -513,10 +525,12 @@ def _rewrite_if_then_else(schema: dict[str, Any]) -> None:
     else:
         then_branch = if_sub
 
+    # A separate copy, so rewriting the condition where it must hold leaves the negated one intact.
+    negated_if = deepclone(if_sub)
     if else_sub is not None:
-        else_branch: Any = {"allOf": [{"not": if_sub}, else_sub]}
+        else_branch: Any = {"allOf": [{"not": negated_if}, else_sub]}
     else:
-        else_branch = {"not": if_sub}
+        else_branch = {"not": negated_if}
 
     new_anyof = [then_branch, else_branch]
 
@@ -566,7 +580,7 @@ def _restrict_integer_format(schema: dict[str, Any]) -> None:
 
 
 def _normalize_enum(schema: dict[str, Any]) -> None:
-    # Draft 4 rejects an empty `enum` or one with equal members; both have an equivalent valid spelling.
+    # Draft 4 rejects an empty `enum` or one with equal members; both have an equivalent valid form.
     enum = schema.get("enum")
     if not isinstance(enum, list):
         return
@@ -609,7 +623,7 @@ def _upgrade_legacy_exclusive_bounds(schema: dict[str, Any]) -> None:
 
 
 def _upgrade_legacy_tuple_items(schema: dict[str, Any]) -> None:
-    # Draft 2020-12 spells a tuple as `prefixItems` and the schema for the rest as `items`.
+    # Draft 2020-12 writes a tuple as `prefixItems` and the schema for the rest as `items`.
     items = schema.get("items")
     if not isinstance(items, list) or "prefixItems" in schema:
         return
@@ -660,6 +674,8 @@ IN_ITEM = frozenset(
         "prefixItems",
     )
 )
+# Subschemas whose rejected values matter too, so narrowing them changes what the enclosing schema allows.
+EXACT_KEYWORDS = frozenset(("if", "not", "oneOf"))
 IN_CHILD = frozenset(
     (
         "$defs",
@@ -670,6 +686,34 @@ IN_CHILD = frozenset(
         BUNDLE_STORAGE_KEY,
     )
 )
+
+
+def _exact_definitions(schema: dict[str, Any]) -> frozenset[str]:
+    """Bundled schemas referenced from a position where their rejected values matter."""
+    bundle = schema.get(BUNDLE_STORAGE_KEY)
+    if not isinstance(bundle, dict):
+        return frozenset()
+    found: set[str] = set()
+
+    def visit(node: object, is_exact: bool) -> None:
+        if isinstance(node, list):
+            for item in node:
+                visit(item, is_exact)
+            return
+        if not isinstance(node, dict):
+            return
+        name = bundled_name(node.get("$ref"))
+        if is_exact and name is not None and name not in found and name in bundle:
+            found.add(name)
+            visit(bundle[name], True)
+        for keyword, value in node.items():
+            if keyword in IN_VALUE or keyword in IN_ITEM:
+                visit(value, is_exact or keyword in EXACT_KEYWORDS)
+            elif keyword in IN_CHILD and isinstance(value, dict):
+                visit(list(value.values()), is_exact)
+
+    visit(schema, False)
+    return frozenset(found)
 
 
 def update_pattern_in_schema(schema: dict[str, Any]) -> None:

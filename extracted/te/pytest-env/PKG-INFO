@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: pytest-env
-Version: 1.10.2
+Version: 1.11.0
 Import-Name: pytest_env
 Summary: Set environment variables for pytest sessions.
 Project-URL: Changelog, https://github.com/pytest-dev/pytest-env/blob/main/CHANGELOG.md
@@ -233,8 +233,8 @@ REMOVED = { unset = true }
 
 A TOML file with another name selected with `-c` is read like `pytest.toml`, from its `[pytest_env]` table.
 
-Besides variables, the table accepts `env_files` (a list of `.env` files), `env_files_skip_if_set` (a boolean), and
-`merge_nested` (a boolean, read from the root table only; see
+Besides variables, the table accepts `env_files` (a list of paths written as strings), `env_files_skip_if_set` (a
+boolean), and `merge_nested` (a boolean, read from the root table only; see
 [Share variables across a monorepo](#share-variables-across-a-monorepo)).
 
 Each key is the environment variable name. Values can be plain values (cast to string) or inline tables with the
@@ -358,9 +358,8 @@ Override or extend configuration-based `env_files` at runtime.
 **Extend mode** (`--envfile +PATH`): loads configuration files first in their normal order, then loads the CLI file.
 Variables from the CLI file override those from configuration files.
 
-Unlike configuration-based `env_files`, CLI-specified files must exist. Missing files raise `FileNotFoundError`. Paths
-are resolved relative to the directory pytest was invoked from, then the project root. Configured `env_files` are
-resolved relative to the project root.
+Files passed to `--envfile` must exist. If a file is missing, pytest reports a usage error (exit code 4). pytest looks
+for the file in the directory you ran it from, then in the project root. It skips missing files listed in `env_files`.
 
 #### `--pytest-env-verbose`
 

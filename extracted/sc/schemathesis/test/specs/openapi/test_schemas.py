@@ -198,6 +198,22 @@ def test_external_file_ref_in_body_raises_invalid_schema(ctx):
         schema["/probe"]["POST"]
 
 
+@pytest.mark.parametrize(
+    "path_item",
+    [
+        {"get": {"responses": {"200": {"$ref": "#/components/responses/Missing"}}}},
+        {"$ref": "#/components/pathItems/Missing"},
+    ],
+    ids=["response", "path-item"],
+)
+def test_unresolvable_reference_lookup_matches_discovery(ctx, path_item):
+    schema = ctx.openapi.load_schema({"/items": path_item}, version="3.1.0")
+    [discovered] = schema.get_all_operations()
+    with pytest.raises(InvalidSchema) as exc:
+        schema.find_operation_by_label("GET /items")
+    assert (exc.value.label, str(exc.value)) == (discovered.err().label, str(discovered.err()))
+
+
 def test_non_string_parameter_location(ctx):
     operation = ctx.openapi.load_operation(
         "PUT /test",
@@ -289,6 +305,20 @@ def test_paths_object_vendor_extension(ctx, version, extension):
     assert schema.find_operation_by_path("GET", "/things").label == "GET /things"
 
 
+@pytest.mark.parametrize("parameters", [None, 42, "invalid"])
+def test_non_list_path_item_parameters(ctx, parameters):
+    schema = ctx.openapi.load_schema(
+        {
+            "/things": {"parameters": parameters, "get": {"operationId": "get_things"}},
+            "/users": {"get": {"operationId": "get_users"}},
+        }
+    )
+    schema.analysis.inject_links()
+    with pytest.raises(InvalidSchema, match="Path item 'parameters' must be a list of parameter objects"):
+        schema.find_operation_by_id("get_things")
+    assert schema.find_operation_by_id("get_users").label == "GET /users"
+
+
 @pytest.mark.parametrize("path_item", ["invalid", None, 42, []])
 def test_non_object_path_item(ctx, path_item):
     schema = ctx.openapi.load_schema(
@@ -304,6 +334,25 @@ def test_non_object_path_item(ctx, path_item):
     ]
     assert [result.ok().label for result in results if isinstance(result, Ok)] == ["GET /things"]
     assert schema.find_operation_by_path("GET", "/things").label == "GET /things"
+
+
+@pytest.mark.parametrize("operation_id", [[], {}], ids=["list", "object"])
+def test_non_string_operation_id(ctx, operation_id):
+    schema = ctx.openapi.load_schema(
+        {
+            "/things": {
+                "get": {
+                    "operationId": "get_things",
+                    "responses": {"200": {"description": "OK", "links": {"Broken": {"operationId": operation_id}}}},
+                },
+                "post": {"operationId": operation_id},
+            }
+        }
+    )
+    assert (schema.statistic.operations.selected, schema.statistic.transitions.selected) == (2, 0)
+    assert schema.find_operation_by_id("get_things").label == "GET /things"
+    assert schema.find_operation_by_reference("#/paths/%7E1things/post").label == "POST /things"
+    schema.analysis.inject_links()
 
 
 SELF_DOCUMENTED_PATHS = {

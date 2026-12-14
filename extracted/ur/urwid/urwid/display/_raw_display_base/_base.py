@@ -28,10 +28,9 @@ import dataclasses
 import enum
 import os
 import signal
-import socket
 import typing
 
-from urwid import signals
+from urwid import _socketpair, signals
 from urwid.display import escape
 from urwid.display._raw_display_base._detection import (
     TerminalProperties,
@@ -51,7 +50,8 @@ if typing.TYPE_CHECKING:
     from types import FrameType
     from typing import Literal, Self
 
-    from urwid import Canvas
+    from urwid import Canvas, EventLoop
+    from urwid.canvas import CursorShape
     from urwid.display import common
     from urwid.display.common import Hyperlink
 
@@ -116,6 +116,64 @@ class _ColorProbe(enum.Enum):
     FINISHED = enum.auto()
 
 
+class _MousePixels(enum.Enum):
+    """Whether the mouse reports carry pixels (DEC private mode 1016), as the screen switched the mode."""
+
+    #: the mode is off, so the reports carry cells
+    OFF = enum.auto()
+    #: the mode was switched on, and the DECRPM reply that ends the reports in cells has not arrived
+    CONFIRMING = enum.auto()
+    #: the terminal reported the mode set, so the reports after that reply carry pixels
+    ON = enum.auto()
+
+
+# the first column (from 0) the screen asks for the cursor position from: a reply from columns 1 to 16 of row 1 has
+# the form of F3 with modifiers up to super, which the key decoder reads as a key
+_ORIGIN_REQUEST_COLUMN: typing.Final = 16
+# the columns from _ORIGIN_REQUEST_COLUMN on that requests take in turn, so the column of a reply names its request
+_ORIGIN_REQUEST_COLUMNS: typing.Final = 8
+# the seconds a request is awaited before it counts as lost and the screen may ask again
+_ORIGIN_REQUEST_TIMEOUT: typing.Final = 2.0
+# the seconds a lost request is still recognised by its reply, which is then taken and ignored;
+# while the screen asks no more, the request is kept until its reply or the next start
+_ORIGIN_REQUEST_KEPT: typing.Final = 30.0
+# the requests lost in a row after which the screen asks no more until a start or a late reply
+_ORIGIN_REQUESTS_LOST: typing.Final = 3
+
+#: the drawn cursor shape while a frame that changes it is written: no DECSCUSR number, and true, so a stop resets it
+_UNKNOWN_CURSOR_SHAPE: typing.Final = -1
+
+
+class _OriginRequestState(enum.Enum):
+    """What the reply to a cursor position request of the screen is good for."""
+
+    #: the reply gives the terminal row of the frame
+    AWAITED = enum.auto()
+    #: the frame moved in a way the reply cannot account for, so the reply is taken and ignored
+    STALE = enum.auto()
+    #: its time for a reply was up and it was counted as lost, or a start or a failed write made its reply
+    #: unreliable without counting it; the reply is taken and ignored, as for a stale one
+    LOST = enum.auto()
+
+
+@dataclasses.dataclass(slots=True, weakref_slot=True)
+class _OriginRequest:
+    """A cursor position request the screen sent to learn the terminal row of its frame in the normal buffer.
+
+    It is mutable because the frames drawn before its reply arrives narrow :attr:`limit`,
+    and :attr:`state` changes when the frame moves where the reply cannot tell, when its time is up, at a start,
+    and when the write that carried it fails.
+    """
+
+    #: the frame row the cursor was on when the request was written
+    row: int
+    #: time.monotonic() when the request was written
+    sent: float
+    #: the highest terminal row the frames drawn since the request leave the frame's first row on, None before one
+    limit: int | None = None
+    state: _OriginRequestState = _OriginRequestState.AWAITED
+
+
 @dataclasses.dataclass(slots=True, weakref_slot=True)
 class TermModes:
     """Terminal modes negotiated with the real host terminal (counterpart to `canvas.term.TermModes`).
@@ -128,9 +186,12 @@ class TermModes:
     mouse_sgr_mode: bool | None = None
     focus_reporting: bool | None = None
     bracketed_paste: bool | None = None
+    color_scheme_reporting: bool | None = None
     synchronized_output: bool | None = None
     grapheme_clustering: bool | None = None
     in_band_resize: bool | None = None
+    # Queried only for Screen(mouse_pixels=True), and set from its reply.
+    mouse_sgr_pixel_mode: bool | None = None
     # Set by Screen(alternate_scroll=...) only: None leaves the mode to the terminal, and no reply changes it.
     alternate_scroll: bool | None = None
     # Resolved by the replies to the keyboard protocol queries, which are sent only for Screen(extended_keys=True).
@@ -144,9 +205,11 @@ class TermModes:
         escape.PrivateMode.MOUSE_SGR_MODE: "mouse_sgr_mode",
         escape.PrivateMode.FOCUS_REPORTING: "focus_reporting",
         escape.PrivateMode.BRACKETED_PASTE: "bracketed_paste",
+        escape.PrivateMode.COLOR_SCHEME_REPORTING: "color_scheme_reporting",
         escape.PrivateMode.SYNCHRONIZED_OUTPUT: "synchronized_output",
         escape.PrivateMode.GRAPHEME_CLUSTERING: "grapheme_clustering",
         escape.PrivateMode.IN_BAND_RESIZE: "in_band_resize",
+        escape.PrivateMode.MOUSE_SGR_PIXEL_MODE: "mouse_sgr_pixel_mode",
     }
 
     def set_from_codes(self, *response: tuple[str, int]) -> frozenset[str]:
@@ -200,8 +263,17 @@ class _ScreenBase(BaseScreen, RealTerminal):
         "_color_probe",
         "_colors_confirmed",
         "_colors_from_environment",
+        "_cursor_shape",
         "_cy",
+        "_default_color_query_pending",
+        "_default_colors_stale",
+        "_default_colors_startup_query",
+        "_drawn_cursor_shape",
         "_drawn_rows",
+        "_erase_on_exit",
+        "_frame_origin",
+        "_frame_terminal_cols",
+        "_frame_terminal_rows",
         "_hold_resize",
         "_in_band_resize",
         "_keyboard_protocol_enabled",
@@ -210,13 +282,26 @@ class _ScreenBase(BaseScreen, RealTerminal):
         "_mode_queries_pending",
         "_modified_palette_entries",
         "_modify_other_keys_reported",
+        "_mouse_pixels",
+        "_mouse_pixels_requested",
         "_mouse_tracking_enabled",
+        "_notification_sequence",
+        "_notifications_sent",
+        "_origin_requests",
+        "_origin_requests_lost",
+        "_origin_requests_sent",
         "_pal_escape",
         "_partial_codes",
         "_partial_read_time",
+        "_progress",
+        "_progress_shown",
         "_properties_set",
         "_rendition",
+        "_reported_cell_size",
         "_reported_cols_rows",
+        "_resize_after_input",
+        "_resize_at_status_reply",
+        "_resize_before_input",
         "_resize_held_passes",
         "_resize_pipe_rd",
         "_resize_pipe_wr",
@@ -225,12 +310,18 @@ class _ScreenBase(BaseScreen, RealTerminal):
         "_screen_buf_canvas",
         "_setup_G1_done",
         "_start_complete",
+        "_status_reply_alarm",
+        "_status_requests",
         "_term_input_file",
         "_term_output_file",
         "_terminal_default_colors",
         "_terminal_properties",
+        "_text_area_asked_for",
+        "_text_area_check",
+        "_text_area_query_pending",
         "_title",
         "_title_saved",
+        "_use_alternate_buffer",
         "complete_wait",
         "extended_keys",
         "last_bstate",
@@ -266,6 +357,22 @@ class _ScreenBase(BaseScreen, RealTerminal):
     hyperlinks = _TerminalProperty[bool]()
 
     @property
+    def cell_size(self) -> tuple[int, int] | None:
+        """Return the width and height of a character cell in pixels, None while nothing gave them.
+
+        The system's terminal size gives it where it has pixels (``TIOCGWINSZ`` on POSIX).
+        Elsewhere the terminal's reply to a text area size query (``CSI 14 t``) gives it:
+        the screen sends that query with the input after it starts and after each resize, but not on the Linux console.
+        Until the reply comes, the cell size the last reply gave in this run stands.
+        A font change that keeps the columns and rows is not asked about, so the old cell size stands then.
+        """
+        return self._system_cell_size() or self._reported_cell_size
+
+    def _system_cell_size(self) -> tuple[int, int] | None:
+        """Return the cell size the system's terminal size gives, None where it has no pixels."""
+        return None
+
+    @property
     def terminal_default_colors(self) -> tuple[str | None, str | None]:
         """Return the terminal's default foreground and background colors.
 
@@ -273,6 +380,8 @@ class _ScreenBase(BaseScreen, RealTerminal):
         queries, or None when it did not answer.
         The screen sends the queries as it starts, with the capability queries: not on the Linux console, and not when
         the application set both the color count and the underline styles.
+        It sends them again after each color scheme report, see ``color_scheme_reporting``, also in that case.
+        A run's first report is the exception when the start of that run asked for them.
         The :class:`~urwid.Terminal` widget answers its child's queries with them.
         """
         return self._terminal_default_colors.get(10), self._terminal_default_colors.get(11)
@@ -288,6 +397,10 @@ class _ScreenBase(BaseScreen, RealTerminal):
         in_band_resize: bool | None = None,
         alternate_scroll: bool | None = None,
         underline_styles: bool | None = None,
+        alternate_buffer: bool = True,
+        erase_on_exit: bool = False,
+        color_scheme_reporting: bool | None = False,
+        mouse_pixels: bool = False,
     ) -> None:
         """Initialize a screen that directly prints escape codes to an output terminal.
 
@@ -317,8 +430,32 @@ class _ScreenBase(BaseScreen, RealTerminal):
             None (default) detects them by the terminfo entry of ``TERM``,
             and turns them on when the terminal's reply to a capability or version query shows them;
             pass True/False to force it.
+        :param alternate_buffer: draw on the terminal's alternate screen, which the stop leaves again,
+            so what was printed before the start is shown unchanged after it.
+            False draws in the normal buffer, below what was printed before the start.
+            A :meth:`start` that is given ``alternate_buffer`` uses its value instead,
+            and so does every later start without it; see :ref:`raw-screen-buffer`.
+        :param erase_on_exit: in the normal buffer, erase the last frame when the screen stops,
+            so the cursor is left on the frame's first row.
+            False (default) leaves the last frame on the terminal and the cursor below it.
+            A hand-over to another program erases the frame either way; see :meth:`erase_frame`.
+        :param color_scheme_reporting: report whether the terminal's colours are dark or light
+            (``('color scheme', 'dark')`` or ``('color scheme', 'light')`` in the input), also when they change
+            (DEC private mode 2031); see :ref:`color-scheme`.
+            False (default) leaves the mode off.
+            None auto-detects via DECRQM and enables it once confirmed supported;
+            True enables it without probing.
+        :param mouse_pixels: read the mouse position in pixels where the terminal reports it
+            (DEC private mode 1016), so each mouse event is a :class:`~urwid.display.PixelMouseEvent`
+            with the position of the pointer inside its cell; see :ref:`mouse-pixels`.
+            The mode is turned on only when the terminal reports it, and only while the cell size is known.
+            False (default) reads cells, as every mouse event does.
         """
         super().__init__()
+        # the buffer a start without an alternate_buffer argument draws in
+        self._use_alternate_buffer = alternate_buffer
+        # whether a stop in the normal buffer erases the last frame instead of moving below it
+        self._erase_on_exit = erase_on_exit
 
         self._partial_codes: list[int] = []
         # time.monotonic() of the read that left a sequence cut short:
@@ -327,6 +464,7 @@ class _ScreenBase(BaseScreen, RealTerminal):
         self.modes = TermModes(
             bracketed_paste=bracketed_paste_mode,
             focus_reporting=focus_reporting,
+            color_scheme_reporting=color_scheme_reporting,
             in_band_resize=in_band_resize,
             alternate_scroll=alternate_scroll,
         )
@@ -339,10 +477,22 @@ class _ScreenBase(BaseScreen, RealTerminal):
         self._keyboard_query_pending = False
         # the XTVERSION and XTGETTCAP queries were sent and the Primary DA reply that ends their answers has not arrived
         self._capability_query_pending = False
+        # a colour scheme report changed the default colours, and the query for them is still to be sent
+        self._default_colors_stale = False
+        # the default colour query after a colour scheme report was sent, and its Primary DA reply has not arrived
+        self._default_color_query_pending = False
+        # the start of this run asked for the default colours, so its first colour scheme report needs no new query
+        self._default_colors_startup_query = False
         # the Primary DA reply after those queries arrived, so the terminal answered what it could
         self._capabilities_answered = False
         # the terminal's default foreground (10) and background (11) colors, as its OSC 10 and OSC 11 replies give them
         self._terminal_default_colors: dict[int, str] = {}
+        # the sequence notify() sends: kitty's OSC 99 where the terminal answers its query, iTerm2's OSC 9, OSC 777
+        self._notification_sequence: Literal["osc99", "osc9", "osc777"] = (
+            "osc9" if os.environ.get("TERM_PROGRAM") == "iTerm.app" else "osc777"
+        )
+        # the notifications sent with OSC 99, which numbers each one, so a new one does not replace the last
+        self._notifications_sent = 0
         # the terminal properties the application set, which no terminal reply changes
         self._properties_set: set[str] = set()
         # the private modes queried by the last start and not answered yet
@@ -376,6 +526,15 @@ class _ScreenBase(BaseScreen, RealTerminal):
         self._title: str | None = None
         # the title the terminal had before is saved, and is given back when the screen stops
         self._title_saved = False
+        # the OSC 9;4 state and percent set_progress() asked for, shown while the screen runs; None for no progress
+        self._progress: tuple[int, int] | None = None
+        # a progress is shown on the terminal, and is removed when the screen stops
+        self._progress_shown = False
+        # the cursor shape set_cursor_shape() asked for a cursor without a shape of its own, None for the terminal's
+        self._cursor_shape: CursorShape | None = None
+        # the DECSCUSR number of the cursor shape last written, 0 while the terminal keeps its own,
+        # _UNKNOWN_CURSOR_SHAPE while a frame that changes it is written
+        self._drawn_cursor_shape = 0
         self.prev_input_resize = 0
         self.set_input_timeouts()
         self.screen_buf: list[list[tuple[Hashable, Literal["0", "U"] | None, bytes]]] | None = None
@@ -384,6 +543,18 @@ class _ScreenBase(BaseScreen, RealTerminal):
         self._drawn_rows: list[list[tuple[str, Literal["0", "U"] | None, bytes]]] = []
         self._screen_buf_canvas: Canvas | None = None
         self._resized = False
+        # the pending resize was made while the screen was stopped, with no input from before the stop still waiting,
+        # so it comes before all input read with it
+        self._resize_before_input = False
+        # the pending resize was made while the screen was stopped, and goes where the reply to the last status request
+        # is in the input: input before the reply was sent before the start
+        self._resize_at_status_reply = False
+        # the screen was told of a resize again while one made while it was stopped waited, so it goes after the input
+        self._resize_after_input = False
+        # the times the screen's own status requests were sent, oldest first, until their replies come
+        self._status_requests: list[float] = []
+        # the event loop and the alarm that wakes the input loop when the wait for the status reply ends
+        self._status_reply_alarm: tuple[EventLoop, typing.Any] | None = None
         # set by the last read of terminal input: a resize may have input typed before it still waiting
         self._hold_resize = False
         # the input carries window size reports in order with the keys:
@@ -399,10 +570,33 @@ class _ScreenBase(BaseScreen, RealTerminal):
         self._start_complete = False
         self._alternate_buffer = False
         self._mouse_tracking_enabled = False
+        # Screen(mouse_pixels=...): mode 1016 is queried, and turned on with mouse tracking where it is supported
+        self._mouse_pixels_requested = mouse_pixels
+        self._mouse_pixels = _MousePixels.OFF
+        # the cell size the last reply to the text area query gave, None while there was none
+        self._reported_cell_size: tuple[int, int] | None = None
+        # the size, in columns and rows, of the last text area query of this run, so each size is asked for once
+        self._text_area_asked_for: tuple[int, int] | None = None
+        # the start or a resize may have changed the size since the last text area query, which the next input checks
+        self._text_area_check = False
+        # the text area query was sent and the Primary DA reply that ends its answer has not arrived
+        self._text_area_query_pending = False
         self.last_bstate = 0
         self._setup_G1_done = False
         self._rows_used: int | None = None
         self._cy = 0
+        # the terminal's width when the last frame in the normal buffer was written, None before the first of a run
+        self._frame_terminal_cols: int | None = None
+        # the terminal's height when the last frame in the normal buffer was written, None before the first of a run
+        self._frame_terminal_rows: int | None = None
+        # the terminal row (from 0) of the frame's first row in the normal buffer, None while it is not known
+        self._frame_origin: int | None = None
+        # the cursor position requests whose replies are awaited, by the column (from 0) each was sent from
+        self._origin_requests: dict[int, _OriginRequest] = {}
+        # the requests sent in this screen's life, which picks the column of the next one
+        self._origin_requests_sent = 0
+        # the requests of this run lost in a row
+        self._origin_requests_lost = 0
         self.register_palette_entry(None, "default", "default")
         self.signal_handler_setter = signal.signal
 
@@ -411,7 +605,7 @@ class _ScreenBase(BaseScreen, RealTerminal):
         self._term_input_file = input
 
         # pipe for signalling external event loops about resize events
-        self._resize_pipe_rd, self._resize_pipe_wr = socket.socketpair()
+        self._resize_pipe_rd, self._resize_pipe_wr = _socketpair.socketpair()
         self._resize_pipe_rd.setblocking(False)
         self._resize_pipe_wr.setblocking(False)
 
@@ -432,6 +626,21 @@ class _ScreenBase(BaseScreen, RealTerminal):
         :param signum: the signal number; it is not used.
         :param frame: will always be None when the GLib event loop is being used.
         """
+        self.notify_resize()
+
+    def notify_resize(self) -> None:
+        """Tell the screen that the terminal size may have changed.
+
+        The screen reads the size again and reports a ``"window resize"`` with the next input it reads.
+        Call it from any thread or from a signal handler.
+        It only records the resize and wakes the input loop.
+        The thread that draws the screen does the rest.
+        An application that made the screen with ``install_signal_handlers=False`` calls it from its own ``SIGWINCH``
+        handler.
+        """
+        if self._resized and (self._resize_before_input or self._resize_at_status_reply):
+            # the waiting resize has its own place in the input, which is not where this one goes
+            self._resize_after_input = True
         self._resized = True
         self._wake_input_loop()
 
@@ -484,6 +693,21 @@ class _ScreenBase(BaseScreen, RealTerminal):
         self.complete_wait = complete_wait
         self.resize_wait = resize_wait
 
+    def _read_cols_rows(self) -> tuple[int, int]:
+        """Return the terminal size.
+
+        A platform screen reads it without recording it as the size the application read.
+        """
+        return self.get_cols_rows()
+
+    def _system_cols_rows(self) -> tuple[int, int] | None:
+        """Return the terminal size the system reports now, or None where a platform screen cannot read it.
+
+        Here it is the size :meth:`_read_cols_rows` returns, for a platform screen that keeps no size report.
+        One that prefers the size reports the terminal sends in its input reads past them in its override.
+        """
+        return self._read_cols_rows()
+
     def _is_real_terminal(self) -> bool:
         """Whether input/output are a real terminal that could answer a DECRQM probe.
 
@@ -495,14 +719,14 @@ class _ScreenBase(BaseScreen, RealTerminal):
     @abc.abstractmethod
     def _start(  # pylint: disable=keyword-arg-before-vararg
         self,
-        alternate_buffer: bool = True,
+        alternate_buffer: bool | None = None,
         *args: typing.Any,
         **kwargs: typing.Any,
     ) -> None:
         """
         Initialize the screen and input mode.
 
-        :param alternate_buffer: use alternate screen buffer
+        :param alternate_buffer: use the alternate screen buffer; None uses the setting the screen was made with.
         :param args: not supported; an implementation raises :exc:`TypeError` when any is given.
         :param kwargs: not supported; an implementation raises :exc:`TypeError` when any is given.
         """

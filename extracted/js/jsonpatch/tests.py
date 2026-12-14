@@ -1751,6 +1751,25 @@ class GenerateTestOpsTests(unittest.TestCase):
                     sum(op['op'] == 'test' for op in tested),
                     sum(op['op'] in ('remove', 'replace') for op in plain))
 
+    def test_nan_values(self):
+        # NaN is not equal to itself under Python ==, but make_patch treats two
+        # NaNs as equal (via json.dumps). test must agree, or generate_test_ops
+        # patches that touch a NaN field fail when applied.
+        nan = float('nan')
+        for src, dst in (
+            ({'a': nan}, {'a': 1}),
+            ({'a': [nan, 2]}, {'a': [3, 2]}),
+            ({'a': {'b': nan}}, {'a': {'b': 0.0}}),
+        ):
+            with self.subTest(src=src, dst=dst):
+                self.make_patch(src, dst)
+        self.assertEqual(jsonpatch.make_patch({'a': nan}, {'a': nan}).patch, [])
+        jsonpatch.apply_patch(
+            {'a': nan}, [{'op': 'test', 'path': '/a', 'value': nan}])
+        with self.assertRaises(jsonpatch.JsonPatchTestFailed):
+            jsonpatch.apply_patch(
+                {'a': nan}, [{'op': 'test', 'path': '/a', 'value': 0.0}])
+
     def test_fails_on_changed_values(self):
         patch = jsonpatch.make_patch({'a': 1, 'b': [1, 2]}, {'b': [1]},
                                      generate_test_ops=True)
@@ -3644,6 +3663,14 @@ class CommandLineTests(ScriptRunner, unittest.TestCase):
         patch = json.loads(res.stdout)
         self.assertEqual(jsonpatch.apply_patch({'a': 1}, patch), {'a': 2})
 
+    def test_jsondiff_utf8_bom_from_stdin(self):
+        path = self.write('doc.json', {'a': 1})
+        for args in (('-', path), (path, '-')):
+            with self.subTest(args=args):
+                res = self.run_script('jsondiff', *args, stdin='\ufeff{"a": 1}')
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(res.stdout, '')
+
     def test_jsonpatch_utf8_bom_files(self):
         doc = os.path.join(self.dir, 'doc.json')
         patch = os.path.join(self.dir, 'patch.json')
@@ -3670,6 +3697,19 @@ class CommandLineTests(ScriptRunner, unittest.TestCase):
                               stdin='[{"op": "replace", "path": "/a", "value": 2}]')
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(json.loads(res.stdout), {'a': 2})
+
+    def test_jsonpatch_utf8_bom_from_stdin(self):
+        original = {'a': 1}
+        operations = [{'op': 'replace', 'path': '/a', 'value': 2}]
+        doc = self.write('doc.json', original)
+        patch = self.write('patch.json', operations)
+        for args, data in ((('-', patch), original),
+                           ((doc,), operations), ((doc, '-'), operations)):
+            with self.subTest(args=args):
+                res = self.run_script('jsonpatch', *args,
+                                      stdin='\ufeff' + json.dumps(data))
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(json.loads(res.stdout), {'a': 2})
 
     def test_jsonpatch_rejects_invalid_patch_text_before_in_place_write(self):
         remove = '[{"op":"remove","path":"/keep"}]'
@@ -3718,6 +3758,16 @@ class CommandLineTests(ScriptRunner, unittest.TestCase):
         self.assertEqual(self.read(doc), {'a': 2})
         # the temporary file has been moved over the original
         self.assertEqual(sorted(os.listdir(self.dir)), ['doc.json', 'patch.json'])
+
+    def test_jsonpatch_in_place_rejects_standard_input_as_original(self):
+        patch = self.write('patch.json', [])
+        for stdin in ('{}', 'invalid JSON'):
+            with self.subTest(stdin=stdin):
+                res = self.run_script('jsonpatch', '--in-place', '-', patch,
+                                      stdin=stdin, cwd=self.dir)
+                self.assertEqual((res.returncode, res.stdout), (2, ''), res.stderr)
+                self.assertEqual(res.stderr, 'jsonpatch: error: --in-place requires ORIGINAL to be a file\n')
+                self.assertEqual(os.listdir(self.dir), ['patch.json'])
 
     def test_jsonpatch_in_place_utf8_without_utf8_mode(self):
         for atomic in (True, False):
@@ -4292,6 +4342,53 @@ class AppendAtomicTests(unittest.TestCase):
                         patch.apply(doc, in_place=True, atomic=True)
                     self.assertEqual(doc, original)
                     self.assertEqual(raised.exception.op.operation, failure)
+
+    def test_atomic_failure_restores_nested_containers_in_place(self):
+        # The rollback undoes the append in the container it changed, so
+        # references to nested arrays and objects stay valid
+        doc = {'messages': [{'text': 'Hello'}], 'count': 1}
+        messages = doc['messages']
+        message = messages[0]
+        patch = jsonpatch.JsonPatchWithAppend([
+            {'op': 'append', 'path': '/messages/0/text', 'value': '!'},
+            {'op': 'test', 'path': '/count', 'value': 2},
+        ])
+        with self.assertRaises(jsonpatch.JsonPatchTestFailed):
+            patch.apply(doc, in_place=True, atomic=True)
+        self.assertEqual(doc, {'messages': [{'text': 'Hello'}], 'count': 1})
+        self.assertIs(doc['messages'], messages)
+        self.assertIs(messages[0], message)
+        self.assertEqual(message, {'text': 'Hello'})
+
+    def test_atomic_apply_does_not_copy_the_document(self):
+        doc = {'message': 'Hello'}
+        patch = jsonpatch.JsonPatchWithAppend([
+            {'op': 'append', 'path': '/message', 'value': '!'},
+        ])
+        with mock.patch.object(jsonpatch.copy, 'deepcopy', side_effect=AssertionError):
+            self.assertIs(patch.apply(doc, in_place=True, atomic=True), doc)
+        self.assertEqual(doc, {'message': 'Hello!'})
+
+    def test_atomic_subclass_with_own_apply_copies_the_document(self):
+        # Its changes don't go through the journal, so they are undone by
+        # restoring a copy
+        class LoudAppend(jsonpatch.AppendOperation):
+            def _apply(self, obj, journal):
+                obj['log'] = 'appended'
+                return super()._apply(obj, journal)
+
+        class LoudPatch(jsonpatch.JsonPatchWithAppend):
+            operations = dict(jsonpatch.JsonPatchWithAppend.operations,
+                              append=LoudAppend)
+
+        doc = {'message': 'Hello'}
+        patch = LoudPatch([
+            {'op': 'append', 'path': '/message', 'value': '!'},
+            {'op': 'test', 'path': '/message', 'value': 'wrong'},
+        ])
+        with self.assertRaises(jsonpatch.JsonPatchTestFailed):
+            patch.apply(doc, in_place=True, atomic=True)
+        self.assertEqual(doc, {'message': 'Hello'})
 
     def test_non_atomic_failure_keeps_previous_changes(self):
         doc = {'message': 'Hello'}

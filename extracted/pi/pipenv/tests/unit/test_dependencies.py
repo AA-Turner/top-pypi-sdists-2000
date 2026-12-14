@@ -7,6 +7,7 @@ import pytest
 from pipenv.patched.pip._internal.index.package_finder import CandidateEvaluator
 from pipenv.patched.pip._internal.models.candidate import InstallationCandidate
 from pipenv.patched.pip._internal.models.release_control import ReleaseControl
+from pipenv.patched.pip._internal.req.req_file import get_line_parser
 from pipenv.patched.pip._internal.resolution.resolvelib.requirements import (
     SpecifierRequirement,
 )
@@ -23,6 +24,8 @@ from pipenv.utils.dependencies import (
     parse_metadata_file,
     parse_pkginfo_file,
     prepare_constraint_file,
+    quote_editable_line_for_requirements_file,
+    requirement_from_lockfile,
     translate_markers,
 )
 from pipenv.vendor.packaging.specifiers import SpecifierSet
@@ -83,6 +86,11 @@ def test_file_path_from_pipfile_with_extras_appends_bracket_for_bare_paths():
     )
 
     assert req_str == "./local/pkg[dev]"
+
+
+def test_clean_resolved_dep_preserves_skipped_version_specifier():
+    dep = {"name": "demo", "version": ">=1.16.0", "markers": "sys_platform == 'darwin'"}
+    assert clean_resolved_dep(None, dep)["demo"]["version"] == ">=1.16.0"
 
 
 def test_clean_resolved_dep_with_vcs_url():
@@ -146,7 +154,17 @@ class TestFileUrlToRelativePath:
         base = "/home/user/my-project"
         url = "file:///home/user/my-project/vendor/local-pkg"
         result = _file_url_to_relative_path(url, base)
-        assert result == "vendor/local-pkg"
+        assert result == "./vendor/local-pkg"
+
+    def test_direct_child_keeps_dot_prefix(self):
+        # pip reads a bare "local-pkg" as a package name to fetch from the
+        # index; "./local-pkg" is the local directory.
+        base = "/home/user/my-project"
+        url = "file:///home/user/my-project/local-pkg"
+        result = _file_url_to_relative_path(url, base)
+        assert result == "./local-pkg"
+        line = requirement_from_lockfile("local-pkg", {"file": result}, include_hashes=False)
+        assert line == "./local-pkg"
 
 
 def test_clean_resolved_dep_converts_file_url_subdep():
@@ -896,6 +914,44 @@ class TestDependencyAsPipInstallLineEditable:
         result = self._call("pkg", dep)
         assert result == "pkg @ https://example.com/pkg-1.0-py3-none-any.whl"
 
+    @pytest.mark.parametrize(
+        "dep, expected",
+        [
+            (
+                {"git": "file:///repo#egg=pkg", "ref": "v1"},
+                "-e git+file:///repo@v1#egg=pkg",
+            ),
+            (
+                {"git": "file:///repo#egg=pkg", "ref": "v1", "editable": True},
+                "-e git+file:///repo@v1#egg=pkg",
+            ),
+            (
+                {"git": "file:///repo#egg=pkg", "ref": "v1", "subdirectory": "sub"},
+                "-e git+file:///repo@v1#egg=pkg&subdirectory=sub",
+            ),
+            (
+                {"git": "file:///repo#egg=pkg", "ref": "v1", "extras": ["x"]},
+                "-e git+file:///repo@v1#egg=pkg[x]",
+            ),
+            # Without a fragment the line is unchanged.
+            ({"git": "file:///repo", "ref": "v1"}, "-e git+file:///repo@v1#egg=pkg"),
+            ({"git": "file:///repo#egg=pkg"}, "-e git+file:///repo#egg=pkg"),
+        ],
+    )
+    def test_editable_vcs_ref_goes_before_url_fragment(self, dep, expected):
+        """The ref must go before an ``#egg=`` fragment already in the URL.
+
+        Appended after it, the egg name became ``pkg@v1`` and pip rejected the
+        line with InvalidEggFragment, so ``pipenv lock`` failed.
+        """
+        from pipenv.patched.pip._internal.req.constructors import parse_editable
+
+        result = self._call("pkg", dep)
+        assert result == expected
+        name, url, _ = parse_editable(result[len("-e ") :])
+        assert name == "pkg"
+        assert url.startswith("git+file:///repo")
+
 
 
 class TestPep423Name:
@@ -903,8 +959,8 @@ class TestPep423Name:
 
     These tests pin the post-W4 behaviour:
     * Plain names get lowercased and have ``_`` rewritten to ``-``.
-    * Inputs that contain a VCS scheme token (``git``, ``svn``, ``hg``, ``bzr``)
-      or URL scheme token (``http://``, ``https://`` ...) are returned with
+    * Inputs that contain a VCS scheme prefix (``git+``, ``svn+``, ``hg+``, ``bzr+``)
+      or URL scheme separator (``://``) are returned with
       only the lowercase rewrite applied; the ``_``->``-`` rewrite is
       *skipped* so URL/VCS specifiers are not mangled.
 
@@ -953,6 +1009,28 @@ class TestPep423Name:
         result = self._call("git+ssh://github.com/foo/some_repo")
         assert "_" in result
         assert result == "git+ssh://github.com/foo/some_repo"
+
+    @pytest.mark.parametrize(
+        "name, expected",
+        [
+            ("python_gitlab", "python-gitlab"),
+            ("Flask_GitHub", "flask-github"),
+            ("python_digitalocean", "python-digitalocean"),
+            ("hg_evolve", "hg-evolve"),
+            ("pysvn_tools", "pysvn-tools"),
+            ("bzr_fastimport", "bzr-fastimport"),
+        ],
+    )
+    def test_vcs_name_inside_plain_name_still_rewrites_underscore(self, name, expected):
+        # "git", "hg", "svn" and "bzr" are also substrings of plain distribution
+        # names, so only ``://`` or the ``<vcs>+`` prefix marks a URL or VCS line.
+        assert self._call(name) == expected
+
+    @pytest.mark.parametrize(
+        "url", ["ssh://git@host/some_repo", "git+git@github.com:foo/some_repo.git"]
+    )
+    def test_other_url_and_vcs_forms_skip_underscore_rewrite(self, url):
+        assert self._call(url) == url
 
     def test_https_url_skips_underscore_rewrite(self):
         result = self._call("https://example.com/pkg_with_underscore.tar.gz")
@@ -1403,3 +1481,49 @@ def test_translate_markers_groups_or_before_joining_shorthand_keys(entry):
     assert matches("linux", "3.12")
     assert matches("darwin", "3.12")
     assert not matches("win32", "3.12")
+
+
+@pytest.mark.parametrize(
+    "line, expected",
+    [
+        ("-e ./my pkg", '-e "./my pkg"'),
+        ("--editable C:/Users/First Last/pkg", '--editable "C:/Users/First Last/pkg"'),
+        ("-e ./pkg", "-e ./pkg"),
+        ('-e "./my pkg"', '-e "./my pkg"'),
+        ("./my pkg", "./my pkg"),
+        ("requests==2.0; python_version >= '3.8'", "requests==2.0; python_version >= '3.8'"),
+    ],
+)
+def test_quote_editable_line_for_requirements_file(line, expected):
+    assert quote_editable_line_for_requirements_file(line) == expected
+
+
+@pytest.mark.parametrize(
+    "target, marker_suffix",
+    [
+        ("./my pkg", "; python_version >= '3.8'"),
+        ("./my pkg", " ; python_version >= '3.8'"),
+        ("./pkg", "; python_version >= '3.8'"),
+        ("./my pkg;sub dir", ""),
+        ("./my pkg; sub dir", " ; platform_version == 'one;two'"),
+        ("C:\\Users\\First Last\\pkg\\", ""),
+        ("\\\\server\\my share\\pkg\\", ""),
+        ('./my "pkg"', ""),
+    ],
+)
+def test_quoted_editable_line_preserves_target_for_pip(target, marker_suffix):
+    line = quote_editable_line_for_requirements_file(f"-e {target}{marker_suffix}")
+    _, options = get_line_parser(None)(line)
+    assert options.editables == [target]
+    if marker_suffix:
+        assert line.endswith(f" {marker_suffix.lstrip()}")
+
+
+def test_prepare_constraint_file_quotes_editable_path_with_space(tmp_path):
+    """pip shlex-splits the option part of a requirements line, so an
+    editable path containing a space must be quoted or pip reads ``-e ./my``."""
+    path = prepare_constraint_file(["-e ./my pkg", "six==1.16.0"], directory=str(tmp_path))
+    with open(path) as f:
+        lines = f.read().splitlines()
+    assert '-e "./my pkg"' in lines
+    assert "six==1.16.0" in lines

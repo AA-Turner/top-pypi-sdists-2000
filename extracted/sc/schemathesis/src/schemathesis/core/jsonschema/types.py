@@ -15,13 +15,13 @@ def get_type(schema: JsonSchema) -> list[str]:
     ty = schema.get("type", ANY_TYPE)
     if isinstance(ty, str):
         return [ty]
-    if ty is ANY_TYPE:
-        return list(ty)
+    if ty is ANY_TYPE or not isinstance(ty, list):
+        return list(ANY_TYPE)
     return [t for t in ALL_TYPES if t in ty]
 
 
 def as_object_schema(schema: JsonSchema) -> JsonSchemaObject:
-    """A schema written as `true` / `false` spelled as the equivalent object schema."""
+    """A schema written as `true` / `false`, rewritten as the equivalent object schema."""
     if isinstance(schema, bool):
         return {} if schema else {"not": {}}
     return schema

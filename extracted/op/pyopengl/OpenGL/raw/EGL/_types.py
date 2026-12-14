@@ -1,3 +1,7 @@
+# mypy: ignore-errors
+# The names in this module arrive from the declaration tables at import
+# time, so a checker reading this file sees calls to things it cannot
+# find.  The typed surface is the .pyi stub beside the package.
 """Data-type definitions for EGL/GLES"""
 import ctypes
 from OpenGL._opaque import opaque_pointer_cls as _opaque_pointer_cls
@@ -7,7 +11,7 @@ from OpenGL._bytes import as_8_bit
 
 class _EGLQuerier( extensions.ExtensionQuerier ):
     prefix = as_8_bit('EGL_')
-    assumed_version = [1,0]
+    assumed_version = (1,0)
     version_prefix = as_8_bit('EGL_VERSION_EGL_')
     def getDisplay( self ):
         """Retrieve the currently-bound, or the default, display"""
@@ -47,6 +51,38 @@ EGLNativeFileDescriptorKHR = ctypes.c_int
 
 EGLSyncKHR = EGLSyncNV = EGLSync = _opaque_pointer_cls( 'EGLSync' )
 EGLTimeKHR = EGLTimeNV = EGLTime = ctypes.c_ulonglong
+# EGL_ANDROID_presentation_time and the frame-timestamp extensions
+# measure in signed nanoseconds.
+EGLnsecsANDROID = ctypes.c_int64
+
+# EGL_KHR_debug and EGL_HI_clientpixmap name these; nothing defined them, so
+# the three EGL_KHR_debug entry points could not be declared at all.
+EGLLabelKHR = _opaque_pointer_cls( 'EGLLabelKHR' )
+EGLObjectKHR = _opaque_pointer_cls( 'EGLObjectKHR' )
+#: The debug callback: void (*)(EGLenum, const char *, EGLint, EGLLabelKHR,
+#: EGLLabelKHR, const char *).
+EGLDEBUGPROCKHR = ctypes.CFUNCTYPE(
+    None,
+    EGLenum,
+    ctypes.c_char_p,
+    EGLint,
+    EGLLabelKHR,
+    EGLLabelKHR,
+    ctypes.c_char_p,
+)
+
+
+class EGLClientPixmapHI(ctypes.Structure):
+    """The pixmap EGL_HI_clientpixmap hands the driver."""
+
+    _fields_ = [
+        ('pData', ctypes.c_void_p),
+        ('iWidth', EGLint),
+        ('iHeight', EGLint),
+        ('iStride', EGLint),
+    ]
+
+
 EGLuint64KHR = EGLuint64NV = ctypes.c_ulonglong
 EGLStreamKHR = _opaque_pointer_cls( 'EGLStream' )
 EGLsizeiANDROID = ctypes.c_size_t
@@ -84,51 +120,23 @@ EGL_NO_DISPLAY = EGLDisplay()
 EGL_NO_SURFACE = EGLSurface()
 EGL_DONT_CARE = -1
 
-raw_eglQueryString = _p.PLATFORM.EGL.eglQueryString
-raw_eglQueryString.restype = ctypes.c_char_p
-raw_eglQueryString.__doc__ = """Raw version of eglQueryString that does not check for availability"""
+if _p.PLATFORM.EGL is not None:
+    raw_eglQueryString = _p.PLATFORM.EGL.eglQueryString
+    raw_eglQueryString.restype = ctypes.c_char_p
+    raw_eglQueryString.__doc__ = """Raw version of eglQueryString that does not check for availability"""
+else:
+    raw_eglQueryString = _p.PLATFORM.nullFunction(
+        'eglQueryString',
+        _p.PLATFORM.EGL,
+        resultType = ctypes.c_char_p,
+        argTypes = ( EGLDisplay, EGLint ),
+        argNames = ( 'dpy', 'name' ),
+        doc = """Raw version of eglQueryString that does not check for availability""",
+    )
 
 _VERSION_PREFIX = 'EGL_VERSION_EGL_'
 
-
-[
-    'EGLAttrib',
-    'EGLAttribKHR',
-    'EGLBoolean',
-    'EGLClientBuffer',
-    'EGLClientPixmapHI',
-    'EGLConfig',
-    'EGLContext',
-    'EGLDisplay',
-    'EGLGetBlobFuncANDROID',
-    'EGLImageKHR',
-    'EGLModeMESA',
-    'EGLNativeDisplayType',
-    'EGLNativeFileDescriptorKHR',
-    'EGLNativePixmapType',
-    'EGLNativeWindowType',
-    'EGLScreenMESA',
-    'EGLSetBlobFuncANDROID',
-    'EGLStreamKHR',
-    'EGLSurface',
-    'EGLSyncKHR',
-    'EGLSyncNV',
-    'EGLSync',
-    'EGLTimeKHR',
-    'EGLTimeNV',
-    'EGLTime',
-    'EGL_DEFAULT_DISPLAY',
-    'EGL_DONT_CARE',
-    'EGL_NO_CONTEXT',
-    'EGL_NO_DISPLAY',
-    'EGL_NO_SURFACE',
-    'EGLenum',
-    'EGLint',
-    'EGLsizeiANDROID',
-    'EGLuint64KHR',
-    'EGLuint64NV',
-    'NativeDisplayType',
-    'NativePixmapType',
-    'NativeWindowType',
-    'wl_display',
-]
+# A list of type names sat here as a bare expression: built on every import
+# and thrown away, because the assignment it belonged to was lost. It cannot
+# be restored as `__all__` -- it is missing names the EGL extension modules
+# import by name, so exporting only these breaks them.

@@ -11,11 +11,12 @@ from schemathesis.config import SanitizationConfig
 from schemathesis.core import SCHEMATHESIS_TEST_CASE_HEADER, media_types
 from schemathesis.core.errors import InvalidSchema
 from schemathesis.core.mutations import OperatorKind
-from schemathesis.core.output.sanitization import sanitize_headers, sanitize_url, sanitize_value
-from schemathesis.core.parameters import ParameterLocation
+from schemathesis.core.output.sanitization import is_sensitive_key, sanitize_headers, sanitize_url, sanitize_value
+from schemathesis.core.parameters import DelimitedValue, ParameterLocation
 from schemathesis.core.transforms import TEMPLATE_PLACEHOLDER, deepclone, to_wire_string, to_wire_text
 from schemathesis.core.transport import USER_AGENT
 from schemathesis.generation.meta import CoveragePhaseData, CoverageScenario, FuzzingPhaseData, StatefulPhaseData
+from schemathesis.transport.serialization import COOKIE_SAFE_CHARACTERS, encode_cookie_text
 
 if TYPE_CHECKING:
     from requests import PreparedRequest
@@ -45,7 +46,7 @@ def get_default_headers() -> CaseInsensitiveDict:
 def prepare_headers(case: Case, headers: dict[str, str] | None = None) -> CaseInsensitiveDict:
     default_headers = get_default_headers().copy()
     if case.headers:
-        default_headers.update(case.headers)
+        default_headers.update(serialize_containers(case, dict(case.headers), ParameterLocation.HEADER))
     default_headers.setdefault(SCHEMATHESIS_TEST_CASE_HEADER, case.id)
     if headers:
         default_headers.update(headers)
@@ -55,8 +56,8 @@ def prepare_headers(case: Case, headers: dict[str, str] | None = None) -> CaseIn
     return default_headers
 
 
-def spell_scalars(values: dict[str, Any]) -> dict[str, Any]:
-    """Booleans and numbers spelled as the wire does, e.g. `True` -> "true"."""
+def scalars_as_json_text(values: dict[str, Any]) -> dict[str, Any]:
+    """Booleans and numbers written as their JSON text, e.g. `True` -> "true"."""
     if all(type(value) is str or not _is_scalar(value) for value in values.values()):
         return values
     return {name: to_wire_string(value) if _is_scalar(value) else value for name, value in values.items()}
@@ -67,16 +68,12 @@ def _is_scalar(value: object) -> bool:
     return isinstance(value, (bool, int, float))
 
 
-# RFC 6265 cookie-octets, minus `%` so an encoded value decodes back unambiguously.
-_COOKIE_SAFE_CHARACTERS = "".join(chr(code) for code in range(0x21, 0x7F) if chr(code) not in '",;\\%')
-
-
 def prepare_cookies(cookies: dict[str, Any]) -> dict[str, Any]:
     """Percent-encode cookie values that cannot go on the wire as Latin-1 header bytes."""
     if not any(isinstance(value, str) and not _is_latin1(value) for value in cookies.values()):
         return cookies
     return {
-        name: quote(value, safe=_COOKIE_SAFE_CHARACTERS) if isinstance(value, str) and not _is_latin1(value) else value
+        name: quote(value, safe=COOKIE_SAFE_CHARACTERS) if isinstance(value, str) and not _is_latin1(value) else value
         for name, value in cookies.items()
     }
 
@@ -108,12 +105,20 @@ def serialize_cookies(case: Case) -> dict[str, Any] | None:
     cookies = case.cookies
     if not cookies:
         return cookies
-    cookies = spell_scalars(serialize_containers(case, cookies, ParameterLocation.COOKIE))
+    cookies = scalars_as_json_text(serialize_containers(case, cookies, ParameterLocation.COOKIE))
+    return {name: _encode_cookie_value(value) for name, value in cookies.items()}
+
+
+def _encode_cookie_value(value: object) -> object:
     # Containers the schema has no style for, such as undeclared cookies, go as percent-encoded JSON text
-    return {
-        name: quote(to_wire_text(value), safe=_COOKIE_SAFE_CHARACTERS) if isinstance(value, (dict, list)) else value
-        for name, value in cookies.items()
-    }
+    if isinstance(value, (dict, list)):
+        return quote(to_wire_text(value), safe=COOKIE_SAFE_CHARACTERS)
+    # Serialized containers hold their items encoded and the delimiters of their style literal
+    if isinstance(value, DelimitedValue):
+        return value.encoded
+    if isinstance(value, str):
+        return encode_cookie_text(value)
+    return value
 
 
 def get_exclude_headers(case: Case) -> list[str]:
@@ -180,7 +185,7 @@ def normalize_base_url(base_url: str | None, host: str = "localhost") -> str | N
 
 
 def _client_host(app: object) -> str:
-    """`Host` that requests to `app` carry."""
+    """`Host` that requests to `app` send."""
     from schemathesis.python import asgi, wsgi
     from schemathesis.transport import is_asgi_app
 
@@ -205,7 +210,13 @@ def prepare_path(path: str, parameters: dict[str, Any] | None) -> str:
         if name not in params:
             raise InvalidSchema(f"Path parameter '{name}' is not defined")
         value = params[name]
-        pieces[index] = value if type(value) is str else to_wire_string(value)
+        if type(value) is str:
+            pieces[index] = value
+        elif isinstance(value, (list, dict)):
+            # Negative cases put containers where a scalar belongs; their text may hold `?`, `#` or `/`.
+            pieces[index] = quote(to_wire_string(value), safe="")
+        else:
+            pieces[index] = to_wire_string(value)
     if is_malformed:
         raise InvalidSchema(f"Malformed path template: `{path}`")
     return "".join(pieces)
@@ -236,14 +247,36 @@ def prepare_request(
                 sanitize_value(kwargs["params"], config=config)
             elif isinstance(kwargs["params"], str):
                 kwargs["params"] = _sanitize_query_string(kwargs["params"], config=config)
-        # A JSON body can be rooted at a dict or a list; both may carry sensitive values.
+        # A JSON body can be rooted at a dict or a list; both may contain sensitive values.
         if isinstance(kwargs.get("json"), (dict, list)):
             kwargs["json"] = deepclone(kwargs["json"])
             sanitize_value(kwargs["json"], config=config)
+        if isinstance(kwargs.get("data"), Mapping):
+            kwargs["data"] = deepclone(dict(kwargs["data"]))
+            sanitize_value(kwargs["data"], config=config)
+        if kwargs.get("files"):
+            kwargs["files"] = _sanitize_multipart_files(kwargs["files"], config=config)
 
     request = requests.Request(**kwargs).prepare()
+    # Auth objects run inside `prepare()` and may add credentials to headers or the URL.
+    if config.enabled and kwargs.get("auth") is not None:
+        assert request.url is not None
+        request.url = sanitize_url(request.url, config=config)
+        sanitize_headers(request.headers, config=config)
     _normalize_multipart_boundary(request)
     return request
+
+
+def _sanitize_multipart_files(
+    files: list[tuple[str, tuple[Any, ...]]], *, config: SanitizationConfig
+) -> list[tuple[str, tuple[Any, ...]]]:
+    """Multipart parts with the content of sensitive fields replaced; filenames and content types are kept."""
+    return [
+        (name, (part[0], config.replacement, *part[2:]))
+        if is_sensitive_key(name, keys_to_sanitize=config.keys_to_sanitize, sensitive_markers=config.sensitive_markers)
+        else (name, part)
+        for name, part in files
+    ]
 
 
 # Matches the `boundary` parameter of a `Content-Type` value, quoted or bare.

@@ -25,6 +25,7 @@ from test.apps.catalog.openapi.modifiers.stateful import (
     EnsureResourceAvailability,
     ParserBlamesUnrelated,
     SingleLink,
+    WrongBodyLinkParserAttributed,
     WrongLinkParserAttributed,
     WrongLinkToMissingId,
     WrongLinkTypeMismatch,
@@ -93,11 +94,11 @@ def recorder():
             TransitionScore(successes=MIN_SAMPLES - 1), DEFAULT_USE_PROBABILITY, id="below-min-samples-keeps-default"
         ),
         pytest.param(TransitionScore(successes=MIN_SAMPLES), 1.0, id="all-success"),
-        pytest.param(TransitionScore(failures=MIN_SAMPLES), MIN_PROBABILITY, id="all-failure-hits-floor"),
-        pytest.param(TransitionScore(failures=1000), MIN_PROBABILITY, id="floor-holds-at-large-counts"),
+        pytest.param(TransitionScore(failures=MIN_SAMPLES), MIN_PROBABILITY, id="all-failure-hits-minimum"),
+        pytest.param(TransitionScore(failures=1000), MIN_PROBABILITY, id="minimum-holds-at-large-counts"),
         pytest.param(TransitionScore(successes=8, failures=2), 0.8, id="mixed-empirical-ratio"),
         pytest.param(
-            TransitionScore(unattributed=MIN_SAMPLES), MIN_PROBABILITY, id="unattributed-without-success-hits-floor"
+            TransitionScore(unattributed=MIN_SAMPLES), MIN_PROBABILITY, id="unattributed-without-success-hits-minimum"
         ),
         pytest.param(
             TransitionScore(successes=MIN_SAMPLES, unattributed=50), 1.0, id="unattributed-after-success-ignored"
@@ -297,6 +298,10 @@ def test_record_link_outcome_ignores_unattributed_observations(
         pytest.param(WrongLinkToMissingId(), False, id="wrong-link-404-blind-spot"),
         pytest.param(WrongLinkTypeMismatch(), True, id="wrong-link-status-fallback-drops"),
         pytest.param(WrongLinkParserAttributed(), True, id="wrong-link-parser-attributed-drops"),
+        pytest.param(WrongBodyLinkParserAttributed(), True, id="wrong-body-link-parser-attributed-drops"),
+        pytest.param(
+            WrongBodyLinkParserAttributed(merge_body=False), True, id="wrong-whole-body-link-parser-attributed-drops"
+        ),
         pytest.param(ParserBlamesUnrelated(), False, id="parser-mismatch-stays-default"),
         pytest.param(CorrectLinkPlainTextRejection(), False, id="correct-link-unexplained-400-stays-default"),
     ],

@@ -59,11 +59,13 @@ from .dependencies import (
     HackedPythonVersion,
     convert_deps_to_pip,
     expansive_install_req_from_line,
+    filter_disjoint_platform_constraints,
     get_constraints_from_deps,
     get_lockfile_section_using_pipfile_category,
     is_pinned_requirement,
     pep423_name,
     prepare_constraint_file,
+    translate_markers,
 )
 from .indexes import parse_indexes, prepare_pip_source_args
 from .internet import is_pypi_url, write_credentials_netrc
@@ -554,14 +556,19 @@ class Resolver:
         # resolving the default category), use them.  They include transitive
         # dependencies and exact version pins, which is critical for ensuring
         # non-default categories resolve compatible versions.  See gh-4665.
-        if self.resolved_default_deps:
+        # An empty mapping means all pins were filtered out. Falling back to the
+        # Pipfile here would reintroduce constraints for other platforms.
+        if self.resolved_default_deps is not None:
             from .dependencies import get_constraints_from_resolved_deps
 
             default_constraints = get_constraints_from_resolved_deps(
                 self.resolved_default_deps
             )
         else:
-            default_constraints = get_constraints_from_deps(self.project.pipfile.packages)
+            default_deps = filter_disjoint_platform_constraints(
+                self.project.pipfile.packages, self.pipfile_entries or {}
+            )
+            default_constraints = get_constraints_from_deps(default_deps)
         default_constraint_filename = prepare_constraint_file(
             default_constraints,
             directory=self.req_dir,
@@ -728,14 +735,23 @@ class Resolver:
 
     @property
     def possible_constraints(self):
-        possible_constraints_list = [
-            install_req_from_parsed_requirement(
+        # Pip's requirements-file parser reads only the target from an
+        # editable line. Restore the markers parsed from the original lines.
+        editable_markers = {
+            req.link: req.markers
+            for req in self.install_reqs.values()
+            if req.editable and req.link and req.markers
+        }
+        possible_constraints_list = []
+        for c in self.parsed_constraints:
+            req = install_req_from_parsed_requirement(
                 c,
                 isolated=self.pip_options.build_isolation,
                 user_supplied=True,
             )
-            for c in self.parsed_constraints
-        ]
+            if req.editable and req.link in editable_markers:
+                req.markers = editable_markers[req.link]
+            possible_constraints_list.append(req)
         return possible_constraints_list
 
     @property
@@ -1035,8 +1051,8 @@ class Resolver:
         pipfile_entry: Union[str, Dict[str, Any]],
     ) -> Tuple[str, Dict[str, Any]]:
         """Clean up skipped requirements with better VCS handling."""
-        # Start with pipfile entry if it's a dict, otherwise create new dict
-        entry = pipfile_entry.copy() if isinstance(pipfile_entry, dict) else {}
+        # Normalize shorthand markers before serializing the lock entry.
+        entry = translate_markers(pipfile_entry) if isinstance(pipfile_entry, dict) else {}
         entry["name"] = req_name
 
         # Handle VCS references
@@ -1564,7 +1580,7 @@ def _build_resolver_request(
         for src in (sources or [])
     )
     typed_resolved: ResolvedDeps | None = None
-    if resolved_default_deps:
+    if resolved_default_deps is not None:
         entries = []
         for name, raw in resolved_default_deps.items():
             entry = dict(raw) if isinstance(raw, dict) else {"name": raw}
@@ -1826,7 +1842,7 @@ def _dispatch_resolver_response(response, st):
             environments.PIPENV_SPINNER_FAIL_TEXT.format("Locking Failed!")
         )
         if result.message:
-            err.print(result.message)
+            err.print(rich_escape(result.message))
         if result.traceback:
             err.print(result.traceback)
         raise RuntimeError(result.message or "Resolver subprocess internal error.")
@@ -1930,7 +1946,7 @@ def _resolve_in_process(request, st, project=None):
         raise exc
     # internal_error or unknown — surface the captured traceback.
     if response.result.message:
-        err.print(response.result.message)
+        err.print(rich_escape(response.result.message))
     if response.result.traceback:
         err.print(response.result.traceback)
     raise RuntimeError(

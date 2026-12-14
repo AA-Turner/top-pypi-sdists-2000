@@ -35,7 +35,7 @@ from pipenv.utils.pip import (
 from pipenv.utils.pipfile import ensure_pipfile
 from pipenv.utils.project import ensure_project
 from pipenv.utils.pylock import PylockError, PylockFile
-from pipenv.utils.shell import temp_environ
+from pipenv.utils.shell import expand_url_credentials, temp_environ
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -92,19 +92,17 @@ def _check_pylock_environment(project, categories, allow_global=False):
     its ``environments``, or the ``requires-python`` of a package that would
     be installed excludes the environment being installed for.
     """
-    pylock = PylockFile.from_path(project.lockfile.pylock_location)
-    dependency_groups = pylock.groups_for_categories(categories)
+    path = project.lockfile.pylock_location
     environment = _target_marker_environment(project, allow_global=allow_global)
     try:
+        pylock = PylockFile.from_path(path)
         pylock.check_environment(
             extras=set(pylock.extras),
-            dependency_groups=dependency_groups,
+            dependency_groups=pylock.groups_for_categories(categories),
             environment=environment,
         )
-    except PylockError as e:
-        raise exceptions.PipenvException(
-            f"{project.lockfile.pylock_location} can't be installed: {e}"
-        )
+    except (OSError, PylockError) as e:
+        raise exceptions.PipenvException(f"{path} can't be installed: {e}") from e
 
 
 def _should_use_no_binary(pkg_name, extra_pip_args):
@@ -368,6 +366,13 @@ def handle_new_packages(
     return new_packages, False
 
 
+def _lockfile_display_name(project) -> str:
+    """Return the user-facing name of the lockfile in use."""
+    if project.lockfile.uses_pylock:
+        return os.path.basename(project.lockfile.pylock_location or "pylock.toml")
+    return "Pipfile.lock"
+
+
 def handle_lockfile(project, ctx: RoutineContext):
     """Handle the lockfile, updating if necessary.
 
@@ -384,16 +389,47 @@ def handle_lockfile(project, ctx: RoutineContext):
     packages = list(sel.packages) if sel.packages else []
 
     if (
-        (project.lockfile.exists and not policy.ignore_pipfile)
+        (project.lockfile.any_exists and not policy.ignore_pipfile)
         and not policy.skip_lock
         and not packages
     ):
-        old_hash = project.lockfile.hash()
+        if project.lockfile.uses_pylock:
+            try:
+                old_hash = project.lockfile.pylock_pipfile_hash
+            except (OSError, PylockError) as exc:
+                # An unreadable pylock.toml cannot be verified. Abort under
+                # ``--deploy`` instead of overwriting or installing from it;
+                # a normal install re-locks and repairs it.
+                if policy.deploy:
+                    console.print(
+                        f"Your {_lockfile_display_name(project)} is corrupt"
+                        f" or unreadable ({exc}).",
+                        style="red",
+                        markup=False,
+                    )
+                    raise exceptions.DeployException from exc
+                handle_missing_lockfile(project, ctx)
+                return
+            if old_hash is None:
+                if policy.deploy:
+                    err.print(
+                        f"{_lockfile_display_name(project)} has no recorded Pipfile hash. "
+                        "Proceeding without checking for Pipfile changes.",
+                        style="yellow",
+                        markup=False,
+                    )
+                    return
+                handle_missing_lockfile(project, ctx)
+                return
+        else:
+            old_hash = project.lockfile.hash()
         new_hash = project.pipfile.calculate_hash()
         if new_hash != old_hash:
             if policy.deploy:
+                lockfile_name = _lockfile_display_name(project)
                 console.print(
-                    f"Your Pipfile.lock ({old_hash}) is out of date. Expected: ({new_hash}).",
+                    f"Your {lockfile_name} ({old_hash}) is out of date."
+                    f" Expected: ({new_hash}).",
                     style="red",
                 )
                 raise exceptions.DeployException
@@ -404,7 +440,7 @@ def handle_lockfile(project, ctx: RoutineContext):
                     old_hash=old_hash,
                     new_hash=new_hash,
                 )
-    elif not project.lockfile.exists and not policy.skip_lock:
+    elif not project.lockfile.any_exists and not policy.skip_lock:
         handle_missing_lockfile(project, ctx)
 
 
@@ -423,23 +459,24 @@ def handle_outdated_lockfile(
     """
     target = ctx.target_env
     policy = ctx.install_policy
+    lockfile_name = _lockfile_display_name(project)
 
     if (target.system or target.allow_global) and not (project.s.PIPENV_VIRTUALENV):
         err.print(
-            f"Pipfile.lock ({old_hash}) out of date, but installation uses --system so"
-            f" re-building lockfile must happen in isolation."
+            f"{lockfile_name} ({old_hash}) out of date, but installation uses"
+            f" --system so re-building lockfile must happen in isolation."
             f" Please rebuild lockfile in a virtualenv. Continuing anyway...",
             style="yellow",
         )
     else:
         if old_hash:
             msg = (
-                "Pipfile.lock ({0}) out of date: run `pipenv lock` to update to ({1})..."
+                "{0} ({1}) out of date: run `pipenv lock` to update to ({2})..."
             )
         else:
-            msg = "Pipfile.lock is corrupt, replaced with ({1})..."
+            msg = "{0} is corrupt, replaced with ({2})..."
         err.print(
-            msg.format(old_hash, new_hash),
+            msg.format(lockfile_name, old_hash, new_hash),
             style="bold yellow",
         )
         if not policy.skip_lock:
@@ -473,10 +510,14 @@ def handle_missing_lockfile(project, ctx: RoutineContext):
         )
     else:
         if not project.s.is_quiet():
-            err.print(
-                "Pipfile.lock not found, creating...",
-                style="bold",
-            )
+            if project.lockfile.uses_pylock:
+                err.print(
+                    f"Re-locking because {_lockfile_display_name(project)} could not be verified.",
+                    style="bold",
+                    markup=False,
+                )
+            else:
+                err.print("Pipfile.lock not found, creating...", style="bold")
         # do_lock honours ctx.execution_options.write (defaults True).
         # The pre-T_C.9 call here omitted ``categories`` so the lock
         # spans every configured Pipfile section; ensure ctx mirrors
@@ -701,6 +742,13 @@ def do_install_validations(
                 sys.exit(1)
 
 
+def _pipfile_install_sources(project):
+    return [
+        project.sources.populate_source(source)
+        for source in project.sources.pipfile_sources(apply_mirror=False)
+    ]
+
+
 def install_build_system_packages(
     project,
     allow_global=False,
@@ -734,7 +782,7 @@ def install_build_system_packages(
 
     if not project.s.is_quiet():
         err.print(
-            "Installing [build-system] dependencies...",
+            "Installing \\[build-system] dependencies...",
             style="bold",
         )
 
@@ -744,6 +792,7 @@ def install_build_system_packages(
         extra_indexes=None,
         trusted_hosts=get_trusted_hosts(),
         pypi_mirror=pypi_mirror,
+        lockfile_sources=_pipfile_install_sources(project) if project.lockfile.pylock_exists else None,
     )
 
     procs: queue.Queue = queue.Queue(maxsize=1)
@@ -798,11 +847,13 @@ def do_install_dependencies(
         else:
             categories = ["packages"]
 
-    if (
+    has_pylock = project.lockfile.pylock_exists
+    use_pylock = (
         not policy.skip_lock
-        and project.lockfile.pylock_exists
+        and has_pylock
         and (project.settings.use_pylock or not project.lockfile.exists)
-    ):
+    )
+    if use_pylock:
         _check_pylock_environment(
             project, categories, allow_global=target.allow_global
         )
@@ -815,27 +866,33 @@ def do_install_dependencies(
     for pipfile_category in categories:
         lockfile: Any = None
         pipfile: Any = None
+        lockfile_sources = None
         if policy.skip_lock:
             if not exec_opts.bare and not project.s.is_quiet():
                 console.print("Installing dependencies from Pipfile...", style="bold")
             pipfile = project.pipfile.get_section(pipfile_category)
+            if has_pylock:
+                lockfile_sources = _pipfile_install_sources(project)
         else:
             lockfile = project.get_or_create_lockfile(categories=categories)
+            if use_pylock:
+                lockfile_sources = lockfile["_meta"]["sources"]
+            elif has_pylock:
+                # Read sources from the same legacy lockfile that supplied the requirements.
+                lockfile_sources = [
+                    {**source, "url": expand_url_credentials(source["url"])}
+                    for source in lockfile["_meta"].get("sources", [])
+                ] or _pipfile_install_sources(project)
             if not exec_opts.bare and not project.s.is_quiet():
                 lockfile_category = get_lockfile_section_using_pipfile_category(
                     pipfile_category
                 )
-                lockfile_type = (
-                    "pylock.toml"
-                    if project.lockfile.pylock_exists
-                    and (project.settings.use_pylock or not project.lockfile.exists)
-                    else "Pipfile.lock"
-                )
+                lockfile_type = "pylock.toml" if use_pylock else "Pipfile.lock"
                 lockfile_hash = lockfile["_meta"].get("hash", {}).get("sha256", "") or ""
                 hash_suffix = f"({lockfile_hash[-6:]})" if lockfile_hash else ""
                 console.print(
                     f"Installing dependencies from {lockfile_type} "
-                    f"[{lockfile_category}]{hash_suffix}...",
+                    f"\\[{lockfile_category}]{hash_suffix}...",
                     style="bold",
                 )
         if policy.skip_lock:
@@ -896,6 +953,7 @@ def do_install_dependencies(
             procs,
             requirements_dir,
             sequential_deps=editable_or_vcs_deps,
+            lockfile_sources=lockfile_sources,
         )
 
         if not procs.empty():
@@ -960,14 +1018,15 @@ def batch_install(
     requirements_dir,
     *,
     sequential_deps=None,
+    lockfile_sources=None,
 ):
     """Install a batch of deps, sharding by index where appropriate.
 
     Per T_C.7: consumes :class:`RoutineContext` for the install flags
     (``allow_global`` / ``no_deps`` / ``ignore_hashes`` / ``extra_pip_args`` /
     ``pypi_mirror``). The data-flow args (``deps_list``, ``lockfile_section``,
-    ``procs``, ``requirements_dir``) and the per-batch ``sequential_deps``
-    intent stay as direct params (design doc section 3, "other" group).
+    ``procs``, ``requirements_dir``, ``sequential_deps``, ``lockfile_sources``)
+    stay as direct params (design doc section 3, "other" group).
     """
     target = ctx.target_env
     exec_opts = ctx.execution_options
@@ -1029,6 +1088,7 @@ def batch_install(
         extra_indexes=None,
         trusted_hosts=get_trusted_hosts(),
         pypi_mirror=target.pypi_mirror,
+        lockfile_sources=lockfile_sources,
     )
 
     # Parallel wheel pre-fetch — fan out the wheel downloads across a
@@ -1104,7 +1164,7 @@ def batch_install(
                 lambda: defaultdict(list)
             )
             for dependency, pip_line in deps_to_install:
-                index = project.sources.default["name"]
+                index = str((sources[0] if sources else project.sources.default)["name"])
                 if dependency.name and dependency.name in lockfile_section:
                     entry = lockfile_section[dependency.name]
                     if isinstance(entry, dict) and "index" in entry:

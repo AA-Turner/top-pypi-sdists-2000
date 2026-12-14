@@ -98,6 +98,7 @@ def test_feedback_keeps_closed_body_closed_behind_error_envelope(ctx, cli, snaps
         (error_feedback_apps.pydantic_planted_bug, 10),
         (error_feedback_apps.confluent_planted_bug, 10),
         (error_feedback_apps.restler_planted_bug, 10),
+        (error_feedback_apps.echo_unmarshal_type_planted_bug, 10),
     ],
     ids=[
         "via_dotted_path",
@@ -115,6 +116,7 @@ def test_feedback_keeps_closed_body_closed_behind_error_envelope(ctx, cli, snaps
         "via_pydantic_dropped_constraints",
         "via_confluent_envelope",
         "via_restler_envelope",
+        "via_echo_unmarshal_type_error",
     ],
 )
 def test_feedback_unmasks_planted_bug(ctx, cli, snapshot_cli, factory, max_examples):
@@ -123,8 +125,15 @@ def test_feedback_unmasks_planted_bug(ctx, cli, snapshot_cli, factory, max_examp
 
 @pytest.mark.parametrize(
     ("envelope", "max_examples"),
-    [(envelopes.LARAVEL, 30), (envelopes.AJV, 10)],
-    ids=["laravel", "ajv"],
+    [
+        (envelopes.LARAVEL, 30),
+        (envelopes.AJV, 10),
+        (envelopes.HONO_ZOD, 10),
+        (envelopes.RUST_VALIDATOR, 10),
+        (envelopes.ECTO, 10),
+        (envelopes.KIN_OPENAPI, 10),
+    ],
+    ids=["laravel", "ajv", "hono_zod", "rust-validator", "ecto", "kin_openapi"],
 )
 def test_feedback_unmasks_planted_bug_via_envelope(ctx, cli, snapshot_cli, envelope, max_examples):
     assert _run_feedback(cli, ctx.openapi.serve(envelopes.planted_bug(envelope)), max_examples) == snapshot_cli

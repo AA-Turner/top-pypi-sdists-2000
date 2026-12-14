@@ -195,6 +195,10 @@ CONFIGS = {
     "common.incorrect-health-check": """
         suppress-health-check = ["wrong value", "data_too_large"]
     """,
+    "common.incorrect-max-examples-zero": """
+        [generation]
+        max-examples = 0
+    """,
     "common.incorrect-origin-with-base-url": """
         base-url = "https://api.example.com/api"
         origin = "https://api.example.com"
@@ -225,11 +229,22 @@ CONFIGS = {
     "common.incorrect-request-retries-negative": """
         request-retries = -1
     """,
+    "common.incorrect-request-retries-float": """
+        request-retries = 2.0
+    """,
+    "common.incorrect-request-retries-operation-float": """
+        [[operations]]
+        include-name = "GET /users/"
+        request-retries = { max-attempts = 0.0 }
+    """,
     "common.incorrect-request-retries-string": """
         request-retries = "3"
     """,
     "common.incorrect-request-timeout-negative": """
         request-timeout = -1
+    """,
+    "common.incorrect-request-timeout-zero": """
+        request-timeout = 0
     """,
     "common.incorrect-request-timeout": """
         request-timeout = "not a number"
@@ -917,8 +932,8 @@ def test_workers_auto_uses_available_cpus():
     assert (config.projects.default.workers, override.workers) == (get_workers_count(), get_workers_count())
 
 
-@pytest.mark.parametrize("workers", [0, -1])
-def test_workers_below_one(workers):
+@pytest.mark.parametrize("workers", [0, -1, 2.0])
+def test_workers_invalid(workers):
     with pytest.raises(ConfigError) as exc:
         SchemathesisConfig.from_str(f"workers = {workers}")
     assert str(exc.value) == (
@@ -950,8 +965,18 @@ def test_project_workers_below_one():
             "Error in [generation] section:\n  Type error:\n\n"
             "  - 'maximize' -> Must be 'response_time' or an array, but got string: 'foo'",
         ),
+        (
+            "[dictionaries.a]\nvalues = [1]\n\n[dictionaries.a.parameters]\njunk = 2024-01-01\n",
+            "Error in [dictionaries.a.parameters] section:\n  Type error:\n\n"
+            "  - 'junk' -> Must be a string, an integer, a number, a boolean or an object, but got date: 2024-01-01",
+        ),
+        (
+            "[dictionaries.a]\nvalues = [1]\n\n[dictionaries.a.parameters]\njunk = [1]\n",
+            "Error in [dictionaries.a.parameters] section:\n  Type error:\n\n"
+            "  - 'junk' -> Must be a string, an integer, a number, a boolean or an object, but got array: [1]",
+        ),
     ],
-    ids=["project-workers-const", "maximize-enum"],
+    ids=["project-workers-const", "maximize-enum", "dictionary-parameter-date", "dictionary-parameter-array"],
 )
 def test_any_of_with_literal_alternative_lists_allowed_values(source, expected):
     with pytest.raises(ConfigError) as exc:

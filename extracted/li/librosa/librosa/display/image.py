@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 Image and spectral visualization
 ================================
@@ -26,24 +25,33 @@ import numpy as np
 from matplotlib import colormaps as mcm
 
 # Core and utility imports for audio processing
-from .. import core
-from ..util.exceptions import ParameterError
+from .. import core, util
+from ..util.exceptions import (
+    ParameterShapeError,
+    ParameterValueError,
+)
 
 # Image visualization utilities for spectral and 2D matrix displays
 if TYPE_CHECKING:
-    from typing import Any, Callable
+    from collections.abc import Callable
+    from typing import Any
 
     from matplotlib.collections import QuadMesh
+
+    from .._typing import _FloatLike_co
 
 # Module imports for image formatting and coordinate handling
 from .formatting import (
     _check_axes,
+    _chroma_fifths_order,
     _coord_chroma,
     _coord_cqt_hz,
     _coord_fft_hz,
     _coord_fourier_tempo,
+    _coord_logfreq_hz,
     _coord_mel_hz,
     _coord_n,
+    _coord_pitch_hz,
     _coord_tempo,
     _coord_time,
     _coord_vqt_hz,
@@ -66,13 +74,14 @@ def specshow(
     hop_length: int = 512,
     n_fft: int | None = None,
     win_length: int | None = None,
-    fmin: float | None = None,
-    fmax: float | None = None,
+    fmin: _FloatLike_co | str | None = None,
+    fmax: _FloatLike_co | str | None = None,
     tempo_min: float | None = 16,
     tempo_max: float | None = 480,
     tuning: float = 0.0,
     bins_per_octave: int = 12,
     key: str = "C:maj",
+    fifths_base: int | np.integer | str = "C",
     Sa: float | None = None,
     mela: str | int | None = None,
     thaat: str | None = None,
@@ -131,6 +140,15 @@ def specshow(
         - 'cqt_oct3' : like 'oct3' above, but using the CQT scale.
         - 'cqt_note' : pitches are determined by the CQT scale.
         - 'cqt_svara' : like `cqt_note` but using Hindustani or Carnatic svara
+        - 'logfreq_hz' : frequencies are determined by a logarithmic filterbank (`feature.logfrequency_spectrogram`).
+        - 'logfreq_note' : notes are determined by a logarithmic filterbank.
+        - 'logfreq_svara' : svara are determined by a logarithmic filterbank.
+        - 'logfreq_oct3' : 1/3-octave frequencies on a logarithmic filterbank.
+        - 'pitch_hz' : frequencies are determined by a pitch filterbank (`feature.pitch_spectrogram`).
+        - 'pitch_note' : pitches are determined by a pitch filterbank (`feature.pitch_spectrogram`).
+        - 'pitch_svara' : svara are determined by a pitch filterbank (`feature.pitch_spectrogram`).
+        - 'pitch_oct3' : 1/3-octave frequencies on a pitch filterbank.
+        - 'pitch_fjs' : pitches in Functional Just System (FJS) notation on a pitch filterbank.
         - 'vqt_hz' : like `cqt_hz` but using Variable-Q Transform (VQT) scale.
         - 'vqt_oct3' : like 'oct3' above, but using the VQT scale.
         - 'vqt_fjs' : like `cqt_note` but using Functional Just System (FJS)
@@ -146,7 +164,7 @@ def specshow(
         .. note::
             The 'log', 'fft_note', 'fft_svara', 'log_oct3', 'mel', and
             'mel_oct3' axes use symmetric-log scaling to retain frequency
-            bins near 0 Hz.  CQT and VQT axes use logarithmic scaling.
+            bins near 0 Hz.  CQT, VQT, log-frequency, and pitch axes use logarithmic scaling.
 
         Any spectrogram parameters (hop_length, sr, bins_per_octave, etc.)
         used to generate the input data should also be provided when
@@ -157,6 +175,16 @@ def specshow(
         - 'chroma' : pitches are determined by the chroma filters.
           Pitch classes are arranged at integer locations (0-11) according to
           a given key.
+
+        - 'chroma_fifths' : 12-dimensional chroma bins (assumed C-based) are
+          permuted into ascending circle-of-fifths order starting from
+          ``fifths_base`` (default ``'C'``), with all 12 pitch classes labeled
+          according to ``key``.  Requires ``data.shape[axis] == 12``, and is
+          unaffected by ``bins_per_octave``.
+
+          .. note::
+              Sharing axes between ``'chroma'`` and ``'chroma_fifths'`` (or across
+              different ``fifths_base`` values) will not align pitch classes.
 
         - `chroma_h`, `chroma_c`: pitches are determined by chroma filters,
           and labeled as svara in the Hindustani (`chroma_h`) or Carnatic (`chroma_c`)
@@ -250,15 +278,17 @@ def specshow(
         This is primarily useful for specifying odd window lengths in
         Fourier tempogram displays.
 
-    fmin : float > 0 [scalar] or None
+    fmin : float > 0 [scalar], str, or None
         Frequency of the lowest spectrogram bin.  Used for Mel, CQT, and VQT
-        scales.
+        scales.  Can be provided as a number (in Hz) or a note name in SPN format (e.g., 'C1').
 
-        If ``y_axis`` is `cqt_hz` or `cqt_note` and ``fmin`` is not given,
+        If ``y_axis`` is a CQT, VQT, log-frequency, or pitch axis
+        (`cqt_*`, `vqt_*`, `logfreq_*`, `pitch_*`) and ``fmin`` is not given,
         it is set by default to ``note_to_hz('C1')``.
 
-    fmax : float > 0 [scalar] or None
-        Used for setting the Mel frequency scales
+    fmax : float > 0 [scalar], str, or None
+        Used for setting the Mel frequency scales.
+        Can be provided as a number (in Hz) or a note name in SPN format (e.g., 'C7').
 
     tempo_min : float > 0 [scalar]
         Lowest tempo (in beats per minute) for tempogram display.
@@ -276,16 +306,23 @@ def specshow(
         Number of bins per octave.  Used for CQT frequency scale.
 
     key : str
-        The reference key to use when using note axes (`cqt_note`, `chroma`).
+        The reference key to use when using note axes (`cqt_note`, `chroma`, `chroma_fifths`).
+
+    fifths_base : str or int
+        The starting pitch class at coordinate ``0`` when using ``'chroma_fifths'``,
+        specified either as a pitch class string (e.g., ``'C'``, ``'F'``, ``'Eb'``, ``'F♯'``)
+        or an integer chromatic note number (reduced modulo 12, where ``0`` is C).
+        Ignored unless ``x_axis`` or ``y_axis`` is ``'chroma_fifths'``.
+        Default is ``'C'``.
 
     Sa : float or int
         If using Hindustani or Carnatic svara axis decorations, specify Sa.
 
-        For `cqt_svara`, ``Sa`` should be specified as a frequency in Hz.
+        For `cqt_svara` or `fft_svara`, ``Sa`` should be specified as a frequency in Hz.
 
         For `chroma_c` or `chroma_h`, ``Sa`` should correspond to the position
         of Sa within the chromagram.
-        If not provided, Sa will default to 0 (equivalent to `C`)
+        If not provided, Sa will default to 0 (equivalent to `C`).
 
     mela : str or int, optional
         If using `chroma_c` or `cqt_svara` display mode, specify the melakarta raga.
@@ -390,24 +427,35 @@ def specshow(
     Visualize an STFT magnitude spectrum using default parameters
 
     >>> import matplotlib.pyplot as plt
-    >>> y, sr = librosa.loadx('choice', duration=15)
+    >>> y, sr = librosa.loadx("choice", duration=15)
     >>> fig, ax = plt.subplots(nrows=2, ncols=1, sharex=True)
     >>> D = librosa.stft(y)
-    >>> img = librosa.display.specshow(D, y_axis='linear', x_axis='time',
-    ...                                vscale='dBFS', sr=sr, ax=ax[0])
-    >>> ax[0].set(title='Linear-frequency magnitude spectrogram')
+    >>> img = librosa.display.specshow(
+    ...     D, y_axis="linear", x_axis="time", vscale="dBFS", sr=sr, ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Linear-frequency magnitude spectrogram")
     >>> ax[0].label_outer()
 
     Or on a logarithmic scale, and using a larger hop
 
     >>> hop_length = 1024
     >>> D = librosa.stft(y, hop_length=hop_length)
-    >>> librosa.display.specshow(D, y_axis='log', sr=sr, hop_length=hop_length,
-    ...                          vscale='dBFS', x_axis='time', ax=ax[1])
-    >>> ax[1].set(title='Log-frequency magnitude spectrogram')
+    >>> librosa.display.specshow(
+    ...     D,
+    ...     y_axis="log",
+    ...     sr=sr,
+    ...     hop_length=hop_length,
+    ...     vscale="dBFS",
+    ...     x_axis="time",
+    ...     ax=ax[1],
+    ... )
+    >>> ax[1].set(title="Log-frequency magnitude spectrogram")
     >>> ax[1].label_outer()
     >>> librosa.display.colorbar_db(img, ax=ax)
     """
+    fmin = util._ensure_hz_optional(fmin)
+    fmax = util._ensure_hz_optional(fmax)
+
     all_params = dict(
         kwargs=kwargs,
         sr=sr,
@@ -424,6 +472,12 @@ def specshow(
         intervals=intervals,
         unison=unison,
     )
+
+    if y_axis == "chroma_fifths" and data.shape[0] != 12:
+        raise ParameterShapeError(f"y_axis='chroma_fifths' requires data.shape[0] == 12, got {data.shape[0]}")
+    if x_axis == "chroma_fifths" and data.shape[1] != 12:
+        raise ParameterShapeError(f"x_axis='chroma_fifths' requires data.shape[1] == 12, got {data.shape[1]}")
+    fifths_order = _chroma_fifths_order(fifths_base) if "chroma_fifths" in (x_axis, y_axis) else None
 
     # Get the x and y coordinates
     y_coords = _mesh_coords(y_axis, y_coords, data.shape[0], **all_params)
@@ -504,6 +558,12 @@ def specshow(
 
     axes = _check_axes(ax)
 
+    if fifths_order is not None:
+        if y_axis == "chroma_fifths":
+            data = data[fifths_order, :]
+        if x_axis == "chroma_fifths":
+            data = data[:, fifths_order]
+
     out = axes.pcolormesh(x_coords, y_coords, data, **kwargs)
 
     _set_current_image(ax, out)
@@ -526,6 +586,7 @@ def specshow(
         intervals=intervals,
         bins_per_octave=bins_per_octave,
         n_bins=len(x_coords),
+        fifths_base=fifths_base,
     )
     _decorate_axis(
         axes.yaxis,
@@ -540,6 +601,7 @@ def specshow(
         intervals=intervals,
         bins_per_octave=bins_per_octave,
         n_bins=len(y_coords),
+        fifths_base=fifths_base,
     )
 
     # If the plot is a self-similarity/covariance etc. plot, square it
@@ -564,7 +626,7 @@ def _mesh_coords(ax_type, coords, n, **kwargs):
     """Compute axis coordinates"""
     if coords is not None:
         if len(coords) not in (n, n + 1):
-            raise ParameterError(f"Coordinate shape mismatch: {len(coords)}!={n} or {n}+1")
+            raise ParameterShapeError(f"Coordinate shape mismatch: {len(coords)}!={n} or {n}+1")
         return coords
 
     coord_map: dict[str | None, Callable[..., np.ndarray]] = {
@@ -583,11 +645,21 @@ def _mesh_coords(ax_type, coords, n, **kwargs):
         "cqt_note": _coord_cqt_hz,
         "cqt_svara": _coord_cqt_hz,
         "cqt_oct3": _coord_cqt_hz,
+        "logfreq_hz": _coord_logfreq_hz,
+        "logfreq_note": _coord_logfreq_hz,
+        "logfreq_svara": _coord_logfreq_hz,
+        "logfreq_oct3": _coord_logfreq_hz,
+        "pitch_hz": _coord_pitch_hz,
+        "pitch_note": _coord_pitch_hz,
+        "pitch_svara": _coord_pitch_hz,
+        "pitch_oct3": _coord_pitch_hz,
+        "pitch_fjs": _coord_pitch_hz,
         "vqt_fjs": _coord_vqt_hz,
         "vqt_hz": _coord_vqt_hz,
         "vqt_note": _coord_vqt_hz,
         "vqt_oct3": _coord_vqt_hz,
         "chroma": _coord_chroma,
+        "chroma_fifths": _coord_n,
         "chroma_c": _coord_chroma,
         "chroma_h": _coord_chroma,
         "chroma_fjs": _coord_n,  # We can't use a 12-normalized tick locator here
@@ -613,7 +685,7 @@ def _mesh_coords(ax_type, coords, n, **kwargs):
     }
 
     if ax_type not in coord_map:
-        raise ParameterError(f"Unknown axis type: {ax_type}")
+        raise ParameterValueError(f"Unknown axis type: {ax_type}")
     return coord_map[ax_type](n, **kwargs)
 
 
@@ -729,7 +801,7 @@ def _parse_vscale(vscale: str) -> tuple[str, str, float | str | None]:
     """
     match = VSCALE_PATTERN.fullmatch(vscale)
     if not match:
-        raise ParameterError(f"Invalid vscale specification: {vscale}")
+        raise ParameterValueError(f"Invalid vscale specification: {vscale}")
 
     mode = match.group("mode")
 
@@ -739,7 +811,7 @@ def _parse_vscale(vscale: str) -> tuple[str, str, float | str | None]:
 
     if mode == "dBFS":
         if ref is not None:
-            raise ParameterError("dBFS vscale cannot have an explicit reference value")
+            raise ParameterValueError("dBFS vscale cannot have an explicit reference value")
         ref = "max"
     elif ref is not None:  # mode == 'dB'
         ref = float(ref)

@@ -1,25 +1,26 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """Pitch-tracking and tuning estimation"""
+
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 
 from .. import sequence, util
 from .._cache import cache
-from ..util.exceptions import ParameterError
+from ..exceptions import ParameterValueError
 from . import audio, convert
 from .spectrum import _spectrogram
 
 if TYPE_CHECKING:
-    from typing import Any, Callable
+    from collections.abc import Callable
+    from typing import Any
 
-    from numpy.typing import ArrayLike
+    from numpy.typing import ArrayLike, NDArray
 
-    from .._typing import _PadMode, _PadModeSTFT, _WindowSpec
+    from .._typing import _FloatLike_co, _PadMode, _PadModeSTFT, _WindowSpec
 
 __all__ = ["estimate_tuning", "pitch_tuning", "piptrack", "yin", "pyin"]
 
@@ -70,7 +71,7 @@ def estimate_tuning(
     --------
     With time-series input
 
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> librosa.estimate_tuning(y=y, sr=sr)
     -0.08000000000000002
 
@@ -87,8 +88,7 @@ def estimate_tuning(
 
     Using pass-through arguments to `librosa.piptrack`
 
-    >>> librosa.estimate_tuning(y=y, sr=sr, n_fft=8192,
-    ...                         fmax=librosa.note_to_hz('G#9'))
+    >>> librosa.estimate_tuning(y=y, sr=sr, n_fft=8192, fmax="G#9")
     -0.08000000000000002
     """
     pitch, mag = piptrack(y=y, sr=sr, S=S, n_fft=n_fft, **kwargs)
@@ -108,9 +108,7 @@ def estimate_tuning(
     )
 
 
-def pitch_tuning(
-    frequencies: ArrayLike, *, resolution: float = 0.01, bins_per_octave: int = 12
-) -> float:
+def pitch_tuning(frequencies: ArrayLike, *, resolution: float = 0.01, bins_per_octave: int = 12) -> float:
     """Given a collection of pitches, estimate its tuning offset relative to A440=440.0Hz.
 
     Parameters
@@ -141,9 +139,8 @@ def pitch_tuning(
     0.25
 
     >>> # Track frequencies from a real spectrogram
-    >>> y, sr = librosa.loadx('trumpet')
-    >>> freqs, times, mags = librosa.reassigned_spectrogram(y, sr=sr,
-    ...                                                     fill_nan=True)
+    >>> y, sr = librosa.loadx("trumpet")
+    >>> freqs, times, mags = librosa.reassigned_spectrogram(y, sr=sr, fill_nan=True)
     >>> # Select out pitches with high energy
     >>> freqs = freqs[mags > np.median(mags)]
     >>> librosa.pitch_tuning(freqs)
@@ -155,9 +152,7 @@ def pitch_tuning(
     frequencies = frequencies[frequencies > 0]
 
     if not np.any(frequencies):
-        warnings.warn(
-            "Trying to estimate tuning from empty frequency set.", stacklevel=2
-        )
+        warnings.warn("Trying to estimate tuning from empty frequency set.", stacklevel=2)
         return 0.0
 
     # Compute the residual relative to the number of bins
@@ -185,8 +180,8 @@ def piptrack(
     S: np.ndarray | None = None,
     n_fft: int | None = 2048,
     hop_length: int | None = None,
-    fmin: float = 150.0,
-    fmax: float = 4000.0,
+    fmin: _FloatLike_co | str = 150.0,
+    fmax: _FloatLike_co | str = 4000.0,
     threshold: float = 0.1,
     win_length: int | None = None,
     window: _WindowSpec = "hann",
@@ -217,11 +212,11 @@ def piptrack(
     hop_length : int > 0 [scalar] or None
         number of samples to hop
 
-    fmin : float > 0 [scalar]
-        lower frequency cutoff.
+    fmin : float > 0 [scalar] or str
+        lower frequency cutoff (in Hz) or note name in SPN format (e.g., 'C2').
 
-    fmax : float > 0 [scalar]
-        upper frequency cutoff.
+    fmax : float > 0 [scalar] or str
+        upper frequency cutoff (in Hz) or note name in SPN format (e.g., 'C7').
 
     threshold : float in `(0, 1)`
         A bin in spectrum ``S`` is considered a pitch when it is greater than
@@ -287,7 +282,7 @@ def piptrack(
     --------
     Computing pitches from a waveform input
 
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> pitches, magnitudes = librosa.piptrack(y=y, sr=sr)
 
     Or from a spectrogram input
@@ -298,8 +293,7 @@ def piptrack(
     Or with an alternate reference value for pitch detection, where
     values above the mean spectral energy in each frame are counted as pitches
 
-    >>> pitches, magnitudes = librosa.piptrack(S=S, sr=sr, threshold=1,
-    ...                                        ref=np.mean)
+    >>> pitches, magnitudes = librosa.piptrack(S=S, sr=sr, threshold=1, ref=np.mean)
     """
     # Check that we received an audio time series or STFT
     S, n_fft = _spectrogram(
@@ -322,6 +316,11 @@ def piptrack(
         S = np.abs(S)
 
     # Truncate to feasible region
+    if fmin is None or fmax is None:
+        raise ParameterValueError('both "fmin" and "fmax" must be provided')
+
+    fmin = util._ensure_hz(fmin)
+    fmax = util._ensure_hz(fmax)
     fmin = np.maximum(fmin, 0)
     fmax = np.minimum(fmax, float(sr) / 2)
 
@@ -431,37 +430,35 @@ def _cumulative_mean_normalized_difference(
     # Difference function: d(k) = 2 * (ACF(0) - ACF(k)) - sum_{m=0}^{k-1} y(m)^2
     k = slice(1, max_period + 1)
     yin_frames[..., 0, :] = 0
-    yin_frames[..., k, :] = (
-        2 * (acf_frames[..., 0:1, :] - acf_frames[..., k, :])
-        - yin_frames[..., : k.stop - 1, :]
-    )
+    yin_frames[..., k, :] = 2 * (acf_frames[..., 0:1, :] - acf_frames[..., k, :]) - yin_frames[..., : k.stop - 1, :]
 
     # Cumulative mean normalized difference function.
     yin_numerator = yin_frames[..., min_period : max_period + 1, :]
     # broadcast this shape to have leading ones
-    k_range = util.expand_to(np.r_[k], ndim=yin_frames.ndim, axes=-2)
+    # Cast to the frame dtype: dividing by an int64 range would otherwise
+    # promote float32 frames to float64 (NEP 50) and double the memory
+    # footprint of this intermediate.
+    k_range = util.expand_to(np.r_[k].astype(yin_frames.dtype, copy=False), ndim=yin_frames.ndim, axes=-2)
 
     cumulative_mean = np.cumsum(yin_frames[..., k, :], axis=-2) / k_range
     yin_denominator = cumulative_mean[..., min_period - 1 : max_period, :]
-    yin_frames = yin_numerator / (
-        yin_denominator + util.tiny(yin_denominator)
-    )
+    yin_frames = yin_numerator / (yin_denominator + util.tiny(yin_denominator))
     return np.asarray(yin_frames)
 
 
-
+@cache(level=30)
 def yin(
     y: np.ndarray,
     *,
-    fmin: float,
-    fmax: float,
+    fmin: _FloatLike_co | str,
+    fmax: _FloatLike_co | str,
     sr: float = 22050,
     frame_length: int = 2048,
     hop_length: int | None = None,
     trough_threshold: float = 0.1,
     center: bool = True,
     pad_mode: _PadMode = "constant",
-) -> np.ndarray:
+) -> NDArray[np.float64]:
     """Fundamental frequency (F0) estimation using the YIN algorithm.
 
     YIN is an autocorrelation based method for fundamental frequency estimation [#]_.
@@ -479,13 +476,13 @@ def yin(
     ----------
     y : np.ndarray [shape=(..., n)]
         audio time series. Multi-channel is supported..
-    fmin : number > 0 [scalar]
-        minimum frequency in Hertz.
-        The recommended minimum is ``librosa.note_to_hz('C2')`` (~65 Hz)
+    fmin : number > 0 [scalar] or str
+        minimum frequency in Hertz, or note name in SPN format (e.g., 'C2').
+        The recommended minimum is ``'C2'`` (~65 Hz)
         though lower values may be feasible.
-    fmax : number > fmin, <= sr/2 [scalar]
-        maximum frequency in Hertz.
-        The recommended maximum is ``librosa.note_to_hz('C7')`` (~2093 Hz)
+    fmax : number > fmin, <= sr/2 [scalar] or str
+        maximum frequency in Hertz, or note name in SPN format (e.g., 'C7').
+        The recommended maximum is ``'C7'`` (~2093 Hz)
         though higher values may be feasible.
     sr : number > 0 [scalar]
         sampling rate of ``y`` in Hertz.
@@ -523,6 +520,10 @@ def yin(
     librosa.pyin :
         Fundamental frequency (F0) estimation using probabilistic YIN (pYIN).
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Computing a fundamental frequency (F0) curve from an audio input
@@ -533,8 +534,10 @@ def yin(
         871.161732  , 873.99001454, 877.04297681])
     """
     if fmin is None or fmax is None:
-        raise ParameterError('both "fmin" and "fmax" must be provided')
+        raise ParameterValueError('both "fmin" and "fmax" must be provided')
 
+    fmin = util._ensure_hz(fmin)
+    fmax = util._ensure_hz(fmax)
     __check_yin_params(sr=sr, fmax=fmax, fmin=fmin, frame_length=frame_length)
 
     # Set the default hop if it is not already specified.
@@ -558,9 +561,7 @@ def yin(
     max_period = min(int(np.ceil(sr / fmin)), frame_length - 1)
 
     # Calculate cumulative mean normalized difference function.
-    yin_frames = _cumulative_mean_normalized_difference(
-        y_frames, min_period, max_period
-    )
+    yin_frames = _cumulative_mean_normalized_difference(y_frames, min_period, max_period)
 
     # Find local minima.
     is_trough = util.localmin(yin_frames, axis=-2)
@@ -601,22 +602,19 @@ def yin(
     shift = np.zeros_like(b)
     np.divide(-b, a, out=shift, where=valid)
 
-    yin_period = (
-        min_period
-        + yin_period
-        + shift
-    )[..., 0, :]
+    yin_period = (min_period + yin_period + shift)[..., 0, :]
 
     # Convert period to fundamental frequency.
     f0: np.ndarray = sr / yin_period
     return f0
 
 
+@cache(level=30)
 def pyin(
     y: np.ndarray,
     *,
-    fmin: float,
-    fmax: float,
+    fmin: _FloatLike_co | str,
+    fmax: _FloatLike_co | str,
     sr: float = 22050,
     frame_length: int = 2048,
     hop_length: int | None = None,
@@ -631,7 +629,7 @@ def pyin(
     center: bool = True,
     pad_mode: _PadMode = "constant",
     transition_min_prob: float | None = 1e-4,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[NDArray[np.float64], NDArray[np.bool], NDArray[np.float64]]:
     """Fundamental frequency (F0) estimation using probabilistic YIN (pYIN).
 
     pYIN [#]_ is a modificatin of the YIN algorithm [#]_ for fundamental frequency (F0) estimation.
@@ -650,13 +648,13 @@ def pyin(
     ----------
     y : np.ndarray [shape=(..., n)]
         audio time series. Multi-channel is supported.
-    fmin : number > 0 [scalar]
-        minimum frequency in Hertz.
-        The recommended minimum is ``librosa.note_to_hz('C2')`` (~65 Hz)
+    fmin : number > 0 [scalar] or str
+        minimum frequency in Hertz, or note name in SPN format (e.g., 'C2').
+        The recommended minimum is ``'C2'`` (~65 Hz)
         though lower values may be feasible.
-    fmax : number > fmin, <= sr/2 [scalar]
-        maximum frequency in Hertz.
-        The recommended maximum is ``librosa.note_to_hz('C7')`` (~2093 Hz)
+    fmax : number > fmin, <= sr/2 [scalar] or str
+        maximum frequency in Hertz, or note name in SPN format (e.g., 'C7').
+        The recommended maximum is ``'C7'`` (~2093 Hz)
         though higher values may be feasible.
     sr : number > 0 [scalar]
         sampling rate of ``y`` in Hertz.
@@ -722,15 +720,16 @@ def pyin(
     librosa.yin :
         Fundamental frequency (F0) estimation using the YIN algorithm.
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Computing a fundamental frequency (F0) curve from an audio input
 
-    >>> y, sr = librosa.loadx('trumpet')
-    >>> f0, voiced_flag, voiced_probs = librosa.pyin(y,
-    ...                                              sr=sr,
-    ...                                              fmin=librosa.note_to_hz('C2'),
-    ...                                              fmax=librosa.note_to_hz('C7'))
+    >>> y, sr = librosa.loadx("trumpet")
+    >>> f0, voiced_flag, voiced_probs = librosa.pyin(y, sr=sr, fmin="C2", fmax="C7")
     >>> times = librosa.times_like(f0, sr=sr)
 
     Overlay F0 over a spectrogram
@@ -738,15 +737,17 @@ def pyin(
     >>> import matplotlib.pyplot as plt
     >>> D = librosa.amplitude_to_db(np.abs(librosa.stft(y)), ref=np.max)
     >>> fig, ax = plt.subplots()
-    >>> img = librosa.display.specshow(D, x_axis='time', y_axis='log', ax=ax)
-    >>> ax.set(title='pYIN fundamental frequency estimation')
+    >>> img = librosa.display.specshow(D, x_axis="time", y_axis="log", ax=ax)
+    >>> ax.set(title="pYIN fundamental frequency estimation")
     >>> librosa.display.colorbar_db(img)
-    >>> ax.plot(times, f0, label='f0', path_effects=librosa.display.highlight(ax=ax))
-    >>> ax.legend(loc='upper right')
+    >>> ax.plot(times, f0, label="f0", path_effects=librosa.display.highlight(ax=ax))
+    >>> ax.legend(loc="upper right")
     """
     if fmin is None or fmax is None:
-        raise ParameterError('both "fmin" and "fmax" must be provided')
+        raise ParameterValueError('both "fmin" and "fmax" must be provided')
 
+    fmin = util._ensure_hz(fmin)
+    fmax = util._ensure_hz(fmax)
     __check_yin_params(sr=sr, fmax=fmax, fmin=fmin, frame_length=frame_length)
 
     # Set the default hop if it is not already specified.
@@ -770,9 +771,7 @@ def pyin(
     max_period = min(int(np.ceil(sr / fmin)), frame_length - 1)
 
     # Calculate cumulative mean normalized difference function.
-    yin_frames = _cumulative_mean_normalized_difference(
-        y_frames, min_period, max_period
-    )
+    yin_frames = _cumulative_mean_normalized_difference(y_frames, min_period, max_period)
 
     # Find Yin candidates and probabilities.
     # The implementation here follows the official pYIN software which
@@ -808,9 +807,7 @@ def pyin(
     max_semitones_per_frame = round(max_transition_rate * 12 * hop_length / sr)
     transition_width = max_semitones_per_frame * n_bins_per_semitone + 1
     # Construct the within voicing transition probabilities
-    transition = sequence.transition_local(
-        n_pitch_bins, transition_width, window="triangle", wrap=False
-    )
+    transition = sequence.transition_local(n_pitch_bins, transition_width, window="triangle", wrap=False)
 
     # Include across voicing transition probabilities
     t_switch = sequence.transition_loop(2, 1 - switch_prob)
@@ -818,8 +815,10 @@ def pyin(
 
     p_init = np.ones(2 * n_pitch_bins) / (2 * n_pitch_bins)
 
-    states = sequence.viterbi(observation_probs, transition, p_init=p_init,
-                              transition_min_prob=transition_min_prob)
+    states = cast(
+        "np.ndarray",
+        sequence.viterbi(observation_probs, transition, p_init=p_init, transition_min_prob=transition_min_prob),
+    )
 
     # Find f0 corresponding to each decoded pitch bin.
     freqs = fmin * 2 ** (np.arange(n_pitch_bins) / (12 * n_bins_per_semitone))
@@ -868,9 +867,7 @@ def __pyin_helper(
 
         import scipy.stats
 
-        trough_prior = scipy.stats.boltzmann.pmf(
-            trough_positions, boltzmann_parameter, n_troughs
-        )
+        trough_prior = scipy.stats.boltzmann.pmf(trough_positions, boltzmann_parameter, n_troughs)
 
         trough_prior[~trough_thresholds] = 0
 
@@ -881,9 +878,7 @@ def __pyin_helper(
 
         global_min = np.argmin(trough_heights)
         n_thresholds_below_min = np.count_nonzero(~trough_thresholds[global_min, :])
-        probs[global_min] += no_trough_prob * np.sum(
-            beta_probs[:n_thresholds_below_min]
-        )
+        probs[global_min] += no_trough_prob * np.sum(beta_probs[:n_thresholds_below_min])
 
         yin_probs[trough_index, i] = probs
 
@@ -916,9 +911,7 @@ def __pyin_helper(
     observation_probs = np.zeros((2 * n_pitch_bins, yin_frames.shape[1]))
     observation_probs[bin_index, frame_index] = yin_probs[yin_period, frame_index]
 
-    voiced_prob = np.clip(
-        np.sum(observation_probs[:n_pitch_bins, :], axis=0, keepdims=True), 0, 1
-    )
+    voiced_prob = np.clip(np.sum(observation_probs[:n_pitch_bins, :], axis=0, keepdims=True), 0, 1)
     observation_probs[n_pitch_bins:, :] = (1 - voiced_prob) / n_pitch_bins
 
     return observation_probs[np.newaxis], voiced_prob
@@ -935,16 +928,16 @@ def __check_yin_params(*, sr: float, fmax: float, fmin: float, frame_length: int
     3. sr / fmin < frame_length / 2: Ideally, at least two periods of fmin should fit into the frame.
     """
     if fmax > sr / 2:
-        raise ParameterError(f"fmax={fmax:.3f} cannot exceed Nyquist frequency {sr/2}")
+        raise ParameterValueError(f"fmax={fmax:.3f} cannot exceed Nyquist frequency {sr / 2}")
     if fmin >= fmax:
-        raise ParameterError(f"fmin={fmin:.3f} must be less than fmax={fmax:.3f}")
+        raise ParameterValueError(f"fmin={fmin:.3f} must be less than fmax={fmax:.3f}")
     if fmin <= 0:
-        raise ParameterError(f"fmin={fmin:.3f} must be strictly positive")
+        raise ParameterValueError(f"fmin={fmin:.3f} must be strictly positive")
 
     if sr / fmin >= frame_length - 1:
         fmin_feasible = sr / (frame_length - 1)
         frame_length_feasible = int(np.ceil(sr / fmin) + 1)
-        raise ParameterError(
+        raise ParameterValueError(
             f"fmin={fmin:.3f} is too small for frame_length={frame_length} and sr={sr}. "
             f"Either increase to fmin={fmin_feasible:.3f} or frame_length={frame_length_feasible}"
         )

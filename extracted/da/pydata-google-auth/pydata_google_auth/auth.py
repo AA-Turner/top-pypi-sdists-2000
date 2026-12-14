@@ -22,7 +22,7 @@ DESKTOP_CLIENT_ID = (
 DESKTOP_CLIENT_SECRET = "JSF-iczmzEgbTR-XK-2xaWAc"
 
 # webapp CID/CS to enable a redirect uri/client id/secret that is not OOB.
-WEBAPP_REDIRECT_URI = "https://pydata-google-auth.readthedocs.io/en/latest/oauth.html"
+WEBAPP_REDIRECT_URI = "https://auth.bigquery.dev/oauth.html"
 WEBAPP_CLIENT_ID = (
     "262006177488-ka1m0ue4fptfmt9siejdd5lom7p39upa.apps.googleusercontent.com"
 )
@@ -39,11 +39,8 @@ AUTH_URI_KWARGS = {
 }
 
 
-def _run_webapp(flow, redirect_uri=None, **kwargs):
-    if redirect_uri:
-        flow.redirect_uri = redirect_uri
-    else:
-        flow.redirect_uri = flow._OOB_REDIRECT_URI
+def _run_webapp(flow, redirect_uri, **kwargs):
+    flow.redirect_uri = redirect_uri
 
     auth_url, _ = flow.authorization_url(**kwargs)
     authorization_prompt_message = (
@@ -110,7 +107,7 @@ def default(
     use_local_webserver : bool, optional
         Use a local webserver for the user authentication
         :class:`google_auth_oauthlib.flow.InstalledAppFlow`. Binds a
-        webserver to an open port on ``localhost`` between 8080 and 8089,
+        webserver to an open port on ``127.0.0.1`` between 8080 and 8179,
         inclusive, to receive authentication token. If not set, defaults to
         ``False``, which requests a token via the console.
     auth_local_webserver : deprecated
@@ -229,7 +226,7 @@ def get_application_default_credentials(scopes):
     """
     try:
         credentials, project = google.auth.default(scopes=scopes)
-    except (google.auth.exceptions.DefaultCredentialsError, IOError) as exc:
+    except (google.auth.exceptions.DefaultCredentialsError, OSError) as exc:
         logger.debug("Error getting default credentials: {}".format(str(exc)))
         return None, None
 
@@ -259,12 +256,19 @@ def get_user_credentials(
     """
     Gets user account credentials.
 
-    This function authenticates using user credentials, by trying to
+    If ``client_id`` and ``client_secret`` are provided, Colab authentication
+    is skipped; cached credentials are reused only if they cover the requested
+    ``scopes`` and match ``client_id``, and otherwise the OAuth 2.0 flow runs
+    with those client credentials. Providing only one of ``client_id`` or
+    ``client_secret`` raises
+    :class:`~pydata_google_auth.exceptions.PyDataCredentialsError`.
+
+    Otherwise, this function authenticates by trying in order:
 
     1. Authenticate using ``google.colab.authenticate_user()``
-    2. Load saved credentials from the ``credentials_cache``
-    3. Go through the OAuth 2.0 flow (with provided ``client_id`` and
-       ``client_secret``)
+    2. Load saved credentials from ``credentials_cache`` if they cover the
+       requested ``scopes`` and match the default ``client_id``
+    3. Run the OAuth 2.0 flow with the default client credentials
 
     The default read-write cache attempts to read credentials from a file on
     disk. If these credentials are not found or are invalid, it begins an
@@ -310,7 +314,7 @@ def get_user_credentials(
     use_local_webserver : bool, optional
         Use a local webserver for the user authentication
         :class:`google_auth_oauthlib.flow.InstalledAppFlow`. Binds a
-        webserver to an open port on ``localhost`` between 8080 and 8089,
+        webserver to an open port on ``127.0.0.1`` between 8080 and 8179,
         inclusive, to receive authentication token. If not set, defaults to
         ``False``, which requests a token via the console.
     auth_local_webserver : deprecated
@@ -335,18 +339,25 @@ def get_user_credentials(
         If unable to get valid user credentials.
     """
 
-    # Try to authenticate the user with Colab-based credentials, if possible.
-    # The default_project ignored for colab credentials. It's not usually set,
-    # anyway.
-    credentials, _ = get_colab_default_credentials(scopes)
+    if (client_id is None) != (client_secret is None):
+        raise exceptions.PyDataCredentialsError(
+            "Unable to get valid credentials: please provide both "
+            "client_id and client_secret, or neither."
+        )
 
-    # Break early to avoid trying to fetch any other kinds of credentials.
-    # Prefer Colab credentials over any credentials based on the default
-    # client ID.
-    if credentials:
-        # Make sure to exit early since we don't want to try to save these
-        # credentials to a cache file.
-        return credentials
+    if client_id is None and client_secret is None:
+        # Try to authenticate the user with Colab-based credentials, if possible.
+        # The default_project ignored for colab credentials. It's not usually set,
+        # anyway.
+        credentials, _ = get_colab_default_credentials(scopes)
+
+        # Break early to avoid trying to fetch any other kinds of credentials.
+        # Prefer Colab credentials over any credentials based on the default
+        # client ID.
+        if credentials:
+            # Make sure to exit early since we don't want to try to save these
+            # credentials to a cache file.
+            return credentials
 
     if auth_local_webserver is not None:
         use_local_webserver = auth_local_webserver
@@ -377,6 +388,11 @@ valid client_id and/or client_secret."""
             )
 
     credentials = credentials_cache.load()
+    if credentials is not None and (
+        not credentials.has_scopes(scopes)
+        or getattr(credentials, "client_id", None) != client_id
+    ):
+        credentials = None
 
     client_config = {
         "installed": {
@@ -390,7 +406,7 @@ valid client_id and/or client_secret."""
 
     if credentials is None:
         app_flow = flow.InstalledAppFlow.from_client_config(
-            client_config, scopes=scopes
+            client_config, scopes=scopes, autogenerate_code_verifier=True
         )
 
         try:
@@ -453,7 +469,7 @@ def save_user_credentials(
     use_local_webserver : bool, optional
         Use a local webserver for the user authentication
         :class:`google_auth_oauthlib.flow.InstalledAppFlow`. Binds a
-        webserver to an open port on ``localhost`` between 8080 and 8089,
+        webserver to an open port on ``127.0.0.1`` between 8080 and 8179,
         inclusive, to receive authentication token. If not set, defaults to
         ``False``, which requests a token via the console.
 
@@ -501,6 +517,17 @@ def save_user_credentials(
 def load_user_credentials(path):
     """
     Gets user account credentials from JSON file at ``path``.
+
+    .. warning::
+        Important: If you accept a credential configuration (credential JSON/File/Stream)
+        from an external source for authentication to Google Cloud Platform, you must
+        validate it before providing it to any Google API or client library. Providing an
+        unvalidated credential configuration to Google APIs or libraries can compromise
+        the security of your systems and data. For more information, refer to
+        `Validate credential configurations from external sources`_.
+
+    .. _Validate credential configurations from external sources:
+        https://cloud.google.com/docs/authentication/external/externally-sourced-credentials
 
     Parameters
     ----------

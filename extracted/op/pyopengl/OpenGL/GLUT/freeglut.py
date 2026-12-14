@@ -1,3 +1,7 @@
+# mypy: ignore-errors
+# The names in this module arrive from the declaration tables at import
+# time, so a checker reading this file sees calls to things it cannot
+# find.  The typed surface is the .pyi stub beside the package.
 """FreeGLUT extensions to the GLUT API
 
 This module will provide the FreeGLUT extensions if they are available
@@ -10,7 +14,8 @@ from OpenGL import constant
 FUNCTION_TYPE = platform.PLATFORM.functionTypeFor( platform.PLATFORM.GLUT )
 from OpenGL.GLUT import special
 from OpenGL import wrapper as _wrapper
-from OpenGL.raw.GL._types import *
+from OpenGL._declarations import define as _define
+_define(globals(), 'OpenGL.raw.GL._types')
 
 import ctypes
 c_int = ctypes.c_int 
@@ -215,9 +220,6 @@ glutWireSierpinskiSponge = platform.createBaseFunction(
     argNames=('num_levels', 'offset', 'scale'),
 )
 
-glutWireSierpinskiSponge = _wrapper.wrapper( glutWireSierpinskiSponge ).setInputArraySize(
-    'offset',
-)
 
 # /usr/include/GL/freeglut_ext.h 99
 glutSolidSierpinskiSponge = platform.createBaseFunction( 
@@ -227,9 +229,6 @@ glutSolidSierpinskiSponge = platform.createBaseFunction(
     argNames=('num_levels', 'offset', 'scale'),
 )
 
-glutSolidSierpinskiSponge = _wrapper.wrapper( glutSolidSierpinskiSponge ).setInputArraySize(
-    'offset',
-)
 
 # /usr/include/GL/freeglut_ext.h 100
 glutWireCylinder = platform.createBaseFunction( 
@@ -301,4 +300,5 @@ that unless registered in the correct order, will cause seg-faults.
 To work around this, call fgDeinitialize(False) before doing a 
 sys.exit() or similar call that terminates your GLUT mainloop.
 ''',
+    argNames=('deinitializeGLUT',),
 )

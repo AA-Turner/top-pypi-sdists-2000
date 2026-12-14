@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Mapping
 
@@ -65,7 +66,7 @@ def prepare_pip_source_args(sources, pip_args=None):
         # Add the source to pip.
         package_url = sources[0].get("url")
         if not package_url:
-            raise PipenvUsageError("[[source]] section does not contain a URL.")
+            raise PipenvUsageError("[\\[source]] section does not contain a URL.")
         sanitized_url, _ = _strip_credentials_from_url(package_url)
         pip_args.extend(["-i", sanitized_url])
         _add_trusted_host_if_needed(sanitized_url, sources[0].get("verify_ssl", True))
@@ -106,7 +107,7 @@ def get_project_index(
             raise PipenvUsageError(
                 f"Index '{index}' was not found in Pipfile sources and is not a valid URL.\n"
                 f"Available sources: {available_sources or 'none'}\n"
-                f"Hint: Use a valid URL or add the index to your Pipfile [[source]] section."
+                f"Hint: Use a valid URL or add the index to your Pipfile [\\[source]] section."
             )
         index_url = parse_url(index)
         src_name = project.sources.src_name_from_url(index)
@@ -121,23 +122,27 @@ def get_source_list(
     extra_indexes: str | list[str] | None = None,
     trusted_hosts: list[str] | None = None,
     pypi_mirror: str | None = None,
+    *,
+    lockfile_sources: list[TSource] | None = None,
 ) -> list[TSource]:
-    sources = project.sources.all[:]
+    base_sources = project.sources.all if lockfile_sources is None else lockfile_sources
+    sources = base_sources[:]
     if index:
         sources.append(get_project_index(project, index))
     if extra_indexes:
         if isinstance(extra_indexes, str):
             extra_indexes = [extra_indexes]
 
-        for source in extra_indexes:
-            extra_src = get_project_index(project, source)
+        for extra_index in extra_indexes:
+            extra_src = get_project_index(project, extra_index)
             if not sources or extra_src["url"] != sources[0]["url"]:
                 sources.append(extra_src)
 
-        for source in project.sources.all:
+        for source in base_sources:
             if not sources or source["url"] != sources[0]["url"]:
                 sources.append(source)
 
+    pypi_mirror = pypi_mirror or os.environ.get("PIPENV_PYPI_MIRROR")
     if pypi_mirror:
         sources = [
             (

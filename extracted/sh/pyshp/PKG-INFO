@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: pyshp
-Version: 3.1.14
+Version: 3.2.0
 Summary: Pure Python read/write support for ESRI Shapefile format
 Project-URL: Repository, https://github.com/GeospatialPython/pyshp
 Author-email: Joel Lawhead <jlawhead@geospatialpython.com>
@@ -27,14 +27,15 @@ The Python Shapefile Library (PyShp) reads and writes ESRI Shapefiles in pure Py
 ![pyshp logo](http://4.bp.blogspot.com/_SBi37QEsCvg/TPQuOhlHQxI/AAAAAAAAAE0/QjFlWfMx0tQ/S350/GSP_Logo.png "PyShp")
 
 ![Tests passed](https://github.com/GeospatialPython/pyshp/actions/workflows/run_checks_build_and_test.yml/badge.svg)
+[![Coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/JamesParrott-machine-account/9fdb668e1c5592d100b9af2e54fd166c/raw/covbadge.json)](https://github.com/GeospatialPython/pyshp/actions?query=workflow%3ACoverage)
 [![PyPI version](https://img.shields.io/pypi/v/pyshp.svg)](https://pypi.org/project/pyshp/)
 [![PyPI downloads](https://img.shields.io/pypi/dm/pyshp.svg)](https://pypistats.org/packages/pyshp)
 [![License](https://img.shields.io/pypi/l/pyshp.svg)](https://github.com/GeospatialPython/pyshp/blob/master/LICENSE.TXT)
 
 - **Author**: [Joel Lawhead](https://github.com/GeospatialPython)
 - **Maintainers**: [James Parrott](https://github.com/JamesParrott) & [Karim Bahgat](https://github.com/karimbahgat)
-- **Version**: 3.1.14
-- **Date**: 9th Dec 2026
+- **Version**: 3.2.0
+- **Date**: 14th Dec 2026
 - **License**: [MIT](https://github.com/GeospatialPython/pyshp/blob/master/LICENSE.TXT)
 
 ## Contents
@@ -119,13 +120,26 @@ part of your geospatial project.
 # Recent version Changes
 See also the Older version Changes section below
 
+## 3.2.0
+### Writing data
+ - Writer instances (plus Shp, Shx & DbfWriters) no longer overwrite existing files, and should be able to continue writing (appending shapes and records) to existing shapefiles.
+ - Dates (in attribute records) can now be specified as tuples (of three integers).
+ - Allow fields to be empty in Writer and DbfWriter if require_fields=False.
+ - Writer and DbfWriter can customise version and last_updated date.
+### Type hints
+ - Readers and Writers now preserve their types when used as context managers (@chainyo)
+ - Tests now statically typed.
+ - Reader and ShpReader shape methods accept lists, tuples of 4 floats etc. for bbox.
+ - Writer and DbfWriter accept None as a Dbf record value (mostly to indicate "missing").
+### Testing
+ - Treat warnings as exceptions in all tests except network tests.
+ - Added Coverage to CI.
+### Fixes
+ - Fix off by one bug in _truncate_utf8_str_encoding
+
 ## 3.1.14
 ### Feature
  - In strict mode, all Writers check the length of the files they wrote before exiting (or in .close).
-
-## 3.1.13
-### Bug fix
- - Fix bug in DbfWriter reserving unnecessary space for headers, making small .dbf files corrupt
 
 # The Basics
 
@@ -679,7 +693,7 @@ Text fields are created using the 'C' type, and the third 'size' argument can be
 length of text values to save space:
 
 
-	>>> w = shapefile.Writer('tests/shapefiles/test/dtype')
+	>>> w = shapefile.Writer('tests/shapefiles/test/test_fields')
 	>>> w.field('TEXT', 'C')
 	>>> w.field('SHORT_TEXT', 'C', size=5)
 	>>> w.field('LONG_TEXT', 'C', size=250)
@@ -687,7 +701,7 @@ length of text values to save space:
 	>>> w.record('Hello', 'World', 'World'*50)
 	>>> w.close()
 
-	>>> r = shapefile.Reader('tests/shapefiles/test/dtype')
+	>>> r = shapefile.Reader('tests/shapefiles/test/test_fields')
 	>>> assert r.record(0) == ['Hello', 'World', 'World'*50]
 	>>> r.close()
 
@@ -697,7 +711,7 @@ Field length or decimal have no impact on this type:
 
 
 	>>> from datetime import date
-	>>> w = shapefile.Writer('tests/shapefiles/test/dtype')
+	>>> w = shapefile.Writer('tests/shapefiles/test/date_field')
 	>>> w.field('DATE', 'D')
 	>>> w.null()
 	>>> w.null()
@@ -709,7 +723,7 @@ Field length or decimal have no impact on this type:
 	>>> w.record(None)
 	>>> w.close()
 
-	>>> r = shapefile.Reader('tests/shapefiles/test/dtype')
+	>>> r = shapefile.Reader('tests/shapefiles/test/date_field')
 	>>> assert r.record(0) == [date(1898,1,30)]
 	>>> assert r.record(1) == [date(1998,1,30)]
 	>>> assert r.record(2) == [date(1998,1,30)]
@@ -723,7 +737,7 @@ To store very large numbers you must increase the field length size to the total
 (including comma and minus).
 
 
-	>>> w = shapefile.Writer('tests/shapefiles/test/dtype')
+	>>> w = shapefile.Writer('tests/shapefiles/test/numeric_fields')
 	>>> w.field('INT', 'N')
 	>>> w.field('LOWPREC', 'N', decimal=2)
 	>>> w.field('MEDPREC', 'N', decimal=10)
@@ -737,7 +751,7 @@ To store very large numbers you must increase the field length size to the total
 	>>> w.record(None, None, None, None, None, None)
 	>>> w.close()
 
-	>>> r = shapefile.Reader('tests/shapefiles/test/dtype')
+	>>> r = shapefile.Reader('tests/shapefiles/test/numeric_fields')
 	>>> assert r.record(0) == [1, 1.32, 1.3217328, -3.2302e-25, 1.3217328, 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]
 	>>> assert r.record(1) == [None, None, None, None, None, None]
 	>>> r.close()
@@ -748,7 +762,7 @@ This field can take True or False values, or 1 (True) or 0 (False).
 None is interpreted as missing.
 
 
-	>>> w = shapefile.Writer('tests/shapefiles/test/dtype')
+	>>> w = shapefile.Writer('tests/shapefiles/test/bool_fields')
 	>>> w.field('BOOLEAN', 'L')
 	>>> w.null()
 	>>> w.null()
@@ -764,7 +778,7 @@ None is interpreted as missing.
 	>>> w.record("Nonsense")
 	>>> w.close()
 
-	>>> r = shapefile.Reader('tests/shapefiles/test/dtype')
+	>>> r = shapefile.Reader('tests/shapefiles/test/bool_fields')
 	>>> r.record(0)
 	Record #0: [True]
 	>>> r.record(1)
@@ -782,7 +796,7 @@ None is interpreted as missing.
 You can also add attributes using keyword arguments where the keys are field names.
 
 
-	>>> w = shapefile.Writer('tests/shapefiles/test/dtype')
+	>>> w = shapefile.Writer('tests/shapefiles/test/rec_vals_from_kwargs')
 	>>> w.field('FIRST_FLD','C', 40)
 	>>> w.field('SECOND_FLD','C', 40)
 	>>> w.null()
@@ -1529,6 +1543,7 @@ RosBer97
 Ross Rogers
 Ryan Brideau
 Thomas Beierlein
+Thomas Chaigneau
 Tim Gates
 Tobias Megies
 Tommi Penttinen
@@ -1538,6 +1553,10 @@ Zac Miller
 ```
 
 # Older version changes
+
+## 3.1.13
+### Bug fix
+ - Fix bug in DbfWriter reserving unnecessary space for headers, making small .dbf files corrupt
 
 ## 3.1.12
 ### Small breaking changes

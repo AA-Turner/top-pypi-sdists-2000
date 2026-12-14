@@ -40,7 +40,13 @@ from redis.exceptions import (
 )
 from redis.typing import EncodableT
 from redis.utils import str_if_bytes
-from tests.conftest import REDIS_INFO, get_protocol_version, skip_if_server_version_lt
+from tests.conftest import (
+    REDIS_INFO,
+    get_protocol_version,
+    is_redis_enterprise_cluster,
+    skip_if_redis_enterprise,
+    skip_if_server_version_lt,
+)
 
 from .compat import aclosing, create_task
 
@@ -67,7 +73,14 @@ def with_timeout(t):
     return wrapper
 
 
+# A Redis Enterprise cluster proxy can take up to about one second to confirm
+# the first SUBSCRIBE or PSUBSCRIBE on a connection.
+RE_CLUSTER_MIN_MESSAGE_WAIT = 2.0
+
+
 async def wait_for_message(pubsub, timeout=0.5, ignore_subscribe_messages=False):
+    if is_redis_enterprise_cluster():
+        timeout = max(timeout, RE_CLUSTER_MIN_MESSAGE_WAIT)
     now = asyncio.get_running_loop().time()
     timeout = now + timeout
     while now < timeout:
@@ -226,6 +239,7 @@ class TestPubSubSubscriberModeProtocol:
             await p.aclose()
             await self._close_client(r)
 
+    @skip_if_redis_enterprise()
     @skip_if_server_version_lt("7.0.0")
     async def test_subscriber_mode_rejects_regular_command_after_ssubscribe(
         self, request
@@ -881,6 +895,69 @@ class TestPubSubSubscribeUnsubscribe:
 @pytest.mark.fixed_client
 class TestPubSubResubscribeMocked:
     """Resubscribe handling checked against mocked connections; no server needed."""
+
+    async def test_close_during_read_does_not_reconnect_released_connection(self):
+        # A reader blocked in get_message() gets EOF when another task closes
+        # the PubSub. Its retry must not reconnect and read from the
+        # connection aclose() has already returned to the pool.
+        pool = MagicMock()
+        pool.release = AsyncMock()
+        conn = MagicMock()
+        conn.retry = Retry(NoBackoff(), 3)
+        conn.health_check_interval = 0
+        conn.is_connected = True
+        conn.connect = AsyncMock()
+        conn.disconnect = AsyncMock()
+        encoder = Encoder(
+            encoding="utf-8", encoding_errors="strict", decode_responses=False
+        )
+        p = PubSub(connection_pool=pool, encoder=encoder)
+        p.connection = conn
+
+        async def closed_during_read(*args, **kwargs):
+            await p.aclose()
+            raise ConnectionError("Connection closed by server.")
+
+        conn.read_response = AsyncMock(side_effect=closed_during_read)
+
+        with pytest.raises(ConnectionError):
+            await p.parse_response(block=True)
+
+        pool.release.assert_awaited_once_with(conn)
+        assert conn.read_response.await_count == 1
+        conn.connect.assert_not_awaited()
+
+    async def test_close_during_reconnect_does_not_read_released_connection(self):
+        # aclose() runs while the retry's reconnect awaits connect(), so the
+        # ownership check at the start of the reconnect already passed. The
+        # next attempt must not read the connection aclose() released.
+        pool = MagicMock()
+        pool.release = AsyncMock()
+        conn = MagicMock()
+        conn.retry = Retry(NoBackoff(), 3)
+        conn.health_check_interval = 0
+        conn.is_connected = True
+        conn.disconnect = AsyncMock()
+        encoder = Encoder(
+            encoding="utf-8", encoding_errors="strict", decode_responses=False
+        )
+        p = PubSub(connection_pool=pool, encoder=encoder)
+        p.connection = conn
+
+        async def close_on_reconnect(*args, **kwargs):
+            await p.aclose()
+
+        conn.connect = AsyncMock(side_effect=close_on_reconnect)
+        conn.read_response = AsyncMock(
+            side_effect=ConnectionError("Connection closed by server.")
+        )
+
+        with pytest.raises(ConnectionError):
+            await p.parse_response(block=True)
+
+        pool.release.assert_awaited_once_with(conn)
+        assert conn.read_response.await_count == 1
+        conn.connect.assert_awaited_once()
 
     async def test_cluster_pubsub_resubscribe_binary_shard_channel_with_handler(self):
         pool = MagicMock()
@@ -4191,18 +4268,29 @@ class TestClusterPubSubSlotMigration:
         pubsub.node_pubsub_mapping = {"127.0.0.1:7000": bad}
         self._prime_generator(pubsub)
 
-        # Anchor the deadline to ``start``: _wait_out_cool_off sleeps up to the
-        # absolute deadline, so a deadline taken before ``start`` shortens the
-        # measured wait by the setup's own cost and makes the lower bound below
-        # unreachable.
-        start = time.monotonic()
-        # A stall longer than the window between here and the generator's
-        # deadline check lets it poll the failing node; keep the window wide.
-        pubsub._poll_cool_off[bad] = start + 0.5
-        assert await pubsub._sharded_message_generator(timeout=30) == (None, None)
-        elapsed = time.monotonic() - start
+        # A fake clock keeps the window open until the wait itself: on the real
+        # one, a runner stall longer than the window lets the pass poll the
+        # failing node instead.
+        clock = [time.monotonic()]
+        pubsub._poll_cool_off[bad] = clock[0] + 0.5
+        sleeps = []
 
-        assert 0.5 - EVENT_LOOP_TIMER_SLACK <= elapsed < 5
+        async def sleep(delay):
+            sleeps.append(delay)
+            clock[0] += delay
+
+        with (
+            patch("redis.asyncio.cluster.time") as fake_time,
+            patch("redis.asyncio.cluster.asyncio.sleep", side_effect=sleep),
+        ):
+            fake_time.monotonic.side_effect = lambda: clock[0]
+            assert await pubsub._sharded_message_generator(timeout=30) == (
+                None,
+                None,
+            )
+
+        assert bad.get_message.call_count == 0
+        assert sleeps == [pytest.approx(0.5)]
 
     async def test_sharded_message_generator_cool_off_does_not_block_zero_timeout(
         self,

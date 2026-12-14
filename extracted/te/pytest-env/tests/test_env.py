@@ -680,6 +680,21 @@ def test_invalid_template_is_usage_error_without_value(
     assert "hunter2" not in result.stdout.str() + result.stderr.str()
 
 
+@pytest.mark.parametrize(
+    ("filename", "section"), [("pyproject.toml", "tool.pytest_env"), ("pytest.toml", "pytest_env")]
+)
+def test_native_env_files_requires_strings(pytester: pytest.Pytester, filename: str, section: str) -> None:
+    config = pytester.path / filename
+    config.write_text(f'[{section}]\nenv_files = ["first.env", 42]', encoding="utf-8")
+
+    result = pytester.runpytest()
+
+    assert (result.ret, result.errlines) == (
+        pytest.ExitCode.USAGE_ERROR,
+        [f"ERROR: {config}: env_files must be a list of strings", ""],
+    )
+
+
 @pytest.mark.parametrize("value", [pytest.param('"true"', id="string"), pytest.param("1", id="integer")])
 @pytest.mark.parametrize("option", ["env_files_skip_if_set", "merge_nested"])
 def test_native_option_requires_boolean(pytester: pytest.Pytester, option: str, value: str) -> None:
@@ -924,9 +939,10 @@ def test_envfile_cli_missing_file(pytester: pytest.Pytester, cli_arg: str, mocke
     mocker.patch.dict(os.environ, new_env, clear=True)
     result = pytester.runpytest("--envfile", cli_arg)
 
-    assert result.ret != 0
-    error_file = cli_arg.lstrip("+")
-    assert any(f"Environment file not found: {error_file}" in line for line in result.errlines)
+    assert (result.ret, result.errlines) == (
+        pytest.ExitCode.USAGE_ERROR,
+        [f"ERROR: Environment file not found: {cli_arg.removeprefix('+')}", ""],
+    )
 
 
 @pytest.mark.parametrize("args", [pytest.param((), id="configured"), pytest.param(("--envfile=data.env",), id="cli")])

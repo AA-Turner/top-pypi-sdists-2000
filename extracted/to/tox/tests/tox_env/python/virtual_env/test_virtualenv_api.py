@@ -209,6 +209,37 @@ def test_virtualenv_system_site_packages_change_recreates(
     assert f"include-system-site-packages = {second.lower()}" in cfg
 
 
+@pytest.mark.parametrize(
+    ("setting", "key"),
+    [
+        pytest.param("always_copy", "always_copy", id="always-copy"),
+        pytest.param("download", "download", id="download"),
+        pytest.param("set_env=VIRTUALENV_COPIES", "always_copy", id="copies-env"),
+        pytest.param("set_env=VIRTUALENV_ALWAYS_COPY", "always_copy", id="always-copy-env"),
+        pytest.param("set_env=VIRTUALENV_DOWNLOAD", "download", id="download-env"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("first", "second", "change"),
+    [pytest.param("False", "True", "added", id="enable"), pytest.param("True", "False", "removed", id="disable")],
+)
+def test_virtualenv_creation_setting_change_recreates(
+    tox_project: ToxProjectCreator, setting: str, key: str, first: str, second: str, change: str
+) -> None:
+    config = f"[testenv]\npackage=skip\ndisallow_pass_env=VIRTUALENV_COPIES\n{setting}="
+    proj = tox_project({"tox.ini": config + first})
+    proj.run("r", "-e", "py").assert_success()
+    marker = proj.path / ".tox" / "py" / "marker"
+    marker.touch()
+
+    (proj.path / "tox.ini").write_text(config + second)
+    result = proj.run("r", "-e", "py")
+
+    result.assert_success()
+    assert f"recreate env because python {change} {key}=True" in result.out
+    assert not marker.exists()
+
+
 def test_virtualenv_moved_env_dir_recreates(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
     proj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     proj.run("r", "-e", "py").assert_success()
@@ -256,18 +287,18 @@ def test_virtualenv_system_site_packages_env_change_recreates(
     assert f"include-system-site-packages = {str(second == '1').lower()}" in cfg_path.read_text()
 
 
-def test_virtualenv_cached_before_system_site_packages_reused(tox_project: ToxProjectCreator) -> None:
-    proj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+def test_virtualenv_reuses_cache_without_creation_settings(tox_project: ToxProjectCreator) -> None:
+    config = "[testenv]\npackage=skip\nsystem_site_packages=False\nalways_copy=False\ndownload=False"
+    proj = tox_project({"tox.ini": config})
     proj.run("r", "-e", "py").assert_success()
-    info: Final[Path] = proj.path / ".tox" / "py" / ".tox-info.json"
-    cached = json.loads(info.read_text())
-    cached["Python"].pop("system_site_packages", None)
-    info.write_text(json.dumps(cached))
+    env = proj.path / ".tox" / "py"
+    cached = json.loads((env / ".tox-info.json").read_text())
+    assert {"system_site_packages", "always_copy", "download"}.isdisjoint(cached["Python"])
+    marker = env / "marker"
+    marker.touch()
 
-    result = proj.run("r", "-e", "py")
-
-    result.assert_success()
-    assert "recreate env" not in result.out
+    proj.run("r", "-e", "py").assert_success()
+    assert marker.is_file()
 
 
 def test_virtualenv_base_python_entries_whole_and_in_order(
@@ -554,7 +585,7 @@ def test_env_bin_dir_reports_invalid_set_env(tox_project: ToxProjectCreator) -> 
         "c", "-e", "py", "-k", "env_bin_dir", raise_on_config_fail=False
     )
     result.assert_failed()
-    assert "failed to load py.set_env: invalid line 'INVALID' in set_env" in result.out
+    assert "failed to load py.set_env: invalid line in set_env, expected KEY=VALUE" in result.out
 
 
 @pytest.mark.slow
@@ -658,6 +689,12 @@ def resolve_virtualenv_spec(
         pytest.param(["py38"], "20.26.0", "", id="py38-old-virtualenv-already-works"),
         pytest.param(["py37"], "21.5.1", "virtualenv<21.5.0", id="py37-new-virtualenv-pins"),
         pytest.param(["py39"], "21.5.1", "", id="py39-supported"),
+        pytest.param(["py39"], "21.15.14", "", id="py39-last-supporting-virtualenv"),
+        pytest.param(["py39"], "21.16.0", "virtualenv<21.16.0", id="py39-new-virtualenv-pins"),
+        pytest.param(["py38"], "21.16.0", "virtualenv<21.5.0", id="py38-keeps-older-floor"),
+        pytest.param(["py38", "py39"], "21.16.0", "virtualenv<21.5.0", id="py38-py39-both-unsupported"),
+        pytest.param(["py39", "py310"], "21.16.0", "", id="py39-py310-one-supported-no-pin"),
+        pytest.param(["py310"], "21.16.0", "", id="py310-supported"),
         pytest.param(["py313"], "21.5.1", "", id="py313-supported"),
         pytest.param(["py38", "py39"], "21.5.1", "", id="mixed-one-supported-no-pin"),
         pytest.param(["py38", "py37"], "21.5.1", "virtualenv<21.5.0", id="all-unsupported-pins"),

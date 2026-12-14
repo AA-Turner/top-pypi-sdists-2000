@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import itertools
-import math
-import sys
 import typing
 import warnings
 from typing import Literal
@@ -15,14 +13,16 @@ from urwid.command_map import Command
 from urwid.split_repr import remove_defaults
 from urwid.util import is_mouse_press
 
-from .constants import Align, MouseButton, Sizing, WHSettings
+from .constants import Align, MouseButton, Sizing, WHSettings, _is_valid_amount
 from .container import (
     _SELECT_COMMANDS,
     SelectNavigationListContentsMixin,
     _apply_focus_request,
     _ContainerElementSizingFlag,
     _focus_request_scope,
+    _FocusListContainer,
     _invalidate_on_focus_change,
+    _share_by_weight,
     _UnfocusedFocusAttrMixin,
     _WeakCallback,
 )
@@ -65,7 +65,7 @@ class PileWarning(WidgetWarning):
 
 
 class Pile(
-    Widget,
+    _FocusListContainer,
     SelectNavigationListContentsMixin[
         tuple[
             AbstractFlowWidget | AbstractFixedWidget,
@@ -358,16 +358,6 @@ class Pile(
         # connected last, so that filling the contents during construction sends no signal
         self._contents.set_focus_moved_callback(_WeakCallback(self, type(self)._emit, "focus changed"))
 
-    def _repr_words(self) -> list[str]:
-        """Return the base repr words followed by the number of items in the contents."""
-        if len(self.contents) > 1:
-            contents_string = f"({len(self.contents)} items)"
-        elif self.contents:
-            contents_string = "(1 item)"
-        else:
-            contents_string = "()"
-        return [*super()._repr_words(), contents_string]
-
     def _repr_attrs(self) -> dict[str, typing.Any]:
         """Return the constructor arguments that differ from their defaults, for the repr.
 
@@ -406,10 +396,6 @@ class Pile(
         yield "select_navigation", self.select_navigation, False
         yield "unfocused_focus_attr", self._unfocused_focus_attr, None
         yield "unfocused_focus_attr_func", self._unfocused_focus_attr_func, None
-
-    def __len__(self) -> int:
-        """Return the number of widgets in the pile."""
-        return len(self._contents)
 
     def _contents_modified(self) -> None:
         """Invalidate this widget whenever the contents has been changed."""
@@ -459,14 +445,13 @@ class Pile(
                 if any(
                     (
                         t not in {WHSettings.PACK, WHSettings.GIVEN, WHSettings.WEIGHT},
-                        (n is not None and (not isinstance(n, (int, float)) or n < 0 or not math.isfinite(n))),
+                        n is not None and not _is_valid_amount(n),
                         t == WHSettings.GIVEN and not isinstance(n, int),
                     )
                 ):
                     invalid_items.append(item)
 
-        # OverflowError: math.isfinite() of an int too large for a float
-        except (TypeError, ValueError, OverflowError) as exc:
+        except (TypeError, ValueError) as exc:
             raise PileError(f"added content invalid: {exc}").with_traceback(exc.__traceback__) from exc
 
         if invalid_items:
@@ -587,73 +572,39 @@ class Pile(
         Return a new options tuple for use in a Pile's :attr:`contents` list.
 
         :param height_type: ``'pack'``, ``'given'`` or ``'weight'``
-        :param height_amount: ``None`` for ``'pack'``, a number of rows for
-            ``'given'`` or a weight value (number) for ``'weight'``
+        :param height_amount: ``None`` for ``'pack'``, a number of rows (an int of at least 0) for ``'given'``,
+            or a weight (a finite number of at least 0) for ``'weight'``
         :raises PileError: *height_type* and *height_amount* are not a valid combination.
         """
         if height_type == WHSettings.PACK:
             return (WHSettings.PACK, None)
-        if height_type == WHSettings.GIVEN and isinstance(height_amount, int):
+        if height_type == WHSettings.GIVEN and _is_valid_amount(height_amount) and isinstance(height_amount, int):
             return (WHSettings.GIVEN, height_amount)
-        if height_type == WHSettings.WEIGHT and height_amount is not None:
+        if height_type == WHSettings.WEIGHT and _is_valid_amount(height_amount):
             return (WHSettings.WEIGHT, height_amount)
         raise PileError(f"invalid combination: height_type={height_type!r}, height_amount={height_amount!r}")
 
     @property
     def focus(self) -> AbstractWidget | None:
-        """The child widget in focus or None when Pile is empty."""
+        """The child widget in focus or None when Pile is empty.
+
+        Setting it to a child widget or its position focuses that child.
+
+        :raises ValueError: on assignment, the widget is not in the contents.
+        :raises IndexError: on assignment, the position is past the contents.
+        """
         if not self.contents:
             return None
         return self.contents[self.focus_position][0]
 
     @focus.setter
     def focus(self, item: AbstractWidget | int) -> None:
-        """
-        Set the item in focus, for backwards compatibility.
+        """Focus *item*, a child widget or its position.
 
-        .. note:: only for backwards compatibility. You should use the new
-            standard container property :attr:`focus_position`.
-            to set the position by integer index instead.
-
-        :param item: element to focus
         :raises ValueError: *item* is a widget that is not in the contents.
+        :raises IndexError: *item* is a position past the contents.
         """
-        if isinstance(item, int):
-            self.focus_position = item
-            return
-        for i, (w, _options) in enumerate(self.contents):
-            if item == w:
-                self.focus_position = i
-                return
-        raise ValueError(f"Widget not found in Pile contents: {item!r}")
-
-    @property
-    def focus_position(self) -> int:
-        """Index of child widget in focus.
-
-        Raises :exc:`IndexError` if read when Pile is empty, or when set to an invalid index.
-
-        :raises IndexError: the Pile is empty.
-        """
-        if (focus := self.contents.focus) is not None:
-            return focus
-
-        raise IndexError("No focus_position, Pile is empty")
-
-    @focus_position.setter
-    def focus_position(self, position: int) -> None:
-        """
-        Set the widget in focus.
-
-        :param position: index of child widget to be made focus
-        :raises IndexError: *position* is not an index of a child widget.
-        """
-        try:
-            if position < 0 or position >= len(self.contents):
-                raise IndexError(f"No Pile child widget at position {position}")
-        except TypeError as exc:
-            raise IndexError(f"No Pile child widget at position {position}").with_traceback(exc.__traceback__) from exc
-        self.contents.focus = position
+        self._set_focus(item)
 
     def get_pref_col(
         self,
@@ -1046,22 +997,10 @@ class Pile(
                 if remaining > 0:
                     break
 
-        remaining = max(remaining, 0)
-
-        if weighted and (max_weight := max(weighted.values())) > sys.float_info.max / (
-            len(weighted) * max(remaining, 1)
-        ):
-            # remaining * sum_weight could overflow a float: scale weights to at most 1, keeping their ratios
-            weighted = {idx: weight / max_weight for idx, weight in weighted.items()}
-
-        sum_weight = sum(weighted.values())
-
         # in index order, so the heights do not depend on which row has the focus
-        for idx in weighted:
-            rows = int(float(remaining) * weighted[idx] / sum_weight + 0.5) if remaining else 0
+        shares = _share_by_weight(max(remaining, 0), ((weight, idx) for idx, weight in weighted.items()))
+        for idx, rows in shares.items():
             heights[idx] = rows
-            remaining -= rows
-            sum_weight -= weighted[idx]
 
         # the focus row needs a row to be seen: take it from the nearest weighted row that has one,
         # the row above when two are equally near
@@ -1162,7 +1101,7 @@ class Pile(
             if heights[i] == 0:
                 return None
 
-            if (coords := get_cursor_coords(size_args[i])) is not None:  # pylint: disable=not-callable
+            if (coords := get_cursor_coords(size_args[i])) is not None:
                 x, y = coords
                 if i > 0:
                     y += sum(heights[:i])
@@ -1228,7 +1167,7 @@ class Pile(
     def _update_pref_col_from_focus(self, w_size: tuple[()] | tuple[int] | tuple[int, int]) -> None:
         """Update self.pref_col from the focus widget."""
         if (get_pref_col := getattr(self.focus, "get_pref_col", None)) is not None:  # noqa: SIM102
-            if (pref_col := get_pref_col(w_size)) is not None:  # pylint: disable=not-callable
+            if (pref_col := get_pref_col(w_size)) is not None:
                 self.pref_col = pref_col
 
     def move_cursor_to_coords(

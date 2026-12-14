@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 Multi-plot orchestration
 ========================
@@ -27,11 +26,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 # Core and utility imports for exception handling
-from ..util.exceptions import ParameterError
+from ..util.exceptions import (
+    ParameterShapeError,
+    ParameterValueError,
+)
 
 # Type checking imports for development and static analysis
 if TYPE_CHECKING:
-    from typing import Any, Callable, Literal, Sequence
+    from collections.abc import Callable, Sequence
+    from typing import Any, Literal
 
     import cycler
     import matplotlib
@@ -44,7 +47,7 @@ if TYPE_CHECKING:
 
 # Module imports for image and signal display functions
 from .image import specshow
-from .signal import wavebars, waveshow
+from .signal import wavebars, waveloop, waveshow
 
 
 def _squeeze_shape(shape: tuple[int, ...]) -> tuple[int, ...]:
@@ -53,7 +56,7 @@ def _squeeze_shape(shape: tuple[int, ...]) -> tuple[int, ...]:
 
 
 def _resolve_multiplot(
-    func: Literal["waveshow", "wavebars", "specshow"],
+    func: Literal["waveshow", "wavebars", "specshow", "waveloop"],
 ) -> tuple[Callable[..., Any], int, list[str]]:
     """Resolve multiplot function names.
 
@@ -61,7 +64,7 @@ def _resolve_multiplot(
     ----------
     func : str
         The name of the display function to use for the multiplot.
-        Accepted values are 'waveshow', 'wavebars', and 'specshow'.
+        Accepted values are 'waveshow', 'wavebars', 'specshow', and 'waveloop'.
 
     Returns
     -------
@@ -77,12 +80,13 @@ def _resolve_multiplot(
         "waveshow": (waveshow, 1, []),
         "wavebars": (wavebars, 1, []),
         "specshow": (specshow, 2, ["color"]),
+        "waveloop": (waveloop, 1, []),
     }
 
     try:
         return display_map[func]
     except KeyError as exc:
-        raise ParameterError(f"Invalid display '{func}' for multiplot") from exc
+        raise ParameterValueError(f"Invalid display '{func}' for multiplot") from exc
 
 
 def _mp_get_layout(
@@ -113,7 +117,7 @@ def _mp_get_layout(
         this flag is True.  Otherwise, False.
     """
     if orient not in ("h", "v"):
-        raise ParameterError(f"Invalid value orient={orient}")
+        raise ParameterValueError(f"Invalid value orient={orient}")
 
     multi_plot = False
     if len(data) == 1 and isinstance(data[0], np.ndarray) and data[0].ndim > dims:
@@ -124,7 +128,7 @@ def _mp_get_layout(
         multi_plot = True
         axshape = (len(data),)
     else:
-        raise ParameterError("multiplot requires at least one data array to plot")
+        raise ParameterShapeError("multiplot requires at least one data array to plot")
 
     if len(axshape) == 1:
         if orient == "v":
@@ -136,7 +140,7 @@ def _mp_get_layout(
         # In a sane world it would just be nrows, ncols = axshape
         nrows, ncols = axshape[0], axshape[-1]
     else:
-        raise ParameterError(f"Invalid axes shape={axshape}")
+        raise ParameterShapeError(f"Invalid axes shape={axshape}")
 
     return axshape, nrows, ncols, multi_plot
 
@@ -152,6 +156,7 @@ def _mp_setup_axes(
     orient: Literal["h", "v"],
     sharex: bool,
     sharey: bool,
+    func: str | None = None,
 ) -> tuple[matplotlib.figure.FigureBase, npt.NDArray[np.object_], tuple[int, ...]]:
     """Set up the figure and axes for a multiplot grid.
 
@@ -164,7 +169,9 @@ def _mp_setup_axes(
     fig : matplotlib.figure.FigureBase or None
         The figure to use for the multiplot. If None, a new figure will be created if needed.
     fig_kw : dict or None
-        Additional keyword arguments to pass to `plt.subplots` when creating a new figure.
+        Additional keyword arguments to pass to `plt.subplots` when creating a new figure,
+        or to `fig.subplots` when `fig` is provided (in which case only subplot-level
+        keyword arguments such as `subplot_kw` and `gridspec_kw` are accepted).
     nrows : int
         The number of rows in the grid of axes.
     ncols : int
@@ -178,6 +185,9 @@ def _mp_setup_axes(
         Whether to share the x-axis among subplots when creating a new figure.
     sharey : bool
         Whether to share the y-axis among subplots when creating a new figure.
+    func : str or None
+        The display function name being configured. If 'waveloop', polar projection
+        defaults are applied.
 
     Returns
     -------
@@ -191,10 +201,17 @@ def _mp_setup_axes(
     output_shape = axshape
 
     if axes is None:
-        if fig is None:
-            if fig_kw is None:
-                fig_kw = {}
+        if fig_kw is None:
+            fig_kw = {}
+        else:
+            fig_kw = copy.copy(fig_kw)
 
+        if func == "waveloop":
+            subplot_kw = dict(fig_kw.get("subplot_kw") or {})
+            subplot_kw.setdefault("projection", "polar")
+            fig_kw["subplot_kw"] = subplot_kw
+
+        if fig is None:
             fig, axes = plt.subplots(
                 nrows=nrows,
                 ncols=ncols,
@@ -210,6 +227,7 @@ def _mp_setup_axes(
                 sharex=sharex,
                 sharey=sharey,
                 squeeze=False,
+                **fig_kw,
             )
 
     elif isinstance(axes, np.ndarray):
@@ -234,7 +252,7 @@ def _mp_setup_axes(
     fig = axes.flat[0].get_figure()
 
     if _squeeze_shape(axes.shape) != _squeeze_shape(axshape):
-        raise ParameterError(f"axes shape={axes.shape} is incompatible with data shape")
+        raise ParameterShapeError(f"axes shape={axes.shape} is incompatible with data shape")
 
     return fig, axes, output_shape
 
@@ -307,7 +325,7 @@ def _mp_setup_prop_group(
     prop_group = np.asarray(share_properties)
 
     if prop_group.size != np.prod(shape):
-        raise ParameterError(f"Shape mismatch between axes={shape} and share_properties={prop_group.shape}")
+        raise ParameterShapeError(f"Shape mismatch between axes={shape} and share_properties={prop_group.shape}")
 
     return prop_group.reshape(shape)
 
@@ -357,16 +375,16 @@ def _mp_setup_properties(
 
 
 def multiplot(
-    func: Literal["waveshow", "wavebars", "specshow"],
+    func: Literal["waveshow", "wavebars", "specshow", "waveloop"],
     *data: np.ndarray,
     axes: matplotlib.axes.Axes | np.ndarray | None = None,
     fig: matplotlib.figure.FigureBase | None = None,
     orient: Literal["v", "h"] = "v",
     share_properties: bool | Literal["row", "col"] | np.ndarray | None = None,
     fig_kw: dict | None = None,
-    sharex: bool = True,
-    sharey: bool = True,
-    label_outer: bool = True,
+    sharex: bool | None = None,
+    sharey: bool | None = None,
+    label_outer: bool | None = None,
     labels: Sequence[str | None] | None = None,
     titles: Sequence[str | None] | None = None,
     prop_cycle: cycler.Cycler | None = None,
@@ -383,7 +401,7 @@ def multiplot(
     ----------
     func : str
         The name of the display function to use for the multiplot. Accepted values are 'waveshow',
-        'wavebars', and 'specshow'.
+        'wavebars', 'specshow', and 'waveloop'.
 
     *data : one or more `np.ndarray`
         The input data for the multiplot.
@@ -419,16 +437,24 @@ def multiplot(
           are considered to be in the same group and will share properties.
 
     fig_kw : dict or None
-        Additional keyword arguments to pass to `plt.subplots` when creating a new figure.
+        Additional keyword arguments to pass to `plt.subplots` when creating a new figure,
+        or to `fig.subplots` when `fig` is provided (in which case only subplot-level
+        keyword arguments such as `subplot_kw` and `gridspec_kw` are accepted).
 
-    sharex : bool
+    sharex : bool or None
         Whether to share the x-axis among subplots when creating a new figure.
+        If `None` (default), axes are shared (`True`) for Cartesian plots
+        ('waveshow', 'wavebars', 'specshow') and unshared (`False`) for 'waveloop'.
 
-    sharey : bool
+    sharey : bool or None
         Whether to share the y-axis among subplots when creating a new figure.
+        If `None` (default), axes are shared (`True`) for Cartesian plots
+        ('waveshow', 'wavebars', 'specshow') and unshared (`False`) for 'waveloop'.
 
-    label_outer : bool
+    label_outer : bool or None
         Whether to only show labels on the outer axes when using shared axes.
+        If `None` (default), outer labeling is applied (`True`) for Cartesian plots
+        ('waveshow', 'wavebars', 'specshow') and omitted (`False`) for 'waveloop'.
 
     labels : sequence of str or None
         The labels to apply to each subplot in the multiplot grid. If None, no labels
@@ -455,6 +481,7 @@ def multiplot(
     --------
     waveshow
     wavebars
+    waveloop
     specshow
     legend_for_axes
 
@@ -464,13 +491,18 @@ def multiplot(
     the figure and axes objects for us.
 
     >>> import matplotlib.pyplot as plt
-    >>> y, sr = librosa.loadx('choice', duration=10)
+    >>> y, sr = librosa.loadx("choice", duration=10)
     >>> yh, yp = librosa.effects.hpss(y)
-    >>> librosa.display.multiplot('waveshow', y, yh, yp,
-    ...                           labels=['Original', 'Harmonic', 'Percussive'],
-    ...                           # The remaining parameters are passed through to waveshow
-    ...                           sr=sr,
-    ...                           invert=True)
+    >>> librosa.display.multiplot(
+    ...     "waveshow",
+    ...     y,
+    ...     yh,
+    ...     yp,
+    ...     labels=["Original", "Harmonic", "Percussive"],
+    ...     # The remaining parameters are passed through to waveshow
+    ...     sr=sr,
+    ...     invert=True,
+    ... )
     >>> plt.gcf().legend()
     >>> plt.show()
 
@@ -481,14 +513,27 @@ def multiplot(
     >>> y_stack = librosa.to_multi(y, yh, yp)
     >>> stft = librosa.stft(y=y_stack)
     >>> fig, ax = plt.subplots(nrows=3, sharex=True, sharey=True, figsize=(8, 8))
-    >>> img = librosa.display.multiplot('specshow', stft, axes=ax,
-    ...                                 titles=['Original', 'Harmonic', 'Percussive'],
-    ...                                 x_axis='time', y_axis='log', vscale='dBFS')
-    >>> librosa.display.colorbar_db(img[0], ax=ax, label='dBFS')
+    >>> img = librosa.display.multiplot(
+    ...     "specshow",
+    ...     stft,
+    ...     axes=ax,
+    ...     titles=["Original", "Harmonic", "Percussive"],
+    ...     x_axis="time",
+    ...     y_axis="log",
+    ...     vscale="dBFS",
+    ... )
+    >>> librosa.display.colorbar_db(img[0], ax=ax, label="dBFS")
     >>> plt.show()
     """
     # Identify the display function and the expected data dimensions for each subplot
     function, dims, badprops = _resolve_multiplot(func)
+
+    if sharex is None:
+        sharex = func != "waveloop"
+    if sharey is None:
+        sharey = func != "waveloop"
+    if label_outer is None:
+        label_outer = func != "waveloop"
 
     # Determine the layout of the multiplot grid based on the data shape and orientation
     axshape, nrows, ncols, multi_input = _mp_get_layout(data, dims, orient)
@@ -504,6 +549,7 @@ def multiplot(
         orient=orient,
         sharex=sharex,
         sharey=sharey,
+        func=func,
     )
 
     # Set up the labels and properties for each subplot in the multiplot grid
@@ -579,20 +625,20 @@ def legend_for_axes(
     >>> import matplotlib.pyplot as plt
     >>> x = np.linspace(-10, 10, 100)
     >>> fig, ax = plt.subplots(nrows=2, ncols=1, sharex=True)
-    >>> ax[0].plot(x, label='Line', color='C0')
-    >>> ax[1].plot(x**2, label='Parabola', color='C1')
+    >>> ax[0].plot(x, label="Line", color="C0")
+    >>> ax[1].plot(x**2, label="Parabola", color="C1")
     >>> librosa.display.legend_for_axes()
     >>> plt.show()
 
     You can also specify a subset of axes to aggregate, and control the legend placement:
 
     >>> fig, ax = plt.subplots(nrows=2, ncols=2, sharex=True)
-    >>> ax[0, 0].plot(x, label='Line', color='C0')
-    >>> ax[0, 1].plot(x**2, label='Parabola', color='C1')
-    >>> ax[1, 0].plot(x**3, label='Cubic', color='C2')
-    >>> ax[1, 1].plot(x**4, label='Quartic', color='C3')
-    >>> librosa.display.legend_for_axes(axes=ax[0], loc='outside upper center')
-    >>> librosa.display.legend_for_axes(axes=ax[1], loc='outside lower center')
+    >>> ax[0, 0].plot(x, label="Line", color="C0")
+    >>> ax[0, 1].plot(x**2, label="Parabola", color="C1")
+    >>> ax[1, 0].plot(x**3, label="Cubic", color="C2")
+    >>> ax[1, 1].plot(x**4, label="Quartic", color="C3")
+    >>> librosa.display.legend_for_axes(axes=ax[0], loc="outside upper center")
+    >>> librosa.display.legend_for_axes(axes=ax[1], loc="outside lower center")
     >>> plt.show()
     """
     if axes is None:
@@ -603,14 +649,14 @@ def legend_for_axes(
     axes_array = np.atleast_1d(np.asarray(axes, dtype=object))
 
     if len(axes_array.flat) == 0:
-        raise ParameterError("No axes provided for legend aggregation")
+        raise ParameterShapeError("No axes provided for legend aggregation")
 
     if fig is None:
         fig = axes_array.flat[0].figure
 
     for ax in axes_array.flat:
         if ax.figure is not fig:
-            raise ParameterError("All axes must belong to the same figure")
+            raise ParameterValueError("All axes must belong to the same figure")
 
     handles: list[Artist] = []
     labels: list[str] = []
@@ -754,30 +800,44 @@ def highlight(
     Plotting an f₀ contour with and without highlighting, in bright or dark colormaps
 
     >>> import matplotlib.pyplot as plt
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> f0, _, _ = librosa.pyin(y, fmin=100, fmax=1000)
     >>> times = librosa.times_like(f0)
     >>> D = librosa.stft(y)
     >>> fig, ax = plt.subplots(nrows=2, ncols=2, sharex=True, sharey=True)
-    >>> librosa.display.specshow(D, x_axis='time', y_axis='log_oct3', ax=ax[0, 0],
-    ...                          vscale='dBFS')
+    >>> librosa.display.specshow(
+    ...     D, x_axis="time", y_axis="log_oct3", ax=ax[0, 0], vscale="dBFS"
+    ... )
     >>> ax[0, 0].plot(times, f0)
-    >>> ax[0, 0].set_title('Dark image, no highlight')
-    >>> librosa.display.specshow(D, x_axis='time', y_axis='log_oct3', ax=ax[0, 1],
-    ...                          vscale='dBFS')
+    >>> ax[0, 0].set_title("Dark image, no highlight")
+    >>> librosa.display.specshow(
+    ...     D, x_axis="time", y_axis="log_oct3", ax=ax[0, 1], vscale="dBFS"
+    ... )
     >>> line = ax[0, 1].plot(times, f0)[0]  # 'plot' returns a list of artists
     >>> librosa.display.highlight(artist=line)
-    >>> ax[0, 1].set_title('Dark image, highlighted')
-    >>> librosa.display.specshow(D, x_axis='time', y_axis='log_oct3', ax=ax[1, 0],
-    ...                          vscale='dBFS', cmap='gray_r')
+    >>> ax[0, 1].set_title("Dark image, highlighted")
+    >>> librosa.display.specshow(
+    ...     D,
+    ...     x_axis="time",
+    ...     y_axis="log_oct3",
+    ...     ax=ax[1, 0],
+    ...     vscale="dBFS",
+    ...     cmap="gray_r",
+    ... )
     >>> ax[1, 0].plot(times, f0)
-    >>> ax[1, 0].set_title('Bright image, no highlight')
-    >>> librosa.display.specshow(D, x_axis='time', y_axis='log_oct3', ax=ax[1, 1],
-    ...                          vscale='dBFS', cmap='gray_r')
+    >>> ax[1, 0].set_title("Bright image, no highlight")
+    >>> librosa.display.specshow(
+    ...     D,
+    ...     x_axis="time",
+    ...     y_axis="log_oct3",
+    ...     ax=ax[1, 1],
+    ...     vscale="dBFS",
+    ...     cmap="gray_r",
+    ... )
     >>> # We can also construct the highlight first and then supply it to the plot command
     >>> hl = librosa.display.highlight(ax=ax[1, 1])
     >>> ax[1, 1].plot(times, f0, path_effects=hl)
-    >>> ax[1, 1].set_title('Bright image, highlighted')
+    >>> ax[1, 1].set_title("Bright image, highlighted")
     >>> for a in ax.flat:
     ...     a.label_outer()
     >>> plt.show()

@@ -65,6 +65,8 @@ def test_redact_argv_masks_short_flag() -> None:
             "https://***@one.invalid, https://***@two.invalid",
             id="multiple-urls",
         ),
+        pytest.param("--proxy=//user:demo@host:1", "--proxy=//*********@host:1", id="proxy-without-scheme"),
+        pytest.param("//user:demo@host:1", "//*********@host:1", id="standalone-proxy"),
         pytest.param(
             "--proxy=http://CORP/jane:hunter2@host:1",
             "--proxy=http://*****************@host:1",
@@ -137,6 +139,10 @@ def test_redact_argv_does_not_mask_space_separated_value() -> None:
         pytest.param("badoverride;--password=hunter2", "badoverride;--password=*******", id="semicolon-delimiter"),
         pytest.param("--password=hun;ter2", "--password=********", id="semicolon-value"),
         pytest.param("--password;extra=foo", "--password;extra=***", id="semicolon-flag-name"),
+        pytest.param("--qa 2-token=abc", "--qa 2-token=***", id="space-in-name"),
+        pytest.param("--it's-token=abc", "--it's-token=***", id="apostrophe-in-name"),
+        pytest.param('--qa"2-token=abc', '--qa"2-token=***', id="quote-in-name"),
+        pytest.param("--key\tname=abc", "--key\tname=***", id="tab-in-name"),
         pytest.param(
             "--args=--stage=prod,--api-token=abc", "--args=--stage=prod,--api-token=***", id="comma-after-flag"
         ),
@@ -165,6 +171,7 @@ def test_redact_argv_masks_secret_flag_inside_token(token: str, expected: str) -
         pytest.param("--ref=token --cov=tox", id="innocuous-flags"),
         pytest.param("--ref=u:token=abc@host", id="keyword-inside-value"),
         pytest.param("https://example.invalid/path@version", id="at-in-path"),
+        pytest.param("//server/share@version", id="at-in-share-path"),
         pytest.param("https://example.invalid?email=user@example.org", id="at-in-query"),
         pytest.param("git+file:///C:/repo@main", id="drive-path"),
         pytest.param("curl https://example.org/health && echo ok: done && git log --format=%an@%h", id="script-path"),
@@ -228,6 +235,7 @@ def test_redact_text(text: str, expected: str) -> None:
         pytest.param(";-", id="semicolon-dash"),
         pytest.param("\n-", id="newline-dash"),
         pytest.param("a", id="scheme-letters"),
+        pytest.param("=//user@host", id="relative-urls"),
     ],
 )
 def test_redact_argv_time_grows_linearly_with_token_length(piece: str) -> None:

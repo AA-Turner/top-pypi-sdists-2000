@@ -1,11 +1,12 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 librosa.onset contains functions for computing onset strength envelopes
 and estimating onset events from audio signals.
 """
+
 from __future__ import annotations
 
+import inspect
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -13,12 +14,28 @@ import numpy as np
 from . import core, util
 from ._cache import cache
 from .feature.spectral import melspectrogram
-from .util.exceptions import ParameterError
+from .util.deprecation import Deprecated, rename_kw
+from .util.exceptions import (
+    ParameterShapeError,
+    ParameterValueError,
+)
 
 if TYPE_CHECKING:
-    from typing import Any, Callable, Sequence
+    from collections.abc import Callable, Sequence
+    from typing import Any, Literal
+
+    import numpy.typing as npt
 
 __all__ = ["onset_detect", "onset_strength", "onset_strength_multi", "onset_backtrack"]
+
+
+def _call_with_kwargs(func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    """Call a function with positional arguments and signature-filtered keyword arguments."""
+    sig = inspect.signature(func)
+    params = sig.parameters
+    if not any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        kwargs = {k: v for k, v in kwargs.items() if k in params}
+    return func(*args, **kwargs)
 
 
 def onset_detect(
@@ -107,7 +124,7 @@ def onset_detect(
 
     Raises
     ------
-    ParameterError
+    ParameterValueError
         if neither ``y`` nor ``onsets`` are provided
 
         or if ``units`` is not one of 'frames', 'samples', or 'time'
@@ -122,8 +139,8 @@ def onset_detect(
     --------
     Get onset times from a signal
 
-    >>> y, sr = librosa.loadx('trumpet')
-    >>> librosa.onset.onset_detect(y=y, sr=sr, units='time')
+    >>> y, sr = librosa.loadx("trumpet")
+    >>> librosa.onset.onset_detect(y=y, sr=sr, units="time")
     array([0.07 , 0.232, 0.395, 0.604, 0.743, 0.929, 1.045, 1.115,
            1.416, 1.672, 1.881, 2.043, 2.206, 2.368, 2.554, 3.019])
 
@@ -136,19 +153,27 @@ def onset_detect(
     >>> import matplotlib.pyplot as plt
     >>> D = np.abs(librosa.stft(y))
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
-    >>> librosa.display.specshow(D, vscale='dBFS',
-    ...                          x_axis='time', y_axis='log', ax=ax[0], sr=sr)
-    >>> ax[0].set(title='Power spectrogram')
+    >>> librosa.display.specshow(
+    ...     D, vscale="dBFS", x_axis="time", y_axis="log", ax=ax[0], sr=sr
+    ... )
+    >>> ax[0].set(title="Power spectrogram")
     >>> ax[0].label_outer()
-    >>> ax[1].plot(times, o_env, label='Onset strength')
-    >>> ax[1].vlines(times[onset_frames], 0, o_env.max(), color='r', alpha=0.9,
-    ...            linestyle='--', label='Onsets')
+    >>> ax[1].plot(times, o_env, label="Onset strength")
+    >>> ax[1].vlines(
+    ...     times[onset_frames],
+    ...     0,
+    ...     o_env.max(),
+    ...     color="r",
+    ...     alpha=0.9,
+    ...     linestyle="--",
+    ...     label="Onsets",
+    ... )
     >>> ax[1].legend()
     """
     # First, get the frame->beat strength profile if we don't already have one
     if onset_envelope is None:
         if y is None:
-            raise ParameterError("y or onset_envelope must be provided")
+            raise ParameterValueError("y or onset_envelope must be provided")
 
         onset_envelope = onset_strength(y=y, sr=sr, hop_length=hop_length)
 
@@ -161,9 +186,6 @@ def onset_detect(
 
         # Max-scale with safe division
         onset_envelope /= np.max(onset_envelope, keepdims=True, axis=-1) + util.tiny(onset_envelope)
-
-    # help out mypy
-    assert onset_envelope is not None
 
     # Do we have any onsets to grab?
     if not onset_envelope.any() or not np.all(np.isfinite(onset_envelope)):
@@ -187,22 +209,21 @@ def onset_detect(
         # Optionally backtrack the events
         if backtrack:
             if not sparse:
-                raise ParameterError("onset backtracking is only supported if sparse=True")
+                raise ParameterValueError("onset backtracking is only supported if sparse=True")
 
             if energy is None:
                 energy = onset_envelope
-            assert energy is not None
             onsets = onset_backtrack(onsets, energy)
 
     if sparse:
         if units == "frames":
             pass
         elif units == "samples":
-            onsets = core.frames_to_samples(onsets, hop_length=hop_length)
+            return np.asarray(core.frames_to_samples(onsets, hop_length=hop_length))
         elif units == "time":
-            onsets = core.frames_to_time(onsets, hop_length=hop_length, sr=sr)
+            return np.asarray(core.frames_to_time(onsets, hop_length=hop_length, sr=sr))
         else:
-            raise ParameterError(f"Invalid unit type: {units}")
+            raise ParameterValueError(f"Invalid unit type: {units}")
 
     return onsets
 
@@ -214,30 +235,50 @@ def onset_strength(
     S: np.ndarray | None = None,
     lag: int = 1,
     max_size: int = 1,
-    ref: np.ndarray | None = None,
+    S_ref: np.ndarray | None = None,
     detrend: bool = False,
     center: bool = True,
     feature: Callable | None = None,
     aggregate: Callable | bool | None = None,
     top_db: float | None = 80.0,
+    mode: Literal["flux", "complex"] | None = None,
+    ref: np.ndarray | Deprecated | None = Deprecated(),
     **kwargs: Any,
 ) -> np.ndarray:
     """Compute a spectral flux onset strength envelope.
 
-    Onset strength at time ``t`` is determined by::
+    In standard spectral flux mode (``mode="flux"``), onset strength at time ``t``
+    is determined by::
 
-        mean_f max(0, S[f, t] - ref[f, t - lag])
+        mean_f max(0, S[f, t] - S_ref[f, t - lag])
 
-    where ``ref`` is ``S`` after local max filtering along the frequency
+    where ``S_ref`` is ``S`` after local max filtering along the frequency
     axis [#]_.
 
-    By default, if a time series ``y`` is provided, S will be the
-    log-power Mel spectrogram.
+    In complex-domain mode (``mode="complex"``), onset strength models both energy
+    dynamics and phase trajectory continuity [#]_ [#]_. The complex phasor at
+    frame ``t`` is predicted by extrapolating the phase advance from reference frame
+    ``t - lag``, and the onset envelope measures the Euclidean residual between the
+    target phasor and predicted phasor under non-decreasing magnitude.
+
+    By default, if a time series ``y`` is provided:
+
+    - In ``"flux"`` mode: ``S`` will be the log-power Mel spectrogram.
+    - In ``"complex"`` mode: ``S`` will be the complex STFT.
 
     .. [#] Böck, Sebastian, and Gerhard Widmer.
            "Maximum filter vibrato suppression for onset detection."
            16th International Conference on Digital Audio Effects,
            Maynooth, Ireland. 2013.
+
+    .. [#] Bello, Juan Pablo, Laurent Daudet, Samer Abdallah, Chris Duxbury, Mike Davies, and Mark B. Sandler.
+           "A tutorial on onset detection in music signals."
+           IEEE Transactions on Speech and Audio Processing 13, no. 5 (2005): 1035-1047.
+
+    .. [#] Dixon, Simon.
+           "Onset detection revisited."
+           In Proceedings of the 9th International Conference on Digital Audio Effects (DAFx-06),
+           pp. 133-137. 2006.
 
     Parameters
     ----------
@@ -248,7 +289,8 @@ def onset_strength(
         sampling rate of ``y``
 
     S : np.ndarray [shape=(..., d, m)]
-        pre-computed (log-power) spectrogram
+        pre-computed spectrogram.
+        Can be real-valued (magnitude/power) or complex-valued.
 
     lag : int > 0
         time lag for computing differences
@@ -256,11 +298,13 @@ def onset_strength(
     max_size : int > 0
         size (in frequency bins) of the local max filter.
         set to `1` to disable filtering.
+        Must be `1` when ``mode="complex"``.
 
-    ref : None or np.ndarray [shape=(..., d, m)]
+    S_ref : None or np.ndarray [shape=(..., d, m)]
         An optional pre-computed reference spectrum, of the same shape as ``S``.
         If not provided, it will be computed from ``S``.
         If provided, it will override any local max filtering governed by ``max_size``.
+        Must be `None` when ``mode="complex"``.
 
     detrend : bool [scalar]
         Filter the onset strength to remove the DC component
@@ -270,9 +314,17 @@ def onset_strength(
         This corresponds to using a centered frame analysis in the short-time Fourier
         transform.
 
-    feature : function
-        Function for computing time-series features, eg, scaled spectrograms.
-        By default, uses `librosa.feature.melspectrogram` with ``fmax=sr/2``
+    feature : function, optional
+        Function for computing time-series features (spectrograms).
+        By default:
+
+        - In ``"flux"`` mode: uses `librosa.feature.melspectrogram` with ``fmax=sr/2``
+          and log-amplitude scaling (`power_to_db`).
+        - In ``"complex"`` mode: uses `librosa.core.stft` to preserve complex phase.
+
+        If a custom callable is provided, arguments are filtered to match its signature,
+        allowing functions like `librosa.stft`, `librosa.cqt`, `librosa.vqt`, or custom
+        callables to be passed directly.
 
     aggregate : function
         Aggregation function to use when combining onsets
@@ -282,15 +334,26 @@ def onset_strength(
 
     top_db : float or None
         Threshold the spectrogram at ``top_db`` below its peak before the
-        dB conversion, as in `power_to_db`.  The peak is computed over the
-        frequency and time axes, independently for each leading channel, so
-        a numeric value couples every frame in a channel to the loudest one.
-        Pass ``None`` to disable that coupling.
+        dB conversion in ``"flux"`` mode, as in `power_to_db`. Pass ``None`` to
+        disable thresholding. Ignored when ``mode="complex"``.
 
-        Note that this does not make the result depend on a single frame:
-        onset strength is a spectral flux, so it compares each frame with
-        the one ``lag`` frames earlier, and ``detrend`` adds a further
-        dependence on neighbouring frames when enabled.
+    mode : {"flux", "complex"} or None, default=None
+        Computation mode for onset strength:
+
+        - ``None``: infer automatically from ``S`` if provided (``"complex"`` if
+          `numpy.iscomplexobj(S)` else ``"flux"``); defaults to ``"flux"`` if
+          ``(y, sr)`` is provided.
+        - ``"flux"``: standard spectral flux (rectified spectral difference).
+        - ``"complex"``: complex-domain spectral flux.
+
+    ref : None or np.ndarray [shape=(..., d, m)]
+        Deprecated alias for ``S_ref``.
+        An exception is raised if both ``S_ref`` and ``ref`` are provided.
+
+        .. deprecated:: 1.1.0
+            This parameter is deprecated and will be removed in version 1.2.0.
+            Use ``S_ref`` instead.
+
     **kwargs : additional keyword arguments
         Additional parameters to ``feature()``, if ``S`` is not provided.
 
@@ -302,10 +365,20 @@ def onset_strength(
 
     Raises
     ------
-    ParameterError
+    ParameterValueError
         if neither ``(y, sr)`` nor ``S`` are provided
 
         or if ``lag`` or ``max_size`` are not positive integers
+
+        or if ``mode`` is not one of ``None``, ``"flux"``, or ``"complex"``
+
+        or if ``mode="complex"`` and ``max_size > 1``
+
+        or if ``mode="complex"`` and ``S_ref is not None``
+
+        or if ``mode="complex"`` and ``S`` (or ``feature(...)``) is real-valued
+
+        or if both ``S_ref`` and ``ref`` are provided
 
     See Also
     --------
@@ -317,41 +390,70 @@ def onset_strength(
     First, load some audio and plot the spectrogram
 
     >>> import matplotlib.pyplot as plt
-    >>> y, sr = librosa.loadx('trumpet', duration=3)
+    >>> y, sr = librosa.loadx("trumpet", duration=3)
     >>> D = np.abs(librosa.stft(y))
     >>> times = librosa.times_like(D, sr=sr)
-    >>> fig, ax = plt.subplots(nrows=2, sharex=True)
-    >>> librosa.display.specshow(D, vscale='dBFS',
-    ...                          y_axis='log', x_axis='time', ax=ax[0], sr=sr)
-    >>> ax[0].set(title='Power spectrogram')
+    >>> fig, ax = plt.subplots(nrows=4, sharex=True, height_ratios=[3, 1, 1, 1])
+    >>> librosa.display.specshow(
+    ...     D, vscale="dBFS", y_axis="log", x_axis="time", ax=ax[0], sr=sr
+    ... )
+    >>> ax[0].set(title="Power spectrogram")
     >>> ax[0].label_outer()
 
     Construct a standard onset function
 
     >>> onset_env = librosa.onset.onset_strength(y=y, sr=sr)
-    >>> ax[1].plot(times, 2 + onset_env / onset_env.max(), alpha=0.8,
-    ...            label='Mean (mel)')
+    >>> ax[1].plot(
+    ...     times,
+    ...     onset_env / onset_env.max(),
+    ...     alpha=0.8,
+    ...     label="Mean (mel)",
+    ...     color="C0",
+    ... )
+    >>> ax[1].label_outer()
 
-    Median aggregation, and custom mel options
+    Compute complex-domain onset strength
 
-    >>> onset_env = librosa.onset.onset_strength(y=y, sr=sr,
-    ...                                          aggregate=np.median,
-    ...                                          fmax=8000, n_mels=256)
-    >>> ax[1].plot(times, 1 + onset_env / onset_env.max(), alpha=0.8,
-    ...            label='Median (custom mel)')
+    >>> onset_complex = librosa.onset.onset_strength(y=y, sr=sr, mode="complex")
+    >>> ax[2].plot(
+    ...     times,
+    ...     onset_complex / onset_complex.max(),
+    ...     alpha=0.8,
+    ...     label="Complex domain (STFT)",
+    ...     color="C1",
+    ... )
+    >>> ax[2].label_outer()
 
     Constant-Q spectrogram instead of Mel
 
     >>> C = np.abs(librosa.cqt(y=y, sr=sr))
-    >>> onset_env = librosa.onset.onset_strength(sr=sr, S=librosa.amplitude_to_db(C, ref=np.max))
-    >>> ax[1].plot(times, onset_env / onset_env.max(), alpha=0.8,
-    ...          label='Mean (CQT)')
-    >>> ax[1].legend()
-    >>> ax[1].set(ylabel='Normalized strength', yticks=[])
+    >>> onset_cqt = librosa.onset.onset_strength(
+    ...     sr=sr, S=librosa.amplitude_to_db(C, ref=np.max)
+    ... )
+    >>> ax[3].plot(
+    ...     times,
+    ...     onset_cqt / onset_cqt.max(),
+    ...     alpha=0.8,
+    ...     label="Mean (CQT)",
+    ...     color="C2",
+    ... )
+    >>> ax[3].label_outer()
+    >>> fig.legend(loc="center right", ncols=3)
     """
     if aggregate is False:
-        raise ParameterError(
-            "aggregate parameter cannot be False when computing full-spectrum onset strength."
+        raise ParameterValueError("aggregate parameter cannot be False when computing full-spectrum onset strength.")
+
+    if not isinstance(ref, Deprecated):
+        if S_ref is not None:
+            raise ParameterValueError("Both 'ref' and 'S_ref' were provided. Please use only the 'S_ref' parameter.")
+
+        S_ref = rename_kw(
+            old_name="ref",
+            old_value=ref,
+            new_name="S_ref",
+            new_value=S_ref,
+            version_deprecated="1.1.0",
+            version_removed="1.2.0",
         )
 
     odf_all = onset_strength_multi(
@@ -360,20 +462,21 @@ def onset_strength(
         S=S,
         lag=lag,
         max_size=max_size,
-        ref=ref,
+        S_ref=S_ref,
         detrend=detrend,
         center=center,
         feature=feature,
         aggregate=aggregate,
         channels=None,
         top_db=top_db,
+        mode=mode,
         **kwargs,
     )
 
     return odf_all[..., 0, :]
 
 
-def onset_backtrack(events: np.ndarray, energy: np.ndarray) -> np.ndarray:
+def onset_backtrack(events: np.ndarray, energy: np.ndarray) -> npt.NDArray[np.int_]:
     """Backtrack detected onset events to the nearest preceding local minimum of an energy function.
 
     This function can be used to roll back the timing of detected onsets
@@ -403,12 +506,11 @@ def onset_backtrack(events: np.ndarray, energy: np.ndarray) -> np.ndarray:
     --------
     Backtrack the events using the onset envelope
 
-    >>> y, sr = librosa.loadx('trumpet', duration=3)
+    >>> y, sr = librosa.loadx("trumpet", duration=3)
     >>> oenv = librosa.onset.onset_strength(y=y, sr=sr)
     >>> times = librosa.times_like(oenv, sr=sr)
     >>> # Detect events without backtracking
-    >>> onset_raw = librosa.onset.onset_detect(onset_envelope=oenv,
-    ...                                        backtrack=False)
+    >>> onset_raw = librosa.onset.onset_detect(onset_envelope=oenv, backtrack=False)
     >>> onset_bt = librosa.onset.onset_backtrack(onset_raw, oenv)
 
     Backtrack the events using the RMS values
@@ -421,16 +523,31 @@ def onset_backtrack(events: np.ndarray, energy: np.ndarray) -> np.ndarray:
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=3, sharex=True)
-    >>> librosa.display.specshow(S, vscale='dBFS',
-    ...                          y_axis='log', x_axis='time', ax=ax[0])
+    >>> librosa.display.specshow(
+    ...     S, vscale="dBFS", y_axis="log", x_axis="time", ax=ax[0]
+    ... )
     >>> ax[0].label_outer()
-    >>> ax[1].plot(times, oenv, label='Onset strength')
-    >>> ax[1].vlines(librosa.frames_to_time(onset_raw), 0, oenv.max(), label='Raw onsets')
-    >>> ax[1].vlines(librosa.frames_to_time(onset_bt), 0, oenv.max(), label='Backtracked', color='r')
+    >>> ax[1].plot(times, oenv, label="Onset strength")
+    >>> ax[1].vlines(
+    ...     librosa.frames_to_time(onset_raw), 0, oenv.max(), label="Raw onsets"
+    ... )
+    >>> ax[1].vlines(
+    ...     librosa.frames_to_time(onset_bt),
+    ...     0,
+    ...     oenv.max(),
+    ...     label="Backtracked",
+    ...     color="r",
+    ... )
     >>> ax[1].legend()
     >>> ax[1].label_outer()
-    >>> ax[2].plot(times, rms[0], label='RMS')
-    >>> ax[2].vlines(librosa.frames_to_time(onset_bt_rms), 0, rms.max(), label='Backtracked (RMS)', color='r')
+    >>> ax[2].plot(times, rms[0], label="RMS")
+    >>> ax[2].vlines(
+    ...     librosa.frames_to_time(onset_bt_rms),
+    ...     0,
+    ...     rms.max(),
+    ...     label="Backtracked (RMS)",
+    ...     color="r",
+    ... )
     >>> ax[2].legend()
     """
     # Find points where energy is non-increasing
@@ -443,7 +560,7 @@ def onset_backtrack(events: np.ndarray, energy: np.ndarray) -> np.ndarray:
     minima = util.fix_frames(1 + minima, x_min=0)
 
     # Only match going left from the detected events
-    results: np.ndarray = minima[util.match_events(events, minima, right=False)]
+    results: npt.NDArray[np.int_] = minima[util.match_events(events, minima, right=False)]
     return results
 
 
@@ -457,13 +574,15 @@ def onset_strength_multi(
     hop_length: int = 512,
     lag: int = 1,
     max_size: int = 1,
-    ref: np.ndarray | None = None,
+    S_ref: np.ndarray | None = None,
     detrend: bool = False,
     center: bool = True,
     feature: Callable | None = None,
     aggregate: Callable | bool | None = None,
     channels: Sequence[int] | Sequence[slice] | None = None,
     top_db: float | None = 80.0,
+    mode: Literal["flux", "complex"] | None = None,
+    ref: np.ndarray | Deprecated | None = Deprecated(),
     **kwargs: Any,
 ) -> np.ndarray:
     """Compute a spectral flux onset strength envelope across multiple channels.
@@ -481,7 +600,8 @@ def onset_strength_multi(
         sampling rate of ``y``
 
     S : np.ndarray [shape=(..., d, m)]
-        pre-computed (log-power) spectrogram
+        pre-computed spectrogram.
+        Can be real-valued (magnitude/power) or complex-valued.
 
     n_fft : int > 0 [scalar]
         length of the FFT frame for use in ``feature()`` if ``S`` is not provided.
@@ -495,11 +615,13 @@ def onset_strength_multi(
     max_size : int > 0
         size (in frequency bins) of the local max filter.
         set to `1` to disable filtering.
+        Must be `1` when ``mode="complex"``.
 
-    ref : None or np.ndarray [shape=(d, m)]
+    S_ref : None or np.ndarray [shape=(..., d, m)]
         An optional pre-computed reference spectrum, of the same shape as ``S``.
         If not provided, it will be computed from ``S``.
         If provided, it will override any local max filtering governed by ``max_size``.
+        Must be `None` when ``mode="complex"``.
 
     detrend : bool [scalar]
         Filter the onset strength to remove the DC component
@@ -509,11 +631,17 @@ def onset_strength_multi(
         This corresponds to using a centered frame analysis in the short-time Fourier
         transform.
 
-    feature : function
-        Function for computing time-series features, eg, scaled spectrograms.
-        By default, uses `librosa.feature.melspectrogram` with ``fmax=sr/2``
+    feature : function, optional
+        Function for computing time-series features (spectrograms).
+        By default:
 
-        Must support arguments: ``y, sr, n_fft, hop_length``
+        - In ``"flux"`` mode: uses `librosa.feature.melspectrogram` with ``fmax=sr/2``
+          and log-amplitude scaling (`power_to_db`).
+        - In ``"complex"`` mode: uses `librosa.core.stft` to preserve complex phase.
+
+        If a custom callable is provided, arguments are filtered to match its signature,
+        allowing functions like `librosa.stft`, `librosa.cqt`, `librosa.vqt`, or custom
+        callables to be passed directly.
 
     aggregate : function or False
         Aggregation function to use when combining onsets
@@ -529,15 +657,26 @@ def onset_strength_multi(
 
     top_db : float or None
         Threshold the spectrogram at ``top_db`` below its peak before the
-        dB conversion, as in `power_to_db`.  The peak is computed over the
-        frequency and time axes, independently for each leading channel, so
-        a numeric value couples every frame in a channel to the loudest one.
-        Pass ``None`` to disable that coupling.
+        dB conversion in ``"flux"`` mode, as in `power_to_db`. Pass ``None`` to
+        disable thresholding. Ignored when ``mode="complex"``.
 
-        Note that this does not make the result depend on a single frame:
-        onset strength is a spectral flux, so it compares each frame with
-        the one ``lag`` frames earlier, and ``detrend`` adds a further
-        dependence on neighbouring frames when enabled.
+    mode : {"flux", "complex"} or None, default=None
+        Computation mode for onset strength:
+
+        - ``None``: infer automatically from ``S`` if provided (``"complex"`` if
+          `numpy.iscomplexobj(S)` else ``"flux"``); defaults to ``"flux"`` if
+          ``(y, sr)`` is provided.
+        - ``"flux"``: standard spectral flux (rectified spectral difference).
+        - ``"complex"``: complex-domain spectral flux.
+
+    ref : None or np.ndarray [shape=(..., d, m)]
+        Deprecated alias for ``S_ref``.
+        An exception is raised if both ``S_ref`` and ``ref`` are provided.
+
+        .. deprecated:: 1.1.0
+            This parameter is deprecated and will be removed in version 1.2.0.
+            Use ``S_ref`` instead.
+
     **kwargs : additional keyword arguments
         Additional parameters to ``feature()``, if ``S`` is not provided.
 
@@ -548,8 +687,20 @@ def onset_strength_multi(
 
     Raises
     ------
-    ParameterError
+    ParameterValueError
         if neither ``(y, sr)`` nor ``S`` are provided
+
+        or if ``lag`` or ``max_size`` are not positive integers
+
+        or if ``mode`` is not one of ``None``, ``"flux"``, or ``"complex"``
+
+        or if ``mode="complex"`` and ``max_size > 1``
+
+        or if ``mode="complex"`` and ``S_ref is not None``
+
+        or if ``mode="complex"`` and ``S`` (or ``feature(...)``) is real-valued
+
+        or if both ``S_ref`` and ``ref`` are provided
 
     See Also
     --------
@@ -564,68 +715,127 @@ def onset_strength_multi(
     First, load some audio and plot the spectrogram
 
     >>> import matplotlib.pyplot as plt
-    >>> y, sr = librosa.loadx('choice', duration=5)
+    >>> y, sr = librosa.loadx("choice", duration=5)
     >>> D = np.abs(librosa.stft(y))
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
-    >>> img1 = librosa.display.specshow(D, vscale='dBFS',
-    ...                          y_axis='log', x_axis='time', ax=ax[0])
-    >>> ax[0].set(title='Power spectrogram')
+    >>> img1 = librosa.display.specshow(
+    ...     D, vscale="dBFS", y_axis="log", x_axis="time", ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Power spectrogram")
     >>> ax[0].label_outer()
     >>> librosa.display.colorbar_db(img1, ax=ax[0])
 
     Construct a standard onset function over four sub-bands
 
-    >>> onset_subbands = librosa.onset.onset_strength_multi(y=y, sr=sr,
-    ...                                                     channels=[0, 32, 64, 96, 128])
-    >>> img2 = librosa.display.specshow(onset_subbands, x_axis='time', ax=ax[1])
-    >>> ax[1].set(ylabel='Sub-bands', title='Sub-band onset strength')
+    >>> onset_subbands = librosa.onset.onset_strength_multi(
+    ...     y=y, sr=sr, channels=[0, 32, 64, 96, 128]
+    ... )
+    >>> img2 = librosa.display.specshow(onset_subbands, x_axis="time", ax=ax[1])
+    >>> ax[1].set(ylabel="Sub-bands", title="Sub-band onset strength")
     >>> fig.colorbar(img2, ax=[ax[1]])
     """
-    if feature is None:
-        feature = melspectrogram
-        kwargs.setdefault("fmax", 0.5 * sr)
-
     if aggregate is None:
         aggregate = np.mean
 
+    if not isinstance(ref, Deprecated):
+        if S_ref is not None:
+            raise ParameterValueError("Both 'ref' and 'S_ref' were provided. Please use only the 'S_ref' parameter.")
+
+        S_ref = rename_kw(
+            old_name="ref",
+            old_value=ref,
+            new_name="S_ref",
+            new_value=S_ref,
+            version_deprecated="1.1.0",
+            version_removed="1.2.0",
+        )
+
     if not util.is_positive_int(lag):
-        raise ParameterError(f"lag={lag} must be a positive integer")
+        raise ParameterValueError(f"lag={lag} must be a positive integer")
 
     if not util.is_positive_int(max_size):
-        raise ParameterError(f"max_size={max_size} must be a positive integer")
+        raise ParameterValueError(f"max_size={max_size} must be a positive integer")
 
-    # First, compute mel spectrogram
-    if S is None:
-        S = np.abs(feature(y=y, sr=sr, n_fft=n_fft, hop_length=hop_length, **kwargs))
+    if mode is not None and mode not in ("flux", "complex"):
+        raise ParameterValueError(f"Invalid mode='{mode}'. Must be one of ['flux', 'complex']")
 
-        # Convert to dBs
-        S = core.power_to_db(S, top_db=top_db)
+    # First, resolve S and mode
+    if S is not None:
+        if mode is None:
+            mode = "complex" if np.iscomplexobj(S) else "flux"
+        elif mode == "complex" and not np.iscomplexobj(S):
+            raise ParameterValueError("mode='complex' was specified, but input spectrogram S is real-valued")
+        elif mode == "flux" and np.iscomplexobj(S):
+            S = np.abs(S)
+    else:
+        if y is None:
+            raise ParameterValueError("One of y or S must be provided")
 
-    # Assertion to make type checking happy
-    assert S is not None
+        if mode is None:
+            mode = "flux"
+
+        if mode == "flux":
+            if feature is None:
+                feature = melspectrogram
+                kwargs.setdefault("fmax", 0.5 * sr)
+
+            S = _call_with_kwargs(feature, y=y, sr=sr, n_fft=n_fft, hop_length=hop_length, **kwargs)
+            S = np.abs(S)
+            S = core.power_to_db(S, top_db=top_db)
+        else:  # mode == "complex"
+            if feature is None:
+                feature = core.stft
+
+            S = _call_with_kwargs(feature, y=y, sr=sr, n_fft=n_fft, hop_length=hop_length, **kwargs)
+            if not np.iscomplexobj(S):
+                raise ParameterValueError(
+                    f"mode='complex' requires a complex-valued spectrogram, "
+                    f"but feature={feature} returned a real-valued array"
+                )
 
     # Ensure that S is at least 2-d
     S = np.atleast_2d(S)
 
-    # Compute the reference spectrogram.
-    # Efficiency hack: skip filtering step and pass by reference
-    # if max_size will produce a no-op.
-    if ref is None:
-        if max_size == 1:
-            ref = S
+    if mode == "complex":
+        if max_size > 1:
+            raise ParameterValueError("max_size > 1 is not supported for complex-valued spectrograms S")
+        if S_ref is not None:
+            raise ParameterValueError("S_ref is not supported for complex-valued spectrograms S")
+
+        pad_width = lag + 1
+        if S.shape[-1] <= pad_width:
+            onset_env = np.zeros((*S.shape[:-1], 0), dtype=S.real.dtype)
         else:
-            import scipy.ndimage
-            ref = scipy.ndimage.maximum_filter1d(S, max_size, axis=-2)
-    elif ref.shape != S.shape:
-        raise ParameterError(
-            f"Reference spectrum shape {ref.shape} must match input spectrum {S.shape}"
-        )
+            mag, phase = core.magphase(S)
+            phi = np.angle(phase)
+            dphi = np.angle(phase[..., 1:] * np.conj(phase[..., :-1]))
 
-    # Compute difference to the reference, spaced by lag
-    onset_env = S[..., lag:] - ref[..., :-lag]
+            ref_mag = mag[..., 1:-lag]
+            pred_phase = phi[..., 1:-lag] + lag * dphi[..., :-lag]
+            pred_S = ref_mag * np.exp(1j * pred_phase)
 
-    # Discard negatives (decreasing amplitude)
-    onset_env = np.maximum(0.0, onset_env)
+            onset_env = np.where(
+                mag[..., 1 + lag :] >= ref_mag,
+                np.abs(S[..., 1 + lag :] - pred_S),
+                0.0,
+            )
+    else:
+        pad_width = lag
+        if S_ref is None:
+            if max_size == 1:
+                S_ref = S
+            else:
+                import scipy.ndimage
+
+                S_ref = scipy.ndimage.maximum_filter1d(S, max_size, axis=-2)
+        elif S_ref.shape != S.shape:
+            raise ParameterShapeError(f"Reference spectrum shape {S_ref.shape} must match input spectrum {S.shape}")
+
+        # Compute difference to the reference, spaced by lag
+        onset_env = S[..., lag:] - S_ref[..., :-lag]
+
+        # Discard negatives (decreasing amplitude)
+        onset_env = np.maximum(0.0, onset_env)
 
     # Aggregate within channels
     pad = True
@@ -635,12 +845,9 @@ def onset_strength_multi(
         pad = False
 
     if callable(aggregate):
-        onset_env = util.sync(
-            onset_env, channels, aggregate=aggregate, pad=pad, axis=-2
-        )
+        onset_env = util.sync(onset_env, channels, aggregate=aggregate, pad=pad, axis=-2)
 
     # compensate for lag
-    pad_width = lag
     if center:
         # Counter-act framing effects. Shift the onsets by n_fft / hop_length
         pad_width += n_fft // (2 * hop_length)
@@ -653,7 +860,11 @@ def onset_strength_multi(
     if detrend:
         import scipy.signal
 
-        onset_env = scipy.signal.lfilter([1.0, -1.0], [1.0, -0.99], onset_env, axis=-1)
+        # construct the filter coefficients at the precision of the input so
+        # that a float32 envelope is not promoted to float64
+        b = np.asarray([1.0, -1.0], dtype=onset_env.dtype)
+        a = np.asarray([1.0, -0.99], dtype=onset_env.dtype)
+        onset_env = scipy.signal.lfilter(b, a, onset_env, axis=-1)
 
     # Trim to match the input duration
     if center:

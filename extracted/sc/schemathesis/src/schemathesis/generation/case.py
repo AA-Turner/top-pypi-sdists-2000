@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping
+from collections.abc import Generator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, assert_never
 from urllib.parse import urlsplit
@@ -12,6 +12,10 @@ from schemathesis.auths import apply_configured_auth, drop_credentials_unused_wi
 from schemathesis.checks import (
     CheckContext,
     CheckFunction,
+    ResponseCheck,
+    SentRequest,
+    as_check_function,
+    implements_method,
     load_all_checks,
     run_checks_for,
     validate,
@@ -21,9 +25,11 @@ from schemathesis.core.errors import IncorrectUsage
 from schemathesis.core.failures import (
     Failure,
     FailureGroup,
+    LabeledResponse,
     as_reported_failure,
     failure_report_title,
     format_failures,
+    labeled_command,
 )
 from schemathesis.core.jsonschema import make_validator
 from schemathesis.core.output.sanitization import sanitize_headers, sanitize_value
@@ -541,8 +547,8 @@ class Case(Generic[OperationT]):
     def validate_response(
         self,
         response: Response | httpx.Response | httpx2.Response | requests.Response | TestResponse,
-        checks: list[CheckFunction] | None = None,
-        additional_checks: list[CheckFunction] | None = None,
+        checks: Sequence[CheckFunction | ResponseCheck] | None = None,
+        additional_checks: Sequence[CheckFunction | ResponseCheck] | None = None,
         excluded_checks: list[CheckFunction] | None = None,
         headers: dict[str, Any] | None = None,
         transport_kwargs: dict[str, Any] | None = None,
@@ -576,7 +582,7 @@ class Case(Generic[OperationT]):
             operation=self.operation, phase=phase.value if phase is not None else None
         )
         run_checks = run_checks_for(self.operation.schema)
-        # Checks that re-send the request must reach the server that answered, even when the schema names none.
+        # Checks that re-send the request must reach the server that responded, even when the schema names none.
         if (
             sent_base_url is not None
             and self.operation.app is None
@@ -590,6 +596,12 @@ class Case(Generic[OperationT]):
             # A session sends its own credentials with every request.
             if auth is None and isinstance(session, requests.Session):
                 auth = session.auth
+        # A check instance passed explicitly replaces the one built from the registry for the same class.
+        explicit_names = {
+            type(check).__name__
+            for check in [*(checks or []), *(additional_checks or [])]
+            if implements_method(check, "after_response")
+        }
         ctx = CheckContext(
             override=self._override,
             auth=auth,
@@ -597,25 +609,31 @@ class Case(Generic[OperationT]):
             config=config,
             transport_kwargs=transport_kwargs,
             recorder=recorder,
-            response_checks=run_checks.for_responses(),
+            response_checks=run_checks.for_responses(skip=explicit_names),
             phase=phase,
             auth_enforced_operations=run_checks.auth_enforced_operations,
         )
         if not checks:
             # Default set: built-ins enabled in config + max_response_time + response checks.
             checks = list(ctx.internals.checks)
-        checks = [
-            check for check in list(checks) + list(additional_checks or []) if check not in set(excluded_checks or [])
+        selected = [
+            as_check_function(check)
+            for check in list(checks) + list(additional_checks or [])
+            if check not in set(excluded_checks or [])
         ]
+
+        sent: list[SentRequest] = []
 
         def on_failure(name: str, collected: set[Failure], failure: Failure) -> None:
             collected.add(failure)
+            # Several failures of one check share the requests it sent.
+            sent.extend(request for request in ctx.internals.sent if request not in sent)
 
         failures = validate(
             case=self,
             response=response,
             ctx=ctx,
-            checks=checks,
+            checks=selected,
             on_failure=on_failure,
         )
         if failures:
@@ -625,12 +643,23 @@ class Case(Generic[OperationT]):
             curl = self.as_reproduction_command(
                 headers=dict(response.request.headers), verify=response.verify, base_url=sent_base_url
             )
+            for request in sent:
+                command = request.case.as_reproduction_command(
+                    headers=dict(request.response.request.headers), verify=request.response.verify
+                )
+                curl += "\n" + labeled_command(command, request.label)
+            responses = [
+                LabeledResponse(response),
+                *(LabeledResponse(request.response, request.label) for request in sent),
+            ]
             message += format_failures(
                 case_id=None,
-                response=response,
+                response=responses[-1].response,
+                response_label=responses[-1].label,
                 failures=_failures,
                 curl=curl,
                 config=self.operation.schema.config.output,
+                earlier_responses=responses[:-1],
             )
             message += "\n\n"
             # An `AssertionError`, so Hypothesis shrinks the input instead of stopping at the first failure
@@ -642,8 +671,8 @@ class Case(Generic[OperationT]):
         base_url: str | None = None,
         session: requests.Session | None = None,
         headers: dict[str, Any] | None = None,
-        checks: list[CheckFunction] | None = None,
-        additional_checks: list[CheckFunction] | None = None,
+        checks: Sequence[CheckFunction | ResponseCheck] | None = None,
+        additional_checks: Sequence[CheckFunction | ResponseCheck] | None = None,
         excluded_checks: list[CheckFunction] | None = None,
         **kwargs: Any,
     ) -> Response:

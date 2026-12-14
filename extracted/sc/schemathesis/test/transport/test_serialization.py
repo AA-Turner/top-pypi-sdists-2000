@@ -483,7 +483,7 @@ def test_generated_binary_body(ctx, media_type, schema, body, expected):
 
 
 @pytest.mark.parametrize(("value", "expected"), [(True, b"true"), (False, b"false"), (None, b"null")])
-def test_text_plain_boolean_and_null_use_json_spelling(ctx, value, expected):
+def test_text_plain_boolean_and_null_use_json_text(ctx, value, expected):
     operation = ctx.openapi.load_operation(
         "POST /test",
         {
@@ -512,7 +512,7 @@ def test_text_plain_boolean_and_null_use_json_spelling(ctx, value, expected):
     ],
     ids=["true", "false", "null", "object", "bytes-in-list", "unencodable-character-dropped"],
 )
-def test_octet_stream_non_bytes_use_json_spelling(ctx, value, expected):
+def test_octet_stream_non_bytes_use_json_text(ctx, value, expected):
     operation = ctx.openapi.load_operation(
         "POST /test",
         {
@@ -568,7 +568,7 @@ def multipart_echo_schema(ctx):
 def test_wsgi_multipart_form_fields_reach_the_app(ctx):
     operation = multipart_echo_schema(ctx)["/upload"]["POST"]
     received = operation.Case(body={"key": "value"}, media_type="multipart/form-data").call().json()
-    # The raw body carries a randomly generated boundary, so only the parsed view is comparable.
+    # The raw body contains a randomly generated boundary, so only the parsed view is comparable.
     assert (received["mimetype"], received["has_boundary"], received["form"]) == (
         "multipart/form-data",
         True,
@@ -589,7 +589,7 @@ def test_wsgi_multipart_form_fields_reach_the_app(ctx):
     ],
     ids=["true", "false", "null", "float", "object", "list-with-object"],
 )
-def test_multipart_plain_fields_use_json_spellings(ctx, transport, value, expected):
+def test_multipart_plain_fields_use_json_text(ctx, transport, value, expected):
     app = multipart_echo_app(ctx)
     if transport == "wsgi":
         schema = schemathesis.openapi.from_wsgi("/openapi.json", app)
@@ -599,7 +599,7 @@ def test_multipart_plain_fields_use_json_spellings(ctx, transport, value, expect
     assert case.call().json()["fields"] == {"key": expected}
 
 
-def test_explicit_multipart_content_type_header_carries_the_boundary(ctx):
+def test_explicit_multipart_content_type_header_contains_the_boundary(ctx):
     schema = ctx.openapi.load_app_schema(multipart_echo_app(ctx))
     case = schema["/upload"]["POST"].Case(body={"key": "value"}, media_type="multipart/form-data")
     received = case.call(headers={"Content-Type": "multipart/form-data"}).json()
@@ -2399,6 +2399,28 @@ def test_empty_object_query_value_sent_as_empty_string_over_requests_and_wsgi(ct
     ]
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ({"a": "x", "b": "y"}, [("q", '{"a": "x", "b": "y"}')]),
+        ([{"a": 1}, "z"], [("q", '{"a": 1}'), ("q", "z")]),
+        ([[1, 2]], [("q", "[1, 2]")]),
+    ],
+    ids=["object", "object-item", "array-item"],
+)
+def test_container_query_value_sent_as_json_text_over_requests_and_wsgi(ctx, value, expected):
+    api = ctx.openapi.apps.success()
+    for schema in (
+        schemathesis.openapi.from_url(api.schema_url),
+        schemathesis.openapi.from_wsgi("/openapi.json", api.wsgi_app),
+    ):
+        schema["/api/success"]["GET"].Case(query={"q": value}).call()
+    assert [parse_qsl(request.raw_query) for request in api.requests if request.path == "/api/success"] == [
+        expected,
+        expected,
+    ]
+
+
 @pytest.mark.filterwarnings("error")
 def test_multipart_examples_serialization(ctx, cli, app_runner, snapshot_cli):
     paths = {
@@ -2506,7 +2528,7 @@ def test_get_matching_serializers(media_type, expected):
     ids=["object", "array", "nested-object", "true", "null", "string"],
 )
 @pytest.mark.parametrize("transport", ["http", "wsgi"])
-def test_text_plain_body_spelled_as_json(ctx, transport, body, expected):
+def test_text_plain_body_written_as_json(ctx, transport, body, expected):
     app = ctx.openapi.make_flask_app(
         {
             "/echo": {
@@ -2530,7 +2552,7 @@ def test_text_plain_body_spelled_as_json(ctx, transport, body, expected):
 
 
 def test_serialize_xml_with_boolean_schema(ctx):
-    # Open API 3.1 lets a body be written as `true`, which carries no XML metadata.
+    # Open API 3.1 lets a body be written as `true`, which has no XML metadata.
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
@@ -2772,6 +2794,40 @@ def test_serialize_xml(openapi_3_schema_with_xml, path, expected):
 
 
 @pytest.mark.parametrize(
+    ("schema", "expected"),
+    [
+        (
+            {
+                "type": "object",
+                "properties": {"id": {"type": "integer"}},
+                "xml": {"namespace": "http://example.com/ns?a=1&b=2"},
+            },
+            b'<data xmlns="http://example.com/ns?a=1&amp;b=2"><id>1</id></data>',
+        ),
+        (
+            {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "xml": {"attribute": True, "prefix": "smp", "namespace": "http://example.com/ns?a=1&b=2"},
+                    }
+                },
+            },
+            b'<data xmlns:smp="http://example.com/ns?a=1&amp;b=2" smp:id="1"></data>',
+        ),
+    ],
+    ids=["namespace", "prefixed-attribute"],
+)
+def test_serialize_xml_escapes_namespace(ctx, schema, expected):
+    operation = ctx.openapi.load_operation(
+        "POST /data", {"requestBody": ctx.openapi.request_body(schema, media_type="application/xml")}
+    )
+    case = operation.Case(body={"id": 1}, media_type="application/xml")
+    assert case.as_transport_kwargs(base_url="http://127.0.0.1")["data"] == expected
+
+
+@pytest.mark.parametrize(
     "schema_object",
     [
         {
@@ -2871,6 +2927,8 @@ def _with_child(child):
 @pytest.mark.parametrize(
     ("schema", "components", "version", "body", "expected"),
     [
+        ({"type": "array", "items": [{}]}, {}, "2.0", [1, "a"], b"<data>1</data><data>a</data>"),
+        ({"type": "array", "items": True}, {}, "3.1.0", [1, "a"], b"<data>1</data><data>a</data>"),
         (
             {"$ref": "#/components/schemas/Item"},
             {
@@ -3384,8 +3442,45 @@ def _with_child(child):
             ["a", "b"],
             b"<Animals>a</Animals><Animals>b</Animals>",
         ),
+        (
+            {"type": "object", "xml": {"name": "root", "prefix": ""}, "properties": {"a": {"type": "integer"}}},
+            {},
+            "3.0.3",
+            {"a": 1},
+            b"<root><a>1</a></root>",
+        ),
+        (
+            {"type": "object", "xml": {"name": "root", "prefix": "", "namespace": "http://x"}},
+            {},
+            "3.0.3",
+            {},
+            b'<root xmlns="http://x"></root>',
+        ),
+        (
+            _with_child({"type": "integer", "xml": {"prefix": ""}}),
+            {},
+            "3.0.3",
+            {"child": 1},
+            b"<root><child>1</child></root>",
+        ),
+        (
+            {"type": "array", "xml": {"name": "items", "prefix": "", "wrapped": True}, "items": {"type": "string"}},
+            {},
+            "2.0",
+            ["a"],
+            b"<items><items>a</items></items>",
+        ),
+        (
+            _with_child({"type": "object", "xml": {"nodeType": "none", "prefix": "", "namespace": "http://x"}}),
+            {},
+            "3.2.0",
+            {"child": {}},
+            b"<root></root>",
+        ),
     ],
     ids=[
+        "positional-array-items",
+        "boolean-array-items",
         "reference-alias-chain-root",
         "reference-alias-chain-property",
         "reference-alias-chain-array-items",
@@ -3418,7 +3513,7 @@ def _with_child(child):
         "node-type-none-referenced-object",
         "node-type-none-next-to-reference-is-default",
         "node-type-none-scalar-written-as-element",
-        "boolean-and-null-use-json-spelling",
+        "boolean-and-null-as-json-text",
         "referenced-property-schema",
         "referenced-array-items",
         "nested-schema-references",
@@ -3436,6 +3531,11 @@ def _with_child(child):
         "wrapped-array-name-names-wrapper-and-items",
         "nested-unwrapped-array-name-ignored",
         "root-unwrapped-array-name-ignored",
+        "empty-prefix-object",
+        "empty-prefix-namespace-is-default",
+        "empty-prefix-property",
+        "empty-prefix-wrapped-array",
+        "empty-prefix-node-type-none",
     ],
 )
 def test_serialize_xml_body(ctx, schema, components, version, body, expected):

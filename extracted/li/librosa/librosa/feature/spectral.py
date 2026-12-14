@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """Spectral feature extraction"""
+
 from __future__ import annotations
 
 import itertools
@@ -9,17 +9,23 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from .. import filters, util
+from .._cache import cache
 from ..core.audio import zero_crossings
 from ..core.constantq import cqt, hybrid_cqt, vqt
 from ..core.convert import fft_frequencies
 from ..core.pitch import estimate_tuning
 from ..core.spectrum import _spectrogram, power_to_db
-from ..util.exceptions import ParameterError
+from ..exceptions import (
+    ParameterShapeError,
+    ParameterTypeError,
+    ParameterValueError,
+)
 
 if TYPE_CHECKING:
-    from typing import Any, Callable, Collection, Literal
+    from collections.abc import Callable, Collection
+    from typing import Any, Literal
 
-    from numpy.typing import DTypeLike
+    import numpy.typing as npt
 
     from .._typing import _DCTNorm, _DCTType, _FloatLike_co, _PadMode, _PadModeSTFT, _WindowSpec
 
@@ -39,6 +45,8 @@ __all__ = [
     "melspectrogram",
     "mfcc",
     "tonnetz",
+    "logfrequency_spectrogram",
+    "pitch_spectrogram",
 ]
 
 
@@ -125,7 +133,7 @@ def spectral_centroid(
     --------
     From time-series input:
 
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> cent = librosa.feature.spectral_centroid(y=y, sr=sr)
     >>> cent
     array([[1768.888, 1921.774, ..., 5663.477, 5813.683]])
@@ -147,12 +155,11 @@ def spectral_centroid(
     >>> import matplotlib.pyplot as plt
     >>> times = librosa.times_like(cent)
     >>> fig, ax = plt.subplots()
-    >>> librosa.display.specshow(S, vscale='dBFS',
-    ...                          y_axis='log', x_axis='time', ax=ax)
-    >>> hl = librosa.display.highlight(ax=ax, color='k', linewidth=3, alpha=0.5)
-    >>> ax.plot(times, cent.T, label='Spectral centroid', color='w', path_effects=hl)
-    >>> ax.legend(loc='upper right')
-    >>> ax.set(title='log Power spectrogram')
+    >>> librosa.display.specshow(S, vscale="dBFS", y_axis="log", x_axis="time", ax=ax)
+    >>> hl = librosa.display.highlight(ax=ax, color="k", linewidth=3, alpha=0.5)
+    >>> ax.plot(times, cent.T, label="Spectral centroid", color="w", path_effects=hl)
+    >>> ax.legend(loc="upper right")
+    >>> ax.set(title="log Power spectrogram")
     """
     # input is time domain:y or spectrogram:s
     #
@@ -169,13 +176,9 @@ def spectral_centroid(
     )
 
     if not np.isrealobj(S):
-        raise ParameterError(
-            "Spectral centroid is only defined " "with real-valued input"
-        )
+        raise ParameterTypeError("Spectral centroid is only defined with real-valued input")
     elif np.any(S < 0):
-        raise ParameterError(
-            "Spectral centroid is only defined " "with non-negative energies"
-        )
+        raise ParameterValueError("Spectral centroid is only defined with non-negative energies")
 
     # Compute the center frequencies of each bin
     if freq is None:
@@ -186,9 +189,7 @@ def spectral_centroid(
         freq = util.expand_to(freq, ndim=S.ndim, axes=-2)
 
     # Column-normalize S
-    centroid: np.ndarray = np.sum(
-        freq * util.normalize(S, norm=1, axis=-2), axis=-2, keepdims=True
-    )
+    centroid: np.ndarray = np.sum(freq * util.normalize(S, norm=1, axis=-2), axis=-2, keepdims=True)
     return centroid
 
 
@@ -271,7 +272,7 @@ def spectral_bandwidth(
     --------
     From time-series input
 
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> spec_bw = librosa.feature.spectral_bandwidth(y=y, sr=sr)
     >>> spec_bw
     array([[1273.836, 1228.873, ..., 2952.357, 3013.68 ]])
@@ -294,19 +295,26 @@ def spectral_bandwidth(
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
     >>> times = librosa.times_like(spec_bw)
     >>> centroid = librosa.feature.spectral_centroid(S=S)
-    >>> ax[0].semilogy(times, spec_bw[0], label='Spectral bandwidth')
-    >>> ax[0].set(ylabel='Hz', xticks=[], xlim=[times.min(), times.max()])
+    >>> ax[0].semilogy(times, spec_bw[0], label="Spectral bandwidth")
+    >>> ax[0].set(ylabel="Hz", xticks=[], xlim=[times.min(), times.max()])
     >>> ax[0].legend()
     >>> ax[0].label_outer()
-    >>> librosa.display.specshow(S, vscale='dBFS',
-    ...                          y_axis='log', x_axis='time', ax=ax[1])
-    >>> ax[1].set(title='log Power spectrogram')
-    >>> ax[1].fill_between(times, np.maximum(0, centroid[0] - spec_bw[0]),
-    ...                 np.minimum(centroid[0] + spec_bw[0], sr/2),
-    ...                 alpha=0.5, label='Centroid +- bandwidth')
-    >>> hl = librosa.display.highlight(ax=ax[1], color='k', linewidth=3, alpha=0.5)
-    >>> ax[1].plot(times, centroid[0], label='Spectral centroid', color='w', path_effects=hl)
-    >>> ax[1].legend(loc='lower right')
+    >>> librosa.display.specshow(
+    ...     S, vscale="dBFS", y_axis="log", x_axis="time", ax=ax[1]
+    ... )
+    >>> ax[1].set(title="log Power spectrogram")
+    >>> ax[1].fill_between(
+    ...     times,
+    ...     np.maximum(0, centroid[0] - spec_bw[0]),
+    ...     np.minimum(centroid[0] + spec_bw[0], sr / 2),
+    ...     alpha=0.5,
+    ...     label="Centroid +- bandwidth",
+    ... )
+    >>> hl = librosa.display.highlight(ax=ax[1], color="k", linewidth=3, alpha=0.5)
+    >>> ax[1].plot(
+    ...     times, centroid[0], label="Spectral centroid", color="w", path_effects=hl
+    ... )
+    >>> ax[1].legend(loc="lower right")
     """
     S, n_fft = _spectrogram(
         y=y,
@@ -320,29 +328,21 @@ def spectral_bandwidth(
     )
 
     if not np.isrealobj(S):
-        raise ParameterError(
-            "Spectral bandwidth is only defined " "with real-valued input"
-        )
+        raise ParameterTypeError("Spectral bandwidth is only defined with real-valued input")
     elif np.any(S < 0):
-        raise ParameterError(
-            "Spectral bandwidth is only defined " "with non-negative energies"
-        )
+        raise ParameterValueError("Spectral bandwidth is only defined with non-negative energies")
 
     # If we don't have a centroid provided, compute it using the existing
     # spectrogram S
     if centroid is None:
-        centroid = spectral_centroid(
-            y=y, sr=sr, S=S, n_fft=n_fft, hop_length=hop_length, freq=freq
-        )
+        centroid = spectral_centroid(y=y, sr=sr, S=S, n_fft=n_fft, hop_length=hop_length, freq=freq)
 
     # Compute the center frequencies of each bin
     if freq is None:
         freq = fft_frequencies(sr=sr, n_fft=n_fft, dtype=S.dtype)
 
     if freq.ndim == 1:
-        deviation = np.abs(
-            np.subtract.outer(centroid[..., 0, :], freq).swapaxes(-2, -1)
-        )
+        deviation = np.abs(np.subtract.outer(centroid[..., 0, :], freq).swapaxes(-2, -1))
     else:
         deviation = np.abs(freq - centroid)
 
@@ -366,7 +366,7 @@ def spectral_contrast(
     center: bool = True,
     pad_mode: _PadModeSTFT = "constant",
     freq: np.ndarray | None = None,
-    fmin: float = 200.0,
+    fmin: _FloatLike_co | str = 200.0,
     n_bands: int = 6,
     quantile: float = 0.02,
     ref: float | Callable = 1.0,
@@ -424,8 +424,9 @@ def spectral_contrast(
         Center frequencies for spectrogram bins.
         If `None`, then FFT bin center frequencies are used.
         Otherwise, it can be a single array of ``d`` center frequencies.
-    fmin : float > 0
-        Frequency cutoff for the first bin ``[0, fmin]``
+    fmin : float > 0 or str
+        Frequency cutoff for the first bin ``[0, fmin]``, specified in Hz or
+        as a note name in SPN format (e.g., 'C3').
         Subsequent bins will cover ``[fmin, 2*fmin]`, `[2*fmin, 4*fmin]``, etc.
     n_bands : int > 1
         number of frequency bands
@@ -462,20 +463,23 @@ def spectral_contrast(
 
     Examples
     --------
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> S = np.abs(librosa.stft(y))
     >>> contrast = librosa.feature.spectral_contrast(S=S, sr=sr)
+    >>> # Or using a note name for the minimum frequency
+    >>> contrast = librosa.feature.spectral_contrast(S=S, sr=sr, fmin="C3")
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
-    >>> img1 = librosa.display.specshow(S, vscale='dBFS',
-    ...                          y_axis='log', x_axis='time', ax=ax[0])
+    >>> img1 = librosa.display.specshow(
+    ...     S, vscale="dBFS", y_axis="log", x_axis="time", ax=ax[0]
+    ... )
     >>> librosa.display.colorbar_db(img1)
-    >>> ax[0].set(title='Power spectrogram')
+    >>> ax[0].set(title="Power spectrogram")
     >>> ax[0].label_outer()
-    >>> img2 = librosa.display.specshow(contrast, x_axis='time', ax=ax[1])
+    >>> img2 = librosa.display.specshow(contrast, x_axis="time", ax=ax[1])
     >>> fig.colorbar(img2, ax=[ax[1]])
-    >>> ax[1].set(ylabel='Frequency bands', title='Spectral contrast')
+    >>> ax[1].set(ylabel="Frequency bands", title="Spectral contrast")
     """
     S, n_fft = _spectrogram(
         y=y,
@@ -495,24 +499,26 @@ def spectral_contrast(
     freq = np.atleast_1d(freq)
 
     if freq.ndim != 1 or len(freq) != S.shape[-2]:
-        raise ParameterError(f"freq.shape mismatch: expected ({S.shape[-2]:d},)")
+        raise ParameterShapeError(f"freq.shape mismatch: expected ({S.shape[-2]:d},)")
 
-    if n_bands < 1 or not isinstance(n_bands, (int, np.integer)):
-        raise ParameterError("n_bands must be a positive integer")
+    if not isinstance(n_bands, (int, np.integer)):
+        raise ParameterTypeError(f"n_bands={n_bands} must be an integer")
+
+    if n_bands < 1:
+        raise ParameterValueError("n_bands must be a positive integer")
 
     if not 0.0 < quantile < 1.0:
-        raise ParameterError("quantile must lie in the range (0, 1)")
+        raise ParameterValueError("quantile must lie in the range (0, 1)")
 
+    fmin = util._ensure_hz(fmin)
     if fmin <= 0:
-        raise ParameterError("fmin must be a positive number")
+        raise ParameterValueError("fmin must be a positive number")
 
     octa = np.zeros(n_bands + 2)
     octa[1:] = fmin * (2.0 ** np.arange(0, n_bands + 1))
 
     if np.any(octa[:-1] >= 0.5 * sr):
-        raise ParameterError(
-            "Frequency band exceeds Nyquist. " "Reduce either fmin or n_bands."
-        )
+        raise ParameterValueError("Frequency band exceeds Nyquist. Reduce either fmin or n_bands.")
 
     # shape of valleys and peaks based on spectrogram
     shape = list(S.shape)
@@ -550,9 +556,7 @@ def spectral_contrast(
     if linear:
         contrast = peak - valley
     else:
-        contrast = power_to_db(peak, ref=ref, top_db=top_db) - power_to_db(
-            valley, ref=ref, top_db=top_db
-        )
+        contrast = np.asarray(power_to_db(peak, ref=ref, top_db=top_db) - power_to_db(valley, ref=ref, top_db=top_db))
     return contrast
 
 
@@ -626,7 +630,7 @@ def spectral_rolloff(
     --------
     From time-series input
 
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> # Approximate maximum frequencies with roll_percent=0.85 (default)
     >>> librosa.feature.spectral_rolloff(y=y, sr=sr)
     array([[2583.984, 3036.182, ..., 9173.145, 9248.511]])
@@ -651,20 +655,25 @@ def spectral_rolloff(
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots()
-    >>> librosa.display.specshow(S, vscale='dBFS',
-    ...                          y_axis='log', x_axis='time', ax=ax)
+    >>> librosa.display.specshow(S, vscale="dBFS", y_axis="log", x_axis="time", ax=ax)
     >>> hl = librosa.display.highlight(ax=ax, linewidth=3, alpha=0.5)
-    >>> ax.plot(librosa.times_like(rolloff), rolloff_min[0],
-    ...         path_effects=hl,
-    ...         label='Roll-off frequency (0.01)')
-    >>> ax.plot(librosa.times_like(rolloff), rolloff[0],
-    ...         path_effects=hl,
-    ...         label='Roll-off frequency (0.99)')
-    >>> ax.legend(loc='lower right')
-    >>> ax.set(title='log Power spectrogram')
+    >>> ax.plot(
+    ...     librosa.times_like(rolloff),
+    ...     rolloff_min[0],
+    ...     path_effects=hl,
+    ...     label="Roll-off frequency (0.01)",
+    ... )
+    >>> ax.plot(
+    ...     librosa.times_like(rolloff),
+    ...     rolloff[0],
+    ...     path_effects=hl,
+    ...     label="Roll-off frequency (0.99)",
+    ... )
+    >>> ax.legend(loc="lower right")
+    >>> ax.set(title="log Power spectrogram")
     """
     if not 0.0 < roll_percent < 1.0:
-        raise ParameterError("roll_percent must lie in the range (0, 1)")
+        raise ParameterValueError("roll_percent must lie in the range (0, 1)")
 
     S, n_fft = _spectrogram(
         y=y,
@@ -678,13 +687,9 @@ def spectral_rolloff(
     )
 
     if not np.isrealobj(S):
-        raise ParameterError(
-            "Spectral rolloff is only defined " "with real-valued input"
-        )
+        raise ParameterTypeError("Spectral rolloff is only defined with real-valued input")
     elif np.any(S < 0):
-        raise ParameterError(
-            "Spectral rolloff is only defined " "with non-negative energies"
-        )
+        raise ParameterValueError("Spectral rolloff is only defined with non-negative energies")
 
     # Compute the center frequencies of each bin
     if freq is None:
@@ -784,7 +789,7 @@ def spectral_flatness(
     --------
     From time-series input
 
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> flatness = librosa.feature.spectral_flatness(y=y)
     >>> flatness
     array([[0.001, 0.   , ..., 0.218, 0.184]], dtype=float32)
@@ -798,12 +803,12 @@ def spectral_flatness(
     From power spectrogram input
 
     >>> S, phase = librosa.magphase(librosa.stft(y))
-    >>> S_power = S ** 2
+    >>> S_power = S**2
     >>> librosa.feature.spectral_flatness(S=S_power, power=1.0)
     array([[0.001, 0.   , ..., 0.218, 0.184]], dtype=float32)
     """
     if amin <= 0:
-        raise ParameterError("amin must be strictly positive")
+        raise ParameterValueError("amin must be strictly positive")
 
     S, n_fft = _spectrogram(
         y=y,
@@ -818,13 +823,9 @@ def spectral_flatness(
     )
 
     if not np.isrealobj(S):
-        raise ParameterError(
-            "Spectral flatness is only defined " "with real-valued input"
-        )
+        raise ParameterTypeError("Spectral flatness is only defined with real-valued input")
     elif np.any(S < 0):
-        raise ParameterError(
-            "Spectral flatness is only defined " "with non-negative energies"
-        )
+        raise ParameterValueError("Spectral flatness is only defined with non-negative energies")
 
     S_thresh = np.maximum(amin, S**power)
     gmean = np.exp(np.mean(np.log(S_thresh), axis=-2, keepdims=True))
@@ -841,7 +842,7 @@ def rms(
     hop_length: int = 512,
     center: bool = True,
     pad_mode: _PadMode = "constant",
-    dtype: DTypeLike = np.float32,
+    dtype: npt.DTypeLike = np.float32,
 ) -> np.ndarray:
     """Compute root-mean-square (RMS) value for each frame.
 
@@ -880,7 +881,7 @@ def rms(
 
     Examples
     --------
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> librosa.feature.rms(y=y)
     array([[1.248e-01, 1.259e-01, ..., 1.845e-05, 1.796e-05]],
           dtype=float32)
@@ -893,13 +894,14 @@ def rms(
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
     >>> times = librosa.times_like(rms)
-    >>> ax[0].semilogy(times, rms[0], label='RMS Energy')
+    >>> ax[0].semilogy(times, rms[0], label="RMS Energy")
     >>> ax[0].set(xticks=[])
     >>> ax[0].legend()
     >>> ax[0].label_outer()
-    >>> librosa.display.specshow(S, vscale='dBFS',
-    ...                          y_axis='log', x_axis='time', ax=ax[1])
-    >>> ax[1].set(title='log Power spectrogram')
+    >>> librosa.display.specshow(
+    ...     S, vscale="dBFS", y_axis="log", x_axis="time", ax=ax[1]
+    ... )
+    >>> ax[1].set(title="log Power spectrogram")
 
     Use a STFT window of constant ones and no frame centering to get consistent
     results with the RMS computed from the audio samples ``y``
@@ -923,16 +925,13 @@ def rms(
     elif S is not None:
         # Check the frame length
         if S.shape[-2] != frame_length // 2 + 1:
-            raise ParameterError(
-                "Since S.shape[-2] is {}, "
-                "frame_length is expected to be {} or {}; "
-                "found {}".format(
-                    S.shape[-2], S.shape[-2] * 2 - 2, S.shape[-2] * 2 - 1, frame_length
-                )
+            raise ParameterShapeError(
+                f"Since S.shape[-2] is {S.shape[-2]}, frame_length is expected to be "
+                f"{S.shape[-2] * 2 - 2} or {S.shape[-2] * 2 - 1}; found {frame_length}"
             )
 
         # power spectrogram
-        x = util.abs2(S, dtype=dtype)
+        x = np.asarray(util.abs2(S, dtype=dtype))
 
         # Adjust the DC and sr/2 component
         x[..., 0, :] *= 0.5
@@ -942,7 +941,7 @@ def rms(
         # Calculate power
         power = 2 * np.sum(x, axis=-2, keepdims=True) / frame_length**2
     else:
-        raise ParameterError("Either `y` or `S` must be input.")
+        raise ParameterValueError("Either `y` or `S` must be input.")
 
     rms_result: np.ndarray = np.sqrt(power)
     return rms_result
@@ -995,7 +994,7 @@ def poly_features(
     pad_mode : str
         If ``center=True``, the padding mode to use at the edges of the signal.
         By default, STFT uses zero padding.
-    order : int > 0
+    order : int >= 0
         order of the polynomial to fit
     freq : None or np.ndarray [shape=(d,) or shape=(..., d, t)]
         Center frequencies for spectrogram bins.
@@ -1015,9 +1014,16 @@ def poly_features(
 
         down to the constant term ``coefficients[..., order, :]``.
 
+    Raises
+    ------
+    ParameterTypeError
+        if ``order`` is not an integer.
+    ParameterValueError
+        if ``order < 0``.
+
     Examples
     --------
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> S = np.abs(librosa.stft(y))
 
     Fit a degree-0 polynomial (constant) to each frame
@@ -1037,23 +1043,29 @@ def poly_features(
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=4, sharex=True, figsize=(8, 8))
     >>> times = librosa.times_like(p0)
-    >>> ax[0].plot(times, p0[0], label='order=0', alpha=0.8)
-    >>> ax[0].plot(times, p1[1], label='order=1', alpha=0.8)
-    >>> ax[0].plot(times, p2[2], label='order=2', alpha=0.8)
+    >>> ax[0].plot(times, p0[0], label="order=0", alpha=0.8)
+    >>> ax[0].plot(times, p1[1], label="order=1", alpha=0.8)
+    >>> ax[0].plot(times, p2[2], label="order=2", alpha=0.8)
     >>> ax[0].legend()
     >>> ax[0].label_outer()
-    >>> ax[0].set(ylabel='Constant term ')
-    >>> ax[1].plot(times, p1[0], label='order=1', alpha=0.8)
-    >>> ax[1].plot(times, p2[1], label='order=2', alpha=0.8)
-    >>> ax[1].set(ylabel='Linear term')
+    >>> ax[0].set(ylabel="Constant term ")
+    >>> ax[1].plot(times, p1[0], label="order=1", alpha=0.8)
+    >>> ax[1].plot(times, p2[1], label="order=2", alpha=0.8)
+    >>> ax[1].set(ylabel="Linear term")
     >>> ax[1].label_outer()
     >>> ax[1].legend()
-    >>> ax[2].plot(times, p2[0], label='order=2', alpha=0.8)
-    >>> ax[2].set(ylabel='Quadratic term')
+    >>> ax[2].plot(times, p2[0], label="order=2", alpha=0.8)
+    >>> ax[2].set(ylabel="Quadratic term")
     >>> ax[2].legend()
-    >>> librosa.display.specshow(S, vscale='dBFS',
-    ...                          y_axis='log', x_axis='time', ax=ax[3])
+    >>> librosa.display.specshow(
+    ...     S, vscale="dBFS", y_axis="log", x_axis="time", ax=ax[3]
+    ... )
     """
+    if not isinstance(order, (int, np.integer)) or isinstance(order, bool):
+        raise ParameterTypeError(f"order={order!r} must be an integer")
+    if order < 0:
+        raise ParameterValueError(f"order={order} must be non-negative")
+
     S, n_fft = _spectrogram(
         y=y,
         S=S,
@@ -1069,28 +1081,33 @@ def poly_features(
     if freq is None:
         freq = fft_frequencies(sr=sr, n_fft=n_fft, dtype=S.dtype)
 
+    # Match `np.polyfit` float64 conditioning with column L2-norm scaling and SVD rcond.
+    eps = np.finfo(np.float64).eps
+    powers = np.arange(order, -1, -1, dtype=np.float64)
+    y_dtype = np.result_type(S.dtype, np.float64)
+
+    x = np.asarray(freq, dtype=np.float64)
+    if freq.ndim > 1:
+        x = np.moveaxis(x, -2, -1)
+
+    V = x[..., None] ** powers
+    scale = np.sqrt(np.sum(V * V, axis=-2, keepdims=True))
+    scale_safe = np.where(scale == 0, 1.0, scale)
+    V_s = V / scale_safe
+    rcond = x.shape[-1] * eps
+
+    proj = np.linalg.pinv(V_s, rtol=rcond) / np.moveaxis(scale_safe, -2, -1)
+
+    y_arr = np.asarray(S, dtype=y_dtype)
     coefficients: np.ndarray
-
     if freq.ndim == 1:
-        # If frequencies are constant over frames, then we only need to fit once
-        fitter = np.vectorize(
-            lambda y: np.polyfit(freq, y, order), signature="(f,t)->(d,t)"
-        )
-        coefficients = fitter(S)
+        coefficients = proj @ y_arr
     else:
-        # Otherwise, we have variable frequencies, and need to fit independently
-        fitter = np.vectorize(
-            lambda x, y: np.polyfit(x, y, order), signature="(f),(f)->(d)"
-        )
+        y_arr = np.moveaxis(y_arr, -2, -1)
+        c = (proj @ y_arr[..., None])[..., 0]
+        coefficients = np.moveaxis(c, -2, -1)
 
-        # We have to do some axis swapping to preserve layout
-        # otherwise, the new dimension gets put at the end instead of the penultimate position
-        coefficients = fitter(freq.swapaxes(-2, -1), S.swapaxes(-2, -1)).swapaxes(
-            -2, -1
-        )
-
-    # `np.polyfit` always computes (and returns) in float64 for numerical
-    # stability; cast back to the spectrogram dtype so a float32 pipeline is
+    # Cast back to the spectrogram dtype so a float32 pipeline is
     # preserved, consistent with the other spectral features.
     return coefficients.astype(S.dtype, copy=False)
 
@@ -1146,7 +1163,7 @@ def zero_crossing_rate(
 
     Examples
     --------
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> librosa.feature.zero_crossing_rate(y)
     array([[0.044, 0.074, ..., 0.488, 0.355]])
     """
@@ -1165,7 +1182,7 @@ def zero_crossing_rate(
 
     crossings = zero_crossings(y_framed, **kwargs)
 
-    zcrate: np.ndarray = np.mean(crossings, axis=-2, keepdims=True)
+    zcrate: np.ndarray = np.mean(crossings, axis=-2, keepdims=True, dtype=y.dtype)
     return zcrate
 
 
@@ -1264,7 +1281,7 @@ def chroma_stft(
 
     Examples
     --------
-    >>> y, sr = librosa.loadx('nutcracker', duration=15)
+    >>> y, sr = librosa.loadx("nutcracker", duration=15)
     >>> librosa.feature.chroma_stft(y=y, sr=sr)
     array([[1.   , 0.962, ..., 0.143, 0.278],
            [0.688, 0.745, ..., 0.103, 0.162],
@@ -1285,7 +1302,7 @@ def chroma_stft(
 
     Use a pre-computed power spectrogram with a larger frame
 
-    >>> S = np.abs(librosa.stft(y, n_fft=4096))**2
+    >>> S = np.abs(librosa.stft(y, n_fft=4096)) ** 2
     >>> chroma = librosa.feature.chroma_stft(S=S, sr=sr)
     >>> chroma
     array([[0.994, 0.873, ..., 0.169, 0.227],
@@ -1296,11 +1313,12 @@ def chroma_stft(
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
-    >>> img = librosa.display.specshow(S, vscale='dBFS[power]',
-    ...                                y_axis='log', x_axis='time', ax=ax[0])
+    >>> img = librosa.display.specshow(
+    ...     S, vscale="dBFS[power]", y_axis="log", x_axis="time", ax=ax[0]
+    ... )
     >>> librosa.display.colorbar_db(img)
     >>> ax[0].label_outer()
-    >>> img = librosa.display.specshow(chroma, y_axis='chroma', x_axis='time', ax=ax[1])
+    >>> img = librosa.display.specshow(chroma, y_axis="chroma", x_axis="time", ax=ax[1])
     >>> fig.colorbar(img, ax=[ax[1]])
     """
     S, n_fft = _spectrogram(
@@ -1319,9 +1337,7 @@ def chroma_stft(
         tuning = estimate_tuning(S=S, sr=sr, bins_per_octave=n_chroma)
 
     # Get the filter bank
-    chromafb = filters.chroma(
-        sr=sr, n_fft=n_fft, tuning=tuning, n_chroma=n_chroma, **kwargs
-    )
+    chromafb = filters.chroma(sr=sr, n_fft=n_fft, tuning=tuning, n_chroma=n_chroma, **kwargs)
 
     # Compute raw chroma
     raw_chroma = np.einsum("cf,...ft->...ct", chromafb, S, optimize=True)
@@ -1330,13 +1346,14 @@ def chroma_stft(
     return util.normalize(raw_chroma, norm=norm, axis=-2)
 
 
+@cache(level=30)
 def chroma_cqt(
     *,
     y: np.ndarray | None = None,
     sr: float = 22050,
     C: np.ndarray | None = None,
     hop_length: int = 512,
-    fmin: _FloatLike_co | None = None,
+    fmin: _FloatLike_co | str | None = None,
     norm: float | None = np.inf,
     threshold: float = 0.0,
     tuning: float | None = None,
@@ -1358,7 +1375,7 @@ def chroma_cqt(
         a pre-computed constant-Q spectrogram
     hop_length : int > 0
         number of samples between successive chroma frames
-    fmin : float > 0
+    fmin : float > 0 or str
         minimum frequency to analyze in the CQT.
         Default: `C1 ~= 32.7 Hz`
     norm : int > 0, +-np.inf, or None
@@ -1373,7 +1390,7 @@ def chroma_cqt(
     n_octaves : int > 0
         Number of octaves to analyze above ``fmin``
     window : None or np.ndarray
-        Optional window parameter to `filters.cq_to_chroma`
+        Optional window parameter to `filters.pitch_to_chroma`
         Must be an integer multiple of ``n_chroma``.
         Default: 36 (3 bins per semitone)
         If `None`, it will match ``n_chroma``.
@@ -1394,40 +1411,44 @@ def chroma_cqt(
     librosa.hybrid_cqt
     chroma_stft
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Compare a long-window STFT chromagram to the CQT chromagram
 
-    >>> y, sr = librosa.loadx('nutcracker', duration=15)
-    >>> chroma_stft = librosa.feature.chroma_stft(y=y, sr=sr,
-    ...                                           n_chroma=12, n_fft=4096)
+    >>> y, sr = librosa.loadx("nutcracker", duration=15)
+    >>> chroma_stft = librosa.feature.chroma_stft(y=y, sr=sr, n_chroma=12, n_fft=4096)
     >>> chroma_cq = librosa.feature.chroma_cqt(y=y, sr=sr)
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, sharex=True, sharey=True)
-    >>> librosa.display.specshow(chroma_stft, y_axis='chroma', x_axis='time', ax=ax[0])
-    >>> ax[0].set(title='chroma_stft')
+    >>> librosa.display.specshow(chroma_stft, y_axis="chroma", x_axis="time", ax=ax[0])
+    >>> ax[0].set(title="chroma_stft")
     >>> ax[0].label_outer()
-    >>> img = librosa.display.specshow(chroma_cq, y_axis='chroma', x_axis='time', ax=ax[1])
-    >>> ax[1].set(title='chroma_cqt')
+    >>> img = librosa.display.specshow(
+    ...     chroma_cq, y_axis="chroma", x_axis="time", ax=ax[1]
+    ... )
+    >>> ax[1].set(title="chroma_cqt")
     >>> fig.colorbar(img, ax=ax)
     """
-    cqt_func = {"full": cqt, "hybrid": hybrid_cqt}
+    cqt_func: dict[str, Callable[..., np.ndarray]] = {"full": cqt, "hybrid": hybrid_cqt}
 
     if bins_per_octave is None:
         bins_per_octave = n_chroma
     elif np.remainder(bins_per_octave, n_chroma) != 0:
-        raise ParameterError(
-            f"bins_per_octave={bins_per_octave} must be an integer "
-            f"multiple of n_chroma={n_chroma}"
+        raise ParameterValueError(
+            f"bins_per_octave={bins_per_octave} must be an integer multiple of n_chroma={n_chroma}"
         )
+
+    fmin = util._ensure_hz_optional(fmin)
 
     # Build the CQT if we don't have one already
     if C is None:
         if y is None:
-            raise ParameterError(
-                "At least one of C or y must be provided to compute chroma"
-            )
+            raise ParameterValueError("At least one of C or y must be provided to compute chroma")
         C = np.abs(
             cqt_func[cqt_mode](
                 y,
@@ -1441,7 +1462,7 @@ def chroma_cqt(
         )
 
     # Map to chroma
-    cq_to_chr = filters.cq_to_chroma(
+    cq_to_chr = filters.pitch_to_chroma(
         C.shape[-2],
         bins_per_octave=bins_per_octave,
         n_chroma=n_chroma,
@@ -1466,7 +1487,7 @@ def chroma_cens(
     sr: float = 22050,
     C: np.ndarray | None = None,
     hop_length: int = 512,
-    fmin: _FloatLike_co | None = None,
+    fmin: _FloatLike_co | str | None = None,
     tuning: float | None = None,
     n_chroma: int = 12,
     n_octaves: int = 7,
@@ -1504,7 +1525,7 @@ def chroma_cens(
         a pre-computed constant-Q spectrogram
     hop_length : int > 0
         number of samples between successive chroma frames
-    fmin : float > 0
+    fmin : float > 0 or str
         minimum frequency to analyze in the CQT.
         Default: `C1 ~= 32.7 Hz`
     tuning : float [scalar] or None
@@ -1519,7 +1540,7 @@ def chroma_cens(
     cqt_mode : ['full', 'hybrid']
         Constant-Q transform mode
     window : None or np.ndarray
-        Optional window parameter to `filters.cq_to_chroma`
+        Optional window parameter to `filters.pitch_to_chroma`
     norm : int > 0, +-np.inf, or None
         Column-wise normalization of the chromagram.
     win_len_smooth : int > 0 or None
@@ -1544,41 +1565,54 @@ def chroma_cens(
     --------
     Compare standard cqt chroma to CENS.
 
-    >>> y, sr = librosa.loadx('nutcracker', duration=15)
+    >>> y, sr = librosa.loadx("nutcracker", duration=15)
     >>> chroma_cens = librosa.feature.chroma_cens(y=y, sr=sr)
     >>> chroma_cq = librosa.feature.chroma_cqt(y=y, sr=sr)
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, sharex=True, sharey=True)
-    >>> img = librosa.display.specshow(chroma_cq, y_axis='chroma', x_axis='time', ax=ax[0])
-    >>> ax[0].set(title='chroma_cq')
+    >>> img = librosa.display.specshow(
+    ...     chroma_cq, y_axis="chroma", x_axis="time", ax=ax[0]
+    ... )
+    >>> ax[0].set(title="chroma_cq")
     >>> ax[0].label_outer()
-    >>> librosa.display.specshow(chroma_cens, y_axis='chroma', x_axis='time', ax=ax[1])
-    >>> ax[1].set(title='chroma_cens')
+    >>> librosa.display.specshow(chroma_cens, y_axis="chroma", x_axis="time", ax=ax[1])
+    >>> ax[1].set(title="chroma_cens")
     >>> fig.colorbar(img, ax=ax)
     """
-    if not (
-        (win_len_smooth is None)
-        or (isinstance(win_len_smooth, (int, np.integer)) and win_len_smooth > 0)
-    ):
-        raise ParameterError(
-            f"win_len_smooth={win_len_smooth} must be a positive integer or None"
-        )
+    if not ((win_len_smooth is None) or (isinstance(win_len_smooth, (int, np.integer)) and win_len_smooth > 0)):
+        raise ParameterValueError(f"win_len_smooth={win_len_smooth} must be a positive integer or None")
 
-    chroma = chroma_cqt(
-        y=y,
-        C=C,
-        sr=sr,
-        hop_length=hop_length,
-        fmin=fmin,
-        bins_per_octave=bins_per_octave,
-        tuning=tuning,
-        norm=None,
-        n_chroma=n_chroma,
-        n_octaves=n_octaves,
-        cqt_mode=cqt_mode,
-        window=window,
-    )
+    if C is not None:
+        chroma = chroma_cqt(
+            C=C,
+            sr=sr,
+            hop_length=hop_length,
+            fmin=fmin,
+            bins_per_octave=bins_per_octave,
+            tuning=tuning,
+            norm=None,
+            n_chroma=n_chroma,
+            n_octaves=n_octaves,
+            cqt_mode=cqt_mode,
+            window=window,
+        )
+    elif y is not None:
+        chroma = chroma_cqt(
+            y=y,
+            sr=sr,
+            hop_length=hop_length,
+            fmin=fmin,
+            bins_per_octave=bins_per_octave,
+            tuning=tuning,
+            norm=None,
+            n_chroma=n_chroma,
+            n_octaves=n_octaves,
+            cqt_mode=cqt_mode,
+            window=window,
+        )
+    else:
+        raise ParameterValueError("At least one of C or y must be provided to compute chroma")
 
     # L1-Normalization
     chroma = util.normalize(chroma, norm=1, axis=-2)
@@ -1616,7 +1650,7 @@ def chroma_vqt(
     sr: float = 22050,
     V: np.ndarray | None = None,
     hop_length: int = 512,
-    fmin: float | None = None,
+    fmin: _FloatLike_co | str | None = None,
     intervals: str | Collection[float],
     norm: float | None = np.inf,
     threshold: float = 0.0,
@@ -1644,7 +1678,7 @@ def chroma_vqt(
         a pre-computed variable-Q spectrogram
     hop_length : int > 0
         number of samples between successive chroma frames
-    fmin : float > 0
+    fmin : float > 0 or str
         minimum frequency to analyze in the CQT.
         Default: `C1 ~= 32.7 Hz`
     intervals : str or array of floats in [1, 2)
@@ -1682,35 +1716,41 @@ def chroma_vqt(
     Compare an equal-temperament CQT chromagram to a 5-limit just intonation
     chromagram.  Both use 36 bins per octave.
 
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> n_bins = 36
     >>> chroma_cq = librosa.feature.chroma_cqt(y=y, sr=sr, n_chroma=n_bins)
-    >>> chroma_vq = librosa.feature.chroma_vqt(y=y, sr=sr,
-    ...                                        intervals='ji5',
-    ...                                        bins_per_octave=n_bins)
+    >>> chroma_vq = librosa.feature.chroma_vqt(
+    ...     y=y, sr=sr, intervals="ji5", bins_per_octave=n_bins
+    ... )
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
-    >>> librosa.display.specshow(chroma_cq, y_axis='chroma', x_axis='time',
-    ...                          ax=ax[0], bins_per_octave=n_bins)
-    >>> ax[0].set(ylabel='chroma_cqt')
+    >>> librosa.display.specshow(
+    ...     chroma_cq, y_axis="chroma", x_axis="time", ax=ax[0], bins_per_octave=n_bins
+    ... )
+    >>> ax[0].set(ylabel="chroma_cqt")
     >>> ax[0].label_outer()
-    >>> img = librosa.display.specshow(chroma_vq, y_axis='chroma_fjs', x_axis='time',
-    ...                                ax=ax[1], bins_per_octave=n_bins,
-    ...                                intervals='ji5')
-    >>> ax[1].set(ylabel='chroma_vqt')
+    >>> img = librosa.display.specshow(
+    ...     chroma_vq,
+    ...     y_axis="chroma_fjs",
+    ...     x_axis="time",
+    ...     ax=ax[1],
+    ...     bins_per_octave=n_bins,
+    ...     intervals="ji5",
+    ... )
+    >>> ax[1].set(ylabel="chroma_vqt")
     >>> fig.colorbar(img, ax=ax)
     """
     # If intervals are provided as an array, override BPO
     if not isinstance(intervals, str):
         bins_per_octave = len(intervals)
 
+    fmin = util._ensure_hz_optional(fmin)
+
     # Build the CQT if we don't have one already
     if V is None:
         if y is None:
-            raise ParameterError(
-                "At least one of y or V must be provided to compute chroma"
-            )
+            raise ParameterValueError("At least one of y or V must be provided to compute chroma")
         V = np.abs(
             vqt(
                 y=y,
@@ -1725,7 +1765,7 @@ def chroma_vqt(
         )
 
     # Map to chroma
-    vq_to_chr = filters.cq_to_chroma(
+    vq_to_chr = filters.pitch_to_chroma(
         V.shape[-2],
         bins_per_octave=bins_per_octave,
         n_chroma=bins_per_octave,
@@ -1743,6 +1783,7 @@ def chroma_vqt(
     return chroma
 
 
+@cache(level=30)
 def tonnetz(
     *,
     y: np.ndarray | None = None,
@@ -1776,7 +1817,7 @@ def tonnetz(
         a pre-computed constant-Q spectrogram
     hop_length : int > 0
         number of samples between successive chroma frames
-    fmin : float > 0
+    fmin : float > 0 or str
         minimum frequency to analyze in the CQT.
         Default: `C1 ~= 32.7 Hz`
     norm : int > 0, +-np.inf, or None
@@ -1791,7 +1832,7 @@ def tonnetz(
     n_octaves : int > 0
         Number of octaves to analyze above ``fmin``
     window : None or np.ndarray
-        Optional window parameter to `filters.cq_to_chroma`
+        Optional window parameter to `filters.pitch_to_chroma`
     bins_per_octave : int > 0, optional
         Number of bins per octave in the CQT.
         Must be an integer multiple of ``n_chroma``.
@@ -1818,11 +1859,15 @@ def tonnetz(
     chroma_cqt : Compute a chromagram from a constant-Q transform.
     chroma_stft : Compute a chromagram from an STFT spectrogram or waveform.
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Compute tonnetz features from the harmonic component of a song
 
-    >>> y, sr = librosa.loadx('nutcracker', duration=10, offset=10)
+    >>> y, sr = librosa.loadx("nutcracker", duration=10, offset=10)
     >>> y = librosa.effects.harmonic(y)
     >>> tonnetz = librosa.feature.tonnetz(y=y, sr=sr)
     >>> tonnetz
@@ -1836,47 +1881,54 @@ def tonnetz(
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
-    >>> img1 = librosa.display.specshow(tonnetz,
-    ...                                 y_axis='tonnetz', x_axis='time', ax=ax[0])
-    >>> ax[0].set(title='Tonal Centroids (Tonnetz)')
+    >>> img1 = librosa.display.specshow(
+    ...     tonnetz, y_axis="tonnetz", x_axis="time", ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Tonal Centroids (Tonnetz)")
     >>> ax[0].label_outer()
-    >>> img2 = librosa.display.specshow(librosa.feature.chroma_cqt(y=y, sr=sr),
-    ...                                 y_axis='chroma', x_axis='time', ax=ax[1])
-    >>> ax[1].set(title='Chroma')
+    >>> img2 = librosa.display.specshow(
+    ...     librosa.feature.chroma_cqt(y=y, sr=sr),
+    ...     y_axis="chroma",
+    ...     x_axis="time",
+    ...     ax=ax[1],
+    ... )
+    >>> ax[1].set(title="Chroma")
     >>> fig.colorbar(img1, ax=[ax[0]])
     >>> fig.colorbar(img2, ax=[ax[1]])
     """
     if y is None and chroma is None:
-        raise ParameterError(
-            "Either the audio samples or the chromagram must be "
-            "passed as an argument."
-        )
+        raise ParameterValueError("Either the audio samples or the chromagram must be passed as an argument.")
 
     if chroma is None:
         chroma = chroma_cqt(y=y, sr=sr, **kwargs)
 
-    # Generate Transformation matrix
-    dim_map = np.linspace(0, 12, num=chroma.shape[-2], endpoint=False)
+    # Build the transform at the precision of the input so that a float32
+    # chromagram does not get promoted (integer inputs still get a float type)
+    dtype = np.result_type(chroma.dtype, np.float32)
 
-    scale = np.asarray([7.0 / 6, 7.0 / 6, 3.0 / 2, 3.0 / 2, 2.0 / 3, 2.0 / 3])
+    # Generate Transformation matrix
+    dim_map = np.linspace(0, 12, num=chroma.shape[-2], endpoint=False, dtype=dtype)
+
+    scale = np.asarray([7.0 / 6, 7.0 / 6, 3.0 / 2, 3.0 / 2, 2.0 / 3, 2.0 / 3], dtype=dtype)
 
     V = np.multiply.outer(scale, dim_map)
 
     # Even rows compute sin()
     V[::2] -= 0.5
 
-    R = np.array([1, 1, 1, 1, 0.5, 0.5])  # Fifths  # Minor  # Major
+    R = np.asarray([1, 1, 1, 1, 0.5, 0.5], dtype=dtype)  # Fifths  # Minor  # Major
 
     phi = R[:, np.newaxis] * np.cos(np.pi * V)
 
     # Do the transform to tonnetz
-    ton: np.ndarray = np.einsum(
+    ton: npt.NDArray[np.float64] = np.einsum(
         "pc,...ci->...pi", phi, util.normalize(chroma, norm=1, axis=-2), optimize=True
     )
     return ton
 
 
 # -- Mel spectrogram and MFCCs -- #
+@cache(level=30)
 def mfcc(
     *,
     y: np.ndarray | None = None,
@@ -1912,7 +1964,7 @@ def mfcc(
         Normalization is not supported for ``dct_type=1``.
     lifter : number >= 0
         If ``lifter>0``, apply *liftering* (cepstral filtering) to the MFCCs::
-            M[n, :] <- M[n, :] * (1 + sin(pi * (n + 1) / lifter) * lifter / 2)
+            M[n, :] < -M[n, :] * (1 + sin(pi * (n + 1) / lifter) * lifter / 2)
 
         Setting ``lifter >= 2 * n_mfcc`` emphasizes the higher-order coefficients.
         As ``lifter`` increases, the coefficient weighting becomes approximately linear.
@@ -1967,10 +2019,10 @@ def mfcc(
         additional keyword arguments for Mel filter bank parameters
     n_mels : int > 0 [scalar]
         number of Mel bands to generate
-    fmin : float >= 0 [scalar]
-        lowest frequency (in Hz)
-    fmax : float >= 0 [scalar]
-        highest frequency (in Hz).
+    fmin : float >= 0 or str [scalar]
+        lowest frequency (in Hz) or note name (e.g., 'C1')
+    fmax : float >= 0 or str [scalar]
+        highest frequency (in Hz) or note name (e.g., 'C7').
         If `None`, use ``fmax = sr / 2.0``
     htk : bool [scalar]
         use HTK formula instead of Slaney
@@ -1988,11 +2040,15 @@ def mfcc(
     melspectrogram
     scipy.fft.dct
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Generate mfccs from a time series
 
-    >>> y, sr = librosa.loadx('libri1')
+    >>> y, sr = librosa.loadx("libri1")
     >>> librosa.feature.mfcc(y=y, sr=sr)
     array([[-565.919, -564.288, ..., -426.484, -434.668],
            [  10.305,   12.509, ...,   88.43 ,   90.12 ],
@@ -2012,8 +2068,7 @@ def mfcc(
 
     Use a pre-computed log-power Mel spectrogram
 
-    >>> S = librosa.feature.melspectrogram(y=y, sr=sr, n_mels=128,
-    ...                                    fmax=8000)
+    >>> S = librosa.feature.melspectrogram(y=y, sr=sr, n_mels=128, fmax=8000)
     >>> librosa.feature.mfcc(S=librosa.power_to_db(S))
     array([[-559.974, -558.449, ..., -411.96 , -420.458],
            [  11.018,   13.046, ...,   76.972,   80.888],
@@ -2029,27 +2084,27 @@ def mfcc(
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
-    >>> img = librosa.display.specshow(S, vscale='dBFS[power]',
-    ...                                x_axis='time', y_axis='mel', fmax=8000,
-    ...                                ax=ax[0])
+    >>> img = librosa.display.specshow(
+    ...     S, vscale="dBFS[power]", x_axis="time", y_axis="mel", fmax=8000, ax=ax[0]
+    ... )
     >>> librosa.display.colorbar_db(img)
-    >>> ax[0].set(title='Mel spectrogram')
+    >>> ax[0].set(title="Mel spectrogram")
     >>> ax[0].label_outer()
-    >>> img = librosa.display.specshow(mfccs, x_axis='time', ax=ax[1])
+    >>> img = librosa.display.specshow(mfccs, x_axis="time", ax=ax[1])
     >>> fig.colorbar(img, ax=[ax[1]])
-    >>> ax[1].set(title='MFCC')
+    >>> ax[1].set(title="MFCC")
     >>> plt.show()
 
     Compare different DCT bases
 
     >>> m_slaney = librosa.feature.mfcc(y=y, sr=sr, dct_type=2)
     >>> m_htk = librosa.feature.mfcc(y=y, sr=sr, dct_type=3)
-    >>> fig, ax = plt.subplots(nrows=2, sharex=True, sharey=True, layout='compressed')
-    >>> img1 = librosa.display.specshow(m_slaney, x_axis='time', ax=ax[0])
-    >>> ax[0].set(title='RASTAMAT / Auditory toolbox (dct_type=2)')
+    >>> fig, ax = plt.subplots(nrows=2, sharex=True, sharey=True, layout="compressed")
+    >>> img1 = librosa.display.specshow(m_slaney, x_axis="time", ax=ax[0])
+    >>> ax[0].set(title="RASTAMAT / Auditory toolbox (dct_type=2)")
     >>> fig.colorbar(img, ax=[ax[0]])
-    >>> img2 = librosa.display.specshow(m_htk, x_axis='time', ax=ax[1])
-    >>> ax[1].set(title='HTK-style (dct_type=3)')
+    >>> img2 = librosa.display.specshow(m_htk, x_axis="time", ax=ax[1])
+    >>> ax[1].set(title="HTK-style (dct_type=3)")
     >>> fig.colorbar(img2, ax=[ax[1]])
     >>> plt.show()
     """
@@ -2063,9 +2118,7 @@ def mfcc(
 
     import scipy.fft
 
-    M: np.ndarray = scipy.fft.dct(S, axis=-2, type=dct_type, norm=norm)[
-        ..., :n_mfcc, :
-    ]
+    M: np.ndarray = scipy.fft.dct(S, axis=-2, type=dct_type, norm=norm)[..., :n_mfcc, :]
 
     if lifter > 0:
         # shape lifter for broadcasting
@@ -2077,7 +2130,7 @@ def mfcc(
     elif lifter == 0:
         return M
     else:
-        raise ParameterError(f"MFCC lifter={lifter} must be a non-negative number")
+        raise ParameterValueError(f"MFCC lifter={lifter} must be a non-negative number")
 
 
 def melspectrogram(
@@ -2144,10 +2197,10 @@ def melspectrogram(
         additional keyword arguments for Mel filter bank parameters
     n_mels : int > 0 [scalar]
         number of Mel bands to generate
-    fmin : float >= 0 [scalar]
-        lowest frequency (in Hz)
-    fmax : float >= 0 [scalar]
-        highest frequency (in Hz).
+    fmin : float >= 0 or str [scalar]
+        lowest frequency (in Hz) or note name (e.g., 'C1')
+    fmax : float >= 0 or str [scalar]
+        highest frequency (in Hz) or note name (e.g., 'C7').
         If `None`, use ``fmax = sr / 2.0``
     htk : bool [scalar]
         use HTK formula instead of Slaney
@@ -2174,7 +2227,7 @@ def melspectrogram(
 
     Examples
     --------
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> librosa.feature.melspectrogram(y=y, sr=sr)
     array([[3.837e-06, 1.451e-06, ..., 8.352e-14, 1.296e-11],
            [2.213e-05, 7.866e-06, ..., 8.532e-14, 1.329e-11],
@@ -2185,24 +2238,23 @@ def melspectrogram(
 
     Using a pre-computed power spectrogram would give the same result:
 
-    >>> D = np.abs(librosa.stft(y))**2
+    >>> D = np.abs(librosa.stft(y)) ** 2
     >>> S = librosa.feature.melspectrogram(S=D, sr=sr)
 
     Display of mel-frequency spectrogram coefficients, with custom
     arguments for mel filterbank construction (default is fmax=sr/2):
 
     >>> # Passing through arguments to the Mel filters
-    >>> S = librosa.feature.melspectrogram(y=y, sr=sr, n_mels=128,
-    ...                                     fmax=8000)
+    >>> S = librosa.feature.melspectrogram(y=y, sr=sr, n_mels=128, fmax=8000)
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots()
     >>> S_dB = librosa.power_to_db(S, ref=np.max)
-    >>> img = librosa.display.specshow(S_dB, x_axis='time',
-    ...                          y_axis='mel', sr=sr,
-    ...                          fmax=8000, ax=ax)
+    >>> img = librosa.display.specshow(
+    ...     S_dB, x_axis="time", y_axis="mel", sr=sr, fmax=8000, ax=ax
+    ... )
     >>> librosa.display.colorbar_db(img)
-    >>> ax.set(title='Mel-frequency spectrogram')
+    >>> ax.set(title="Mel-frequency spectrogram")
     """
     S, n_fft = _spectrogram(
         y=y,
@@ -2221,3 +2273,302 @@ def melspectrogram(
 
     melspec: np.ndarray = np.einsum("...ft,mf->...mt", S, mel_basis, optimize=True)
     return melspec
+
+
+def logfrequency_spectrogram(
+    *,
+    y: np.ndarray | None = None,
+    sr: float = 22050,
+    S: np.ndarray | None = None,
+    n_fft: int = 2048,
+    hop_length: int = 512,
+    win_length: int | None = None,
+    window: _WindowSpec = "hann",
+    center: bool = True,
+    pad_mode: _PadModeSTFT = "constant",
+    power: float = 2.0,
+    n_bins: int | None = None,
+    bins_per_octave: int = 12,
+    fmin: _FloatLike_co | str | None = None,
+    tuning: float | None = 0.0,
+    filter_window: _WindowSpec = "triangle",
+    norm: Literal["slaney"] | float | None = "slaney",
+    **kwargs: Any,
+) -> np.ndarray:
+    """Compute a logarithmic frequency spectrogram.
+
+    Applies a logarithmic filterbank (`librosa.filters.logfrequency`)
+    to a Short-Time Fourier Transform (STFT) power or magnitude spectrogram.
+
+    Parameters
+    ----------
+    y : np.ndarray [shape=(..., n)]
+        Audio time-series. Multi-channel is supported.
+    sr : number > 0 [scalar]
+        Sampling rate of ``y``.
+    S : np.ndarray [shape=(..., d, t)]
+        Pre-computed spectrogram.
+    n_fft : int > 0 [scalar]
+        Length of the FFT window.
+    hop_length : int > 0 [scalar]
+        Number of samples between successive frames.
+    win_length : int <= n_fft [scalar]
+        Window length for the STFT.
+    window : str, tuple, number, function, or np.ndarray [shape=(n_fft,)]
+        Window specification for the STFT.
+    center : bool
+        If True, the input signal is padded so that frame ``t`` is centered at
+        ``t * hop_length``.
+    pad_mode : str
+        Padding mode for the STFT.
+    power : float > 0 [scalar]
+        Exponent for the magnitude spectrogram:
+        e.g., 1 for energy, 2 for power, etc.
+    n_bins : int > 0 [scalar, optional]
+        Number of logarithmic frequency bands to generate.
+        If None, automatically spans up to the Nyquist frequency.
+    bins_per_octave : int > 0 [scalar], default=12
+        Number of filter bands per octave. Common choices:
+
+        - 12: Semitone resolution.
+        - 24: Quarter-tone resolution (as used in SuperFlux and madmom).
+    fmin : float > 0, str, or None, optional
+        Lowest frequency (in Hz) or note name in SPN format (e.g. `'C1'`).
+        Defaults to `note_to_hz('C1')` (~32.7 Hz).
+    tuning : float or None, default=0.0
+        Tuning deviation from A440 in fractional bins.
+        If None, tuning is automatically estimated from the spectrogram.
+    filter_window : str or callable, default='triangle'
+        Filter shape for the log-frequency basis.
+        Choices include `'triangle'`, `'boxcar'`, `'hann'`, `'gaussian'`.
+    norm : {None, 'slaney', or number}, default='slaney'
+        Normalization applied to each filter row.
+    **kwargs : additional keyword arguments
+        Additional keyword arguments to `librosa.filters.logfrequency`.
+
+    Returns
+    -------
+    logfspectrogram : np.ndarray [shape=(..., n_bins, t)]
+        Logarithmic frequency spectrogram.
+
+    See Also
+    --------
+    librosa.filters.logfrequency
+    pitch_spectrogram
+    melspectrogram
+
+    Examples
+    --------
+    Compute a 24-band-per-octave logarithmic spectrogram:
+
+    >>> y, sr = librosa.loadx("trumpet")
+    >>> S_log = librosa.feature.logfrequency_spectrogram(
+    ...     y=y, sr=sr, bins_per_octave=24, fmin="C1"
+    ... )
+    >>> S_log.shape
+    (202, 230)
+
+    Display the log-frequency spectrogram:
+
+    >>> import matplotlib.pyplot as plt
+    >>> fig, ax = plt.subplots()
+    >>> S_dB = librosa.power_to_db(S_log, ref=np.max)
+    >>> img = librosa.display.specshow(
+    ...     S_dB,
+    ...     x_axis="time",
+    ...     y_axis="logfreq_hz",
+    ...     sr=sr,
+    ...     bins_per_octave=24,
+    ...     fmin="C1",
+    ...     ax=ax,
+    ... )
+    >>> librosa.display.colorbar_db(img)
+    >>> ax.set(title="Log-frequency spectrogram")
+    """
+    S, n_fft = _spectrogram(
+        y=y,
+        S=S,
+        n_fft=n_fft,
+        hop_length=hop_length,
+        power=power,
+        win_length=win_length,
+        window=window,
+        center=center,
+        pad_mode=pad_mode,
+    )
+
+    if tuning is None:
+        tuning = estimate_tuning(S=S, sr=sr, bins_per_octave=bins_per_octave)
+
+    log_fb = filters.logfrequency(
+        sr=sr,
+        n_fft=n_fft,
+        n_bins=n_bins,
+        bins_per_octave=bins_per_octave,
+        fmin=fmin,
+        tuning=tuning,
+        window=filter_window,
+        norm=norm,
+        dtype=S.dtype,
+        **kwargs,
+    )
+
+    return np.asarray(np.einsum("lf,...ft->...lt", log_fb, S, optimize=True))
+
+
+def pitch_spectrogram(
+    *,
+    y: np.ndarray | None = None,
+    sr: float = 22050,
+    S: np.ndarray | None = None,
+    n_fft: int = 2048,
+    hop_length: int = 512,
+    win_length: int | None = None,
+    window: _WindowSpec = "hann",
+    center: bool = True,
+    pad_mode: _PadModeSTFT = "constant",
+    power: float = 2.0,
+    tuning: float | None = 0.0,
+    n_pitches: int = 128,
+    fmin: _FloatLike_co | str | None = None,
+    intervals: str | Collection[float] = "equal",
+    bins_per_octave: int = 12,
+    filter_window: _WindowSpec | None = None,
+    norm: Literal["slaney"] | float | None = None,
+    **kwargs: Any,
+) -> np.ndarray:
+    """Compute a musical pitch-anchored spectrogram.
+
+    Groups spectral energy from an STFT or input spectrogram into discrete
+    musical pitch bands under specified intonation assumptions
+    (e.g., equal temperament, Pythagorean, Just Intonation).
+
+    Parameters
+    ----------
+    y : np.ndarray [shape=(..., n)]
+        Audio time-series. Multi-channel is supported.
+    sr : number > 0 [scalar]
+        Sampling rate of ``y``.
+    S : np.ndarray [shape=(..., d, t)]
+        Pre-computed spectrogram.
+    n_fft : int > 0 [scalar]
+        Length of the FFT window.
+    hop_length : int > 0 [scalar]
+        Number of samples between successive frames.
+    win_length : int <= n_fft [scalar]
+        Window length for the STFT.
+    window : str, tuple, number, function, or np.ndarray [shape=(n_fft,)]
+        Window specification for the STFT.
+    center : bool
+        If True, the input signal is padded so that frame ``t`` is centered at
+        ``t * hop_length``.
+    pad_mode : str
+        Padding mode for the STFT.
+    power : float > 0 [scalar]
+        Exponent for the magnitude spectrogram:
+        e.g., 1 for energy, 2 for power, etc.
+    tuning : float [scalar] or None
+        Deviation (in fractions of a bin) from A440 tuning.
+        If None and ``intervals == 'equal'``, tuning is automatically estimated
+        from the spectrogram.
+    n_pitches : int > 0 [scalar], default=128
+        Number of pitch bands to generate. Default 128 covers MIDI notes 0 to 127.
+    fmin : float > 0, str, or None, optional
+        Minimum pitch center frequency (or note name in SPN format, e.g. `'C1'`).
+        If None, defaults to MIDI 0 (~8.18 Hz) when ``n_pitches=128``, or `'C1'`.
+    intervals : str or collection of float, default='equal'
+        Interval system to use:
+
+        - `'equal'`: Equal temperament.
+        - `'pythagorean'`: Pythagorean intervals.
+        - `'ji3'`, `'ji5'`, `'ji7'`: 3-limit, 5-limit, or 7-limit Just Intonation.
+        - Collection of floats in [1, 2): Custom interval set.
+    bins_per_octave : int > 0 [scalar], default=12
+        Number of bins per octave in the interval system.
+    filter_window : str, callable, or None, default=None
+        Filter shape for each pitch band. Default None (or `'ones'`) performs exact
+        rectangular energy summation across semitone boundaries.
+        Also supports `'triangle'`, `'hann'`, `'gaussian'`.
+    norm : {None, 'slaney', or number}, default=None
+        Normalization applied to each filter row.
+    **kwargs : additional keyword arguments
+        Additional keyword arguments to `librosa.filters.pitch_filterbank`.
+
+    Returns
+    -------
+    pitch_spectrogram : np.ndarray [shape=(..., n_pitches, t)]
+        Pitch spectrogram.
+
+    See Also
+    --------
+    librosa.filters.pitch_filterbank
+    logfrequency_spectrogram
+    chroma_stft
+
+    Examples
+    --------
+    Compute a 128-pitch spectrogram with rectangular pooling (libfmp pool_pitch equivalent):
+
+    >>> y, sr = librosa.loadx("trumpet")
+    >>> S_pitch = librosa.feature.pitch_spectrogram(y=y, sr=sr)
+    >>> S_pitch.shape
+    (128, 230)
+
+    Compute a Just Intonation pitch spectrogram:
+
+    >>> S_ji = librosa.feature.pitch_spectrogram(
+    ...     y=y, sr=sr, intervals="ji5", fmin="C1", n_pitches=84
+    ... )
+    >>> S_ji.shape
+    (84, 230)
+
+    Display a 8-octave (C1-B8) pitch spectrogram using musical note names:
+
+    >>> S_p7 = librosa.feature.pitch_spectrogram(y=y, sr=sr, n_pitches=96, fmin="C1")
+    >>> import matplotlib.pyplot as plt
+    >>> fig, ax = plt.subplots()
+    >>> S_dB = librosa.power_to_db(S_p7, ref=np.max)
+    >>> img = librosa.display.specshow(
+    ...     S_dB,
+    ...     x_axis="time",
+    ...     y_axis="pitch_note",
+    ...     sr=sr,
+    ...     fmin=librosa.note_to_hz("C1"),
+    ...     ax=ax,
+    ... )
+    >>> librosa.display.colorbar_db(img)
+    >>> ax.set(title="Pitch spectrogram")
+    """
+    S, n_fft = _spectrogram(
+        y=y,
+        S=S,
+        n_fft=n_fft,
+        hop_length=hop_length,
+        power=power,
+        win_length=win_length,
+        window=window,
+        center=center,
+        pad_mode=pad_mode,
+    )
+
+    if tuning is None:
+        if intervals == "equal":
+            tuning = estimate_tuning(S=S, sr=sr, bins_per_octave=bins_per_octave)
+        else:
+            tuning = 0.0
+
+    pitch_fb = filters.pitch_filterbank(
+        sr=sr,
+        n_fft=n_fft,
+        n_pitches=n_pitches,
+        fmin=fmin,
+        intervals=intervals,
+        bins_per_octave=bins_per_octave,
+        tuning=tuning,
+        window=filter_window,
+        norm=norm,
+        dtype=S.dtype,
+        **kwargs,
+    )
+
+    return np.asarray(np.einsum("pf,...ft->...pt", pitch_fb, S, optimize=True))

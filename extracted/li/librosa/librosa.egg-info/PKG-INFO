@@ -1,69 +1,70 @@
 Metadata-Version: 2.4
 Name: librosa
-Version: 1.0.1
+Version: 1.1.0
 Summary: Python module for audio and music processing
-Home-page: https://librosa.org
-Author: Brian McFee, librosa development team
-Author-email: brian.mcfee@nyu.edu
-License: ISC
+Author: librosa development team
+Author-email: Brian McFee <brian.mcfee@nyu.edu>
+License-Expression: ISC
+Project-URL: Homepage, https://librosa.org
 Project-URL: Documentation, https://librosa.org/doc
 Project-URL: Download, https://github.com/librosa/librosa/releases
 Project-URL: Source, https://github.com/librosa/librosa
 Project-URL: Tracker, https://github.com/librosa/librosa/issues
 Project-URL: Discussion forum, https://groups.google.com/g/librosa
-Classifier: License :: OSI Approved :: ISC License (ISCL)
 Classifier: Programming Language :: Python
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Intended Audience :: Developers
 Classifier: Topic :: Multimedia :: Sound/Audio :: Analysis
 Classifier: Framework :: Matplotlib
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
-Requires-Python: >=3.12
-Description-Content-Type: text/markdown; charset=UTF-8
+Classifier: Programming Language :: Python :: 3.15
+Requires-Python: >=3.13
+Description-Content-Type: text/markdown
 License-File: LICENSE.md
+License-File: AUTHORS.md
 Requires-Dist: numba>=0.61.0
-Requires-Dist: numpy>=2.1.0
+Requires-Dist: numpy>=2.3.0
 Requires-Dist: scipy>=1.15.0
-Requires-Dist: scikit-learn>=1.6.0
-Requires-Dist: joblib>=1.2.0
+Requires-Dist: scikit-learn>=1.7.0
+Requires-Dist: joblib>=1.5.0
 Requires-Dist: decorator>=5.2.1
-Requires-Dist: soundfile>=0.12.1
-Requires-Dist: pooch>=1.7.0
+Requires-Dist: soundfile>=0.13.0
+Requires-Dist: pooch>=1.9.0
 Requires-Dist: soxr>=1.0.0
-Requires-Dist: lazy_loader>=0.3
-Requires-Dist: msgpack>=1.0.5
+Requires-Dist: lazy_loader>=0.5
+Requires-Dist: msgpack>=1.1.1
 Provides-Extra: display
-Requires-Dist: matplotlib>=3.10.0; extra == "display"
+Requires-Dist: matplotlib>=3.11.0; extra == "display"
 Provides-Extra: tests
 Requires-Dist: librosa[display]; extra == "tests"
-Requires-Dist: packaging>=23.2; extra == "tests"
 Requires-Dist: pytest>=9.0.0; extra == "tests"
-Requires-Dist: pytest-mpl>=0.17.0; extra == "tests"
-Requires-Dist: pytest-cov>=6.0.0; extra == "tests"
-Requires-Dist: coverage>=7.6.0; extra == "tests"
+Requires-Dist: pytest-mpl>=0.18.0; extra == "tests"
+Requires-Dist: pytest-cov>=6.1.0; extra == "tests"
+Requires-Dist: coverage>=7.6.5; extra == "tests"
 Requires-Dist: resampy>=0.4.3; extra == "tests"
 Requires-Dist: samplerate>=0.2.4; platform_machine != "ARM64" and extra == "tests"
-Requires-Dist: scipy-stubs; extra == "tests"
+Requires-Dist: scipy-stubs>=1.14.1.3; extra == "tests"
 Provides-Extra: docs
 Requires-Dist: librosa[display]; extra == "docs"
-Requires-Dist: numpydoc>=1.8.0; extra == "docs"
-Requires-Dist: sphinx>=8.1.0; extra == "docs"
+Requires-Dist: numpydoc>=1.9.0; extra == "docs"
+Requires-Dist: sphinx>=8.2.0; extra == "docs"
 Requires-Dist: pydata-sphinx-theme>=0.18.0; extra == "docs"
-Requires-Dist: sphinx-gallery>=0.10.1; extra == "docs"
+Requires-Dist: sphinx-gallery>=0.19.0; extra == "docs"
 Requires-Dist: sphinx-copybutton>=0.5.2; extra == "docs"
 Requires-Dist: sphinx-design>=0.7.0; extra == "docs"
-Requires-Dist: myst-parser>=2.0; extra == "docs"
-Requires-Dist: ipython>=7.0; extra == "docs"
+Requires-Dist: myst-parser>=4.0.1; extra == "docs"
+Requires-Dist: ipython>=8.32.0; extra == "docs"
 Requires-Dist: resampy>=0.4.3; extra == "docs"
-Requires-Dist: umap-learn>=0.5.3; extra == "docs"
-Requires-Dist: pandas>=2.0.0; extra == "docs"
-Requires-Dist: presets>=0.1.3; extra == "docs"
-Requires-Dist: mir-eval>=0.6; extra == "docs"
-Requires-Dist: sphinxcontrib-svg2pdfconverter>=1.1.1; extra == "docs"
-Requires-Dist: sphinxcontrib-googleanalytics>=0.4; extra == "docs"
+Requires-Dist: umap-learn>=0.5.8; extra == "docs"
+Requires-Dist: pandas>=2.3.0; extra == "docs"
+Requires-Dist: presets>=1.0.0; extra == "docs"
+Requires-Dist: mir-eval>=0.8.0; extra == "docs"
+Requires-Dist: sphinxcontrib-svg2pdfconverter>=1.3.0; extra == "docs"
+Requires-Dist: sphinxcontrib-googleanalytics>=0.5; extra == "docs"
+Requires-Dist: sphinxcontrib-mermaid>=1.0.0; extra == "docs"
+Requires-Dist: sounddevice>=0.4.0; extra == "docs"
 Dynamic: license-file
 
 [![librosa logo](docs/img/librosa_logo_text.svg)](https://librosa.org/)

@@ -1,3 +1,7 @@
+# mypy: ignore-errors
+# The names in this module arrive from the declaration tables at import
+# time, so a checker reading this file sees calls to things it cannot
+# find.  The typed surface is the .pyi stub beside the package.
 '''OpenGL extension NV.video_capture
 
 This module customises the behaviour of the 
@@ -19,8 +23,8 @@ from OpenGL import platform, constant, arrays
 from OpenGL import extensions, wrapper
 import ctypes
 from OpenGL.raw.GLX import _types, _glgets
-from OpenGL.raw.GLX.NV.video_capture import *
-from OpenGL.raw.GLX.NV.video_capture import _EXTENSION_NAME
+from OpenGL._declarations import define as _define
+_EXTENSION_NAME = _define(globals(), 'OpenGL.raw.GLX.NV.video_capture')
 
 def glInitVideoCaptureNV():
     '''Return boolean indicating whether this extension is available'''

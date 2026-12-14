@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import inspect
 import threading
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol, TypeVar, cast
 
@@ -75,6 +76,15 @@ ResponseChecks = list[ResponseCheckEntry]
 
 
 @dataclass(slots=True)
+class SentRequest:
+    """A request a check sent with `CheckContext.send`, and its response."""
+
+    case: Case
+    response: Response
+    label: str | None
+
+
+@dataclass(slots=True)
 class CheckInternals:
     """Request inputs, scenario history and enabled checks for built-in checks; not a stable API for custom checks."""
 
@@ -84,8 +94,17 @@ class CheckInternals:
     transport_kwargs: dict[str, Any] | None
     recorder: ScenarioRecorder | None
     checks: list[CheckFunction]
-    # Recorded requests the running check sent with `CheckContext.send`, oldest first.
-    sent_case_ids: list[str] = field(default_factory=list)
+    # Requests the running check sent with `CheckContext.send`, oldest first.
+    sent: list[SentRequest] = field(default_factory=list)
+
+    @contextmanager
+    def check_scope(self) -> Iterator[list[SentRequest]]:
+        """Collect the requests one check call sends; its failures show them."""
+        self.sent = []
+        try:
+            yield self.sent
+        finally:
+            self.sent = []
 
     def find_parent(self, *, case_id: str) -> Case | None:
         if self.recorder is not None:
@@ -187,11 +206,13 @@ class CheckContext:
         case: Case,
         *,
         base_url: str | None = None,
-        headers: dict[str, Any] | None = None,
+        headers: Mapping[str, Any] | None = None,
         query: dict[str, Any] | None = None,
         cookies: dict[str, Any] | None = None,
         path_parameters: dict[str, Any] | None = None,
         body: Any = NOT_SET,
+        auth: None | NotSet = NOT_SET,
+        label: str | None = None,
     ) -> Response:
         """Send a copy of `case` with the run's settings and credentials, and return its response.
 
@@ -206,31 +227,43 @@ class CheckContext:
             cookies: Replace the copy's cookies.
             path_parameters: Replace the copy's path parameters.
             body: Replace the copy's body.
+            auth: Pass `None` to send the copy without the run's credentials, e.g. to check that the API rejects it.
+            label: Name for the copy in failure output, e.g. `candidate`.
 
         """
         from requests.structures import CaseInsensitiveDict
 
-        copy = case.derive(
+        anonymous = auth is None
+        schema = case.operation.schema
+        source = schema.without_credentials(case) if anonymous else case
+        copy = source.derive(
             headers=CaseInsensitiveDict(headers) if headers is not None else None,
             query=query,
             cookies=cookies,
-            keep_auth=True,
+            keep_auth=not anonymous,
         )
         if path_parameters is not None:
             copy.path_parameters = path_parameters
         if not isinstance(body, NotSet):
             copy.body = body
-        kwargs = dict(self.internals.transport_kwargs or {})
-        sent_base_url = kwargs.pop("base_url", None)
+        if anonymous:
+            kwargs = schema.transport_kwargs_without_credentials(case.operation, self.internals.transport_kwargs)
+        else:
+            kwargs = dict(self.internals.transport_kwargs or {})
         run_headers = kwargs.get("headers")
         if headers and run_headers:
             replaced = {name.lower() for name in headers}
             kwargs["headers"] = {name: value for name, value in run_headers.items() if name.lower() not in replaced}
-        self.internals.record_case(parent_id=case.id, case=copy)
-        response = copy.call(base_url=base_url if base_url is not None else sent_base_url, **kwargs)
-        self.internals.record_response(case_id=copy.id, response=response)
-        if self.internals.recorder is not None:
-            self.internals.sent_case_ids.append(copy.id)
+        if base_url is not None:
+            kwargs["base_url"] = base_url
+        if anonymous:
+            # Hooks may set credentials, so the copy skips them and goes straight to the transport.
+            response = self.internals.send_probe(case, copy, kwargs)
+        else:
+            self.internals.record_case(parent_id=case.id, case=copy)
+            response = copy.call(**kwargs)
+            self.internals.record_response(case_id=copy.id, response=response)
+        self.internals.sent.append(SentRequest(case=copy, response=response, label=label))
         return response
 
 
@@ -316,6 +349,14 @@ def build_response_checks(response_checks: ResponseChecks) -> list[CheckFunction
     return result
 
 
+def as_check_function(check: CheckFunction | ResponseCheck) -> CheckFunction:
+    """A check passed to the Python API, with class-based check instances named after their class."""
+    if implements_method(check, "after_response"):
+        instance = cast(ResponseCheck, check)
+        return build_response_checks([ResponseCheckEntry(type(instance).__name__, instance, threading.Lock())])[0]
+    return cast(CheckFunction, check)
+
+
 CHECKS = Registry[CheckFunction | CheckClass]()
 
 
@@ -351,7 +392,7 @@ class RunChecks:
 
     @classmethod
     def from_registry(cls, config: ChecksConfig) -> RunChecks:
-        # A configured section for an unknown name is a typo; CLI-selected checks carry no settings.
+        # A configured section for an unknown name is a typo; CLI-selected checks have no settings.
         registered = set(CHECKS.get_all_names())
         unknown = sorted(name for name in config.custom_kwargs if name not in registered)
         if unknown:
@@ -375,11 +416,12 @@ class RunChecks:
                 raise ConfigError(f"Failed to initialize check {name!r}: {exc}") from exc
         return cls(instances=instances, locks={name: threading.Lock() for name in instances})
 
-    def for_responses(self) -> ResponseChecks:
+    def for_responses(self, *, skip: Collection[str] = ()) -> ResponseChecks:
+        """Response checks, except the named ones, which the caller replaces with its own instances."""
         return [
             ResponseCheckEntry(name, cast(ResponseCheck, instance), self.locks[name])
             for name, instance in self.instances.items()
-            if implements_method(instance, "after_response")
+            if name not in skip and implements_method(instance, "after_response")
         ]
 
     def for_run(self) -> list[tuple[str, RunCheck]]:
@@ -477,7 +519,11 @@ def _check_media_type_probe(
     ctx: CheckContext, case: Case, scenario: CoverageScenario, status_code: int, expected_statuses: list[str]
 ) -> None:
     """Report a server error only when the probe's `Content-Type` or `Accept` causes it."""
-    header = "Accept" if scenario == CoverageScenario.MALFORMED_ACCEPT else "Content-Type"
+    header = (
+        "Accept"
+        if scenario in (CoverageScenario.MALFORMED_ACCEPT, CoverageScenario.UNSATISFIABLE_ACCEPT)
+        else "Content-Type"
+    )
     headers = case.headers.copy()
     headers.pop(header, None)
     # Same request without the probed header; if it fails too, ordinary requests report the error instead.
@@ -494,6 +540,15 @@ def _check_media_type_probe(
                 f"Malformed `Accept: {value}` returned {status_code}, "
                 "expected a non-5xx response such as 406 Not Acceptable\n\n"
                 "Ignore an unparsable `Accept` or reject it with 400 or 406"
+            ),
+        )
+    if scenario == CoverageScenario.UNSATISFIABLE_ACCEPT:
+        raise AcceptServerError(
+            operation=case.operation.label,
+            status_code=status_code,
+            message=(
+                f"`Accept: {value}` returned {status_code}, expected 406 Not Acceptable\n\n"
+                "Respond with 406 to `Accept` values the operation cannot satisfy, or ignore them"
             ),
         )
     if scenario == CoverageScenario.MALFORMED_CONTENT_TYPE:
@@ -555,21 +610,34 @@ def _failures_from_exception(
     exc: BaseException,
     *,
     checked_case_id: str | None = None,
-    sent_case_ids: list[str] | None = None,
+    sent: list[SentRequest] | None = None,
 ) -> Iterator[Failure]:
     if isinstance(exc, Failure):
-        yield exc.with_traceback(None)
+        yield _link_sent(exc.with_traceback(None), checked_case_id, sent)
     elif isinstance(exc, FailureGroup):
-        yield from exc.exceptions
+        for failure in exc.exceptions:
+            yield _link_sent(failure, checked_case_id, sent)
     elif isinstance(exc, AssertionError):
         yield CustomFailure(
             operation=operation_label,
             title=f"Custom check failed: `{name}`",
             message=str(exc),
             exception=exc,
-            case_id=sent_case_ids[-1] if sent_case_ids else None,
-            checked_case_id=checked_case_id if sent_case_ids else None,
+            case_id=sent[-1].case.id if sent else None,
+            checked_case_id=checked_case_id if sent else None,
+            sent_case_ids=tuple(request.case.id for request in sent or ()),
+            sent_labels={request.case.id: request.label for request in sent or () if request.label is not None},
         )
+
+
+def _link_sent(failure: Failure, checked_case_id: str | None, sent: list[SentRequest] | None) -> Failure:
+    """Point a failure raised for a request the check sent at the requests before it."""
+    sent_case_ids = tuple(request.case.id for request in sent or ())
+    if failure.case_id in sent_case_ids:
+        failure.checked_case_id = checked_case_id
+        failure.sent_case_ids = sent_case_ids[: sent_case_ids.index(failure.case_id) + 1]
+        failure.sent_labels = {request.case.id: request.label for request in sent or () if request.label is not None}
+    return failure
 
 
 def run_checks(
@@ -585,35 +653,35 @@ def run_checks(
 
     for check in checks:
         name = check.__name__
-        ctx.internals.sent_case_ids.clear()
-        try:
-            skip_check = check(ctx, response, case)
-        except (Failure, AssertionError, FailureGroup) as exc:
-            raised = exc
-        except Exception as exc:
-            import requests
+        with ctx.internals.check_scope() as sent:
+            try:
+                skip_check = check(ctx, response, case)
+            except (Failure, AssertionError, FailureGroup) as exc:
+                raised = exc
+            except Exception as exc:
+                import requests
 
-            if ctx.internals.recorder is not None and not isinstance(exc, requests.RequestException):
-                ctx.internals.recorder.record_check_error(name=name, case_id=case.id)
-            raise
-        else:
-            if not skip_check and on_success:
-                on_success(name, case)
-            continue
-        # Filtering outside the `except` block keeps the check's failure out of a hook error's traceback.
-        kept = False
-        for failure in _failures_from_exception(
-            name, case.operation.label, raised, checked_case_id=case.id, sent_case_ids=ctx.internals.sent_case_ids
-        ):
-            if not should_keep_failure(failure, case, response):
-                if ctx.internals.recorder is not None:
-                    ctx.internals.recorder.record_filtered_failure(case_id=case.id)
+                if ctx.internals.recorder is not None and not isinstance(exc, requests.RequestException):
+                    ctx.internals.recorder.record_check_error(name=name, case_id=case.id)
+                raise
+            else:
+                if not skip_check and on_success:
+                    on_success(name, case)
                 continue
-            kept = True
-            on_failure(name, collected, failure)
-        # Every failure was dropped, so the check ran and raised nothing the run cares about.
-        if not kept and on_success:
-            on_success(name, case)
+            # Filtering outside the `except` block keeps the check's failure out of a hook error's traceback.
+            kept = False
+            for failure in _failures_from_exception(
+                name, case.operation.label, raised, checked_case_id=case.id, sent=sent
+            ):
+                if not should_keep_failure(failure, case, response):
+                    if ctx.internals.recorder is not None:
+                        ctx.internals.recorder.record_filtered_failure(case_id=case.id)
+                    continue
+                kept = True
+                on_failure(name, collected, failure)
+            # Every failure was dropped, so the check ran and raised nothing the run cares about.
+            if not kept and on_success:
+                on_success(name, case)
 
     return collected
 

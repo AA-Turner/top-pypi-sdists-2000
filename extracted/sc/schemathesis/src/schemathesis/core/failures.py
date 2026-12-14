@@ -4,11 +4,13 @@ import http.client
 import itertools
 import textwrap
 import traceback
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from enum import StrEnum
 from json import JSONDecodeError
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from schemathesis.core.output import (
@@ -71,6 +73,11 @@ class Failure(AssertionError):
     weaknesses: tuple[tuple[str, str], ...] = ()
     # Whether rerunning as the identity that sent the request reproduces the failure.
     reproducible_by_identity: ClassVar[bool] = True
+    # Set when a check sent extra requests: the failure belongs to the last one, after the checked request.
+    checked_case_id: str | None = None
+    # Requests the check sent, oldest first, and the names it gave them.
+    sent_case_ids: tuple[str, ...] = ()
+    sent_labels: Mapping[str, str] = MappingProxyType({})
 
     def __init__(
         self,
@@ -140,11 +147,17 @@ class Failure(AssertionError):
 
     def related_case_ids(self) -> tuple[str, ...]:
         """Other case IDs needed to reproduce this failure, e.g. the prior DELETE for `UseAfterFree`."""
-        return ()
+        if self.checked_case_id is None:
+            return ()
+        return (self.checked_case_id, *self.sent_case_ids[:-1])
 
     def identity_roles(self) -> dict[str, str]:
         """Roles of the identities this failure involves, by identity name, to label their requests."""
         return {}
+
+    def request_labels(self) -> Mapping[str, str]:
+        """Names checks gave the requests this failure involves, by case id."""
+        return self.sent_labels
 
 
 def _portable_filename(filename: str) -> str:
@@ -182,7 +195,7 @@ class CustomFailure(Failure):
     checks = ()
     kind_title = "Custom check failed"
 
-    __slots__ = ("exception", "origin", "checked_case_id")
+    __slots__ = ("exception", "origin")
 
     def __init__(
         self,
@@ -194,22 +207,20 @@ class CustomFailure(Failure):
         case_id: str | None = None,
         severity: Severity = Severity.MEDIUM,
         checked_case_id: str | None = None,
+        sent_case_ids: tuple[str, ...] = (),
+        sent_labels: dict[str, str] | None = None,
     ) -> None:
         super().__init__(operation=operation, title=title, message=message, case_id=case_id, severity=severity)
         self.exception = exception
         self.origin = get_origin(exception)
-        # Set when the check sent extra requests: the failure belongs to the last one, after the checked request.
         self.checked_case_id = checked_case_id
+        self.sent_case_ids = sent_case_ids
+        self.sent_labels = sent_labels or {}
 
     @property
     def _unique_key(self) -> str:
         # Include `title` (the check) so distinct checks raising at the same line don't collapse.
         return f"{self.title}|{self.origin}"
-
-    def related_case_ids(self) -> tuple[str, ...]:
-        if self.checked_case_id is None:
-            return ()
-        return (self.checked_case_id,)
 
 
 class ResponseTimeExceeded(Failure):
@@ -312,7 +323,7 @@ class IgnoredAuth(Failure):
             severity=Severity.CRITICAL,
             weaknesses=weaknesses,
         )
-        # Which credentials the request carried when the API still let it through.
+        # Which credentials the request sent when the API still let it through.
         self.scenario = scenario
 
     @property
@@ -339,11 +350,11 @@ class ContentTypeServerError(ServerError):
 
 
 class AcceptServerError(ServerError):
-    """Server failed on a request whose `Accept` header is malformed."""
+    """Server failed on a request whose `Accept` header is malformed or names a type the operation does not produce."""
 
     code = "ST121"
     checks = ("not_a_server_error",)
-    kind_title = "Server error on malformed Accept header"
+    kind_title = "Server error on Accept header"
 
     __slots__ = ()
 
@@ -520,6 +531,32 @@ def case_header(index: int, case_id: str) -> str:
     return f"{index}. Test Case ID: {case_id}"
 
 
+@dataclass(slots=True)
+class LabeledResponse:
+    response: Response
+    # Name a check gave the request, shown next to the status.
+    label: str | None = None
+
+
+def labeled_command(command: str, label: str | None) -> str:
+    """Reproduction command headed by the name a check gave its request."""
+    return f"# {label}\n{command}" if label is not None else command
+
+
+def _format_response(response: Response, *, label: str | None, formatter: BlockFormatter, config: OutputConfig) -> str:
+    suffix = f" ({label})" if label is not None else ""
+    # A transport-provided status line already includes its own message, so it ends without a colon.
+    if response.status_line is not None:
+        status_line = escape_nonprintable(response.status_line) + suffix
+    else:
+        status_line = f"[{response.status_code}] {reason_phrase(response.status_code)}{suffix}:"
+    output = formatter(MessageBlock.STATUS, f"\n{status_line}\n")
+    payload = format_response_payload(response, config=config)
+    if payload in (EMPTY_PAYLOAD, BINARY_PAYLOAD):
+        return output + f"\n    {payload}"
+    return output + textwrap.indent(f"\n`{payload}`", prefix="    ")
+
+
 def format_failures(
     *,
     case_id: str | None,
@@ -529,7 +566,14 @@ def format_failures(
     auth_identity: str | None = None,
     formatter: BlockFormatter | None = None,
     config: OutputConfig,
+    earlier_responses: Sequence[LabeledResponse] = (),
+    response_label: str | None = None,
 ) -> str:
+    """Render failures with the responses behind them.
+
+    `earlier_responses` come before `response` when a check sent extra requests: the checked one first, then every
+    request the check sent before the last one, which is `response`.
+    """
     formatter = formatter or (lambda _, x: x)
 
     if case_id is not None:
@@ -546,18 +590,10 @@ def format_failures(
                 output += textwrap.indent(failure.message, "    ")
         output += "\n"
 
+    for earlier in earlier_responses:
+        output += _format_response(earlier.response, label=earlier.label, formatter=formatter, config=config) + "\n"
     if isinstance(response, Response):
-        # A transport-provided status line already carries its own message, so it ends without a colon.
-        if response.status_line is not None:
-            status_line = escape_nonprintable(response.status_line)
-        else:
-            status_line = f"[{response.status_code}] {reason_phrase(response.status_code)}:"
-        output += formatter(MessageBlock.STATUS, f"\n{status_line}\n")
-        payload = format_response_payload(response, config=config)
-        if payload in (EMPTY_PAYLOAD, BINARY_PAYLOAD):
-            output += f"\n    {payload}"
-        else:
-            output += textwrap.indent(f"\n`{payload}`", prefix="    ")
+        output += _format_response(response, label=response_label, formatter=formatter, config=config)
     if auth_identity is not None and reproducible_by_identity(failures):
         output += "\n" + formatter(
             MessageBlock.STATUS, f"\nIdentity: {auth_identity} (reproduce with --auth-wfc-user {auth_identity})"

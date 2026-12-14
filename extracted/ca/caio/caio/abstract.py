@@ -1,6 +1,23 @@
 import abc
+import errno
 from collections.abc import Callable
 from typing import Any
+
+
+class CloseError(OSError):
+    """Report the status of the descriptor after a close failure.
+
+    False means that the backend rejected the request. The caller still
+    owns the descriptor. True means that the descriptor is closed.
+    None means that the result is unknown. Never retry in this case.
+    """
+
+    def __init__(self, error: BaseException, *, fd_closed: bool | None):
+        if not isinstance(error, OSError):
+            number = errno.ENOMEM if isinstance(error, MemoryError) else errno.EIO
+            error = OSError(number, type(error).__name__)
+        super().__init__(*error.args)
+        self.fd_closed = fd_closed
 
 
 class AbstractContext(abc.ABC):

@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+import string
 import types
 import typing
 from collections.abc import MutableMapping
@@ -30,6 +31,7 @@ from urwid.display.escape._keys import (
     _CSI_LETTER_KEYS,
     _CSI_TILDE_KEYS,
     _CSI_U_KEYS,
+    _F3_MODIFIERS,
     _MODIFY_OTHER_KEYS_NUMBER,
     _modified_key_name,
     _text_key_name,
@@ -62,6 +64,8 @@ if typing.TYPE_CHECKING:
     _DeviceAttributesReport = tuple[typing.Literal["device attributes"], tuple[int, ...]]
     # the text area size in columns and rows, from an in-band resize notification (mode 2048)
     _WindowSizeReport = tuple[typing.Literal["window size report"], int, int]
+    # the width and height of the text area in pixels, from the reply to CSI 14 t
+    _TextAreaReport = tuple[typing.Literal["text area report"], int, int]
     # the terminal's name and version, as its XTVERSION reply gives them
     _TerminalVersionReport = tuple[typing.Literal["terminal version"], str]
     # the capabilities of an XTGETTCAP reply by name: their value, "" for a boolean one, None for one the terminal lacks
@@ -69,6 +73,10 @@ if typing.TYPE_CHECKING:
     # the number of a dynamic color, 10 for the default foreground and 11 for the background, and its color as the
     # terminal described it in its reply to OSC 10 or OSC 11, an X11 color spec such as rgb:rrrr/gggg/bbbb
     _DefaultColorReport = tuple[typing.Literal["default color"], int, str]
+    # whether the terminal's colours are dark or light, from a reply to CSI ? 996 n or a mode 2031 notification
+    _ColorSchemeReport = tuple[typing.Literal["color scheme"], typing.Literal["dark", "light"]]
+    # the reply to the OSC 99 query of kitty's desktop notifications: its metadata, which lists what the terminal has
+    _NotificationReport = tuple[typing.Literal["notification report"], str]
     # a DECRPSS reply: whether the terminal took the request as valid, and the setting it reported
     _SettingReport = tuple[typing.Literal["setting report"], bool, str]
     _TerminalReport = (
@@ -76,11 +84,14 @@ if typing.TYPE_CHECKING:
         | _KeyboardProtocolReport
         | _ModifyKeysReport
         | _DeviceAttributesReport
+        | _ColorSchemeReport
         | _WindowSizeReport
+        | _TextAreaReport
         | _TerminalVersionReport
         | _TerminalCapabilitiesReport
         | _DefaultColorReport
         | _SettingReport
+        | _NotificationReport
     )
     # the keyboard protocol the terminal has on, beyond the legacy key encoding
     _KeyboardProtocol = typing.Literal["kitty", "modify other keys"]
@@ -106,13 +117,17 @@ _XTGETTCAP_INTRODUCERS: typing.Final = (_XTGETTCAP_VALID_INTRODUCER, b"P0+r")
 _DECRPSS_INTRODUCERS: typing.Final = types.MappingProxyType({b"P1$r": True, b"P0$r": False})
 # the codes after ESC that start the OSC replies urwid reads, by the dynamic color they describe: OSC 10 and OSC 11
 _DEFAULT_COLOR_INTRODUCERS: typing.Final = types.MappingProxyType({b"]10;": 10, b"]11;": 11})
+# the codes after ESC that start the reply to the query of kitty's desktop notifications, OSC 99
+_NOTIFICATION_INTRODUCER: typing.Final = b"]99;"
+# the start of the metadata of that reply, the identifier of urwid's query, which tells the reply from typed keys
+_NOTIFICATION_PREFIX: typing.Final = "i=urwid"
 # the starts of the color in an OSC 10 or OSC 11 reply: terminals answer in these X11 forms, rxvt-unicode with alpha
 # in the second, and a body that starts otherwise is typed keys, as Alt+] followed by text
 _DEFAULT_COLOR_PREFIXES: typing.Final = ("rgb:", "rgba:")
 _BEL: typing.Final = 0x07
 # longest body of a DCS reply accepted before its ST
 _STRING_REPORT_MAX_LEN: typing.Final = 256
-_HEX_DIGITS: typing.Final = frozenset("0123456789abcdefABCDEF")
+_HEX_DIGITS: typing.Final = frozenset(string.hexdigits)
 
 ###################
 # Input sequences
@@ -211,6 +226,7 @@ class KeyqueueTrie:
             self._read_private_report_at,
             self._read_modify_keys_report_at,
             self._read_window_size_report_at,
+            self._read_text_area_report_at,
             self._read_string_report_at,
         ):
             if (result := read_report(codes, start, more_available)) is not None:
@@ -640,16 +656,22 @@ class KeyqueueTrie:
         self,
         keys: list[int],
         more_available: bool,
-    ) -> tuple[_KeyboardProtocolReport | _DeviceAttributesReport, list[int]] | None:
-        """Interpret a kitty keyboard protocol flags reply (CSI ? flags u) or a Primary DA reply (CSI ? Ps ; ... c).
+    ) -> tuple[_KeyboardProtocolReport | _DeviceAttributesReport | _ColorSchemeReport, list[int]] | None:
+        """Interpret a kitty keyboard protocol flags reply, a Primary DA reply or a colour scheme report.
 
-        An empty parameter of a Primary DA reply, which ECMA-48 allows, is left out of its parameters.
+        - Kitty keyboard protocol flags: CSI ? flags u.
+        - Primary DA: CSI ? Ps ; ... c.
+          An empty parameter, which ECMA-48 allows, is left out of its parameters.
+        - Colour scheme: CSI ? 997 ; 1 n for dark colours, CSI ? 997 ; 2 n for light ones.
 
         >>> from urwid.display.escape import input_trie
         >>> input_trie.read_private_report(list(b"[?62;52;c"), more_available=False)
         (('device attributes', (62, 52)), [])
+        >>> input_trie.read_private_report(list(b"[?997;2n"), more_available=False)
+        (('color scheme', 'light'), [])
 
-        :returns: ``('keyboard protocol report', flags)`` or ``('device attributes', parameters)``.
+        :returns: ``('keyboard protocol report', flags)``, ``('device attributes', parameters)``
+            or ``('color scheme', 'dark' or 'light')``.
         :raises MoreInputRequired: the codes end in the middle of a sequence and *more_available* is set.
         """
         if (result := self._read_private_report_at(keys, 0, more_available)) is None:
@@ -662,16 +684,24 @@ class KeyqueueTrie:
         codes: list[int],
         start: int,
         more_available: bool,
-    ) -> tuple[_KeyboardProtocolReport | _DeviceAttributesReport, int] | None:
+    ) -> tuple[_KeyboardProtocolReport | _DeviceAttributesReport | _ColorSchemeReport, int] | None:
         """Do what :meth:`read_private_report` does for ``codes[start:]``, returning the position after the reply.
 
         :raises MoreInputRequired: the codes end in the middle of a sequence and *more_available* is set.
         """
-        if (split := self._split_csi_at(codes, start, more_available, b"[?", (ord("u"), ord("c")))) is None:
+        if (split := self._split_csi_at(codes, start, more_available, b"[?", (ord("u"), ord("c"), ord("n")))) is None:
             return None
         fields, final, end = split
         if any(len(field) != 1 for field in fields):
             return None
+        if final == ord("n"):
+            match tuple(field[0] for field in fields):
+                case ("997", "1"):
+                    return ("color scheme", "dark"), end
+                case ("997", "2"):
+                    return ("color scheme", "light"), end
+                case _:
+                    return None
         if final == ord("c"):
             # an empty parameter names no attribute, as in kitty's CSI ? 62;52;c
             values = tuple(int(field[0]) for field in fields if field[0])
@@ -740,15 +770,46 @@ class KeyqueueTrie:
             return None
         return ("window size report", cols, rows), end
 
+    def _read_text_area_report_at(
+        self,
+        codes: list[int],
+        start: int,
+        more_available: bool,
+    ) -> tuple[_TextAreaReport, int] | None:
+        """Interpret the reply to a text area size query (CSI 4 ; height ; width t) at *start*.
+
+        A size of 0 or above 65535 makes the reply invalid, as for an in-band resize notification.
+
+        :returns: ``('text area report', width, height)`` in pixels and the position after the reply,
+            or None when the codes at *start* are not such a reply.
+        :raises MoreInputRequired: the codes end in the middle of a sequence and *more_available* is set.
+        """
+        if (split := self._split_csi_at(codes, start, more_available, b"[4;", (ord("t"),))) is None:
+            return None
+        fields, _final, end = split
+        if len(fields) != 2 or not all(len(field) == 1 and field[0] for field in fields):
+            return None
+        height, width = int(fields[0][0]), int(fields[1][0])
+        if not (0 < height <= _WINDOW_SIZE_MAX and 0 < width <= _WINDOW_SIZE_MAX):
+            return None
+        return ("text area report", width, height), end
+
     def read_string_report(
         self,
         keys: list[int],
         more_available: bool,
     ) -> (
-        tuple[_TerminalVersionReport | _TerminalCapabilitiesReport | _DefaultColorReport | _SettingReport, list[int]]
+        tuple[
+            _TerminalVersionReport
+            | _TerminalCapabilitiesReport
+            | _DefaultColorReport
+            | _SettingReport
+            | _NotificationReport,
+            list[int],
+        ]
         | None
     ):
-        r"""Interpret an XTVERSION, XTGETTCAP, DECRPSS, or OSC 10 or OSC 11 reply.
+        r"""Interpret an XTVERSION, XTGETTCAP, DECRPSS, OSC 10, OSC 11 or OSC 99 reply.
 
         - XTVERSION: DCS > | text ST.
         - XTGETTCAP: DCS 1 + r ... ST or DCS 0 + r ... ST, listing ``name=value`` pairs separated by ``;``, each part
@@ -758,6 +819,8 @@ class KeyqueueTrie:
         - OSC 10 or OSC 11: OSC 10 ; color ST or OSC 11 ; color ST, the default foreground or background color as an
           X11 color spec in the ``rgb:`` or ``rgba:`` form terminals answer with; BEL may end it instead of ST. A color
           in another form is no reply, so the codes are keys.
+        - OSC 99: OSC 99 ; metadata ST, the reply to urwid's query of kitty's desktop notifications,
+          whose metadata starts with the query's identifier ``i=urwid``. Other codes are keys.
 
         >>> from urwid.display.escape import input_trie
         >>> input_trie.read_string_report(list(b"P>|XTerm(390)\x1b\\"), more_available=False)
@@ -773,7 +836,7 @@ class KeyqueueTrie:
         :param more_available: raise MoreInputRequired when the codes end in the middle of a reply.
         :returns: ``('terminal version', text)``, ``('terminal capabilities', ((name, value), ...))``,
             with value None for a capability the terminal does not know, ``('setting report', valid, setting)``,
-            or ``('default color', number, color)``.
+            ``('default color', number, color)``, or ``('notification report', metadata)``.
             A complete XTGETTCAP reply whose body cannot be read lists no capability, so it is not read as keys.
         :raises MoreInputRequired: the codes end in the middle of a reply and *more_available* is set.
         """
@@ -787,7 +850,17 @@ class KeyqueueTrie:
         codes: list[int],
         start: int,
         more_available: bool,
-    ) -> tuple[_TerminalVersionReport | _TerminalCapabilitiesReport | _DefaultColorReport | _SettingReport, int] | None:
+    ) -> (
+        tuple[
+            _TerminalVersionReport
+            | _TerminalCapabilitiesReport
+            | _DefaultColorReport
+            | _SettingReport
+            | _NotificationReport,
+            int,
+        ]
+        | None
+    ):
         """Do what :meth:`read_string_report` does for ``codes[start:]``, returning the position after the reply.
 
         Codes cut short after ``P`` or ``]`` alone are not waited for, since ESC P and ESC ] are also the keys
@@ -800,6 +873,7 @@ class KeyqueueTrie:
             *_XTGETTCAP_INTRODUCERS,
             *_DECRPSS_INTRODUCERS,
             *_DEFAULT_COLOR_INTRODUCERS,
+            _NOTIFICATION_INTRODUCER,
         ):
             head = codes[start : start + len(introducer)]
             if head == list(introducer):
@@ -818,10 +892,11 @@ class KeyqueueTrie:
         body_start = start + len(introducer)
         # the body, its ESC and the backslash of ST are the most this reads
         keys = codes[body_start : body_start + _STRING_REPORT_MAX_LEN + 2]
-        if introducer in _DEFAULT_COLOR_INTRODUCERS:
+        if introducer in _DEFAULT_COLOR_INTRODUCERS or introducer == _NOTIFICATION_INTRODUCER:
+            prefixes = (_NOTIFICATION_PREFIX,) if introducer == _NOTIFICATION_INTRODUCER else _DEFAULT_COLOR_PREFIXES
             # chr(), as the codes include the curses key codes above 255
-            seen = "".join(map(chr, keys[: max(map(len, _DEFAULT_COLOR_PREFIXES))]))
-            if not any(seen.startswith(prefix) or prefix.startswith(seen) for prefix in _DEFAULT_COLOR_PREFIXES):
+            seen = "".join(map(chr, keys[: max(map(len, prefixes))]))
+            if not any(seen.startswith(prefix) or prefix.startswith(seen) for prefix in prefixes):
                 # not waited for: the codes are keys
                 return None
         if (esc := next((pos for pos, code in enumerate(keys) if not 0x20 <= code <= 0x7E), None)) is None:
@@ -853,6 +928,8 @@ class KeyqueueTrie:
             return ("setting report", _DECRPSS_INTRODUCERS[introducer], body), end
         if introducer in _DEFAULT_COLOR_INTRODUCERS:
             return ("default color", _DEFAULT_COLOR_INTRODUCERS[introducer], body), end
+        if introducer == _NOTIFICATION_INTRODUCER:
+            return ("notification report", body), end
 
         valid = introducer == _XTGETTCAP_VALID_INTRODUCER
         capabilities: list[tuple[str, str | None]] = []
@@ -887,6 +964,8 @@ class KeyqueueTrie:
         These are the kitty keyboard protocol's CSI u reports, xterm's modifyOtherKeys reports
         (CSI 27 ; modifiers ; code ~), and the legacy CSI number ; modifiers ~ and CSI 1 ; modifiers letter forms
         with modifiers beyond shift, alt and ctrl.
+        F3's CSI 1 ; modifiers R is read with modifiers up to super only:
+        with more, it is a cursor position report from the first row.
 
         :param keys: the codes after the ESC that starts the sequence.
         :param more_available: raise MoreInputRequired when the codes end in the middle of a sequence.
@@ -918,7 +997,7 @@ class KeyqueueTrie:
 
         :raises MoreInputRequired: the codes end in the middle of a sequence and *more_available* is set.
         """
-        final_bytes = (ord("u"), ord("~"), *_CSI_LETTER_KEYS)
+        final_bytes = (ord("u"), ord("~"), ord("R"), *_CSI_LETTER_KEYS)
         if codes[start + 1 : start + 2] and not _ORD_0 <= codes[start + 1] <= _ORD_9:
             # a key report starts with its key's number; a private parameter starts a terminal reply instead
             return None
@@ -947,6 +1026,9 @@ class KeyqueueTrie:
                 name = _text_key_name(key_code, None, modifiers, shift_applied=True)
         elif final == ord("~"):
             name = _modified_key_name(_CSI_TILDE_KEYS[code], modifiers) if code in _CSI_TILDE_KEYS else None
+        elif final == ord("R"):
+            # any other CSI number ; number R is a cursor position report, which the caller reads next
+            name = _modified_key_name("f3", modifiers) if code == 1 and not modifiers & ~int(_F3_MODIFIERS) else None
         else:
             name = _modified_key_name(_CSI_LETTER_KEYS[final], modifiers) if code == 1 else None
 

@@ -1,12 +1,12 @@
-Metadata-Version: 2.4
-Name: policy_sentry
-Version: 0.15.2
+Metadata-Version: 2.5
+Name: policy-sentry
+Version: 0.17.0
 Summary: Generate locked-down AWS IAM Policies
-Project-URL: Homepage, https://github.com/salesforce/policy_sentry
-Project-URL: Repository, https://github.com/salesforce/policy_sentry
+Project-URL: Red Team Report, https://opensource.salesforce.com/policy_sentry
 Project-URL: Code, https://github.com/salesforce/policy_sentry/
 Project-URL: Documentation, https://policy-sentry.readthedocs.io/
-Project-URL: Red Team Report, https://opensource.salesforce.com/policy_sentry
+Project-URL: Homepage, https://github.com/salesforce/policy_sentry
+Project-URL: Repository, https://github.com/salesforce/policy_sentry
 Project-URL: Twitter, https://twitter.com/kmcquade3
 Author-email: Kinnaird McQuade <kinnairdm@gmail.com>
 License-Expression: MIT
@@ -19,11 +19,12 @@ Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Typing :: Typed
 Requires-Python: >=3.10
-Requires-Dist: beautifulsoup4<5.0.0,>=4.14.0
+Requires-Dist: beautifulsoup4<5.0.0,>=4.15.0
 Requires-Dist: click<9.0.0,>=8.1.0
-Requires-Dist: orjson<4.0.0,>=3.11.0
+Requires-Dist: meteorjson<4.0.0,>=3.13.0
 Requires-Dist: pyyaml<7.0.0,>=6.0.0
 Requires-Dist: requests<3.0.0,>=2.33.0
 Requires-Dist: schema<0.8.0,>=0.7.0
@@ -426,11 +427,13 @@ from policy_sentry.querying.actions import get_actions_for_service
 
 
 def example():
-    actions = get_actions_for_service('cloud9')  # Then you can leverage any method that requires access to the database.
+    # Then you can leverage any method that requires access to the database.
+    actions = get_actions_for_service("cloud9")
     for action in actions:
         print(action)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     example()
 ```
 
@@ -503,8 +506,8 @@ The Terraform module is published and maintained [here](https://github.com/sales
 [9]: https://docs.aws.amazon.com/signer/latest/api/Welcome.html
 [10]: https://docs.aws.amazon.com/AmazonCloudWatch/latest/events/permissions-reference-cwe.html
 [11]: https://docs.aws.amazon.com/IAM/latest/UserGuide/list_awskeymanagementservice.html#awskeymanagementservice-policy-keys
-[12]: https://policy-sentry.readthedocs.io/en/latest/user-guide/initialize.html
-[13]: https://policy-sentry.readthedocs.io/en/latest/user-guide/write-policy.html#crud-mode-arns-and-access-levels
-[14]: https://policy-sentry.readthedocs.io/en/latest/user-guide/write-policy.html#actions-mode-lists-of-iam-actions
+[12]: https://policy-sentry.readthedocs.io/en/latest/other/initialize/
+[13]: https://policy-sentry.readthedocs.io/en/latest/writing-policies/crud-mode/
+[14]: https://policy-sentry.readthedocs.io/en/latest/writing-policies/actions-mode/
 [15]: https://policy-sentry.readthedocs.io/en/latest/user-guide/write-policy.html#folder-mode-write-multiple-policies-from-crud-mode-files
 

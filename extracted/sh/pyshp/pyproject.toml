@@ -44,7 +44,10 @@ lint = [
     "codespell>=2.4.3",
 ]
 test = [
-    "pytest", "hypothesis", "pytest-timeout"
+    "pytest",
+    "hypothesis",
+    "pytest-timeout", # to fail tests that could enter infinite while loops
+    "typing-extensions", # for assert_type on Python 3.10
 ]
 
 [tool.uv]
@@ -57,13 +60,13 @@ exclude-dependencies = [
 Repository = "https://github.com/GeospatialPython/pyshp"
 
 [tool.mypy]
-files=["src/shapefile.py"]
+files=["src/shapefile.py", "tests"]
 mypy_path = "src"
 explicit_package_bases = true
 exclude_gitignore = true
-exclude=[  # Mypy requires regexes, not globs:
-    'tests/.*\.py',
-]
+# exclude=[  # Mypy requires regexes, not globs:
+#     'tests/test_shapefile\.py',
+# ]
 
 
 [tool.hatch.build.targets.sdist]
@@ -84,6 +87,11 @@ markers = [
     "hypothesis_dbf: hypothesis tests that test dbf functionality",
 ]
 python_files = "test_*.py *_test.py *_tests.py"
+
+[tool.coverage.run]
+source = ["shapefile"]
+parallel = true
+relative_files = true
 
 [tool.ruff]
 # Exclude a variety of commonly ignored directories.

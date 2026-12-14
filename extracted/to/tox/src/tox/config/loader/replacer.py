@@ -191,8 +191,18 @@ def replace(
 
     :returns: the value with every active token replaced
 
+    :raises MatchError: if an environment variable supplies a parent component in a directory tox clears
+
     """
-    return Replacer(conf, reference, conf_args=args, depth=depth).expand(value)
+    result = Replacer(conf, reference, conf_args=args, depth=depth).expand(value)
+    if args.cleanup_dir and isinstance(result, HostText):
+        offset = 0
+        for part in result.replace(os.sep, "/").split("/"):
+            if part == ".." and any(start < offset + 2 and end > offset for start, end in result.spans):
+                msg = "substitution introduced a parent directory (..) in a directory tox empties"
+                raise MatchError(msg)
+            offset += len(part) + 1
+    return result
 
 
 def replace_entries(
@@ -709,7 +719,11 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
     ) -> str:
         if isinstance(replace_value, ConfigDefault):
             # A default holding the delimiter arrives as several arguments, yet it stands for one text.
-            self._flatten_arg(*self._default_span(replace_value, value.expr, replaced))
+            parts, texts = self._default_span(replace_value, value.expr, replaced)
+            # set_env must split the assignment before expanding its value, just as for a direct assignment.
+            if not self.recursive and any(isinstance(part, str) and "=" in part for part in parts):
+                return "".join(self._literal_match(p) if isinstance(p, MatchExpression) else p for p in parts)
+            self._flatten_arg(parts, texts)
             return replace_value.text
         return replace_value
 
@@ -1384,10 +1398,21 @@ class _RequirementLinesReplacer(Replacer):
         self, of_type: str, args: list[str], flattened_args: list[str], conf_args: ConfigLoadArgs
     ) -> str | ConfigDefault | None:
         value: Final[str | ConfigDefault | None] = super()._resolve_replace(of_type, args, flattened_args, conf_args)
+        if conf_args.glob_pattern:
+            return value
         if isinstance(value, RequirementLines):
             return value.requirement_text
-        # pip's ${NAME} syntax belongs to the configuration, a host variable's value reaches pip as written
-        return value.protect(self._callbacks.protect_host_value) if isinstance(value, HostText) else value
+        if isinstance(value, HostText):
+            return value.protect(self._callbacks.protect_host_value)
+        if isinstance(value, Arguments):
+            return Arguments(
+                [self._callbacks.protect_host_value(entry) for entry in value.entries], is_path=value.is_path
+            )
+
+        # A configured set_env value can mix pip syntax with literal host text.
+        if isinstance(value, str) and not isinstance(value, RawText) and of_type != "env":
+            return self._callbacks.protect_host_value(value)
+        return value
 
     @override
     def join_value(self, value: MatchArg) -> str:
@@ -1398,13 +1423,12 @@ class _RequirementLinesReplacer(Replacer):
                 and part.is_path
                 and (match := _INCLUDE_PATH_START.fullmatch("".join(parts[:at]).rpartition("\n")[2]))
             ):
-                path = self._callbacks.protect_host_value(part)
                 if quote := match["quote"]:
-                    parts[at] = _escape_within_quote(quote, path)
+                    parts[at] = _escape_within_quote(quote, part)
                 elif sys.platform == "win32":  # pragma: win32 cover
-                    parts[at] = shlex.quote(path) if _QUOTE_ARGS_PATTERN.search(path) else path
+                    parts[at] = shlex.quote(part) if _QUOTE_ARGS_PATTERN.search(part) else part
                 else:
-                    parts[at] = _PATH_ESCAPE.sub(r"\\\g<0>", path)
+                    parts[at] = _PATH_ESCAPE.sub(r"\\\g<0>", part)
         return self._flatten_arg(value, parts)
 
     @override
@@ -1541,18 +1565,34 @@ class _EntriesReplacer(Replacer):
         return self._unresolved(value, flattened_args), False
 
     def _check_separators(self, value: MatchArg, replaced: Sequence[tuple[str, bool]]) -> None:
+        inline: Final[list[tuple[int, int]]] = []
+        end = 0
         for at, (text, resolved) in enumerate(replaced):
+            start, end = end, end + len(text)
             if not resolved:
                 continue
             if self._shares_entry(value, at, self.separators):
                 separators = self.separators
-            elif self._within_group(value, at):
-                separators = self.separators.replace(",", "")  # a whole member of a group may add members to it
+                if _REPLACE_START in separators:
+                    inline.append((start, end))
             else:
-                continue
+                # A reference or fallback can supply a whole entry with a substitution inside it.
+                if _REPLACE_START in self.separators and isinstance(text, HostText):
+                    inline.extend(
+                        (start + left, start + right)
+                        for left, right in text.spans
+                        if self._shares_entry((text[:left], "", text[right:]), 1, self.separators)
+                    )
+                if not self._within_group(value, at):
+                    continue
+                separators = self.separators.replace(",", "")  # a whole member of a group may add members to it
             if any(char in text for char in separators):
                 msg = "a substitution within an entry cannot add an entry separator"
                 raise ValueError(msg)
+        if inline:
+            from .ini.factor import check_range_substitutions  # ruff:ignore[import-outside-top-level]  # import cycle
+
+            check_range_substitutions("".join(text for text, _ in replaced), inline)
 
     def _shares_entry(self, value: MatchArg, at: int, separators: str) -> bool:
         return self._has_text(reversed(value[:at]), -1, separators) or self._has_text(value[at + 1 :], 0, separators)

@@ -6,7 +6,9 @@ from flask import jsonify, request
 
 import schemathesis
 from schemathesis.config._auth import AuthConfig
+from schemathesis.core.errors import InvalidSchema
 from schemathesis.core.jsonschema.resolver import make_root_resolver
+from schemathesis.core.parameters import ParameterLocation
 from schemathesis.generation import GenerationMode
 from schemathesis.generation.hypothesis.examples import generate_many
 from schemathesis.specs.openapi.adapter.security import extract_security_definitions_v3
@@ -222,6 +224,21 @@ def test_undefined_security_scheme_is_ignored(ctx, version):
     assert not list(operation.security.iter_parameters())
 
 
+@pytest.mark.parametrize("version", ["2.0", "3.0.2"])
+@pytest.mark.parametrize("location", ["operation", "top-level"])
+@pytest.mark.parametrize("security", [True, None], ids=["boolean", "null"])
+def test_non_list_security_requirements(ctx, version, location, security):
+    operation = {"responses": {"200": {"description": "OK"}}}
+    kwargs = {}
+    if location == "operation":
+        operation["security"] = security
+    else:
+        kwargs["security"] = security
+    schema = ctx.openapi.load_schema({"/users": {"get": operation}}, version=version, **kwargs)
+    with pytest.raises(InvalidSchema, match="Invalid `security` definition"):
+        schema["/users"]["GET"]
+
+
 def test_invalid_security_requirement_types_are_ignored(ctx):
     operation = ctx.openapi.load_operation(
         "GET /test",
@@ -245,6 +262,50 @@ def test_invalid_security_requirement_types_are_ignored(ctx):
     assert len(params) == 1
     assert params[0].name == "X-API-Key"
     assert params[0].location == "header"
+
+
+@pytest.mark.parametrize("definition", [None, 1, []], ids=["null", "integer", "list"])
+def test_non_object_security_scheme(ctx, definition):
+    schema = ctx.openapi.load_schema(
+        {"/users": {"get": {"security": [{"ApiKey": []}]}}},
+        components={"securitySchemes": {"ApiKey": definition}},
+    )
+    with pytest.raises(InvalidSchema, match="Invalid Security Scheme Object definition for `ApiKey`"):
+        schema["/users"]["GET"]
+
+
+@pytest.mark.parametrize("definition", [None, 1, []], ids=["null", "integer", "list"])
+def test_non_object_security_definition_is_ignored(ctx, definition):
+    operation = ctx.openapi.load_operation(
+        "GET /users", {"security": [{"ApiKey": []}]}, version="2.0", securityDefinitions={"ApiKey": definition}
+    )
+    assert list(operation.security.iter_parameters()) == []
+
+
+@pytest.mark.parametrize("version", ["2.0", "3.0.2"])
+def test_non_string_api_key_location_is_unknown(ctx, version):
+    definitions = {"ApiKey": {"type": "apiKey", "name": "X-Key", "in": []}}
+    kwargs = (
+        {"securityDefinitions": definitions} if version == "2.0" else {"components": {"securitySchemes": definitions}}
+    )
+    operation = ctx.openapi.load_operation("GET /users", {"security": [{"ApiKey": []}]}, version=version, **kwargs)
+    assert [(parameter.name, parameter.location) for parameter in operation.security.iter_parameters()] == [
+        ("X-Key", ParameterLocation.UNKNOWN)
+    ]
+
+
+@pytest.mark.parametrize("scheme", [1, None], ids=["integer", "null"])
+def test_non_string_http_scheme_reads_as_basic(ctx, scheme):
+    def load(definition):
+        return ctx.openapi.load_operation(
+            "GET /users",
+            {"security": [{"Http": []}]},
+            components={"securitySchemes": {"Http": definition}},
+        )
+
+    assert list(load({"type": "http", "scheme": scheme}).security.iter_parameters()) == list(
+        load({"type": "http", "scheme": "basic"}).security.iter_parameters()
+    )
 
 
 SECURITY_DEFINITIONS = {
@@ -357,7 +418,7 @@ SECURITY_REQUIRED_CASES = [
     SECURITY_REQUIRED_CASES,
     ids=["single", "combined", "alternatives", "shared-and-alternative"],
 )
-def test_only_schemes_demanded_by_every_alternative_are_required(ctx, version, security, expected):
+def test_only_schemes_in_every_alternative_are_required(ctx, version, security, expected):
     operation = _schema_with_security(ctx, version, security)["/test"]["GET"]
     assert {
         parameter.name: parameter.definition["required"] for parameter in operation.security.iter_parameters()
@@ -1114,7 +1175,7 @@ def test_no_alternative_credentials_with_call_headers(ctx, source):
     ],
     ids=["unrelated-header", "malformed-requirement", "mutual-tls-alternative"],
 )
-def test_alternative_credentials_kept_unless_call_headers_meet_a_requirement(ctx, security, headers, expected):
+def test_alternative_credentials_kept_unless_call_headers_satisfy_a_requirement(ctx, security, headers, expected):
     app, api_keys = _api_key_or_bearer_app(ctx, security)
     schema = ctx.openapi.load_app_schema(app)
 

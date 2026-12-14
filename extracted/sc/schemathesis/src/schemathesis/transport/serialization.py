@@ -15,6 +15,19 @@ from schemathesis.core.jsonschema.types import JsonSchema, JsonSchemaObject, Jso
 from schemathesis.core.parameters import DelimitedValue, EncodedPath
 from schemathesis.core.transforms import to_wire_string, to_wire_text, transform
 
+# RFC 6265 cookie-octets, minus `%` so an encoded value decodes back unambiguously.
+COOKIE_SAFE_CHARACTERS = "".join(chr(code) for code in range(0x21, 0x7F) if chr(code) not in '",;\\%')
+# Characters outside RFC 6265 cookie-octets that servers read as a delimiter or drop the cookie over.
+_COOKIE_UNSAFE_CHARACTER = re.compile(r'[\x00-\x20\x7f";\\]')
+
+
+def encode_cookie_text(value: str) -> str:
+    """Percent-encode `value` if it holds a character that would split or drop the cookie."""
+    if _COOKIE_UNSAFE_CHARACTER.search(value):
+        # `,` stays: a `form`-style value may hold items joined by it
+        return quote(value, safe=COOKIE_SAFE_CHARACTERS + ",")
+    return value
+
 
 def _quote_path_segment(value: str) -> str:
     if value == ".":
@@ -177,11 +190,11 @@ def serialize_binary(value: Body) -> bytes:
         return value
     if isinstance(value, Binary):
         return value.data
-    # Non-bytes values use their JSON spelling rather than Python's, e.g. `true` and `null`.
+    # Non-bytes values use their JSON text rather than Python's, e.g. `true` and `null`.
     try:
         text = to_wire_text(value)
     except TypeError:
-        # Containers holding raw bytes have no JSON spelling
+        # Containers holding raw bytes have no JSON text form
         text = str(value)
     return text.encode(errors="ignore")
 
@@ -225,13 +238,13 @@ def serialize_xml_with_schema(value: Any, schema: JsonSchema, resource_name: str
     """
     if isinstance(value, bytes):
         return {"data": value}
-    # A body written as a boolean carries no XML metadata.
+    # A body written as a boolean has no XML metadata.
     definition: dict[str, Any] = schema if isinstance(schema, dict) else {}
     resolver = make_root_resolver(definition)
     if "$ref" in definition:
         resolver, definition = _resolve_xml_schema(resolver, definition)
     if isinstance(value, ((Binary, str))) and definition.get("format") in ("binary", "file"):
-        # Opaque payloads are already the wire representation and carry no XML structure to wrap.
+        # Opaque payloads are already the wire representation and have no XML structure to wrap.
         return {"data": value.data if isinstance(value, Binary) else value}
     # A payload schema without a reference has no name to infer
     tag = resource_name if resource_name is not None else DEFAULT_TAG_NAME
@@ -283,12 +296,10 @@ def _write_xml(
 
 
 def _validate_prefix(options: dict[str, Any], namespace_stack: list[str]) -> None:
-    try:
-        prefix = options["prefix"]
-        if prefix not in namespace_stack:
-            raise UnboundPrefix(prefix)
-    except KeyError:
-        pass
+    prefix = options.get("prefix")
+    # An empty `xml.prefix` means no prefix
+    if prefix and prefix not in namespace_stack:
+        raise UnboundPrefix(prefix)
 
 
 def push_namespace_if_any(namespace_stack: list[str], options: dict[str, Any]) -> None:
@@ -312,7 +323,7 @@ def _write_object(
     options = (schema or {}).get("xml", {})
     push_namespace_if_any(stack, options)
     tag = _sanitize_xml_name(tag)
-    if "prefix" in options:
+    if options.get("prefix"):
         tag = f"{options['prefix']}:{tag}"
     buffer.write(f"<{tag}")
     if "namespace" in options:
@@ -350,7 +361,7 @@ def _write_object(
 
     for child_name, value, property_schema, child_options, child_resolver in elements:
         node_type = child_options.get("nodeType")
-        # Text and CDATA nodes carry a scalar as this element's content, with no tag of their own
+        # Text and CDATA nodes hold a scalar as this element's content, with no tag of their own
         if node_type in ("text", "cdata") and not isinstance(value, (dict, list)):
             children_buffer.write(_escape_xml(value) if node_type == "text" else _cdata_section(value))
             continue
@@ -361,7 +372,7 @@ def _write_object(
 
     # Write namespace declarations for attributes and `nodeType: none` objects
     for prefix, namespace in namespaces.items():
-        buffer.write(f' xmlns:{prefix}="{namespace}"')
+        buffer.write(f' xmlns:{prefix}="{_escape_xml(namespace)}"')
 
     if attributes:
         buffer.write(f" {' '.join(attributes.values())}")
@@ -389,7 +400,7 @@ def _iter_child_nodes(
         # An object with `nodeType: none` has no element of its own; its nodes belong to the enclosing element
         if options.get("nodeType") == "none" and isinstance(value, dict):
             # Its children may use its prefix, so the enclosing element binds it unless that prefix is already bound
-            if "namespace" in options and "prefix" in options and options["prefix"] not in stack:
+            if "namespace" in options and options.get("prefix") and options["prefix"] not in stack:
                 stack.append(options["prefix"])
                 namespaces[options["prefix"]] = options["namespace"]
             yield from _iter_child_nodes(value, property_schema, child_resolver, stack, namespaces)
@@ -422,10 +433,9 @@ def _write_array(
             is_namespace_specified = True
             _write_namespace(buffer, options)
         buffer.write(">")
-    # In Open API `items` value should be an object and not an array
-    if schema:
-        items = schema.get("items", {})
-    else:
+    # Positional or boolean `items` carry no XML hints, so items are written under the inferred tag
+    items = (schema or {}).get("items", {})
+    if not isinstance(items, dict):
         items = {}
     items_resolver = resolver
     if "$ref" in items:
@@ -458,7 +468,7 @@ def _write_primitive(
     if "namespace" not in xml_options:
         _validate_prefix(xml_options, namespace_stack)
     tag = _sanitize_xml_name(tag)
-    if "prefix" in xml_options:
+    if xml_options.get("prefix"):
         tag = f"{xml_options['prefix']}:{tag}"
     buffer.write(f"<{tag}")
     if "namespace" in xml_options:
@@ -468,9 +478,9 @@ def _write_primitive(
 
 def _write_namespace(buffer: StringIO, options: dict[str, Any]) -> None:
     buffer.write(" xmlns")
-    if "prefix" in options:
+    if options.get("prefix"):
         buffer.write(f":{options['prefix']}")
-    buffer.write(f'="{options["namespace"]}"')
+    buffer.write(f'="{_escape_xml(options["namespace"])}"')
 
 
 def _drop_invalid_xml_characters(text: str) -> str:

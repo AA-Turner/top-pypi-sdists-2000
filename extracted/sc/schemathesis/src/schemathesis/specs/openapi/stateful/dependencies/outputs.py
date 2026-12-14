@@ -114,7 +114,7 @@ def _has_post_creator(operation: APIOperation, trailing: str, post_collections: 
 def collections_with_post(schema: OpenApiSchema) -> frozenset[str]:
     """Paths declaring a `POST`, including those behind a path item reference."""
     collections = set()
-    for path, path_item in (schema.raw_schema.get("paths") or {}).items():
+    for path, path_item in (schema._get_paths() or {}).items():
         try:
             _, path_item = resolve_path_item(schema.root_resolver, path_item)
         except SCHEMA_PARSING_ERRORS:
@@ -130,7 +130,7 @@ def _body_keyed_outputs(
     inputs: list[InputSlot],
     already_extracted: set[str],
 ) -> Iterator[OutputSlot]:
-    """Confirm the path resource on a 2xx `POST /sessions` whose body carries an identifier like `sessionId`.
+    """Confirm the path resource on a 2xx `POST /sessions` whose body contains an identifier like `sessionId`.
 
     Without it, the graph has no producer edge and consumers get layered before the creator.
     """

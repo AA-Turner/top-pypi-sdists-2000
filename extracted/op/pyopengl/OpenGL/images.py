@@ -9,28 +9,28 @@ Numpy).
 Generally speaking, there are 3 pieces of information which control how 
 an image is processed in the system:
 
-    format -- this is the pixel format, such as GL_RGB/GL_RED/GL_ABGR_EXT
-    dims -- tuple of dimensions for the image, (width,height,depth) order 
-    type -- the storage data-type for the image, normally GL_UNSIGNED_BYTE 
+    format - this is the pixel format, such as GL_RGB/GL_RED/GL_ABGR_EXT
+    dims - tuple of dimensions for the image, (width,height,depth) order 
+    type - the storage data-type for the image, normally GL_UNSIGNED_BYTE 
         when working in Python, but all of the standard OpenGL types for 
         images can be used if you happen to have your data in some exotic
         format.
     
-    OpenGL.UNSIGNED_BYTE_IMAGES_AS_STRING -- if this global value is set,
+    OpenGL.UNSIGNED_BYTE_IMAGES_AS_STRING - if this global value is set,
         then read of unsigned byte images using glReadPixels and 
         glGetTexImage produces a string instead of the default array format.
 
 Attributes of Note:
 
-    COMPONENT_COUNTS -- used to lookup how many units of a 
+    COMPONENT_COUNTS - used to lookup how many units of a 
         given storage type are required to store a unit in a given format
     
-    TYPE_TO_ARRAYTYPE -- maps Image storage types to their array data-type
+    TYPE_TO_ARRAYTYPE - maps Image storage types to their array data-type
         constants, i.e. maps GL_UNSIGNED_SHORT_4_4_4_4 to GL_UNSIGNED_SHORT
         so that we can use the standard array types for manipulating 
         image arrays.
     
-    RANK_PACKINGS -- commands required to set up default array-transfer 
+    RANK_PACKINGS - commands required to set up default array-transfer 
         operations for an array of the specified rank.
 
 New image formats and types will need to be registered here to be supported,
@@ -40,8 +40,8 @@ the tables described above!
     XXX Should be an API to handle that instead of direct modification.
 
 """
-from OpenGL.raw.GL.VERSION import GL_1_1 as _simple
 from OpenGL import arrays
+from OpenGL.arrays import _arrayconstants
 from OpenGL import error
 from OpenGL import _configflags
 import ctypes
@@ -66,7 +66,11 @@ def setupDefaultTransferMode( ):
     non-byte-swapped order, with big-endian ordering of bytes (though that 
     seldom matters in image data).  These assumptions are normally correct 
     when dealing with Python libraries which expose byte-arrays.
+
+    The state is desktop OpenGL's, so the desktop entry points are imported
+    here, and a program that uses only OpenGL ES never loads them.
     """
+    from OpenGL.raw.GL.VERSION import GL_1_1 as _simple
     try:
         _simple.glPixelStorei(_simple.GL_PACK_SWAP_BYTES, 0)
         _simple.glPixelStorei(_simple.GL_PACK_LSB_FIRST, 0)
@@ -99,7 +103,7 @@ def createTargetArray( format, dims, type ):
     number of components as they define.
     
     Note that the base storage type must provide a zeros method.  The zeros
-    method relies on their being a registered default array-implementation for 
+    method relies on there being a registered default array-implementation for
     the storage type.  The default installation of OpenGL-ctypes will use 
     Numpy arrays for returning the result.
     """
@@ -137,7 +141,7 @@ def returnFormat( data, type ):
     conversions.
     """
     if _configflags.UNSIGNED_BYTE_IMAGES_AS_STRING:
-        if type == _simple.GL_UNSIGNED_BYTE:
+        if type == _arrayconstants.GL_UNSIGNED_BYTE:
             if hasattr( data, 'tobytes' ):
                 return data.tobytes()
             elif hasattr( data, 'tostring' ):

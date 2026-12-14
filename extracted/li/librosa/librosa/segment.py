@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 librosa.segment provides functions for structural analysis and
 segmentation of audio.
@@ -8,10 +7,11 @@ This includes recurrence (self-similarity) and cross-similarity matrix
 computation, filtering and transformations of similarity matrices, and
 temporal segmentation by clustering.
 """
+
 from __future__ import annotations
 
 import itertools
-from typing import TYPE_CHECKING, cast, overload
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import scipy
@@ -19,20 +19,24 @@ from decorator import decorator
 
 from . import util
 from ._cache import cache
-from .filters import diagonal_filter
-from .util.exceptions import ParameterError
+from .filters import checkerboard_kernel, diagonal_filter
+from .util.deprecation import Deprecated, _warn_spmatrix, rename_kw
+from .util.exceptions import (
+    ParameterShapeError,
+    ParameterTypeError,
+    ParameterValueError,
+)
+from .util.utils import _shear
 
 if TYPE_CHECKING:
-    from typing import Any, Callable, Literal, TypeVar
+    from collections.abc import Callable
+    from typing import Any, Literal
 
     import sklearn.cluster
+    import sklearn.neighbors
+    from numpy.typing import NDArray
 
     from ._typing import _Array1D, _FloatLike_co, _SparseArray, _WindowSpec
-
-    _ArrayOrSparseArray = TypeVar(
-        "_ArrayOrSparseArray", bound=np.ndarray | _SparseArray
-    )
-
 
 
 __all__ = [
@@ -44,40 +48,19 @@ __all__ = [
     "agglomerative",
     "subsegment",
     "path_enhance",
+    "diagonal_convolve",
+    "recurrence_novelty",
 ]
 
 
-@overload
-def cross_similarity(
-    data: np.ndarray,
-    data_ref: np.ndarray,
-    *,
-    k: int | None = ...,
-    metric: str = ...,
-    sparse: Literal[False] = ...,
-    mode: str = ...,
-    bandwidth: np.ndarray | _FloatLike_co | str | None = None,
-    full: bool = False,
-) -> np.ndarray: ...
-@overload
-def cross_similarity(
-    data: np.ndarray,
-    data_ref: np.ndarray,
-    *,
-    k: int | None = ...,
-    metric: str = ...,
-    sparse: Literal[True],
-    mode: str = ...,
-    bandwidth: np.ndarray | _FloatLike_co | str | None = None,
-    full: bool = False,
-) -> scipy.sparse.csc_array: ...
 @cache(level=30)
 def cross_similarity(
     data: np.ndarray,
     data_ref: np.ndarray,
     *,
-    k: int | None = None,
+    k: int | tuple[int | None, int | None] | None = None,
     metric: str = "euclidean",
+    mutual: bool = False,
     sparse: bool = False,
     mode: str = "connectivity",
     bandwidth: np.ndarray | _FloatLike_co | str | None = None,
@@ -87,6 +70,8 @@ def cross_similarity(
 
     The output is a matrix ``xsim``, where ``xsim[i, j]`` is non-zero
     if ``data_ref[..., i]`` is a k-nearest neighbor of ``data[..., j]``.
+    If ``mutual=True``, ``xsim[i, j]`` is non-zero only if ``data_ref[..., i]``
+    is a k-nearest neighbor of ``data[..., j]`` and vice versa.
 
     Parameters
     ----------
@@ -104,16 +89,30 @@ def cross_similarity(
         For example, a stereo input with shape `(2, d, n_ref)` is
         automatically reshaped to `(2 * d, n_ref)`.
 
-    k : int > 0 [scalar] or None
-        the number of nearest-neighbors for each sample
+    k : int > 0, tuple of (int > 0 or None, int > 0 or None), or None
+        the number of nearest-neighbors for each sample.
 
-        Default: ``k = 2 * ceil(sqrt(n_ref))``,
-        or ``k = 2`` if ``n_ref <= 3``
+        If a 2-tuple ``(k_data, k_ref)`` is provided (only valid when
+        ``mutual=True``), ``k_data`` specifies the number of nearest neighbors
+        from ``data_ref`` for each sample in ``data``, and ``k_ref`` specifies
+        the number of nearest neighbors from ``data`` for each sample in
+        ``data_ref``. Either element may be ``None`` to use its default.
+
+        Default for ``data``: ``k_data = min(n_ref, 2 * ceil(sqrt(n_ref)))``
+        Default for ``data_ref`` (when ``mutual=True``):
+        ``k_ref = min(n, 2 * ceil(sqrt(n)))``
 
     metric : str
         Distance metric to use for nearest-neighbor calculation.
 
         See `sklearn.neighbors.NearestNeighbors` for details.
+
+    mutual : bool [scalar]
+        If ``True``, only link mutual nearest neighbors: ``(i, j)`` is linked
+        if ``data_ref[..., i]`` is a nearest neighbor of ``data[..., j]``
+        and ``data[..., j]`` is a nearest neighbor of ``data_ref[..., i]``.
+        Candidate neighborhoods are computed strictly between ``data`` and
+        ``data_ref``.
 
     sparse : bool [scalar]
         if False, returns a dense type (ndarray)
@@ -138,7 +137,7 @@ def cross_similarity(
             - 'gmean_k_avg'
             - 'mean_k_avg_and_pair'
 
-        If ndarray is supplied, use ndarray as bandwidth for each i,j pair.
+        If ndarray [shape=(n_ref, n)] is supplied, use ndarray as bandwidth for each (i, j) pair.
 
         If using ``mode='affinity'``, this can be used to set the
         bandwidth on the affinity kernel.
@@ -178,14 +177,14 @@ def cross_similarity(
             https://doi.org/10.1038/nmeth.2810
 
     full : bool
-        If using ``mode ='affinity'`` or ``mode='distance'``, this option can be used to compute
-        the full affinity or distance matrix as opposed a sparse matrix with only none-zero terms
+        If using ``mode='affinity'`` or ``mode='distance'``, this option can be used to compute
+        the full affinity or distance matrix as opposed to a sparse matrix with only non-zero terms
         for the first k-neighbors of each sample.
         This option has no effect when using ``mode='connectivity'``.
 
-        When using ``mode='distance'``, setting ``full=True`` will ignore ``k`` and ``width``.
+        When using ``mode='distance'``, setting ``full=True`` will ignore ``k``.
         When using ``mode='affinity'``, setting ``full=True`` will use ``k`` exclusively for
-        bandwidth estimation, and ignore ``width``.
+        bandwidth estimation.
 
     Returns
     -------
@@ -209,8 +208,8 @@ def cross_similarity(
     Find nearest neighbors in CQT space between two sequences
 
     >>> hop_length = 1024
-    >>> y_ref, sr = librosa.loadx('pistachio')
-    >>> y_comp, sr = librosa.loadx('pistachio', offset=10)
+    >>> y_ref, sr = librosa.loadx("pistachio")
+    >>> y_comp, sr = librosa.loadx("pistachio", offset=10)
     >>> chroma_ref = librosa.feature.chroma_cqt(y=y_ref, sr=sr, hop_length=hop_length)
     >>> chroma_comp = librosa.feature.chroma_cqt(y=y_comp, sr=sr, hop_length=hop_length)
     >>> # Use time-delay embedding to get a cleaner recurrence matrix
@@ -222,169 +221,120 @@ def cross_similarity(
 
     >>> xsim = librosa.segment.cross_similarity(x_comp, x_ref, k=5)
 
+    Require mutual nearest neighbors
+
+    >>> xsim_mutual = librosa.segment.cross_similarity(
+    ...     x_comp, x_ref, k=(5, 7), mutual=True
+    ... )
+
     Use cosine similarity instead of Euclidean distance
 
-    >>> xsim = librosa.segment.cross_similarity(x_comp, x_ref, metric='cosine')
+    >>> xsim = librosa.segment.cross_similarity(x_comp, x_ref, metric="cosine")
 
     Use an affinity matrix instead of binary connectivity
 
-    >>> xsim_aff = librosa.segment.cross_similarity(x_comp, x_ref, metric='cosine', mode='affinity')
+    >>> xsim_aff = librosa.segment.cross_similarity(
+    ...     x_comp, x_ref, metric="cosine", mode="affinity"
+    ... )
 
     Plot the feature and recurrence matrices
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(ncols=2, sharex=True, sharey=True)
-    >>> imgsim = librosa.display.specshow(xsim, x_axis='s', y_axis='s',
-    ...                          hop_length=hop_length, ax=ax[0])
-    >>> ax[0].set(title='Binary cross-similarity (symmetric)')
-    >>> imgaff = librosa.display.specshow(xsim_aff, x_axis='s', y_axis='s',
-    ...                          cmap='magma_r', hop_length=hop_length, ax=ax[1])
-    >>> ax[1].set(title='Cross-affinity')
+    >>> imgsim = librosa.display.specshow(
+    ...     xsim, x_axis="s", y_axis="s", hop_length=hop_length, ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Binary cross-similarity")
+    >>> imgaff = librosa.display.specshow(
+    ...     xsim_aff,
+    ...     x_axis="s",
+    ...     y_axis="s",
+    ...     cmap="magma_r",
+    ...     hop_length=hop_length,
+    ...     ax=ax[1],
+    ... )
+    >>> ax[1].set(title="Cross-affinity")
     >>> ax[1].label_outer()
-    >>> fig.colorbar(imgsim, ax=ax[0], orientation='horizontal', ticks=[0, 1])
-    >>> fig.colorbar(imgaff, ax=ax[1], orientation='horizontal')
+    >>> fig.colorbar(imgsim, ax=ax[0], orientation="horizontal", ticks=[0, 1])
+    >>> fig.colorbar(imgaff, ax=ax[1], orientation="horizontal")
     """
     data_ref = np.atleast_2d(data_ref)
     data = np.atleast_2d(data)
 
     if not np.allclose(data_ref.shape[:-1], data.shape[:-1]):
-        raise ParameterError(
+        raise ParameterShapeError(
             f"data_ref.shape={data_ref.shape} and data.shape={data.shape} do not match on leading dimension(s)"
         )
 
-    # swap data axes so the feature axis is last
-    data_ref = np.swapaxes(data_ref, -1, 0)
+    # Move time axis to front and flatten feature dimensions in C order
+    data_ref = np.moveaxis(data_ref, -1, 0)
     n_ref = data_ref.shape[0]
-    # Use F-ordering for reshape to preserve leading axis
-    data_ref = data_ref.reshape((n_ref, -1), order="F")
+    data_ref = data_ref.reshape((n_ref, -1))
 
-    data = np.swapaxes(data, -1, 0)
+    data = np.moveaxis(data, -1, 0)
     n = data.shape[0]
-    data = data.reshape((n, -1), order="F")
+    data = data.reshape((n, -1))
 
     if mode not in ["connectivity", "distance", "affinity"]:
-        raise ParameterError(
-            (
-                f"Invalid mode='{mode}'. Must be one of "
-                "['connectivity', 'distance', 'affinity']"
-            )
-        )
-    if k is None:
-        k = min(n_ref, 2 * np.ceil(np.sqrt(n_ref)))
+        raise ParameterValueError(f"Invalid mode='{mode}'. Must be one of ['connectivity', 'distance', 'affinity']")
 
-    k = int(k)
+    k_data_default = int(min(n_ref, 2 * np.ceil(np.sqrt(n_ref))))
+    k_ref_default = int(min(n, 2 * np.ceil(np.sqrt(n))))
+    k_data, k_ref = __parse_k(k, mutual=mutual, default_0=k_data_default, default_1=k_ref_default)
 
     # using k for bandwidth estimation also and decouple k for full mode
-    bandwidth_k = k
-    if full and (mode != "connectivity"):
-        k = n
+    bandwidth_k: tuple[int, int] = (k_data, k_ref)
+    full_mode = full and (mode != "connectivity")
+    if full_mode:
+        k_data = n_ref
+        k_ref = n
 
-    # Build the neighbor search object
-    # `auto` mode does not work with some choices of metric.  Rather than special-case
-    # those here, we instead use a fall-back to brute force if auto fails.
-    import sklearn.neighbors
+    # Build the neighbor search object (data -> data_ref)
+    xsim_fwd = __cross_knn_graph(data_ref, data, k_data, metric, mode)
 
-    try:
-        knn = sklearn.neighbors.NearestNeighbors(
-            n_neighbors=min(n_ref, k), metric=metric, algorithm="auto"
-        )
-    except ValueError:
-        knn = sklearn.neighbors.NearestNeighbors(
-            n_neighbors=min(n_ref, k), metric=metric, algorithm="brute"
-        )
-
-    knn.fit(data_ref)
-
-    # Get the knn graph
-    if mode == "affinity":
-        # sklearn's nearest neighbor doesn't support affinity,
-        # so we use distance here and then do the conversion post-hoc
-        kng_mode = "distance"
+    xsim_rev: scipy.sparse.csr_array | None = None
+    if mutual:
+        xsim_rev = __cross_knn_graph(data, data_ref, k_ref, metric, mode)
+        xsim = xsim_fwd.minimum(xsim_rev.T.tocsr())
+        xsim.eliminate_zeros()
     else:
-        kng_mode = mode
-
-    xsim = knn.kneighbors_graph(X=data, mode=kng_mode).tolil()
-
-    if not full:
-        # Retain only the top-k links per point
-        for i in range(n):
-            # Get the links from point i
-            links = xsim[i].nonzero()[1]
-
-            # Order them ascending
-            idx = links[np.argsort(xsim[i, links].toarray())][0]
-
-            # Everything past the kth closest gets squashed
-            xsim[i, idx[k:]] = 0
-
-
-    # Convert to CSR
-    xsim = xsim.tocsr()
-    xsim.eliminate_zeros()
-
-    # sklearn gave us a sparse *matrix*; normalize to sparse *array*
-    xsim = scipy.sparse.csr_array(xsim)
+        xsim = xsim_fwd
+        if mode == "affinity" and isinstance(bandwidth, str) and bandwidth in _PAIRWISE_BANDWIDTH_MODES:
+            if full_mode:
+                xsim_rev = xsim_fwd.T.tocsr()
+            else:
+                xsim_rev = __cross_knn_graph(data, data_ref, k_ref, metric, mode)
 
     if mode == "connectivity":
         xsim = xsim.astype(bool)
     elif mode == "affinity":
-        aff_bandwidth = __affinity_bandwidth(xsim, bandwidth, bandwidth_k)
+        aff_bandwidth = __affinity_bandwidth(xsim, bandwidth, bandwidth_k, rec_fwd=xsim_fwd, rec_rev=xsim_rev)
         xsim.data[:] = np.exp(xsim.data / (-1 * aff_bandwidth))
 
-
     # Transpose to n_ref by n and guarantee sparse *array* return type
-    xsim = scipy.sparse.csc_array(xsim.T)
+    xsim_out = scipy.sparse.csc_array(xsim.T)
 
     if not sparse:
-        return xsim.toarray()
+        return xsim_out.toarray()
 
-    return xsim
+    return xsim_out
 
 
-@overload
-def recurrence_matrix(
-    data: np.ndarray,
-    *,
-    k: int | None = ...,
-    width: int = ...,
-    metric: str = ...,
-    sym: bool = ...,
-    sparse: Literal[True],
-    mode: str = ...,
-    bandwidth: np.ndarray | _FloatLike_co | str | None = ...,
-    self: bool = ...,
-    axis: int = ...,
-    full: bool = False,
-) -> scipy.sparse.csc_array: ...
-@overload
-def recurrence_matrix(
-    data: np.ndarray,
-    *,
-    k: int | None = ...,
-    width: int = ...,
-    metric: str = ...,
-    sym: bool = ...,
-    sparse: Literal[False] = ...,
-    mode: str = ...,
-    bandwidth: np.ndarray | _FloatLike_co | str | None = ...,
-    self: bool = ...,
-    axis: int = ...,
-    full: bool = False,
-) -> np.ndarray: ...
 @cache(level=30)
 def recurrence_matrix(
     data: np.ndarray,
     *,
-    k: int | None = None,
+    k: int | tuple[int | None, int | None] | None = None,
     width: int = 1,
     metric: str = "euclidean",
-    sym: bool = False,
+    mutual: bool = False,
     sparse: bool = False,
     mode: str = "connectivity",
     bandwidth: np.ndarray | _FloatLike_co | str | None = None,
     self: bool = False,
     axis: int = -1,
     full: bool = False,
+    sym: bool | Deprecated = Deprecated(),
 ) -> np.ndarray | scipy.sparse.csc_array:
     """Compute a recurrence matrix from a data matrix.
 
@@ -413,8 +363,13 @@ def recurrence_matrix(
         For example, a stereo input with shape `(2, d, n)` is
         automatically reshaped to `(2 * d, n)`.
 
-    k : int > 0 [scalar] or None
-        the number of nearest-neighbors for each sample
+    k : int > 0, tuple of (int > 0 or None, int > 0 or None), or None
+        the number of nearest-neighbors for each sample.
+
+        If a 2-tuple ``(k_col, k_row)`` is provided (only valid when
+        ``mutual=True``), ``k_col`` specifies the number of nearest neighbors
+        for each column and ``k_row`` specifies the number of nearest neighbors
+        for each row. Either element may be ``None`` to use the default.
 
         Default: ``k = 2 * ceil(sqrt(t - 2 * width + 1))``,
         or ``k = 2`` if ``t <= 2 * width + 1``
@@ -430,8 +385,14 @@ def recurrence_matrix(
 
         See `sklearn.neighbors.NearestNeighbors` for details.
 
-    sym : bool [scalar]
-        set ``sym=True`` to only link mutual nearest-neighbors
+    mutual : bool [scalar]
+        If ``True``, only link mutual nearest neighbors: ``(i, j)`` is linked
+        if ``data[..., i]`` is a nearest neighbor of ``data[..., j]`` and
+        vice versa. Note that ``mutual=False`` does not guarantee symmetry even
+        for scalar ``k``. When ``mutual=True`` and ``k`` is a scalar (or
+        ``(k0, k0)``), the resulting link structure is symmetric; when
+        ``k=(k_col, k_row)`` with ``k_col != k_row``, each column has at most
+        ``k_col`` links and each row has at most ``k_row`` links.
 
     sparse : bool [scalar]
         if False, returns a dense type (ndarray)
@@ -456,7 +417,7 @@ def recurrence_matrix(
             - 'gmean_k_avg'
             - 'mean_k_avg_and_pair'
 
-        If ndarray is supplied, use ndarray as bandwidth for each i,j pair.
+        If ndarray [shape=(t, t)] is supplied, use ndarray as bandwidth for each (i, j) pair.
 
         If using ``mode='affinity'``, the ``bandwidth`` option can be used to set the
         bandwidth on the affinity kernel.
@@ -506,14 +467,22 @@ def recurrence_matrix(
         By default, the last index (-1) is taken.
 
     full : bool
-        If using ``mode ='affinity'`` or ``mode='distance'``, this option can be used to compute
-        the full affinity or distance matrix as opposed a sparse matrix with only none-zero terms
+        If using ``mode='affinity'`` or ``mode='distance'``, this option can be used to compute
+        the full affinity or distance matrix as opposed to a sparse matrix with only non-zero terms
         for the first k-neighbors of each sample.
         This option has no effect when using ``mode='connectivity'``.
 
         When using ``mode='distance'``, setting ``full=True`` will ignore ``k`` and ``width``.
         When using ``mode='affinity'``, setting ``full=True`` will use ``k`` exclusively for
         bandwidth estimation, and ignore ``width``.
+
+    sym : bool [scalar]
+        Deprecated alias for ``mutual``.
+        An exception is raised if both ``mutual=True`` and ``sym`` are provided.
+
+        .. deprecated:: 1.1.0
+            This parameter is deprecated and will be removed in version 2.0.0.
+            Use ``mutual`` instead.
 
     Returns
     -------
@@ -535,7 +504,7 @@ def recurrence_matrix(
     --------
     Find nearest neighbors in CQT space
 
-    >>> y, sr = librosa.loadx('nutcracker')
+    >>> y, sr = librosa.loadx("nutcracker")
     >>> hop_length = 1024
     >>> chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)
     >>> # Use time-delay embedding to get a cleaner recurrence matrix
@@ -552,147 +521,119 @@ def recurrence_matrix(
 
     Use cosine similarity instead of Euclidean distance
 
-    >>> R = librosa.segment.recurrence_matrix(chroma_stack, metric='cosine')
+    >>> R = librosa.segment.recurrence_matrix(chroma_stack, metric="cosine")
 
     Require mutual nearest neighbors
 
-    >>> R = librosa.segment.recurrence_matrix(chroma_stack, sym=True)
+    >>> R = librosa.segment.recurrence_matrix(chroma_stack, mutual=True)
 
     Use an affinity matrix instead of binary connectivity
 
-    >>> R_aff = librosa.segment.recurrence_matrix(chroma_stack, metric='cosine',
-    ...                                           mode='affinity')
+    >>> R_aff = librosa.segment.recurrence_matrix(
+    ...     chroma_stack, metric="cosine", mode="affinity"
+    ... )
 
     Plot the feature and recurrence matrices
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(ncols=2, sharex=True, sharey=True)
-    >>> imgsim = librosa.display.specshow(R, x_axis='s', y_axis='s',
-    ...                          hop_length=hop_length, ax=ax[0])
-    >>> ax[0].set(title='Binary recurrence (symmetric)')
-    >>> imgaff = librosa.display.specshow(R_aff, x_axis='s', y_axis='s',
-    ...                          hop_length=hop_length, cmap='magma_r', ax=ax[1])
-    >>> ax[1].set(title='Affinity recurrence')
+    >>> imgsim = librosa.display.specshow(
+    ...     R, x_axis="s", y_axis="s", hop_length=hop_length, ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Binary recurrence (symmetric)")
+    >>> imgaff = librosa.display.specshow(
+    ...     R_aff,
+    ...     x_axis="s",
+    ...     y_axis="s",
+    ...     hop_length=hop_length,
+    ...     cmap="magma_r",
+    ...     ax=ax[1],
+    ... )
+    >>> ax[1].set(title="Affinity recurrence")
     >>> ax[1].label_outer()
-    >>> fig.colorbar(imgsim, ax=ax[0], orientation='horizontal', ticks=[0, 1])
-    >>> fig.colorbar(imgaff, ax=ax[1], orientation='horizontal')
+    >>> fig.colorbar(imgsim, ax=ax[0], orientation="horizontal", ticks=[0, 1])
+    >>> fig.colorbar(imgaff, ax=ax[1], orientation="horizontal")
     """
+    if not isinstance(sym, Deprecated):
+        if mutual:
+            raise ParameterValueError("Both 'sym' and 'mutual' were provided. Please use only the 'mutual' parameter.")
+
+        mutual = rename_kw(
+            old_name="sym",
+            old_value=sym,
+            new_name="mutual",
+            new_value=mutual,
+            version_deprecated="1.1.0",
+            version_removed="2.0.0",
+        )
+
     data = np.atleast_2d(data)
 
-    # Swap observations to the first dimension and flatten the rest
-    data = np.swapaxes(data, axis, 0)
+    # Move observations to the first dimension and flatten the rest in C order
+    data = np.moveaxis(data, axis, 0)
     t = data.shape[0]
-    # Use F-ordering here to preserve leading axis layout
-    data = data.reshape((t, -1), order="F")
+    data = data.reshape((t, -1))
 
     if width < 1 or width >= (t - 1) // 2:
-        raise ParameterError(
-            "width={} must be at least 1 and at most (data.shape[{}] - 1) // 2={}".format(
-                width, axis, (t - 1) // 2
-            )
+        raise ParameterValueError(
+            f"width={width} must be at least 1 and at most (data.shape[{axis}] - 1) // 2={(t - 1) // 2}"
         )
 
     if mode not in ["connectivity", "distance", "affinity"]:
-        raise ParameterError(
-            (
-                f"Invalid mode='{mode}'. Must be one of "
-                "['connectivity', 'distance', 'affinity']"
-            )
-        )
-    if k is None:
-        k = 2 * np.ceil(np.sqrt(t - 2 * width + 1))
+        raise ParameterValueError(f"Invalid mode='{mode}'. Must be one of ['connectivity', 'distance', 'affinity']")
 
-    k = int(k)
+    k_default = int(2 * np.ceil(np.sqrt(t - 2 * width + 1)))
+    k_col, k_row = __parse_k(k, mutual=mutual, default_0=k_default, default_1=k_default)
 
     # using k for bandwidth estimation also and decouple k for full mode
-    bandwidth_k = k
-    if full and (mode != "connectivity"):
-        k = t
+    bw_k_col, bw_k_row = k_col, k_row
+    full_mode = full and (mode != "connectivity")
+    if full_mode:
+        k_col = t - 1
+        k_row = t - 1
 
     # Build the neighbor search object
-    import sklearn.neighbors
+    n_neighbors = t - 1 if full_mode else min(t - 1, max(k_col, k_row) + 2 * width)
+    knn = __build_knn(data, n_neighbors, metric)
+    dists, indices = knn.kneighbors(return_distance=True)
 
-    try:
-        knn = sklearn.neighbors.NearestNeighbors(
-            n_neighbors=min(t - 1, k + 2 * width), metric=metric, algorithm="auto"
-        )
-    except ValueError:
-        knn = sklearn.neighbors.NearestNeighbors(
-            n_neighbors=min(t - 1, k + 2 * width), metric=metric, algorithm="brute"
-        )
+    eff_width = 0 if full_mode else width
+    rec_col = __build_knn_graph(dists, indices, (t, t), k_col, mode, width=eff_width)
+    rec_row: scipy.sparse.csr_array | None = None
 
-    knn.fit(data)
+    if mutual:
+        if k_row == k_col:
+            rec_row = rec_col
+        else:
+            rec_row = __build_knn_graph(dists, indices, (t, t), k_row, mode, width=eff_width)
+        rec = rec_col.minimum(rec_row.T.tocsr())
+        rec.eliminate_zeros()
+    else:
+        rec = rec_col
 
-    # Get the knn graph
     if mode == "affinity":
-        kng_mode = "distance"
-    else:
-        kng_mode = mode
+        rec_rev_bw = rec_row if bw_k_row != bw_k_col else None
+        aff_bandwidth = __affinity_bandwidth(rec, bandwidth, (bw_k_col, bw_k_row), rec_fwd=rec_col, rec_rev=rec_rev_bw)
+        rec.data[:] = np.exp(rec.data / (-1 * aff_bandwidth))
 
-    rec = knn.kneighbors_graph(mode=kng_mode).tolil()
-
-    if not full:
-        # Remove connections within width
-        for diag in range(-width + 1, width):
-            rec.setdiag(0, diag)
-
-        # Retain only the top-k links per point
-        for i in range(t):
-            # Get the links from point i
-            links = rec[i].nonzero()[1]
-
-            # Order them ascending
-            idx = links[np.argsort(rec[i, links].toarray())][0]
-
-            # Everything past the kth closest gets squashed
-            rec[i, idx[k:]] = 0
-
-    if self:
-        if mode == "connectivity":
-            rec.setdiag(1)
-        elif mode == "affinity":
-            # we need to keep the self-loop in here, but not mess up the
-            # bandwidth estimation
-            #
-            # using negative distances here preserves the structure without changing
-            # the statistics of the data
-            rec.setdiag(-1)
-    else:
-        rec.setdiag(0)
-
-    # symmetrize
-    if sym:
-        # Note: this operation produces a CSR (compressed sparse row) matrix!
-        # This is why we have to do it after filling the diagonal in self-mode
-        rec = rec.minimum(rec.T)
-
-    # Convert to CSR (matrix), then normalize to sparse *array*
-    rec = rec.tocsr()
-    rec.eliminate_zeros()
-    rec = scipy.sparse.csr_array(rec)
+    if self and mode != "distance":
+        rec = (rec + scipy.sparse.eye_array(t, format="csr")).tocsr()
 
     if mode == "connectivity":
         rec = rec.astype(bool)
-    elif mode == "affinity":
-        # Set all the negatives back to 0
-        # Negatives are temporarily inserted above to preserve the sparsity structure
-        # of the matrix without corrupting the bandwidth calculations
-        rec.data[rec.data < 0] = 0.0
-        aff_bandwidth = __affinity_bandwidth(rec, bandwidth, bandwidth_k)
-        rec.data[:] = np.exp(rec.data / (-1 * aff_bandwidth))
 
     # Transpose to be column-major
-    rec = scipy.sparse.csc_array(rec.T)
+    rec_out = scipy.sparse.csc_array(rec.T)
 
     if not sparse:
-        return rec.toarray()
+        return rec_out.toarray()
 
-    return rec
+    return rec_out
 
 
-def recurrence_to_lag(
-    rec: _ArrayOrSparseArray, *, pad: bool = True, axis: int = -1
-) -> _ArrayOrSparseArray:
+def recurrence_to_lag[ArrayOrSparseArray: np.ndarray | _SparseArray](
+    rec: ArrayOrSparseArray, *, pad: bool = True, axis: int = -1
+) -> ArrayOrSparseArray:
     """Convert a recurrence matrix into a lag matrix.
 
         ``lag[i, j] == rec[i+j, j]``
@@ -711,6 +652,10 @@ def recurrence_to_lag(
     ----------
     rec : np.ndarray, or scipy.sparse array [shape=(n, n)]
         A (binary) recurrence matrix, as returned by `recurrence_matrix`
+
+        .. deprecated:: 1.1.0
+            Support for ``scipy.sparse.spmatrix`` inputs is deprecated and will
+            be removed in version 2.0.0. Use ``scipy.sparse`` arrays instead.
 
     pad : bool
         If False, ``lag`` matrix is square, which is equivalent to
@@ -731,7 +676,8 @@ def recurrence_to_lag(
 
     Raises
     ------
-    ParameterError : if ``rec`` is non-square
+    ParameterShapeError
+        If ``rec`` is non-square
 
     See Also
     --------
@@ -741,7 +687,7 @@ def recurrence_to_lag(
 
     Examples
     --------
-    >>> y, sr = librosa.loadx('nutcracker')
+    >>> y, sr = librosa.loadx("nutcracker")
     >>> hop_length = 1024
     >>> chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)
     >>> chroma_stack = librosa.feature.stack_memory(chroma, n_steps=10, delay=3)
@@ -751,18 +697,22 @@ def recurrence_to_lag(
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
-    >>> librosa.display.specshow(lag_pad, x_axis='time', y_axis='lag',
-    ...                          hop_length=hop_length, ax=ax[0])
-    >>> ax[0].set(title='Lag (zero-padded)')
+    >>> librosa.display.specshow(
+    ...     lag_pad, x_axis="time", y_axis="lag", hop_length=hop_length, ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Lag (zero-padded)")
     >>> ax[0].label_outer()
-    >>> librosa.display.specshow(lag_nopad, x_axis='time', y_axis='lag',
-    ...                          hop_length=hop_length, ax=ax[1])
-    >>> ax[1].set(title='Lag (no padding)')
+    >>> librosa.display.specshow(
+    ...     lag_nopad, x_axis="time", y_axis="lag", hop_length=hop_length, ax=ax[1]
+    ... )
+    >>> ax[1].set(title="Lag (no padding)")
     """
     axis = np.abs(axis)
 
     if rec.ndim != 2 or rec.shape[0] != rec.shape[1]:
-        raise ParameterError(f"non-square recurrence matrix shape: {rec.shape}")
+        raise ParameterShapeError(f"non-square recurrence matrix shape: {rec.shape}")
+
+    _warn_spmatrix(rec, stacklevel=3)
 
     sparse = scipy.sparse.issparse(rec)
 
@@ -787,25 +737,31 @@ def recurrence_to_lag(
             # Suppress type check, mypy doesn't know that rec is an ndarray here
             rec = np.pad(rec, padding, mode="constant")  # type: ignore
 
-    lag: _ArrayOrSparseArray = util.shear(rec, factor=-1, axis=axis)  # type: ignore[arg-type, assignment]
+    # Call private _shear to avoid emitting a duplicate spmatrix deprecation warning;
+    # revert to util.shear once spmatrix support is removed in 2.0.0.
+    lag = cast("ArrayOrSparseArray", _shear(rec, factor=-1, axis=axis))
 
     if sparse:
         # Suppress type check, mypy doesn't know
         # that lag is sparse here
-        lag = lag.asformat(fmt)  # type: ignore
+        lag = cast("ArrayOrSparseArray", lag.asformat(fmt))  # type: ignore[union-attr]
 
     return lag
 
 
-def lag_to_recurrence(
-    lag: _ArrayOrSparseArray, *, axis: int = -1
-) -> _ArrayOrSparseArray:
+def lag_to_recurrence[ArrayOrSparseArray: np.ndarray | _SparseArray](
+    lag: ArrayOrSparseArray, *, axis: int = -1
+) -> ArrayOrSparseArray:
     """Convert a lag matrix into a recurrence matrix.
 
     Parameters
     ----------
     lag : np.ndarray or scipy.sparse array
         A lag matrix, as produced by ``recurrence_to_lag``
+
+        .. deprecated:: 1.1.0
+            Support for ``scipy.sparse.spmatrix`` inputs is deprecated and will
+            be removed in version 2.0.0. Use ``scipy.sparse`` arrays instead.
     axis : int
         The axis corresponding to the time dimension.
         The alternate axis will be interpreted in lag coordinates.
@@ -818,7 +774,8 @@ def lag_to_recurrence(
 
     Raises
     ------
-    ParameterError : if ``lag`` does not have the correct shape
+    ParameterShapeError
+        If ``lag`` does not have the correct shape
 
     See Also
     --------
@@ -826,7 +783,7 @@ def lag_to_recurrence(
 
     Examples
     --------
-    >>> y, sr = librosa.loadx('nutcracker')
+    >>> y, sr = librosa.loadx("nutcracker")
     >>> hop_length = 1024
     >>> chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)
     >>> chroma_stack = librosa.feature.stack_memory(chroma, n_steps=10, delay=3)
@@ -838,42 +795,47 @@ def lag_to_recurrence(
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, ncols=2, sharex=True)
-    >>> librosa.display.specshow(lag_pad, x_axis='s', y_axis='lag',
-    ...                          hop_length=hop_length, ax=ax[0, 0])
-    >>> ax[0, 0].set(title='Lag (zero-padded)')
+    >>> librosa.display.specshow(
+    ...     lag_pad, x_axis="s", y_axis="lag", hop_length=hop_length, ax=ax[0, 0]
+    ... )
+    >>> ax[0, 0].set(title="Lag (zero-padded)")
     >>> ax[0, 0].label_outer()
-    >>> librosa.display.specshow(lag_nopad, x_axis='s', y_axis='time',
-    ...                          hop_length=hop_length, ax=ax[0, 1])
-    >>> ax[0, 1].set(title='Lag (no padding)')
+    >>> librosa.display.specshow(
+    ...     lag_nopad, x_axis="s", y_axis="time", hop_length=hop_length, ax=ax[0, 1]
+    ... )
+    >>> ax[0, 1].set(title="Lag (no padding)")
     >>> ax[0, 1].label_outer()
-    >>> librosa.display.specshow(rec_pad, x_axis='s', y_axis='time',
-    ...                          hop_length=hop_length, ax=ax[1, 0])
-    >>> ax[1, 0].set(title='Recurrence (with padding)')
-    >>> librosa.display.specshow(rec_nopad, x_axis='s', y_axis='time',
-    ...                          hop_length=hop_length, ax=ax[1, 1])
-    >>> ax[1, 1].set(title='Recurrence (without padding)')
+    >>> librosa.display.specshow(
+    ...     rec_pad, x_axis="s", y_axis="time", hop_length=hop_length, ax=ax[1, 0]
+    ... )
+    >>> ax[1, 0].set(title="Recurrence (with padding)")
+    >>> librosa.display.specshow(
+    ...     rec_nopad, x_axis="s", y_axis="time", hop_length=hop_length, ax=ax[1, 1]
+    ... )
+    >>> ax[1, 1].set(title="Recurrence (without padding)")
     >>> ax[1, 1].label_outer()
     """
     if axis not in [0, 1, -1]:
-        raise ParameterError(f"Invalid target axis: {axis}")
+        raise ParameterValueError(f"Invalid target axis: {axis}")
 
     axis = np.abs(axis)
 
-    if lag.ndim != 2 or (
-        lag.shape[0] != lag.shape[1] and lag.shape[1 - axis] != 2 * lag.shape[axis]
-    ):
-        raise ParameterError(f"Invalid lag matrix shape: {lag.shape}")
+    if lag.ndim != 2 or (lag.shape[0] != lag.shape[1] and lag.shape[1 - axis] != 2 * lag.shape[axis]):
+        raise ParameterShapeError(f"Invalid lag matrix shape: {lag.shape}")
+
+    _warn_spmatrix(lag, stacklevel=3)
 
     # Since lag must be 2-dimensional, abs(axis) = axis
     t = lag.shape[axis]
 
-    rec = util.shear(lag, factor=+1, axis=axis)  # type: ignore[arg-type]
+    # Call private _shear to avoid emitting a duplicate spmatrix deprecation warning;
+    # revert to util.shear once spmatrix support is removed in 2.0.0.
+    rec = cast("ArrayOrSparseArray", _shear(lag, factor=+1, axis=axis))
 
     sub_slice = [slice(None)] * rec.ndim
     sub_slice[1 - axis] = slice(t)
-    rec_slice: _ArrayOrSparseArray = rec[tuple(sub_slice)]  # type: ignore[assignment]
+    rec_slice: ArrayOrSparseArray = cast("ArrayOrSparseArray", cast("Any", rec)[tuple(sub_slice)])
     return rec_slice
-
 
 
 def timelag_filter[F: Callable[..., Any]](function: F, pad: bool = True, index: int = 0) -> F:
@@ -911,35 +873,38 @@ def timelag_filter[F: Callable[..., Any]](function: F, pad: bool = True, index: 
     With default, parameters, this corresponds to a time window of about
     0.72 seconds.
 
-    >>> y, sr = librosa.loadx('nutcracker', duration=30)
+    >>> y, sr = librosa.loadx("nutcracker", duration=30)
     >>> chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
     >>> chroma_stack = librosa.feature.stack_memory(chroma, n_steps=3, delay=3)
     >>> rec = librosa.segment.recurrence_matrix(chroma_stack)
     >>> from scipy.ndimage import median_filter
     >>> diagonal_median = librosa.segment.timelag_filter(median_filter)
-    >>> rec_filtered = diagonal_median(rec, size=(1, 31), mode='mirror')
+    >>> rec_filtered = diagonal_median(rec, size=(1, 31), mode="mirror")
 
     Or with affinity weights
 
-    >>> rec_aff = librosa.segment.recurrence_matrix(chroma_stack, mode='affinity')
-    >>> rec_aff_fil = diagonal_median(rec_aff, size=(1, 31), mode='mirror')
+    >>> rec_aff = librosa.segment.recurrence_matrix(chroma_stack, mode="affinity")
+    >>> rec_aff_fil = diagonal_median(rec_aff, size=(1, 31), mode="mirror")
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=2, ncols=2, sharex=True, sharey=True)
-    >>> librosa.display.specshow(rec, y_axis='s', x_axis='s', ax=ax[0, 0])
-    >>> ax[0, 0].set(title='Raw recurrence matrix')
+    >>> librosa.display.specshow(rec, y_axis="s", x_axis="s", ax=ax[0, 0])
+    >>> ax[0, 0].set(title="Raw recurrence matrix")
     >>> ax[0, 0].label_outer()
-    >>> librosa.display.specshow(rec_filtered, y_axis='s', x_axis='s', ax=ax[0, 1])
-    >>> ax[0, 1].set(title='Filtered recurrence matrix')
+    >>> librosa.display.specshow(rec_filtered, y_axis="s", x_axis="s", ax=ax[0, 1])
+    >>> ax[0, 1].set(title="Filtered recurrence matrix")
     >>> ax[0, 1].label_outer()
-    >>> librosa.display.specshow(rec_aff, x_axis='s', y_axis='s',
-    ...                          cmap='magma_r', ax=ax[1, 0])
-    >>> ax[1, 0].set(title='Raw affinity matrix')
-    >>> librosa.display.specshow(rec_aff_fil, x_axis='s', y_axis='s',
-    ...                          cmap='magma_r', ax=ax[1, 1])
-    >>> ax[1, 1].set(title='Filtered affinity matrix')
+    >>> librosa.display.specshow(
+    ...     rec_aff, x_axis="s", y_axis="s", cmap="magma_r", ax=ax[1, 0]
+    ... )
+    >>> ax[1, 0].set(title="Raw affinity matrix")
+    >>> librosa.display.specshow(
+    ...     rec_aff_fil, x_axis="s", y_axis="s", cmap="magma_r", ax=ax[1, 1]
+    ... )
+    >>> ax[1, 1].set(title="Filtered affinity matrix")
     >>> ax[1, 1].label_outer()
     """
+
     def __my_filter(wrapped_f, *args, **kwargs):
         """Wrap the filter with lag conversions"""
         # Map the input data into time-lag space
@@ -957,9 +922,7 @@ def timelag_filter[F: Callable[..., Any]](function: F, pad: bool = True, index: 
 
 
 @cache(level=30)
-def subsegment(
-    data: np.ndarray, frames: np.ndarray, *, n_segments: int = 4, axis: int = -1
-) -> _Array1D[np.int_]:
+def subsegment(data: np.ndarray, frames: np.ndarray, *, n_segments: int = 4, axis: int = -1) -> _Array1D[np.int_]:
     """Sub-divide a segmentation by feature clustering.
 
     Given a set of frame boundaries (``frames``), and a data matrix (``data``),
@@ -1004,38 +967,86 @@ def subsegment(
     --------
     Load audio, detect beat frames, and subdivide in twos by CQT
 
-    >>> y, sr = librosa.loadx('choice', duration=6.5)
+    >>> y, sr = librosa.loadx("choice", duration=6.5)
     >>> tempo, beats = librosa.beat.beat_track(y=y, sr=sr, hop_length=512)
     >>> beat_times = librosa.frames_to_time(beats, sr=sr, hop_length=512)
-    >>> cqt = np.abs(librosa.cqt(y, sr=sr, bins_per_octave=36, n_bins=36*7, hop_length=512))
+    >>> cqt = np.abs(
+    ...     librosa.cqt(y, sr=sr, bins_per_octave=36, n_bins=36 * 7, hop_length=512)
+    ... )
     >>> subseg = librosa.segment.subsegment(cqt, beats, n_segments=2)
     >>> subseg_t = librosa.frames_to_time(subseg, sr=sr, hop_length=512)
 
     >>> import matplotlib.pyplot as plt
     >>> import matplotlib.transforms as mpt
     >>> fig, ax = plt.subplots()
-    >>> librosa.display.specshow(cqt, vscale='dBFS', bins_per_octave=36,
-    ...                          y_axis='cqt_hz', x_axis='time', ax=ax)
+    >>> librosa.display.specshow(
+    ...     cqt,
+    ...     vscale="dBFS",
+    ...     bins_per_octave=36,
+    ...     y_axis="cqt_hz",
+    ...     x_axis="time",
+    ...     ax=ax,
+    ... )
     >>> hl = librosa.display.highlight(ax=ax, alpha=0.75, linewidth=2)
-    >>> trans = mpt.blended_transform_factory(
-    ...             ax.transData, ax.transAxes)
-    >>> ax.plot(beat_times, np.zeros_like(beat_times), '^', zorder=4,
-    ...         markerfacecolor='C0', color='C0', linestyle='', clip_on=False,
-    ...         markersize=10, label='Beats', transform=trans, path_effects=hl)
-    >>> ax.vlines(beat_times, 0, 1, color='C0', linestyle='-', transform=trans,
-    ...            linewidth=3, alpha=0.9, zorder=1.5, path_effects=hl)
-    >>> ax.plot(subseg_t, np.zeros_like(subseg_t), '^', zorder=3,
-    ...         markerfacecolor='C2', color='C2', linestyle='', clip_on=False,
-    ...         markersize=6, label='Sub-beats', transform=trans, path_effects=hl)
-    >>> ax.vlines(subseg_t, 0, 1, color='C2', linestyle='--', transform=trans,
-    ...            linewidth=1, alpha=0.9, path_effects=hl)
-    >>> ax.legend(loc='upper right')
-    >>> ax.set(title='CQT + Beat and sub-beat markers')
+    >>> trans = mpt.blended_transform_factory(ax.transData, ax.transAxes)
+    >>> ax.plot(
+    ...     beat_times,
+    ...     np.zeros_like(beat_times),
+    ...     "^",
+    ...     zorder=4,
+    ...     markerfacecolor="C0",
+    ...     color="C0",
+    ...     linestyle="",
+    ...     clip_on=False,
+    ...     markersize=10,
+    ...     label="Beats",
+    ...     transform=trans,
+    ...     path_effects=hl,
+    ... )
+    >>> ax.vlines(
+    ...     beat_times,
+    ...     0,
+    ...     1,
+    ...     color="C0",
+    ...     linestyle="-",
+    ...     transform=trans,
+    ...     linewidth=3,
+    ...     alpha=0.9,
+    ...     zorder=1.5,
+    ...     path_effects=hl,
+    ... )
+    >>> ax.plot(
+    ...     subseg_t,
+    ...     np.zeros_like(subseg_t),
+    ...     "^",
+    ...     zorder=3,
+    ...     markerfacecolor="C2",
+    ...     color="C2",
+    ...     linestyle="",
+    ...     clip_on=False,
+    ...     markersize=6,
+    ...     label="Sub-beats",
+    ...     transform=trans,
+    ...     path_effects=hl,
+    ... )
+    >>> ax.vlines(
+    ...     subseg_t,
+    ...     0,
+    ...     1,
+    ...     color="C2",
+    ...     linestyle="--",
+    ...     transform=trans,
+    ...     linewidth=1,
+    ...     alpha=0.9,
+    ...     path_effects=hl,
+    ... )
+    >>> ax.legend(loc="upper right")
+    >>> ax.set(title="CQT + Beat and sub-beat markers")
     """
     frames = util.fix_frames(frames, x_min=0, x_max=data.shape[axis], pad=True)
 
     if n_segments < 1:
-        raise ParameterError("n_segments must be a positive integer")
+        raise ParameterValueError("n_segments must be a positive integer")
 
     boundaries: list = []
     idx_slices = [slice(None)] * data.ndim
@@ -1054,6 +1065,7 @@ def subsegment(
     return np.array(boundaries)
 
 
+@cache(level=30)
 def agglomerative(
     data: np.ndarray,
     k: int | np.integer,
@@ -1089,11 +1101,15 @@ def agglomerative(
     --------
     sklearn.cluster.AgglomerativeClustering
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Cluster by chroma similarity, break into 20 segments
 
-    >>> y, sr = librosa.loadx('nutcracker', duration=15)
+    >>> y, sr = librosa.loadx("nutcracker", duration=15)
     >>> chroma = librosa.feature.chroma_cqt(y=y, sr=sr, threshold=0.5)
     >>> bounds = librosa.segment.agglomerative(chroma, 20)
     >>> bound_times = librosa.frames_to_time(bounds, sr=sr)
@@ -1107,25 +1123,28 @@ def agglomerative(
     >>> import matplotlib.pyplot as plt
     >>> import matplotlib.transforms as mpt
     >>> fig, ax = plt.subplots()
-    >>> trans = mpt.blended_transform_factory(
-    ...             ax.transData, ax.transAxes)
-    >>> librosa.display.specshow(chroma, y_axis='chroma', x_axis='time', ax=ax)
+    >>> trans = mpt.blended_transform_factory(ax.transData, ax.transAxes)
+    >>> librosa.display.specshow(chroma, y_axis="chroma", x_axis="time", ax=ax)
     >>> hl = librosa.display.highlight(ax=ax)
-    >>> ax.vlines(bound_times, 0, 1, linestyle='--', path_effects=hl,
-    ...           label='Segment boundaries',
-    ...           transform=trans)
+    >>> ax.vlines(
+    ...     bound_times,
+    ...     0,
+    ...     1,
+    ...     linestyle="--",
+    ...     path_effects=hl,
+    ...     label="Segment boundaries",
+    ...     transform=trans,
+    ... )
     >>> ax.legend()
-    >>> ax.set(title='Power spectrogram')
+    >>> ax.set(title="Power spectrogram")
     """
     # Make sure we have at least two dimensions
     data = np.atleast_2d(data)
 
-    # Swap data index to position 0
-    data = np.swapaxes(data, axis, 0)
-
-    # Flatten the features
+    # Move data index to position 0 and flatten features in C order
+    data = np.moveaxis(data, axis, 0)
     n = data.shape[0]
-    data = data.reshape((n, -1), order="F")
+    data = data.reshape((n, -1))
 
     if clusterer is None:
         import sklearn.cluster
@@ -1135,9 +1154,7 @@ def agglomerative(
         grid = sklearn.feature_extraction.image.grid_to_graph(n_x=n, n_y=1, n_z=1)
 
         # Instantiate the clustering object
-        clusterer = sklearn.cluster.AgglomerativeClustering(
-            n_clusters=k, connectivity=grid, memory=cache.memory
-        )
+        clusterer = sklearn.cluster.AgglomerativeClustering(n_clusters=k, connectivity=grid, memory=cache.memory)
 
     # Fit the model
     clusterer.fit(data)
@@ -1148,8 +1165,9 @@ def agglomerative(
     return np.asarray(boundaries)
 
 
-def path_enhance(
-    R: np.ndarray,
+@cache(level=30)
+def path_enhance[ScalarT: np.number](
+    R: NDArray[ScalarT],
     n: int,
     *,
     window: _WindowSpec = "hann",
@@ -1159,7 +1177,7 @@ def path_enhance(
     zero_mean: bool = False,
     clip: bool = True,
     **kwargs: Any,
-) -> np.ndarray:
+) -> NDArray[ScalarT]:
     """Multi-angle path enhancement for self- and cross-similarity matrices.
 
     This function convolves multiple diagonal smoothing filters with a self-similarity (or
@@ -1167,7 +1185,7 @@ def path_enhance(
 
     Technically, the output is a matrix R_smooth such that::
 
-        R_smooth[i, j] = max_theta (R * filter_theta)[i, j]
+        R_smooth[i, j] = max_theta(R * filter_theta)[i, j]
 
     where `*` denotes 2-dimensional convolution, and ``filter_theta`` is a smoothing filter at
     orientation theta.
@@ -1234,7 +1252,8 @@ def path_enhance(
         negative entries.
 
     **kwargs : additional keyword arguments
-        Additional arguments to pass to `scipy.ndimage.convolve`
+        Additional arguments to pass to `scipy.ndimage.convolve`.
+        Note: ``output`` is not supported and raises ``ParameterTypeError``.
 
     Returns
     -------
@@ -1246,55 +1265,56 @@ def path_enhance(
     librosa.filters.diagonal_filter
     recurrence_matrix
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Use a 51-frame diagonal smoothing filter to enhance paths in a recurrence matrix
 
-    >>> y, sr = librosa.loadx('nutcracker')
+    >>> y, sr = librosa.loadx("nutcracker")
     >>> hop_length = 2048
     >>> chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)
     >>> chroma_stack = librosa.feature.stack_memory(chroma, n_steps=10, delay=3)
-    >>> rec = librosa.segment.recurrence_matrix(chroma_stack, mode='affinity', self=True)
-    >>> rec_smooth = librosa.segment.path_enhance(rec, 51, window='hann', n_filters=7)
+    >>> rec = librosa.segment.recurrence_matrix(
+    ...     chroma_stack, mode="affinity", self=True
+    ... )
+    >>> rec_smooth = librosa.segment.path_enhance(rec, 51, window="hann", n_filters=7)
 
     Plot the recurrence matrix before and after smoothing
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(ncols=2, sharex=True, sharey=True)
-    >>> img = librosa.display.specshow(rec, x_axis='s', y_axis='s',
-    ...                          hop_length=hop_length, ax=ax[0])
-    >>> ax[0].set(title='Unfiltered recurrence')
-    >>> imgpe = librosa.display.specshow(rec_smooth, x_axis='s', y_axis='s',
-    ...                          hop_length=hop_length, ax=ax[1])
-    >>> ax[1].set(title='Multi-angle enhanced recurrence')
+    >>> img = librosa.display.specshow(
+    ...     rec, x_axis="s", y_axis="s", hop_length=hop_length, ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Unfiltered recurrence")
+    >>> imgpe = librosa.display.specshow(
+    ...     rec_smooth, x_axis="s", y_axis="s", hop_length=hop_length, ax=ax[1]
+    ... )
+    >>> ax[1].set(title="Multi-angle enhanced recurrence")
     >>> ax[1].label_outer()
-    >>> fig.colorbar(img, ax=ax[0], orientation='horizontal')
-    >>> fig.colorbar(imgpe, ax=ax[1], orientation='horizontal')
+    >>> fig.colorbar(img, ax=ax[0], orientation="horizontal")
+    >>> fig.colorbar(imgpe, ax=ax[1], orientation="horizontal")
     """
+    if "output" in kwargs:
+        raise ParameterTypeError("The 'output' keyword argument is not supported by path_enhance")
+
     if min_ratio is None:
         min_ratio = 1.0 / max_ratio
     elif min_ratio > max_ratio:
-        raise ParameterError(
-            f"min_ratio={min_ratio} cannot exceed max_ratio={max_ratio}"
-        )
+        raise ParameterValueError(f"min_ratio={min_ratio} cannot exceed max_ratio={max_ratio}")
 
     R_smooth = None
-    for ratio in np.logspace(
-        np.log2(min_ratio), np.log2(max_ratio), num=n_filters, base=2
-    ):
+    for ratio in np.logspace(np.log2(min_ratio), np.log2(max_ratio), num=n_filters, base=2):
         kernel = diagonal_filter(window, n, slope=ratio, zero_mean=zero_mean)
 
         # Expand leading dimensions to match R
         # This way, if R has shape, eg, [2, 3, n, n]
         # the expanded kernel will have shape [1, 1, m, m]
 
-        # The following is valid for numpy >= 1.18
-        # kernel = np.expand_dims(kernel, axis=list(np.arange(R.ndim - kernel.ndim)))
-
-        # This is functionally equivalent, but works on numpy 1.17
-        shape = [1] * R.ndim
-        shape[-2:] = kernel.shape
-        kernel = np.reshape(kernel, shape)
+        kernel = np.expand_dims(kernel, axis=tuple(range(R.ndim - kernel.ndim)))
 
         import scipy.ndimage
 
@@ -1302,9 +1322,7 @@ def path_enhance(
             R_smooth = scipy.ndimage.convolve(R, kernel, **kwargs)
         else:
             # Compute the point-wise maximum in-place
-            np.maximum(
-                R_smooth, scipy.ndimage.convolve(R, kernel, **kwargs), out=R_smooth
-            )
+            np.maximum(R_smooth, scipy.ndimage.convolve(R, kernel, **kwargs), out=R_smooth)
 
     if clip:
         # Clip the output in-place
@@ -1313,85 +1331,188 @@ def path_enhance(
     return np.asanyarray(R_smooth)
 
 
+def __parse_k(
+    k: int | tuple[int | None, int | None] | None,
+    *,
+    mutual: bool,
+    default_0: int,
+    default_1: int,
+) -> tuple[int, int]:
+    """Validate and resolve neighborhood size ``k`` to ``(k_0, k_1)``."""
+    if k is None:
+        return default_0, default_1
+
+    if isinstance(k, tuple):
+        if not mutual:
+            raise ParameterValueError("Tuple k is only supported when mutual=True")
+        if len(k) != 2:
+            raise ParameterValueError(
+                f"k must be a positive integer or a 2-tuple of positive integers, got tuple of length {len(k)}"
+            )
+        resolved: list[int] = []
+        for idx, (val, default) in enumerate(zip(k, (default_0, default_1), strict=True)):
+            if val is None:
+                resolved.append(default)
+            elif util.is_positive_int(val) and not isinstance(val, bool):
+                resolved.append(int(val))
+            else:
+                raise ParameterValueError(f"k[{idx}]={val!r} must be a positive integer or None")
+        return resolved[0], resolved[1]
+
+    if util.is_positive_int(k) and not isinstance(k, bool):
+        k_int = int(k)
+        return k_int, k_int
+
+    raise ParameterValueError(f"k={k!r} must be a positive integer, a 2-tuple of positive integers, or None")
+
+
+def __build_knn(fit_data: np.ndarray, n_neighbors: int, metric: str) -> sklearn.neighbors.NearestNeighbors:
+    """Fit a nearest-neighbors index."""
+    import sklearn.neighbors
+
+    knn = sklearn.neighbors.NearestNeighbors(n_neighbors=n_neighbors, metric=metric, algorithm="auto")
+    knn.fit(fit_data)
+    return knn
+
+
+def __build_knn_graph(
+    dists: np.ndarray,
+    indices: np.ndarray,
+    shape: tuple[int, int],
+    k_limit: int,
+    mode: str,
+    width: int = 0,
+) -> scipy.sparse.csr_array:
+    """Build a CSR k-NN graph from ``NearestNeighbors.kneighbors`` outputs."""
+    n_rows = shape[0]
+    if width > 1:
+        row_ids = np.arange(n_rows)[:, None]
+        valid = np.abs(indices - row_ids) >= width
+    else:
+        valid = np.ones_like(indices, dtype=bool)
+
+    rank = np.cumsum(valid, axis=1)
+    keep = valid & (rank <= k_limit)
+
+    rows, cols_pos = np.nonzero(keep)
+    cols = indices[rows, cols_pos]
+    vals = np.ones(len(rows), dtype=float) if mode == "connectivity" else dists[rows, cols_pos]
+
+    graph = scipy.sparse.csr_array((vals, (rows, cols)), shape=shape)
+    graph.eliminate_zeros()
+    return graph
+
+
+def __cross_knn_graph(
+    fit_data: np.ndarray,
+    query_data: np.ndarray,
+    k_limit: int,
+    metric: str,
+    mode: str,
+) -> scipy.sparse.csr_array:
+    """Build a CSR k-NN graph from ``query_data`` into ``fit_data``."""
+    n_fit = fit_data.shape[0]
+    n_query = query_data.shape[0]
+    knn = __build_knn(fit_data, min(n_fit, k_limit), metric)
+    dists, indices = knn.kneighbors(X=query_data, return_distance=True)
+    return __build_knn_graph(dists, indices, (n_query, n_fit), k_limit, mode)
+
+
+def __knn_row_stats(rec: scipy.sparse.csr_array, k: int, bw_mode: str) -> tuple[np.ndarray, np.ndarray]:
+    """Compute per-row k-th nearest-neighbor distance and average distance up to k."""
+    n_rows = rec.shape[0]
+    knn_dists: list[np.ndarray] = []
+    for i in range(n_rows):
+        start, end = rec.indptr[i], rec.indptr[i + 1]
+        row_data = rec.data[start:end]
+        if row_data.size == 0:
+            # Disconnected vertices are only a problem for point-wise bandwidth estimation
+            if bw_mode != "med_k_scalar":
+                raise ParameterValueError(f"The sample at time point {i} has no neighbors")
+            knn_dists.append(np.array([np.nan]))
+        else:
+            knn_dists.append(np.sort(row_data)[:k])
+
+    dist_to_k = np.asarray([dists[-1] for dists in knn_dists])
+    avg_dist_to_first_ks = np.asarray([np.mean(dists) for dists in knn_dists])
+    return dist_to_k, avg_dist_to_first_ks
+
+
+_PAIRWISE_BANDWIDTH_MODES = (
+    "mean_k",
+    "gmean_k",
+    "mean_k_avg",
+    "gmean_k_avg",
+    "mean_k_avg_and_pair",
+)
+
+
 def __affinity_bandwidth(
     rec: scipy.sparse.csr_array,
     bw_mode: np.ndarray | _FloatLike_co | str | None,
-    k: int,
+    k: int | tuple[int, int],
+    *,
+    rec_fwd: scipy.sparse.csr_array | None = None,
+    rec_rev: scipy.sparse.csr_array | None = None,
 ) -> float | np.ndarray:
     # rec should be a csr_array
 
     # the api allows users to specify a scalar bandwidth directly, besides the string based options.
     if isinstance(bw_mode, np.ndarray):
         bandwidth = bw_mode
-        # check if bw is the right size
-        if bandwidth.shape != rec.shape:
-            raise ParameterError(
-                f"Invalid matrix bandwidth shape: {bandwidth.shape}."
-                f"Should be {rec.shape}."
+        # rec is transposed prior to returning, so bandwidth matches output shape (rec.shape[1], rec.shape[0])
+        expected_shape = (rec.shape[1], rec.shape[0])
+        if bandwidth.shape != expected_shape:
+            raise ParameterShapeError(
+                f"Invalid matrix bandwidth shape: {bandwidth.shape}. Should be {expected_shape}."
             )
-        if (bandwidth <= 0).any():
-            raise ParameterError(
-                "Invalid bandwidth. All entries must be strictly positive."
-            )
-        return np.array(bandwidth[rec.nonzero()])
+        if not (np.issubdtype(bandwidth.dtype, np.floating) or np.issubdtype(bandwidth.dtype, np.integer)):
+            raise ParameterValueError(f"Invalid bandwidth dtype={bandwidth.dtype}. Must be real-valued numeric.")
+        if not np.all(bandwidth > 0):
+            raise ParameterValueError("Invalid bandwidth. All entries must be strictly positive.")
+        rows = np.repeat(np.arange(rec.shape[0]), np.diff(rec.indptr))
+        cols = rec.indices
+        return np.array(bandwidth[cols, rows])
 
-    elif isinstance(bw_mode, (int, float)):
+    elif isinstance(bw_mode, (int, float, np.integer, np.floating)) and not isinstance(bw_mode, bool):
         scalar_bandwidth = float(bw_mode)
-        if scalar_bandwidth <= 0:
-            raise ParameterError(
-                f"Invalid scalar bandwidth={scalar_bandwidth}. Must be strictly positive."
-            )
+        if not (scalar_bandwidth > 0):
+            raise ParameterValueError(f"Invalid scalar bandwidth={scalar_bandwidth}. Must be strictly positive.")
         return scalar_bandwidth
 
     if bw_mode is None:
         bw_mode = "med_k_scalar"
 
-    if bw_mode not in [
-        "med_k_scalar",
-        "mean_k",
-        "gmean_k",
-        "mean_k_avg",
-        "gmean_k_avg",
-        "mean_k_avg_and_pair",
-    ]:
-        raise ParameterError(
+    if not isinstance(bw_mode, str) or bw_mode not in ("med_k_scalar", *_PAIRWISE_BANDWIDTH_MODES):
+        raise ParameterValueError(
             f"Invalid bandwidth='{bw_mode}'. Must be either a positive scalar or one of "
             "['med_k_scalar', 'mean_k', 'gmean_k', 'mean_k_avg', 'gmean_k_avg', 'mean_k_avg_and_pair']"
         )
 
-    # build a list of list that stores the distances to k nearest neighbors for all t points.
-    t = rec.shape[0]
-    knn_dists = []
-    for i in range(t):
-        # Get the links from point i using CSR format
-        start, end = rec.indptr[i], rec.indptr[i + 1]
-        row_data = rec.data[start:end]
-        # catch empty dists lists in knn_dists
-        if row_data.size == 0:
-            # Disconnected vertices are only a problem for point-wise bandwidth estimation
-            if bw_mode not in ["med_k_scalar"]:
-                raise ParameterError(f"The sample at time point {i} has no neighbors")
-            knn_dists.append(np.array([np.nan]))
-        else:
-            knn_dists.append(np.sort(row_data)[:k])
-
-    # take the last element of each list for the distance to kth neighbor
-    dist_to_k = np.asarray([dists[-1] for dists in knn_dists])
-    avg_dist_to_first_ks = np.asarray([np.mean(dists) for dists in knn_dists])
+    k_0, k_1 = k if isinstance(k, tuple) else (k, k)
+    src_fwd = rec if rec_fwd is None else rec_fwd
+    row_dist_to_k, row_avg_dist = __knn_row_stats(src_fwd, k_0, bw_mode)
 
     if bw_mode == "med_k_scalar":
-        if not np.any(np.isfinite(dist_to_k)):
-            raise ParameterError("Cannot estimate bandwidth from an empty graph")
-        return float(np.nanmedian(dist_to_k))
+        if not np.any(np.isfinite(row_dist_to_k)):
+            raise ParameterValueError("Cannot estimate bandwidth from an empty graph")
+        return float(np.nanmedian(row_dist_to_k))
+
+    if rec_rev is not None:
+        col_dist_to_k, col_avg_dist = __knn_row_stats(rec_rev, k_1, bw_mode)
+    else:
+        col_dist_to_k, col_avg_dist = row_dist_to_k, row_avg_dist
+
+    t = rec.shape[0]
+    sigma_i_data = np.empty_like(rec.data)
+    sigma_j_data = np.empty_like(rec.data)
 
     if bw_mode in ["mean_k", "gmean_k"]:
         # building bandwidth components (sigma) using sparse matrix structures and indices
-        sigma_i_data = np.empty_like(rec.data)
-        sigma_j_data = np.empty_like(rec.data)
         for row in range(t):
-            sigma_i_data[rec.indptr[row] : rec.indptr[row + 1]] = dist_to_k[row]
+            sigma_i_data[rec.indptr[row] : rec.indptr[row + 1]] = row_dist_to_k[row]
             col_idx = rec.indices[rec.indptr[row] : rec.indptr[row + 1]]
-            sigma_j_data[rec.indptr[row] : rec.indptr[row + 1]] = dist_to_k[col_idx]
+            sigma_j_data[rec.indptr[row] : rec.indptr[row + 1]] = col_dist_to_k[col_idx]
 
         if bw_mode == "mean_k":
             out = np.array((sigma_i_data + sigma_j_data) / 2)
@@ -1400,16 +1521,10 @@ def __affinity_bandwidth(
 
     if bw_mode in ["mean_k_avg", "gmean_k_avg", "mean_k_avg_and_pair"]:
         # building bandwidth components (sigma) using sparse matrix structures and indices
-        sigma_i_data = np.empty_like(rec.data)
-        sigma_j_data = np.empty_like(rec.data)
         for row in range(t):
-            sigma_i_data[rec.indptr[row] : rec.indptr[row + 1]] = avg_dist_to_first_ks[
-                row
-            ]
+            sigma_i_data[rec.indptr[row] : rec.indptr[row + 1]] = row_avg_dist[row]
             col_idx = rec.indices[rec.indptr[row] : rec.indptr[row + 1]]
-            sigma_j_data[rec.indptr[row] : rec.indptr[row + 1]] = avg_dist_to_first_ks[
-                col_idx
-            ]
+            sigma_j_data[rec.indptr[row] : rec.indptr[row + 1]] = col_avg_dist[col_idx]
 
         if bw_mode == "mean_k_avg":
             out = np.array((sigma_i_data + sigma_j_data) / 2)
@@ -1419,3 +1534,343 @@ def __affinity_bandwidth(
             out = np.array((sigma_i_data + sigma_j_data + rec.data) / 3)
 
     return out
+
+
+def diagonal_convolve(
+    data: np.ndarray,
+    kernel: np.ndarray | tuple[np.ndarray, np.ndarray],
+    *,
+    k: int = 0,
+    mode: Literal["full", "valid", "same"] = "same",
+    boundary: str = "fill",
+    fillvalue: float = 0.0,
+) -> np.ndarray:
+    """Efficient 2D convolution along a diagonal.
+
+    Computes the 2-dimensional convolution of `data` and `kernel` evaluated
+    only along the diagonal specified by `k`, without allocating or calculating
+    the full 2D convolution output [#]_.
+
+    Parameters
+    ----------
+    data : np.ndarray [shape=(..., n_rows, n_cols)]
+        Input 2D matrix (or multi-channel batch of matrices), such as a recurrence
+        or self-similarity matrix.
+        Sparse matrices are not supported.
+    kernel : np.ndarray [shape=(m, m)] or tuple of np.ndarray [shape=((m1,), (m2,))]
+        Filter kernel. Can be:
+
+        - A 2D array of shape ``(m1, m2)``
+        - A 1D array ``v`` of shape ``(m,)`` representing a symmetric separable kernel ``v @ v.T``
+        - A tuple of two 1D arrays ``(u, v)`` representing a separable kernel ``u @ v.T``
+
+    k : int, default=0
+        Diagonal offset. ``k=0`` is the main diagonal. ``k > 0`` is above the main
+        diagonal, ``k < 0`` is below. Matches `numpy.diagonal(..., offset=k)`.
+    mode : {'same', 'valid', 'full'}, default='same'
+        Convolution mode, matching `scipy.signal.convolve2d`:
+
+        - ``'same'``: Output has the same length as the diagonal of `data`, centered.
+        - ``'valid'``: Output contains only positions where `kernel` completely overlaps `data`.
+        - ``'full'``: Output contains all positions where `kernel` overlaps `data` by at least one element.
+
+    boundary : str, default='fill'
+        Boundary condition matching `scipy.signal.convolve2d`:
+
+        - ``'fill'``: pad with `fillvalue` (default 0.0).
+        - ``'symm'``: symmetric reflection padding.
+        - ``'wrap'``: circular padding.
+        - Standard `numpy.pad` mode strings (e.g. ``'constant'``, ``'edge'``, ``'reflect'``) are also accepted.
+
+    fillvalue : float, default=0.0
+        Value to fill past boundaries when `boundary='fill'` or `'constant'`.
+
+    Returns
+    -------
+    diag_conv : np.ndarray [shape=(..., n_diag)]
+        The 2D convolution evaluated along diagonal `k`.
+
+    Raises
+    ------
+    ParameterTypeError
+        If `data` is sparse.
+    ParameterShapeError
+        If `kernel` shape is invalid.
+    ParameterValueError
+        If `mode` is unsupported.
+
+    See Also
+    --------
+    recurrence_novelty
+    librosa.filters.checkerboard_kernel
+
+    References
+    ----------
+    .. [#] Foote, Jonathan.
+        "Automatic audio segmentation using a measure of audio novelty."
+        In 2000 IEEE International Conference on Multimedia and Expo (ICME),
+        vol. 1, pp. 452-455. IEEE, 2000.
+
+    Examples
+    --------
+    Compute the main diagonal of a 2D convolution with a 17x17 checkerboard kernel
+    on a short excerpt:
+
+    >>> y, sr = librosa.loadx("nutcracker", duration=30)
+    >>> hop_length = 512
+    >>> chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)
+    >>> rec = librosa.segment.recurrence_matrix(chroma, mode="affinity", self=True)
+    >>> kernel = librosa.filters.checkerboard_kernel(17)
+    >>> nov = librosa.segment.diagonal_convolve(rec, kernel)
+
+    Plot the recurrence matrix and the resulting novelty trace with proportional heights:
+
+    >>> import matplotlib.pyplot as plt
+    >>> times = librosa.times_like(nov, sr=sr, hop_length=hop_length)
+    >>> fig, ax = plt.subplots(
+    ...     nrows=2, sharex=True, height_ratios=[3, 1], layout="compressed"
+    ... )
+    >>> librosa.display.specshow(
+    ...     rec, x_axis="time", y_axis="time", sr=sr, hop_length=hop_length, ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Recurrence Matrix")
+    >>> ax[0].label_outer()
+    >>> ax[1].plot(times, nov, label="Novelty")
+    >>> ax[1].set(title="Diagonal 2D Convolution (Novelty)", xlabel="Time (s)")
+    >>> ax[1].legend()
+    """
+    if scipy.sparse.issparse(data):
+        raise ParameterTypeError(
+            "Sparse matrices are not supported by diagonal_convolve. "
+            "Convert to a dense array (e.g. data.toarray()) first."
+        )
+
+    data = np.asanyarray(data)
+
+    is_separable = False
+    u: np.ndarray
+    v: np.ndarray
+    K: np.ndarray
+    M1: int
+    M2: int
+
+    if isinstance(kernel, tuple) and len(kernel) == 2:
+        u = np.asanyarray(kernel[0])
+        v = np.asanyarray(kernel[1])
+        if u.ndim == 1 and v.ndim == 1:
+            is_separable = True
+            M1, M2 = len(u), len(v)
+        else:
+            raise ParameterShapeError("Tuple kernel must contain two 1D arrays")
+    elif isinstance(kernel, np.ndarray) and kernel.ndim == 1:
+        u = v = kernel
+        is_separable = True
+        M1, M2 = len(u), len(v)
+    else:
+        K = np.asanyarray(kernel)
+        if K.ndim != 2:
+            raise ParameterShapeError(f"kernel must be 2D, 1D, or a tuple of two 1D arrays; shape={K.shape}")
+        M1, M2 = K.shape
+
+    if M1 <= 0 or M2 <= 0:
+        raise ParameterShapeError(f"Kernel dimensions must be positive, got ({M1}, {M2})")
+
+    N1, N2 = data.shape[-2], data.shape[-1]
+
+    if mode == "full":
+        shift1, shift2 = 0, 0
+        grid_rows, grid_cols = N1 + M1 - 1, N2 + M2 - 1
+    elif mode == "same":
+        shift1, shift2 = (M1 - 1) // 2, (M2 - 1) // 2
+        grid_rows, grid_cols = N1, N2
+    elif mode == "valid":
+        shift1, shift2 = M1 - 1, M2 - 1
+        grid_rows, grid_cols = max(0, N1 - M1 + 1), max(0, N2 - M2 + 1)
+    else:
+        raise ParameterValueError(f"Unsupported mode='{mode}'. Must be one of ('same', 'valid', 'full')")
+
+    if grid_rows <= 0 or grid_cols <= 0:
+        return np.empty((*data.shape[:-2], 0), dtype=data.dtype)
+
+    if k >= 0:
+        length = max(0, min(grid_rows, grid_cols - k))
+        row_start_mode = 0
+        col_start_mode = k
+    else:
+        length = max(0, min(grid_rows + k, grid_cols))
+        row_start_mode = -k
+        col_start_mode = 0
+
+    if length == 0:
+        return np.empty((*data.shape[:-2], 0), dtype=data.dtype)
+
+    boundary_map = {
+        "fill": "constant",
+        "symm": "symmetric",
+        "wrap": "wrap",
+    }
+    np_pad_mode: Any = boundary_map.get(boundary, boundary)
+
+    pad_width = [(0, 0)] * (data.ndim - 2) + [(M1 - 1, M1 - 1), (M2 - 1, M2 - 1)]
+
+    data_pad: np.ndarray
+    if np_pad_mode == "constant":
+        data_pad = np.pad(data, pad_width, mode=np_pad_mode, constant_values=fillvalue)
+    else:
+        data_pad = np.pad(data, pad_width, mode=np_pad_mode)
+
+    r_start = shift1 + row_start_mode
+    c_start = shift2 + col_start_mode
+
+    leading_shape = data.shape[:-2]
+    leading_strides = data_pad.strides[:-2]
+    s0, s1 = data_pad.strides[-2], data_pad.strides[-1]
+
+    sub = data_pad[..., r_start : r_start + length + M1 - 1, c_start : c_start + length + M2 - 1]
+    out_shape = (*leading_shape, length, M1, M2)
+    out_strides = (*leading_strides, s0 + s1, s0, s1)
+    patches = np.lib.stride_tricks.as_strided(sub, shape=out_shape, strides=out_strides)
+
+    if is_separable:
+        return np.asanyarray((patches @ v[::-1]) @ u[::-1])
+    else:
+        return np.asanyarray(np.tensordot(patches, K[::-1, ::-1], axes=([-2, -1], [0, 1])))
+
+
+@cache(level=30)
+def recurrence_novelty(
+    rec: np.ndarray,
+    *,
+    n: int = 33,
+    window: _WindowSpec | None = None,
+    var: float = 0.5,
+    norm: bool | float | None = 1,
+    kernel: np.ndarray | tuple[np.ndarray, np.ndarray] | None = None,
+    clip: bool = True,
+    exclude: bool = False,
+    mode: Literal["full", "valid", "same"] = "same",
+    boundary: str = "fill",
+    fillvalue: float = 0.0,
+) -> np.ndarray:
+    """Compute Foote's novelty curve from a recurrence or self-similarity matrix.
+
+    Slides a checkerboard kernel along the main diagonal of `rec` to detect
+    structural transitions [#]_. Homogeneous musical sections appear as high-similarity
+    blocks along the diagonal of `rec`. When two contrasting sections meet, the
+    kernel aligns with the block boundary, producing a local peak in the novelty curve.
+
+    Parameters
+    ----------
+    rec : np.ndarray [shape=(..., n_frames, n_frames)]
+        Self-similarity or recurrence matrix.
+        Note: Sparse matrices are not supported.
+    n : int > 0, default=33
+        Length of the checkerboard kernel if `kernel` is not provided.
+    window : _WindowSpec or None, default=None
+        Window type for the checkerboard kernel. Defaults to ``None`` (unwindowed).
+        See `librosa.filters.checkerboard_kernel` for details.
+    var : float > 0, default=0.5
+        Gaussian variance parameter for the checkerboard kernel when ``window='gaussian'``.
+    norm : bool, float, or None, default=1
+        Normalization for the checkerboard kernel.
+    kernel : np.ndarray or tuple, optional
+        Pre-computed filter kernel. If provided, `n`, `window`, `var`, `norm` are ignored.
+    clip : bool, default=True
+        If True, half-wave rectifies the output (negative novelty scores clipped to 0).
+    exclude : bool, default=False
+        If True and ``mode='same'``, zeroes out the first and last ``n // 2`` values to
+        suppress boundary artifacts (as in libfmp [#]_).
+    mode : {'same', 'valid', 'full'}, default='same'
+        Convolution mode passed to `diagonal_convolve`.
+    boundary : str, default='fill'
+        Boundary padding mode passed to `diagonal_convolve`.
+    fillvalue : float, default=0.0
+        Fill value for boundary padding.
+
+    Returns
+    -------
+    novelty : np.ndarray [shape=(..., n_out)]
+        1D novelty curve.
+
+    See Also
+    --------
+    diagonal_convolve
+    librosa.filters.checkerboard_kernel
+    librosa.segment.recurrence_matrix
+
+    Notes
+    -----
+    This function caches at level 30.
+
+    References
+    ----------
+    .. [#] Foote, Jonathan.
+        "Automatic audio segmentation using a measure of audio novelty."
+        In 2000 IEEE International Conference on Multimedia and Expo (ICME),
+        vol. 1, pp. 452-455. IEEE, 2000.
+    .. [#] Müller, Meinard.
+        "Fundamentals of music processing: Audio, analysis, algorithms, applications."
+        Springer, 2015.
+
+    Examples
+    --------
+    Compute and plot Foote's novelty curve on a short excerpt using a 17-frame boxcar
+    checkerboard kernel:
+
+    >>> y, sr = librosa.loadx("nutcracker", duration=30)
+    >>> hop_length = 512
+    >>> chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)
+    >>> chroma_stack = librosa.feature.stack_memory(chroma, n_steps=10, delay=3)
+    >>> rec = librosa.segment.recurrence_matrix(
+    ...     chroma_stack, mode="affinity", self=True
+    ... )
+    >>> nov = librosa.segment.recurrence_novelty(rec, n=17)
+
+    Compare unwindowed (boxcar) and Gaussian-tapered novelty curves:
+
+    >>> nov_gauss = librosa.segment.recurrence_novelty(
+    ...     rec, n=17, window="gaussian", var=0.5
+    ... )
+
+    Plot the recurrence matrix and both novelty curves with proportional heights:
+
+    >>> import matplotlib.pyplot as plt
+    >>> times = librosa.times_like(nov, sr=sr, hop_length=hop_length)
+    >>> fig, ax = plt.subplots(
+    ...     nrows=2, sharex=True, height_ratios=[3, 1], layout="compressed"
+    ... )
+    >>> librosa.display.specshow(
+    ...     rec, x_axis="time", y_axis="time", sr=sr, hop_length=hop_length, ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Recurrence Matrix")
+    >>> ax[0].label_outer()
+    >>> ax[1].plot(times, nov, label="Boxcar (default)")
+    >>> ax[1].plot(times, nov_gauss, label="Gaussian (var=0.5)", linestyle="--")
+    >>> ax[1].set(title="Foote Novelty Curve", xlabel="Time (s)")
+    >>> ax[1].legend()
+    """
+    if kernel is None:
+        kernel = checkerboard_kernel(n, window=window, var=var, norm=norm)
+
+    nov = diagonal_convolve(rec, kernel, k=0, mode=mode, boundary=boundary, fillvalue=fillvalue)
+
+    if clip:
+        np.clip(nov, 0, None, out=nov)
+
+    if exclude and mode == "same":
+        k_len: int
+        if isinstance(kernel, tuple) and len(kernel) == 2:
+            k_len = max(len(kernel[0]), len(kernel[1]))
+        elif isinstance(kernel, np.ndarray) and kernel.ndim == 1:
+            k_len = len(kernel)
+        elif isinstance(kernel, np.ndarray):
+            k_len = max(kernel.shape[-2:])
+        else:
+            k_len = n
+
+        L = k_len // 2
+        if L > 0:
+            nov[..., :L] = 0
+            nov[..., -L:] = 0
+
+    return nov

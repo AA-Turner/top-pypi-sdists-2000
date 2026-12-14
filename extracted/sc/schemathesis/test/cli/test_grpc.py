@@ -136,7 +136,7 @@ def test_ignored_auth(ctx, cli, snapshot_cli, phase, user_id, sent):
     assert [dict(call.metadata).get("authorization") for call in server.calls] == sent
 
 
-# Credentials stay unmasked in the crash file; the edited first step makes its replayed status differ.
+# Credentials stay unmasked in the crash file, so the check sees them on the replayed request and runs again.
 def test_ignored_auth_replay(ctx, cli, tmp_path, snapshot_cli):
     server = ctx.grpc.apps.users()
     module = pinned_user(ctx, 1)
@@ -154,7 +154,7 @@ def test_ignored_auth_replay(ctx, cli, tmp_path, snapshot_cli):
     crash_files = sorted(crash_cache_dir(tmp_path).rglob("*.json"))
     crash_file = next(path for path in crash_files if path.name != "manifest.json")
     crash = json.loads(crash_file.read_text())
-    crash["sequence"][0]["case_body"]["value"]["userId"] = 404
+    crash["sequence"][0]["case_body"]["value"]["userId"] = 2
     crash_file.write_text(json.dumps(crash))
     assert cli.main("replay") == snapshot_cli
     assert sorted(crash_cache_dir(tmp_path).rglob("*.json")) == crash_files
@@ -169,7 +169,7 @@ def test_http_only_options_refused(cli, tmp_path, snapshot_cli, option):
     (tmp_path / "auth.json").write_text(
         json.dumps({"auth": [{"name": "user", "fixedHeaders": [{"name": "authorization", "value": "Bearer token"}]}]})
     )
-    # Refused before connecting, so an unreachable target gets the same answer.
+    # Refused before connecting, so an unreachable target gets the same result.
     assert cli.run("grpc://127.0.0.1:1", option) == snapshot_cli
     assert not (tmp_path / "schemathesis-report").exists()
 
@@ -184,7 +184,7 @@ def test_remote_descriptor_set_extension_is_not_grpc(cli, snapshot_cli):
         (True, None, ("--tls-verify=false",), None),
         (True, None, ("--proxy=http://127.0.0.1:1",), None),
         (True, "api.binpb", ("--url=http://127.0.0.1:1",), None),
-        # A plaintext server answers reflection, so a refusal after loading would record calls.
+        # A plaintext server responds to reflection, so a refusal after loading would record calls.
         (
             False,
             None,
@@ -451,7 +451,7 @@ def test_get_user_status(ctx, cli, snapshot_cli, user_id, extra):
     )
 
 
-def test_replay_sends_supplied_credentials_in_place_of_masked_ones(ctx, cli):
+def test_replay_sends_provided_credentials_in_place_of_masked_ones(ctx, cli):
     server = ctx.grpc.apps.users()
     module = pinned_user(ctx, -1)
     headers = ["-H", "Authorization: Bearer secret", "-H", "token-bin: U0VDUkVU"]

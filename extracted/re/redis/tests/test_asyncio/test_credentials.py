@@ -1,8 +1,10 @@
 import asyncio
 import functools
+import gc
 import random
 import string
 import time
+import weakref
 from asyncio import Lock as AsyncLock
 from asyncio import sleep as async_sleep
 from typing import Optional, Tuple, Union
@@ -15,13 +17,22 @@ from redis import AuthenticationError, DataError, RedisError, ResponseError
 from redis.asyncio import Connection, ConnectionPool, Redis
 from redis.asyncio.retry import Retry
 from redis.auth.err import RequestTokenErr
+from redis.auth.token import SimpleToken
 from redis.backoff import NoBackoff
 from redis.credentials import CredentialProvider, UsernamePasswordCredentialProvider
+from redis.event import (
+    AfterPubSubConnectionInstantiationEvent,
+    ClientType,
+    RegisterReAuthForPubSub,
+)
 from redis.exceptions import ConnectionError
 from redis.utils import str_if_bytes
 from tests.conftest import get_endpoint, skip_if_redis_enterprise
 from tests.entraid_utils import AuthType
-from tests.test_asyncio.conftest import get_credential_provider
+from tests.test_asyncio.conftest import (
+    get_credential_provider,
+    stop_credential_provider,
+)
 
 try:
     from redis_entraid.cred_provider import EntraIdCredentialsProvider
@@ -65,7 +76,10 @@ async def r_credential(request, create_redis, endpoint):
         "credential_provider": credential_provider,
     }
 
-    return await create_redis(url=endpoint, **kwargs)
+    try:
+        yield await create_redis(url=endpoint, **kwargs)
+    finally:
+        stop_credential_provider(credential_provider)
 
 
 @pytest_asyncio.fixture()
@@ -249,6 +263,7 @@ class TestCredentialsProvider:
 
         assert await r2.ping() is True
 
+    @skip_if_redis_enterprise()
     async def test_async_credential_provider_no_password_success(
         self, r_acl_teardown, create_redis
     ):
@@ -262,6 +277,7 @@ class TestCredentialsProvider:
         assert await r2.ping() is True
 
     @pytest.mark.onlynoncluster
+    @skip_if_redis_enterprise()
     async def test_credential_provider_no_password_error(
         self, r_acl_teardown, create_redis
     ):
@@ -279,6 +295,7 @@ class TestCredentialsProvider:
 
     @pytest.mark.onlynoncluster
     @pytest.mark.parametrize("create_redis", [(False,)], ids=["pool"], indirect=True)
+    @skip_if_redis_enterprise()
     async def test_credential_provider_error_does_not_skip_authentication(
         self, r_acl_teardown, create_redis
     ):
@@ -298,6 +315,7 @@ class TestCredentialsProvider:
 
     @pytest.mark.onlynoncluster
     @pytest.mark.parametrize("create_redis", [(False,)], ids=["pool"], indirect=True)
+    @skip_if_redis_enterprise()
     async def test_cancelled_credential_fetch_does_not_skip_authentication(
         self, r_acl_teardown, create_redis
     ):
@@ -319,6 +337,7 @@ class TestCredentialsProvider:
         assert username in [client["user"] for client in await r.client_list()]
 
     @pytest.mark.onlynoncluster
+    @skip_if_redis_enterprise()
     async def test_password_and_username_together_with_cred_provider_raise_error(
         self, r_acl_teardown, create_redis
     ):
@@ -342,6 +361,7 @@ class TestCredentialsProvider:
         )
 
     @pytest.mark.onlynoncluster
+    @skip_if_redis_enterprise()
     async def test_change_username_password_on_existing_connection(
         self, r_acl_teardown, create_redis
     ):
@@ -367,6 +387,7 @@ class TestCredentialsProvider:
 
 @pytest.mark.asyncio
 class TestUsernamePasswordCredentialProvider:
+    @skip_if_redis_enterprise()
     async def test_user_pass_credential_provider_acl_user_and_pass(
         self, r_acl_teardown, create_redis
     ):
@@ -381,6 +402,7 @@ class TestUsernamePasswordCredentialProvider:
         r2 = await create_redis(flushdb=False, credential_provider=provider)
         assert await r2.ping() is True
 
+    @skip_if_redis_enterprise()
     async def test_user_pass_provider_only_password(
         self, r_required_pass_teardown, create_redis
     ):
@@ -613,6 +635,198 @@ class TestStreamingCredentialProvider:
         ],
         indirect=True,
     )
+    async def test_do_not_re_auth_closed_pub_sub_connection(self, credential_provider):
+        mock_pubsub_connection = AsyncMock(spec=Connection)
+        mock_pubsub_connection.get_protocol.return_value = 3
+        mock_pubsub_connection.credential_provider = credential_provider
+        mock_pubsub_connection.retry = Retry(NoBackoff(), 3)
+        mock_pubsub_connection.host = "localhost"
+        mock_pubsub_connection.port = 6379
+        mock_another_connection = AsyncMock(spec=Connection)
+        mock_another_connection.retry = Retry(NoBackoff(), 3)
+        mock_another_connection.host = "localhost"
+        mock_another_connection.port = 6379
+
+        mock_pool = AsyncMock(spec=ConnectionPool)
+        mock_pool.connection_kwargs = {
+            "credential_provider": credential_provider,
+        }
+        mock_pool.get_connection = AsyncMock(return_value=mock_pubsub_connection)
+        mock_pool._available_connections = [mock_another_connection]
+        mock_pool._lock = AsyncLock()
+        auth_token = None
+
+        async def re_auth_callback(token):
+            nonlocal auth_token
+            auth_token = token
+            async with mock_pool._lock:
+                for conn in mock_pool._available_connections:
+                    await conn.send_command(
+                        "AUTH", token.try_get("oid"), token.get_value()
+                    )
+                    await conn.read_response()
+
+        mock_pool.re_auth_callback = re_auth_callback
+
+        r = Redis(
+            connection_pool=mock_pool,
+            credential_provider=credential_provider,
+        )
+        p = r.pubsub()
+        await p.subscribe("test")
+        # The connection goes back to the pool, where another caller may be
+        # using it by the time the token is rotated
+        await p.aclose()
+        mock_pool.release.assert_awaited_once_with(mock_pubsub_connection)
+        await credential_provider.get_credentials_async()
+
+        # the re-auth runs in the background; poll instead of sleeping
+        def reauth_done():
+            assert auth_token is not None
+            mock_another_connection.send_command.assert_has_calls(
+                [call("AUTH", auth_token.try_get("oid"), auth_token.get_value())]
+            )
+
+        await _wait_until_passes(reauth_done)
+        mock_pubsub_connection.send_command.assert_called_once_with(
+            "SUBSCRIBE", "test", check_health=True
+        )
+
+    @pytest.mark.parametrize(
+        "credential_provider",
+        [
+            {
+                "cred_provider_class": EntraIdCredentialsProvider,
+                "cred_provider_kwargs": {"expiration_refresh_ratio": 0.00005},
+                "mock_idp": True,
+            }
+        ],
+        indirect=True,
+    )
+    async def test_dropped_pub_sub_is_collected(self, credential_provider):
+        mock_pubsub_connection = AsyncMock(spec=Connection)
+        mock_pubsub_connection.get_protocol.return_value = 3
+        mock_pubsub_connection.credential_provider = credential_provider
+        mock_pubsub_connection.retry = Retry(NoBackoff(), 3)
+        mock_pubsub_connection.host = "localhost"
+        mock_pubsub_connection.port = 6379
+
+        mock_pool = AsyncMock(spec=ConnectionPool)
+        mock_pool.connection_kwargs = {
+            "credential_provider": credential_provider,
+        }
+        mock_pool.get_connection = AsyncMock(return_value=mock_pubsub_connection)
+        mock_pool._available_connections = []
+        mock_pool._lock = AsyncLock()
+
+        r = Redis(
+            connection_pool=mock_pool,
+            credential_provider=credential_provider,
+        )
+        p = r.pubsub()
+        await p.subscribe("test")
+        pubsub_ref = weakref.ref(p)
+        # The mocks recorded on_connect, a bound method that would keep the
+        # pubsub alive on its own, and __del__ hands it the same method again
+        mock_pool.reset_mock()
+        mock_pool.get_connection.reset_mock()
+        mock_pubsub_connection.reset_mock()
+        mock_pubsub_connection.deregister_connect_callback = lambda *args: None
+
+        # The re-auth listener must not keep a dropped pubsub alive
+        del p
+        gc.collect()
+        assert pubsub_ref() is None
+
+    @pytest.mark.parametrize(
+        "credential_provider",
+        [
+            {
+                "cred_provider_class": EntraIdCredentialsProvider,
+                "mock_idp": True,
+            }
+        ],
+        indirect=True,
+    )
+    async def test_re_auth_keeps_the_pub_sub_alive_while_sending_auth(
+        self, credential_provider
+    ):
+        mock_pubsub_connection = AsyncMock(spec=Connection)
+        mock_pubsub_connection.get_protocol.return_value = 3
+        mock_pubsub_connection.credential_provider = credential_provider
+        mock_pubsub_connection.retry = Retry(NoBackoff(), 3)
+        mock_pubsub_connection.host = "localhost"
+        mock_pubsub_connection.port = 6379
+
+        mock_pool = AsyncMock(spec=ConnectionPool)
+        mock_pool.connection_kwargs = {
+            "credential_provider": credential_provider,
+        }
+        mock_pool.get_connection = AsyncMock(return_value=mock_pubsub_connection)
+        mock_pool._available_connections = []
+        mock_pool._lock = AsyncLock()
+
+        def make_handler(pubsub):
+            # A handler that holds its pubsub, as a user handler commonly does.
+            # The pubsub is then reachable only through that cycle, so dropping
+            # the test's own reference leaves it alive until a collection runs.
+            def handler(message):
+                return pubsub
+
+            return handler
+
+        r = Redis(
+            connection_pool=mock_pool,
+            credential_provider=credential_provider,
+        )
+        p = r.pubsub()
+        await p.subscribe(test=make_handler(p))
+        listener = RegisterReAuthForPubSub()
+        listener.listen(
+            AfterPubSubConnectionInstantiationEvent(
+                p.connection,
+                mock_pool,
+                ClientType.ASYNC,
+                p._lock,
+                pubsub=p,
+            )
+        )
+        pubsub_ref = weakref.ref(p)
+        observed = []
+        # The mocks recorded on_connect, a bound method that would keep the
+        # pubsub alive on its own, and __del__ hands it the same method again
+        mock_pool.reset_mock()
+        mock_pool.get_connection.reset_mock()
+        mock_pubsub_connection.reset_mock()
+        mock_pubsub_connection.deregister_connect_callback = lambda *args: None
+
+        def send_command(*args, **kwargs):
+            if args[0] == "AUTH":
+                # The re-auth's own reference is the only one left: dropping it
+                # before the AUTH lets the pubsub be torn down mid-exchange
+                gc.collect()
+                observed.append(pubsub_ref() is not None)
+
+        mock_pubsub_connection.send_command.side_effect = send_command
+
+        del p
+        await listener._re_auth_async(
+            SimpleToken("token", -1, time.time() * 1000, {"oid": "user"})
+        )
+
+        assert observed == [True]
+
+    @pytest.mark.parametrize(
+        "credential_provider",
+        [
+            {
+                "cred_provider_class": EntraIdCredentialsProvider,
+                "cred_provider_kwargs": {"expiration_refresh_ratio": 0.00005},
+                "mock_idp": True,
+            }
+        ],
+        indirect=True,
+    )
     async def test_do_not_re_auth_pub_sub_in_resp2(self, credential_provider):
         mock_pubsub_connection = AsyncMock(spec=Connection)
         mock_pubsub_connection.get_protocol.return_value = 2
@@ -823,3 +1037,51 @@ class TestClusterEntraIdCredentialsProvider:
     @pytest.mark.cp_integration
     async def test_async_auth_pool_with_credential_provider(self, r_credential: Redis):
         assert await r_credential.ping() is True
+
+
+@pytest.mark.onlynoncluster
+@skip_if_redis_enterprise()
+class TestRejectedReAuthToken:
+    """A rejected token does not stop the renewal or fail a finished command."""
+
+    USER = "re_auth_rejected_token"
+
+    async def test_rejected_token_does_not_fail_commands_or_stop_the_renewal(
+        self, request, r
+    ):
+        await r.acl_setuser(
+            self.USER, enabled=True, passwords=["+old"], commands=["+@all"]
+        )
+        pool = ConnectionPool.from_url(
+            request.config.getoption("--redis-url"), username=self.USER, password="old"
+        )
+        try:
+            free = await pool.get_connection()
+            in_use = await pool.get_connection()
+            await pool.release(free)
+            # Not valid on the server yet, as on a proxy that lags behind
+            token = SimpleToken("new", -1, time.time() * 1000, {"oid": self.USER})
+
+            with pytest.raises(AuthenticationError):
+                await pool.re_auth_callback(token)
+
+            # The rejection closed the free connection. It and the in-use one
+            # still have the token pending
+            assert not free.is_connected
+            assert free._re_auth_token is token
+            assert in_use._re_auth_token is token
+            await in_use.send_command("PING")
+            assert await in_use.read_response() == b"PONG"
+            # The deferred AUTH is rejected too, which must not fail the release
+            await pool.release(in_use)
+            assert in_use._re_auth_token is token
+
+            # A new socket authenticates in its handshake, which replaces the
+            # pending AUTH
+            client = Redis(connection_pool=pool, single_connection_client=True)
+            assert str_if_bytes(await client.acl_whoami()) == self.USER
+            assert client.connection._re_auth_token is None
+            await client.aclose()
+        finally:
+            await pool.disconnect()
+            await r.acl_deluser(self.USER)

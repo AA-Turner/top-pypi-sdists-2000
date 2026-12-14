@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import math
 import typing
 
 if typing.TYPE_CHECKING:
@@ -274,6 +275,17 @@ def simplify_valign(
             raise TypeError(valign_amount)
         return (WHSettings.RELATIVE, valign_amount)
     return VAlign(valign_type)
+
+
+def _is_valid_amount(amount: object) -> typing.TypeGuard[int | float]:
+    """Return whether *amount* is a finite number of at least 0.
+
+    That is a valid ``'weight'`` amount of a container option; a ``'given'`` amount must also be an int.
+    """
+    try:
+        return isinstance(amount, (int, float)) and amount >= 0 and math.isfinite(amount)
+    except OverflowError:  # math.isfinite() of an int too large for a float
+        return False
 
 
 @typing.overload
@@ -678,6 +690,66 @@ class BAR_SYMBOLS(enum.StrEnum):
 
     HORISONTAL = " ▏▎▍▌▋▊▉█"
     VERTICAL =   " ▁▂▃▄▅▆▇█"
+
+
+class OverflowSymbols(enum.StrEnum):
+    """Common symbols for :class:`Tabs` and :class:`Table`.
+
+    The overflow markers come in left and right pairs.
+    The ``ARROW_`` and ``GUILLEMET_`` members are overflow markers, the ``LINE_`` members the underline glyphs of
+    :class:`Tabs`.
+    Only the ``ASCII`` members are also drawn on terminals without UTF-8, where the others are drawn as ``?``.
+
+    .. note::
+        The default terminal fonts of GNOME, KDE Plasma and Xfce on Ubuntu, Fedora and Arch,
+        and of Windows Terminal, show every member.
+        The default fonts of the Linux virtual console are:
+
+        - Ubuntu: Fixed 8x16.
+        - Fedora and openSUSE: eurlatgr.
+        - Arch: the built-in 8x16 font of the kernel.
+
+        The default fonts of the Linux virtual console and of the classic Windows console
+        show these non-ASCII members:
+
+        ==============================  ======  ======  ======  ====  =======
+        Member                          Symbol  Ubuntu  Fedora  Arch  Windows
+        ==============================  ======  ======  ======  ====  =======
+        ``ARROW_TRIANGLE_LEFT``         ◀       yes     no      yes   no
+        ``ARROW_TRIANGLE_RIGHT``        ▶       yes     no      yes   no
+        ``ARROW_SMALL_TRIANGLE_LEFT``   ◂       yes     no      no    no
+        ``ARROW_SMALL_TRIANGLE_RIGHT``  ▸       yes     no      no    no
+        ``ARROW_WHITE_TRIANGLE_LEFT``   ◁       no      no      no    no
+        ``ARROW_WHITE_TRIANGLE_RIGHT``  ▷       no      no      no    no
+        ``ARROW_LEFT``                  ←       yes     yes     yes   yes
+        ``ARROW_RIGHT``                 →       yes     yes     yes   yes
+        ``GUILLEMET_LEFT``              «       yes     yes     yes   yes
+        ``GUILLEMET_RIGHT``             »       yes     yes     yes   yes
+        ``LINE_LIGHT``                  ─       yes     yes     yes   yes
+        ``LINE_HEAVY``                  ━       yes     yes     no    no
+        ``LINE_DOUBLE``                 ═       yes     yes     yes   yes
+        ==============================  ======  ======  ======  ====  =======
+
+        A member marked ``no`` needs a console font with wider coverage.
+    """
+
+    ARROW_ASCII_LEFT = "<"
+    ARROW_ASCII_RIGHT = ">"
+    ARROW_TRIANGLE_LEFT = "◀"
+    ARROW_TRIANGLE_RIGHT = "▶"
+    ARROW_SMALL_TRIANGLE_LEFT = "◂"
+    ARROW_SMALL_TRIANGLE_RIGHT = "▸"
+    ARROW_WHITE_TRIANGLE_LEFT = "◁"
+    ARROW_WHITE_TRIANGLE_RIGHT = "▷"
+    ARROW_LEFT = "←"
+    ARROW_RIGHT = "→"
+    GUILLEMET_LEFT = "«"
+    GUILLEMET_RIGHT = "»"
+    LINE_ASCII = "-"
+    LINE_ASCII_DOUBLE = "="
+    LINE_LIGHT = "─"
+    LINE_HEAVY = "━"
+    LINE_DOUBLE = "═"
 
 
 class _SHADE_SYMBOLS(typing.NamedTuple):

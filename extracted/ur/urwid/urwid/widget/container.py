@@ -6,6 +6,7 @@ import abc
 import contextlib
 import enum
 import inspect
+import sys
 import typing
 import warnings
 import weakref
@@ -18,12 +19,13 @@ from .constants import Sizing, WHSettings
 from .widget import _FOCUS_REQUEST, AbstractWidget, Widget, WidgetWarning, _FocusRequest, _select_enter_child
 
 if typing.TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Hashable, Iterable, Iterator, MutableSequence, Sequence
+    from collections.abc import Callable, Generator, Hashable, Iterable, Iterator, Mapping, MutableSequence, Sequence
 
     from urwid.canvas import Canvas
     from urwid.command_map import CommandMap
 
     from .attr_map import _AttrMapLike
+    from .monitored_list import MonitoredFocusList
 
     # A function that gives the map marking a container's focus child while the container renders without focus.
     _UnfocusedFocusAttrFunc: typing.TypeAlias = Callable[[AbstractWidget], _AttrMapLike | None]
@@ -155,6 +157,58 @@ def _apply_focus_request(
     container.request_focus()
 
 
+def _share_by_weight(
+    space: int,
+    weighted: Iterable[tuple[int | float, int]],
+    *,
+    minimums: Mapping[int, int] | None = None,
+    by_weight: bool = False,
+) -> dict[int, int]:
+    """Divide *space* between the items of *weighted* in proportion to their weights.
+
+    Each share is rounded half up from what the items before it left.
+    When every weight is an int, the weights are divided exactly,
+    and the shares add up to *space* unless a minimum raises one of them.
+    Otherwise, and when the weights are scaled down to keep a float from overflowing, they are divided through floats.
+
+    :param space: the screen columns or rows to divide, at least 0.
+    :param weighted: ``(weight, index)`` of each item, in the order the weights are summed
+        and, unless *by_weight* is set, the shares are taken.
+    :param minimums: the smallest share of each item, by index; no minimum when not given.
+    :param by_weight: take the shares from the smallest weight up, ties in index order.
+    :returns: the share of each item, by index; empty when the weights add up to 0.
+    """
+    weighted = list(weighted)
+    if weighted and (max_weight := max(weight for weight, _index in weighted)) > sys.float_info.max / (
+        len(weighted) * max(space, 1)
+    ):
+        # space * weight could overflow a float: scale the weights to at most 1, keeping their ratios
+        weighted = [(weight / max_weight, index) for weight, index in weighted]
+    # added up in the given order: a float sum depends on it, and the shares follow from the sum
+    total = sum(weight for weight, _index in weighted)
+    if by_weight:
+        weighted.sort()
+    shares: dict[int, int] = {}
+    if not total:
+        return shares
+    # an int total means every weight is an int
+    exact = isinstance(total, int)
+    for weight, index in weighted:
+        if not (space and total):
+            share = 0
+        elif exact:
+            # a float quotient within a rounding error of .5 can round to the wrong side
+            share = int((2 * space * weight + total) // (2 * total))
+        else:
+            share = int(space * weight / total + 0.5)
+        if minimums is not None:
+            share = max(share, minimums[index])
+        shares[index] = share
+        space -= share
+        total -= weight
+    return shares
+
+
 class WidgetContainerMixin(WidgetContainerMixinProto[_KT_contra]):
     """Mixin class for widget containers implementing common container methods."""
 
@@ -225,7 +279,7 @@ class WidgetContainerMixin(WidgetContainerMixinProto[_KT_contra]):
     @property
     @abc.abstractmethod
     def focus(self) -> AbstractWidget | None:
-        """Read-only property returning the child widget in focus for container widgets.
+        """The child widget in focus for container widgets; a container may also take one to focus.
 
         This default implementation always returns ``None``, indicating that this widget has no children.
         """
@@ -263,6 +317,77 @@ class WidgetContainerListContentsMixin(typing.Generic[_ContentsItem]):
     @focus_position.setter
     def focus_position(self, position: int) -> None:
         """Index of child widget in focus."""
+
+
+class _FocusListContainer(  # pylint: disable=abstract-method
+    Widget,
+    WidgetContainerMixin[int],
+    WidgetContainerListContentsMixin[typing.Any],
+):
+    """Base of a container whose ``contents`` is a :class:`MonitoredFocusList`.
+
+    It gives the container its :attr:`focus_position` and the item count in its repr.
+    """
+
+    def _set_focus(self, item: AbstractWidget | int) -> None:
+        """Focus *item*, a child widget or its position, for the ``focus`` setter of the container.
+
+        :raises ValueError: *item* is a widget that is not in the contents.
+        :raises IndexError: *item* is a position past the contents.
+        """
+        if isinstance(item, int):
+            self.focus_position = item
+            return
+        for position, (widget, _options) in enumerate(self.contents):
+            if widget == item:
+                self.focus_position = position
+                return
+        raise ValueError(f"Widget not found in {type(self).__name__} contents: {item!r}")
+
+    if typing.TYPE_CHECKING:
+        # Each container defines its own contents property, with its own item type.
+
+        @property
+        def contents(self) -> MonitoredFocusList[typing.Any]: ...
+
+        @contents.setter
+        def contents(self, new_contents: Sequence[typing.Any]) -> None: ...
+
+    @property
+    def focus_position(self) -> int:
+        """Index of the child widget in focus.
+
+        :raises IndexError: read when the container is empty, or set to a position that is not an index of a child.
+        """
+        if (focus := self.contents.focus) is not None:
+            return focus
+
+        raise IndexError(f"No focus_position, {type(self).__name__} is empty")
+
+    @focus_position.setter
+    def focus_position(self, position: int) -> None:
+        """Set the child widget in focus by its index.
+
+        :raises IndexError: *position* is not an index of a child widget.
+        """
+        try:
+            if position < 0 or position >= len(self.contents):
+                raise IndexError(f"No {type(self).__name__} child widget at position {position}")
+        except TypeError as exc:
+            raise IndexError(f"No {type(self).__name__} child widget at position {position}").with_traceback(
+                exc.__traceback__
+            ) from exc
+        self.contents.focus = position
+
+    def _repr_words(self) -> list[str]:
+        """Return the base repr words followed by the number of items in the contents."""
+        if len(self.contents) > 1:
+            contents_string = f"({len(self.contents)} items)"
+        elif self.contents:
+            contents_string = "(1 item)"
+        else:
+            contents_string = "()"
+        return [*super()._repr_words(), contents_string]
 
 
 class _WeakCallback:

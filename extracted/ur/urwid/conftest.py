@@ -18,10 +18,10 @@ IS_WINDOWS = sys.platform == "win32"
 # so `--doctest-modules` has to make the same choice instead of importing everything.
 _PLATFORM_ONLY: typing.Final[dict[str, bool]] = {
     "_posix_raw_display.py": not IS_WINDOWS,
-    "vterm.py": not IS_WINDOWS,
-    "test_vterm.py": not IS_WINDOWS,
     "_win32.py": IS_WINDOWS,
     "_win32_raw_display.py": IS_WINDOWS,
+    "_conpty_api.py": IS_WINDOWS,
+    "_ctty.py": not IS_WINDOWS,
     # ZMQEventLoop crashes the interpreter on Windows, so urwid never imports it there.
     "zmq_loop.py": not IS_WINDOWS,
 }

@@ -8,7 +8,7 @@ Compatible with Python versions >=3.10
 
 from __future__ import annotations
 
-__version__ = "3.1.14"
+__version__ = "3.2.0"
 
 import array
 import functools
@@ -18,7 +18,6 @@ import logging
 import os
 import sys
 import tempfile
-import time
 import warnings
 import zipfile
 from collections.abc import (
@@ -51,7 +50,7 @@ from typing import (
     overload,
     runtime_checkable,
 )
-from urllib.error import HTTPError
+from urllib.error import HTTPError as HTTPError
 from urllib.parse import SplitResult, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
@@ -240,29 +239,28 @@ class ReadableBinStream(Protocol):
 
 
 @runtime_checkable
-class WriteSeekableBinStream(Protocol):
-    def write(self, b: bytes) -> int: ...
-    def seek(self, offset: int, whence: int = 0) -> int: ...
-    def tell(self) -> int: ...
-
-
-@runtime_checkable
 class ReadSeekableBinStream(Protocol):
     def seek(self, offset: int, whence: int = 0) -> int: ...
     def tell(self) -> int: ...
     def read(self, size: int = -1) -> bytes: ...
+    @property
+    def closed(self) -> bool: ...
 
 
+@runtime_checkable
 class ReadWriteSeekableBinStream(Protocol):
+    def read(self, size: int = -1) -> bytes: ...
     def write(self, b: bytes) -> int: ...
     def seek(self, offset: int, whence: int = 0) -> int: ...
     def tell(self) -> int: ...
-    def read(self, size: int = -1) -> bytes: ...
+    @property
+    def closed(self) -> bool: ...
+    def truncate(self, size: int | None = None, /) -> int: ...
 
 
 # File name, file object or anything with a read() method that returns bytes.
 BinaryFileT = str | PathLike[Any] | IO[bytes]
-BinaryFileStreamT = IO[bytes] | io.BytesIO | WriteSeekableBinStream
+BinaryFileStreamT = IO[bytes] | io.BytesIO | ReadWriteSeekableBinStream
 
 FieldTypeT = Literal["C", "D", "F", "L", "M", "N"]
 
@@ -311,22 +309,29 @@ class Decoder(Protocol):
     ) -> str: ...
 
 
-def _truncate_utf8_str(
+def _truncate_utf8_str_encoding(
     s: str,
     encoded: bytes,
     size: int,
     encodingErrors: str = "strict",
+    allow_empty_str: bool = True,
 ) -> tuple[bytes, str]:
-    """Exploits the fact that only UTF-8 continuation
+    """Efficiently truncates the utf8 encoding, encoded,
+    of a string s to size bytes.
+    Exploits the fact that only UTF-8 continuation
     bytes match 0b10xxxxxx, so we can find the split
     much faster.
+    Raises ValueError if truncation to length <= size
+    not possible.
     """
     if len(encoded) <= size:
         return encoded, s
 
     # Iterate over i, the index of the next byte after
     # the candidate remaining byte string
-    for i in reversed(range(size)):
+    lowest = 0 if allow_empty_str else 1
+
+    for i in reversed(range(lowest, size + 1)):
         first_byte_to_drop: int = encoded[i]
 
         # If first two bits == 10, it's a continuation byte.
@@ -343,50 +348,51 @@ def _truncate_utf8_str(
     )
 
 
+def _decoded_code_points_and_bytes(
+    pad_byte_strs: Iterable[bytes],
+    bom: bytes,
+    enc: str,
+) -> dict[str, bytes]:
+    retval = {}
+    for pad_bytes in pad_byte_strs:
+        try:
+            s: str = (bom + pad_bytes).decode(enc)
+        except UnicodeDecodeError:
+            continue
+        retval[s] = pad_bytes
+    return retval
+
+
 @functools.cache
 def _BOM_and_dbf_decoded_pad_bytes(
     pad_byte: Literal[b" ", b"\x00"],
-    encoding: str = "utf8",
+    enc: str = "utf8",
 ) -> tuple[bytes, dict[str, bytes], dict[str, bytes], dict[str, bytes]]:
-    try:
-        BOM = "".encode(encoding)
-    except UnicodeEncodeError:
-        BOM = b""
+
+    BOM = "".encode(enc)
 
     N: int  # code-unit size in bytes (possible length of
     #        byte strings, that a single code point could encode to)
-    if encoding.lower().startswith("utf32"):
+    if enc.lower().replace("_", "").startswith("utf32"):
         N = 4
-    elif encoding.lower().startswith("utf16"):
+    elif enc.lower().replace("_", "").startswith("utf16"):
         # Null bytes and ascii spaces don't encode to Surrogate-pairs
         N = 2
     else:
         # Both Ascii and UTF-8 handled here (UTF-8 is backward compatible with ascii)
         N = 1
 
-    def decoded_code_points_and_bytes(
-        pad_byte_strs: Iterable[bytes],
-    ) -> dict[str, bytes]:
-        retval = {}
-        for pad_bytes in pad_byte_strs:
-            try:
-                s: str = (BOM + pad_bytes).decode(encoding)
-            except UnicodeDecodeError:
-                continue
-            retval[s] = pad_bytes
-        return retval
-
     # Max code unit size under UTF-8, UTF-16, and UTF-32 is 4 bytes.
     if pad_byte == b"\x00":
         # Just checking the field, in which ascii spaces are technically valid
         # even though PyShp historically has converted them to underscores
-        return BOM, {}, decoded_code_points_and_bytes([b"\x00" * N]), {}
-    else:
-        pad_byte_strs = [b" " * i + b"\x00" * (N - i) for i in range(N + 1)]
+        return BOM, {}, _decoded_code_points_and_bytes([b"\x00" * N], BOM, enc), {}
 
-    all_ascii_spaces = decoded_code_points_and_bytes([b" "])
-    mixed = decoded_code_points_and_bytes(pad_byte_strs)
-    all_null_bytes = decoded_code_points_and_bytes([b"\x00"])
+    pad_byte_strs = [b" " * i + b"\x00" * (N - i) for i in range(1, N)]
+
+    all_ascii_spaces = _decoded_code_points_and_bytes([b" "], BOM, enc)
+    mixed = _decoded_code_points_and_bytes(pad_byte_strs, BOM, enc)
+    all_null_bytes = _decoded_code_points_and_bytes([b"\x00"], BOM, enc)
 
     return BOM, all_ascii_spaces, mixed, all_null_bytes
 
@@ -400,8 +406,8 @@ def _encode_dbf_string(
     encodingErrors: str = "strict",
     strict: bool = True,
 ) -> tuple[bytes, str]:
-    """Attempts to encoded s with the codec specified,
-    progressively truncating its code points until
+    """Attempts to encode s with the codec specified,
+    progressively truncating s's code points until
     the resulting bytes are less than size
     (e.g. the dbf field length or field name size == 10).
     If less, these bytes are then padded to length size.
@@ -448,13 +454,8 @@ def _encode_dbf_string(
     )
     already_warned = False
 
-    def check_and_trim(decoded_pad_bytes: dict[str, bytes]) -> None:
-
-        nonlocal trimmed, already_warned
-
+    for decoded_pad_bytes in [all_last, mixed, all_first]:
         for suffix, pad_bytes in decoded_pad_bytes.items():
-            if not suffix:
-                continue
             if len(suffix) >= 2:
                 raise ValueError(
                     f"Multiple code points: {suffix} encoded to: {pad_bytes!r} under {encoding=}"
@@ -465,7 +466,8 @@ def _encode_dbf_string(
                     f" the remaining text (field name or 'C' or 'M' field): {trimmed!r} "
                     f" ends with {suffix!r}, which "
                     f"encodes to the pad bytes: {pad_bytes!r}. "
-                    "The real end of the actual data may be earlier. "
+                    "These characters will not be readable by applications and file formats "
+                    "that discard trailing pad bytes (e.g. .dbf files and Shapefiles). "
                 )
                 if strict:
                     raise DbfStringDataLoss(msg)
@@ -476,10 +478,6 @@ def _encode_dbf_string(
                     trimmed = trimmed.rstrip(suffix)
                 else:
                     trimmed = trimmed.removesuffix(suffix)
-
-    check_and_trim(all_last)
-    check_and_trim(mixed)
-    check_and_trim(all_first)
 
     if len(encoded) < size:
         padded = encoded.ljust(size, pad_byte)
@@ -746,10 +744,10 @@ class Field(NamedTuple):
         return f'Field(name="{self.name}", field_type=FieldType.{self.field_type}, size={self.size}, decimal={self.decimal})'
 
 
-RecordValueNotDate = bool | int | float | str
+RecordValueNotDate = bool | int | float | str | None
 
 # A Possible value in a Shapefile dbf record, i.e. L, N, M, F, C, or D types
-RecordValue = RecordValueNotDate | date
+RecordValue = RecordValueNotDate | date | tuple[int, int, int]
 
 
 @runtime_checkable
@@ -2905,6 +2903,9 @@ def ensure_within_bounds(i: int, num_records: int) -> int:
     return i
 
 
+_HasExitStackT = TypeVar("_HasExitStackT", bound="_HasExitStack")
+
+
 # Use ExitStack to Support not closing opened file objects passed in e.g.(handled by some
 # external context manager, or the caller manually calling .close).
 #
@@ -2921,7 +2922,7 @@ class _HasExitStack:
     def __init__(self) -> None:
         self.exit_stack = ExitStack()
 
-    def __enter__(self) -> _HasExitStack:
+    def __enter__(self: _HasExitStackT) -> _HasExitStackT:
         return self
 
     def __exit__(
@@ -2936,29 +2937,43 @@ class _HasExitStack:
         self.exit_stack.close()
 
 
-FileObjT = TypeVar("FileObjT", bound=ReadSeekableBinStream | WriteSeekableBinStream)
+FileObjT = TypeVar("FileObjT", bound=ReadSeekableBinStream | ReadWriteSeekableBinStream)
 
 
-@dataclass(frozen=True)
-class _ReadableFileCtx:
+class _FileCtx(Protocol):
     ext: Literal[".shp", ".shx", ".dbf"]
-    mode: Literal["rb"] = "rb"
-    ExceptionClass: type[ShapefileException] = ShapefileException
+
+    @property
+    def FileObj(
+        self,
+    ) -> type[ReadSeekableBinStream] | type[ReadWriteSeekableBinStream]: ...
+    @property
+    def mode(self) -> Literal["rb", "r+b"]: ...
+    @property
+    def ExceptionClass(self) -> type[ShapefileException]:
+        return ShapefileException
+
+
+@dataclass
+class _ReadableFileCtx(_FileCtx):
+    ext: Literal[".shp", ".shx", ".dbf"]
     FileObj = ReadSeekableBinStream
-
-
-@dataclass(frozen=True)
-class _WriteableFileCtx:
-    ext: Literal[".shp", ".shx", ".dbf"]
-    mode: Literal["w+b"] = "w+b"
+    mode: Literal["rb", "r+b"] = "rb"
     ExceptionClass: type[ShapefileException] = ShapefileException
-    FileObj = WriteSeekableBinStream
+
+
+@dataclass
+class _ReadWriteableFileCtx(_FileCtx):
+    ext: Literal[".shp", ".shx", ".dbf"]
+    FileObj = ReadWriteSeekableBinStream
+    mode: Literal["rb", "r+b"] = "r+b"
+    ExceptionClass: type[ShapefileException] = ShapefileException
 
 
 def _ensure_file_obj(
     file: str | os.PathLike[Any] | FileObjT,
     exit_stack: ExitStack,
-    ctx: _ReadableFileCtx | _WriteableFileCtx,
+    ctx: _FileCtx,
 ) -> FileObjT:
 
     if isinstance(file, (str, os.PathLike)):
@@ -2967,6 +2982,11 @@ def _ensure_file_obj(
         parent = path.parent
         if parent:
             parent.mkdir(exist_ok=True, parents=True)
+
+        # Avoid error when opening a non-existent file in "r+b" mode.
+        if ctx.mode == "r+b" and not path.exists():
+            path.touch()
+
         fp = path.open(ctx.mode)
 
         # Only push files created here to the exit stack.
@@ -3000,14 +3020,17 @@ def _ensure_file_obj(
 # so normal (naive) isinstance checks of tempfile.NamedTemporaryFiles
 # against @runtime_checkable Protocols are not possible.
 ReadSeekableBinStream.register(tempfile._TemporaryFileWrapper)
-WriteSeekableBinStream.register(tempfile._TemporaryFileWrapper)
+ReadWriteSeekableBinStream.register(tempfile._TemporaryFileWrapper)
 
 
 def _ensure_readable_file_obj(
-    file: str | os.PathLike[Any] | ReadSeekableBinStream,
+    file: str | os.PathLike[Any] | FileObjT,
     exit_stack: ExitStack,
-    ctx: _ReadableFileCtx,
-) -> tuple[ReadSeekableBinStream, int]:
+    ctx: _FileCtx,
+) -> tuple[FileObjT, int]:
+
+    if ctx.ext is None:
+        raise ValueError("_Context object needed")
 
     file_obj = _ensure_file_obj(file, exit_stack, ctx)
     file_obj.seek(0, 2)  # offset=0, whence = 2 => EOF
@@ -3019,8 +3042,8 @@ def _ensure_readable_file_obj(
 def _check_file_length(
     declared_file_length_B: int,
     actual_file_size_B: int,
-    file: ReadSeekableBinStream | WriteSeekableBinStream,
-    ctx: _ReadableFileCtx | _WriteableFileCtx,
+    file: FileObjT,
+    ctx: _FileCtx,
     strict: bool = False,
 ) -> None:
     if declared_file_length_B == actual_file_size_B:
@@ -3029,7 +3052,7 @@ def _check_file_length(
     file_name = getattr(file, "name", ctx.ext)
     if declared_file_length_B > actual_file_size_B:
         raise ctx.ExceptionClass(
-            f"Declared file size: {declared_file_length_B} in {file_name} header"
+            f"Declared file size: {declared_file_length_B} in {file_name} header "
             f"larger than actual file size: {actual_file_size_B} (bytes)"
         )
 
@@ -3065,9 +3088,10 @@ class DbfReader(_HasExitStack):
         strict: bool = False,
     ):
         super().__init__()
-
         self.file, self.file_size_B = _ensure_readable_file_obj(
-            dbf, self.exit_stack, self._ctx
+            file=dbf,
+            exit_stack=self.exit_stack,
+            ctx=self._ctx,
         )
 
         self.encoding = encoding
@@ -3084,30 +3108,25 @@ class DbfReader(_HasExitStack):
         self._dbfHeader()
 
         self.file.seek(-1, 2)  # one byte before EOF
-        self._last_byte = self.file.read(1)
-        last_byte_int = int.from_bytes(self._last_byte, byteorder="big")
+        self.last_byte = self.file.read(1)
 
-        declared_file_length_B = (
-            self._dbfHdrLength + self.numRecords * self._record_length + 1
-        )
-
-        if declared_file_length_B == self.file_size_B:
-            if last_byte_int != 0x1A:
+        if self.declared_file_length_B == self.file_size_B:
+            if self.last_byte != b"\x1a":
                 msg = (
                     "Actual file size matches declared file size (header and records size + 1) "
-                    f"but EOF byte: {last_byte_int:#x} is not 0x1a "
+                    rf"but EOF byte: {self.last_byte!r} is not b'\x1a' "
                 )
                 if self.strict:
                     raise dbfFileException(msg)
                 warnings.warn(msg)
-        elif declared_file_length_B - 1 == self.file_size_B:
+        elif self.declared_file_length_B - 1 == self.file_size_B:
             # Missing EOF byte
             msg = (
                 "File length is exactly the declared header and records size, "
                 "but misses the EOF byte. "
             )
-            if last_byte_int == 0x1A:
-                msg += f"Last byte: {last_byte_int:#x} is not 0x1a (EOF byte special value) "
+            if self.last_byte == b"\x1a":
+                msg += f"Last byte: {self.last_byte!r} is not b'\x1a' (EOF byte special value) "
             else:
                 msg += "Last byte is 0x1a, but that value could also be from the last record's data. "
             msg += "Note: In previous versions of PyShp, Writers did not output a .dbf EOF byte "
@@ -3118,22 +3137,37 @@ class DbfReader(_HasExitStack):
 
         else:
             _check_file_length(
-                declared_file_length_B, self.file_size_B, self.file, self._ctx, strict
+                self.declared_file_length_B,
+                self.file_size_B,
+                self.file,
+                self._ctx,
+                strict,
             )
+
+    @property
+    def declared_file_length_B(self) -> int:
+        return self._dbfHdrLength + self.numRecords * self._record_length + 1
 
     def __len__(self) -> int:
         """Returns the number of records in the .dbf file."""
         return self.numRecords
+
+    @property
+    def last_updated(self) -> date:
+        return date(self._year_since_1900 + 1900, self._month, self._day)
 
     def _dbfHeader(self) -> None:
         """Reads a dbf header. Xbase-related code borrows heavily from
         ActiveState Python Cookbook Recipe 362715 by Raymond Hettinger
         """
 
-        # read relevant header parts
         self.file.seek(0)
+        # The struct format str from DbfWriter._header is "<BBBBLHH20x"
+        self.version, self._year_since_1900, self._month, self._day = cast(
+            tuple[int, int, int, int], unpack("<BBBB", self.file.read(4))
+        )
         self.numRecords, self._dbfHdrLength, self._record_length = cast(
-            tuple[int, int, int], unpack("<xxxxLHH20x", self.file.read(32))
+            tuple[int, int, int], unpack("<LHH20x", self.file.read(28))
         )
 
         # read fields
@@ -3575,7 +3609,9 @@ class ShxReader(_HasExitStack):
     ):
         super().__init__()
         self.file, self.file_size_B = _ensure_readable_file_obj(
-            shx, self.exit_stack, self._ctx
+            file=shx,
+            exit_stack=self.exit_stack,
+            ctx=self._ctx,
         )
         self.numShapes: int
         self._shape_lengths_B: list[int]
@@ -3674,7 +3710,9 @@ class ShpReader(_HasExitStack):
     ):
         super().__init__()
         self.file, self.file_size_B = _ensure_readable_file_obj(
-            shp, self.exit_stack, self._ctx
+            file=shp,
+            exit_stack=self.exit_stack,
+            ctx=self._ctx,
         )
         self.strict = strict
         self.shapeType: int
@@ -4247,11 +4285,9 @@ class Reader(_HasExitStack):
     def data_fields(self) -> list[Field]:
         return self.dbf_reader.data_fields
 
-    @functools.wraps(DbfReader.records)
     def record(self, i: int = 0, fields: list[str] | None = None) -> _Record | None:
         return self.dbf_reader.record(i, fields)
 
-    @functools.wraps(DbfReader.records)
     def records(
         self,
         fields: list[str] | None = None,
@@ -4268,7 +4304,6 @@ class Reader(_HasExitStack):
             include_deleted=include_deleted,
         )
 
-    @functools.wraps(DbfReader.iterRecords)
     def iterRecords(
         self,
         fields: list[str] | None = None,
@@ -4284,6 +4319,10 @@ class Reader(_HasExitStack):
             deleted_as_None=deleted_as_None,
             include_deleted=include_deleted,
         )
+
+    record.__doc__ = DbfReader.record.__doc__
+    records.__doc__ = DbfReader.records.__doc__
+    iterRecords.__doc__ = DbfReader.iterRecords.__doc__
 
     def _try_get_open_constituent_file(
         self,
@@ -4539,7 +4578,11 @@ class Reader(_HasExitStack):
             info.append(f"    {self.numRecords} records ({len(self.fields)} fields)")
         return "\n".join(info)
 
-    def shape(self, i: int = 0, bbox: BBox | None = None) -> Shape | None:
+    def shape(
+        self,
+        i: int = 0,
+        bbox: list[float] | tuple[float, float, float, float] | BBox | None = None,
+    ) -> Shape | None:
         """Returns a shape object for a shape in the geometry
         record file.
         If the 'bbox' arg is given (list or tuple of xmin,ymin,xmax,ymax),
@@ -4559,7 +4602,9 @@ class Reader(_HasExitStack):
             offset, shape_len_B = None, None
         return self.shp_reader.shape(i, offset, shape_len_B, bbox)
 
-    def shapes(self, bbox: BBox | None = None) -> Shapes:
+    def shapes(
+        self, bbox: list[float] | tuple[float, float, float, float] | BBox | None = None
+    ) -> Shapes:
         """Returns all shapes in a shapefile.
         If available, uses the offsets and shape lengths from the .shx file.
         To only read shapes within a given spatial region, specify the 'bbox'
@@ -4570,7 +4615,7 @@ class Reader(_HasExitStack):
 
     def iterShapes(
         self,
-        bbox: BBox | None = None,
+        bbox: list[float] | tuple[float, float, float, float] | BBox | None = None,
         outside_bbox_as_None: bool = False,
     ) -> Iterator[Shape | None]:
         """Returns a generator of shapes in a shapefile. Useful
@@ -4593,7 +4638,7 @@ class Reader(_HasExitStack):
         self,
         i: int = 0,
         fields: list[str] | None = None,
-        bbox: BBox | None = None,
+        bbox: list[float] | tuple[float, float, float, float] | BBox | None = None,
     ) -> ShapeRecord | None:
         """Returns a combination geometry and attribute record for the
         supplied record index.
@@ -4616,7 +4661,7 @@ class Reader(_HasExitStack):
     def shapeRecords(
         self,
         fields: list[str] | None = None,
-        bbox: BBox | None = None,
+        bbox: list[float] | tuple[float, float, float, float] | BBox | None = None,
     ) -> ShapeRecords:
         """Returns a list of combination geometry/attribute records for
         all records in a shapefile.
@@ -4637,7 +4682,7 @@ class Reader(_HasExitStack):
     def iterShapeRecords(
         self,
         fields: list[str] | None = None,
-        bbox: BBox | None = None,
+        bbox: list[float] | tuple[float, float, float, float] | BBox | None = None,
         include_deleted_recs: bool = False,
         skip_shaperecs_with_del_flag_marked: bool = False,
     ) -> Iterator[ShapeRecord]:
@@ -4692,14 +4737,14 @@ class Reader(_HasExitStack):
                 yield ShapeRecord(shape=shape, record=record)
 
 
-def _is_file_obj_open(f: WriteSeekableBinStream | str | None) -> bool:
+def _is_file_obj_open(f: ReadWriteSeekableBinStream | str | None) -> bool:
     if not f:
         return False
     # If it doesn't declare itself closed, assume it's open.
     return not getattr(f, "closed", False)
 
 
-def _try_to_flush_file_obj(f: WriteSeekableBinStream | str | None) -> None:
+def _try_to_flush_file_obj(f: ReadWriteSeekableBinStream | str | None) -> None:
     if not f or not hasattr(f, "flush"):
         return
     if getattr(f, "closed", False):
@@ -4711,11 +4756,21 @@ def _try_to_flush_file_obj(f: WriteSeekableBinStream | str | None) -> None:
 
 
 class _WriterBase(_HasExitStack):
-    _ctx = _WriteableFileCtx(ext=".shp")
+    _ctx = _ReadWriteableFileCtx(ext=".shp", ExceptionClass=ShapefileException)
 
-    def __init__(self, file: str | PathLike[Any] | WriteSeekableBinStream):
+    def __init__(
+        self,
+        file: str | PathLike[Any] | ReadWriteSeekableBinStream,
+        ctx: _ReadWriteableFileCtx,
+    ):
         super().__init__()
-        self.file = _ensure_file_obj(file, self.exit_stack, self._ctx)
+        self.file = _ensure_file_obj(
+            file=file,
+            exit_stack=self.exit_stack,
+            ctx=self._ctx,
+        )
+        self.file.seek(0, 2)  # offset=0, whence = 2 => EOF
+        self.file_size_B = self.file.tell()
 
     def is_open(self) -> bool:
         return bool(self.file and _is_file_obj_open(self.file))
@@ -4733,36 +4788,77 @@ class _WriterBase(_HasExitStack):
 class DbfWriter(_WriterBase):
     """Writes .dbf files (dBASE database files), in particular those of Shapefiles."""
 
-    _ctx = _WriteableFileCtx(ext=".dbf", ExceptionClass=dbfFileException)
+    _ctx = _ReadWriteableFileCtx(ext=".dbf", ExceptionClass=dbfFileException)
 
     def __init__(
         self,
-        dbf: str | PathLike[Any] | WriteSeekableBinStream,
+        dbf: str | PathLike[Any] | ReadWriteSeekableBinStream,
         *,
         encoding: str = "utf-8",
         encodingErrors: str = "strict",
         max_num_fields: int = 2046,
         strict: bool = False,
         # Keep kwargs even though unused, to preserve PyShp 2.4 API
+        version: int = 3,
+        last_updated: date | None = None,
+        require_fields: bool = True,
         **kwargs: Any,
     ):
-        super().__init__(file=dbf)
+        super().__init__(
+            file=dbf,
+            ctx=self._ctx,
+        )
 
         self.encoding = encoding
         self.encodingErrors = encodingErrors
-        self.max_num_fields = max_num_fields
-        self.strict = strict
-
-        self.fields: list[Field] = []
-        self.recNum = 0
         self._is_utf8 = encoding.replace("-", "").replace("_", "").lower() == "utf8"
-
         (
             self._BOM,
             self._decoded_ascii_spaces,
             self._decoded_mixed_bytes,
             self._decoded_null_bytes,
         ) = _BOM_and_dbf_decoded_pad_bytes(b" ", encoding)
+        self.max_num_fields = max_num_fields
+        self.strict = strict
+        self.require_fields = require_fields
+
+        # Assumes self.file_size_B set by _WriterBase.__init__
+        if self.file_size_B == 0:
+            self.version = version
+            self.last_updated = last_updated
+            self.fields: list[Field] = []
+            self.recNum = 0
+            self._header(require_fields=False)  # No fields needed for now.
+            return
+
+        if self.file_size_B < 0:
+            raise ValueError(
+                f"Negative file size: {self.file_size_B} from {self.file}. Custom file object? "
+            )
+
+        with DbfReader(
+            dbf=self.file,
+            encoding=encoding,
+            encodingErrors=encodingErrors,
+            strict=strict,
+        ) as dbf_reader:
+            self.version = dbf_reader.version
+            self.last_updated = (
+                dbf_reader.last_updated if last_updated is None else last_updated
+            )
+            self.fields = list(dbf_reader.data_fields)
+            self.recNum = dbf_reader.numRecords
+
+            has_EOF_byte = (
+                dbf_reader.declared_file_length_B == self.file_size_B
+                and dbf_reader.last_byte == b"\x1a"
+            )
+        #
+
+        if has_EOF_byte:
+            # Drop EOF byte (self.close() will restore it after any new records).
+            self.file.seek(-1, 2)
+            self.file.truncate()
 
     def field(
         # Types of args should match *Field
@@ -4773,6 +4869,17 @@ class DbfWriter(_WriterBase):
         decimal: int = 0,
     ) -> None:
         """Adds a dbf field descriptor to the .dbf file (in its header)."""
+        if self.recNum > 0:
+            raise dbfFileException(
+                f"All .dbf fields must be written to the .dbf file before records are added to it. "
+                f"There are already {self.recNum} records in the file: {self.file}. "
+                "No new fields can be added by DbfWriter. To add these fields, it is recommended to: "
+                " i) create a new .dbf file, "
+                " ii) copy the fields from the old to the new .dbf file, "
+                " iii) add the new fields to the new .dbf file, "
+                " iv) read each record from the old .dbf file, extend it with the value for each "
+                " new field, and write each extended record to the new .dbf file "
+            )
         if len(self.fields) >= self.max_num_fields:
             raise dbfFileException(
                 f".dbf Writer reached maximum number of fields: {self.max_num_fields}."
@@ -4804,26 +4911,36 @@ class DbfWriter(_WriterBase):
         # + 1 for deletion flag.
         return sum(field.size for field in self.fields) + 1
 
-    def _header(self) -> None:
+    def _header(self, require_fields: bool | None = None) -> None:
         """Writes the dbf header and field descriptors."""
+        if require_fields is None:
+            require_fields = self.require_fields
         f = self.file
         f.seek(0)
-        version = 3
-        year, month, day = time.localtime()[:3]
+        if self.last_updated is None:
+            self.last_updated = date.today()
+        year = self.last_updated.year
         year -= 1900
+        if year < 0 or year >= 256:
+            raise ValueError(
+                "Need: 0 <= Num years since 1900 <= 255 "
+                f"to encode as a single byte. Got: {self.last_updated}"
+            )
+
         # Ensure has at least one field
-        if not self.fields:
+        if require_fields and not self.fields:
             raise dbfFileException(
-                "Shapefile dbf file must contain at least one field."
+                "Dbf file must contain at least one data field "
+                f"(require_fields: {self.require_fields}, fields: {self.fields})"
             )
         numRecs = self.recNum
 
         header = pack(
             "<BBBBLHH20x",
-            version,
+            self.version,
             year,
-            month,
-            day,
+            self.last_updated.month,
+            self.last_updated.day,
             numRecs,
             self._header_length,
             self._record_length,
@@ -4958,7 +5075,7 @@ class DbfWriter(_WriterBase):
                     )  # caps the size if exceeds the field size
             elif fieldType == "D":
                 # date: 8 bytes - date stored as a string in the format YYYYMMDD.
-                if isinstance(value, list) and len(value) == 3:
+                if isinstance(value, (list, tuple)) and len(value) == 3:
                     value = date(*value)
                 if isinstance(value, date):
                     # In Pythons using certain glibc versions.
@@ -4988,6 +5105,7 @@ class DbfWriter(_WriterBase):
 
             if str_val is None:
                 # Types C and M, and anything else, value is forced to string.
+                # TODO: Handle value being None explicitly.  E.g. map  to "" instead of "None".
                 str_val = str(value)
 
                 encoded = str_val.encode(self.encoding, self.encodingErrors)
@@ -5006,7 +5124,7 @@ class DbfWriter(_WriterBase):
                         encoded = encoded[:size]
                         trimmed = str_val[:size]
                     elif self._is_utf8:
-                        encoded, trimmed = _truncate_utf8_str(
+                        encoded, trimmed = _truncate_utf8_str_encoding(
                             str_val, encoded, size, self.encodingErrors
                         )
 
@@ -5091,14 +5209,14 @@ class _ShpWriterInfo(Protocol):
     def mbox(self) -> MBox | None: ...
 
 
-def _reserve_bytes_for_shp_or_shx_header(file: WriteSeekableBinStream) -> None:
+def _reserve_bytes_for_shp_or_shx_header(file: ReadWriteSeekableBinStream) -> None:
     # Write 100 bytes of
     file.seek(0)
     file.write(b"9" * 100)
 
 
 def _shp_or_shx_header(
-    f: WriteSeekableBinStream,
+    f: ReadWriteSeekableBinStream,
     shp_info: _ShpWriterInfo,
     file_size_B: int,
 ) -> None:
@@ -5151,24 +5269,71 @@ def _shp_or_shx_header(
 
 class ShpWriter(_WriterBase):
     ext = ".shp"
-    _ctx = _WriteableFileCtx(ext=".shp")
+    _ctx = _ReadWriteableFileCtx(ext=".shp")
 
     def __init__(
         self,
-        shp: str | PathLike[Any] | WriteSeekableBinStream,
+        shp: str | PathLike[Any] | ReadWriteSeekableBinStream,
         shapeType: int | None = None,
         strict: bool = False,
+        *,
+        _num_shapes: int | None = None,
     ):
-        super().__init__(file=shp)
-        _reserve_bytes_for_shp_or_shx_header(self.file)
-        self.shapeType: int | None = shapeType
+        super().__init__(
+            file=shp,
+            ctx=self._ctx,
+        )
         self.strict = strict
-        # Geometry record offsets and lengths for writing shx file.
-        self.shpNum: int = 0
-        self._bbox: BBox | None = None
-        self._zbox: ZBox | None = None
-        self._mbox: MBox | None = None
-        self._num_bytes_written: int = 100
+
+        # Assumes self.file_size_B set by _WriterBase.__init__
+        if self.file_size_B == 0:
+            _reserve_bytes_for_shp_or_shx_header(self.file)
+            self.shapeType: int | None = shapeType
+            # Geometry record offsets and lengths for writing shx file.
+            self.shpNum = 0 if _num_shapes is None else _num_shapes
+            self._bbox: BBox | None = None
+            self._zbox: ZBox | None = None
+            self._mbox: MBox | None = None
+            self._num_bytes_written: int = 100
+            return
+        if self.file_size_B < 0:
+            raise ValueError(
+                f"Negative file size: {self.file_size_B} from {self.file}. Custom file object? "
+            )
+
+        with ShpReader(shp=self.file, strict=self.strict) as shp_reader:
+            if shapeType is None:
+                self.shapeType = shp_reader.shapeType
+            elif shp_reader.shapeType not in (shapeType, NULL):
+                raise ValueError(
+                    f"Cannot convert Shapefile of type: {shp_reader.shapeTypeName} "
+                    f"to {SHAPETYPE_LOOKUP.get(shapeType)} ({shapeType}). "
+                )
+            else:
+                self.shapeType = shapeType
+
+            if _num_shapes is None:
+                shp_reader.cache_all_headers()
+                self.shpNum = len(shp_reader.offsets)
+            elif _num_shapes < 0:
+                raise ValueError(f"Negative number of shapes: {_num_shapes}")
+            else:
+                # To support number of shapes being supplied from a .shx file.
+                # Just trust the number is correct until proven otherwise
+                # (e.g. if the user expressly validates it).
+                self.shpNum = _num_shapes
+
+            self._bbox = shp_reader.bbox
+            self._zbox = shp_reader.zbox
+            self._mbox = shp_reader.mbox
+            # ShpReader validated shp_reader.shp_file_size_B against the file
+            # so this will equal self.file_size_B.  But in case these checks
+            # are relaxed in future, preserve the value from the original header.
+            self._num_bytes_written = shp_reader.shp_file_size_B
+
+        # self.shape and self._shape_record currently expect to start writing
+        # to the end of the file (they're both essentially append ops).
+        self.file.seek(0, 2)
 
     def _header(self) -> None:
         declared_size_B = self._num_bytes_written
@@ -5343,18 +5508,45 @@ class ShpWriter(_WriterBase):
 
 class ShxWriter(_WriterBase):
     ext = ".shx"
-    _ctx = _WriteableFileCtx(ext=".shx")
+    _ctx = _ReadWriteableFileCtx(ext=".shx")
 
     def __init__(
         self,
-        shx: str | PathLike[Any] | WriteSeekableBinStream,
+        shx: str | PathLike[Any] | ReadWriteSeekableBinStream,
         shp_writer: _ShpWriterInfo,
         strict: bool = True,
+        *,
+        suppress_shape_record_overlap_exception: bool = False,
     ):
-        super().__init__(file=shx)
-        _reserve_bytes_for_shp_or_shx_header(self.file)
+        super().__init__(
+            file=shx,
+            ctx=self._ctx,
+        )
+
         self.shp_writer = shp_writer
         self.strict = strict
+        self._suppress_shape_record_overlap_exception = (
+            suppress_shape_record_overlap_exception
+        )
+
+        # Assumes self.file_size_B set by _WriterBase.__init__
+        if self.file_size_B == 0:
+            _reserve_bytes_for_shp_or_shx_header(self.file)
+            return
+
+        if self.file_size_B < 0:
+            raise ValueError(
+                f"Negative file size: {self.file_size_B} from {self.file}. Custom file object? "
+            )
+
+        # ShxWriter seems to require no state variables other than self.file
+        ShxReader(
+            shx=self.file,
+            suppress_lazy_deletion_warning=not strict,
+            suppress_shape_record_overlap_exception=suppress_shape_record_overlap_exception,
+        )
+
+        self.file.seek(0, 2)
 
     def _shx_record(self, offset_B: int, length_B: int) -> None:
         """Writes the shx records."""
@@ -5402,9 +5594,12 @@ class Writer(_HasExitStack):
         encoding: str = "utf-8",
         encodingErrors: str = "strict",
         strict: bool = False,
-        shp: WriteSeekableBinStream | None = None,
-        shx: WriteSeekableBinStream | None = None,
-        dbf: WriteSeekableBinStream | None = None,
+        shp: str | PathLike[Any] | ReadWriteSeekableBinStream | None = None,
+        shx: str | PathLike[Any] | ReadWriteSeekableBinStream | None = None,
+        dbf: str | PathLike[Any] | ReadWriteSeekableBinStream | None = None,
+        require_fields: bool = True,
+        dbf_version: int = 3,
+        dbf_last_updated: date | None = None,
         # Keep kwargs even though unused, to preserve PyShp 2.4 API
         **kwargs: Any,
     ) -> None:
@@ -5421,9 +5616,9 @@ class Writer(_HasExitStack):
         # User settable - see ### Geometry and Record Balancing in README.md
         self.autoBalance = autoBalance
 
-        self._shp: Path | WriteSeekableBinStream | None = shp
-        self._shx: Path | WriteSeekableBinStream | None = shx
-        self._dbf: Path | WriteSeekableBinStream | None = dbf
+        self._shp = shp
+        self._shx = shx
+        self._dbf = dbf
         self._shp_writer: ShpWriter | None = None
         self._shx_writer: ShxWriter | None = None
         self._dbf_writer: DbfWriter | None = None
@@ -5443,7 +5638,11 @@ class Writer(_HasExitStack):
                 "Either the target filepath, or any of shp, shx, or dbf must be set to create a shapefile."
             )
         if self._shp:
-            self._shp_writer = ShpWriter(shp=self._shp, shapeType=shapeType)
+            self._shp_writer = ShpWriter(
+                shp=self._shp,
+                shapeType=shapeType,
+                strict=strict,
+            )
             self.exit_stack.enter_context(self._shp_writer)
         if self._shx:
             if self._shp_writer is None:
@@ -5451,7 +5650,10 @@ class Writer(_HasExitStack):
                     "a .shp file object is required to for a .shx file object "
                     ", to have shapes to actually create indices for. "
                 )
-            self._shx_writer = ShxWriter(shx=self._shx, shp_writer=self._shp_writer)
+            self._shx_writer = ShxWriter(
+                shx=self._shx,
+                shp_writer=self._shp_writer,
+            )
             self.exit_stack.enter_context(self._shx_writer)
         if self._dbf:
             self._dbf_writer = DbfWriter(
@@ -5459,6 +5661,9 @@ class Writer(_HasExitStack):
                 encoding=encoding,
                 encodingErrors=encodingErrors,
                 strict=strict,
+                version=dbf_version,
+                last_updated=dbf_last_updated,
+                require_fields=require_fields,
             )
             self.exit_stack.enter_context(self._dbf_writer)
 
@@ -5487,15 +5692,15 @@ class Writer(_HasExitStack):
         return self._dbf_writer
 
     @property
-    def shp(self) -> WriteSeekableBinStream:
+    def shp(self) -> ReadWriteSeekableBinStream:
         return self.shp_writer.file
 
     @property
-    def shx(self) -> WriteSeekableBinStream:
+    def shx(self) -> ReadWriteSeekableBinStream:
         return self.shx_writer.file
 
     @property
-    def dbf(self) -> WriteSeekableBinStream:
+    def dbf(self) -> ReadWriteSeekableBinStream:
         return self.dbf_writer.file
 
     @property
@@ -5631,19 +5836,19 @@ class Writer(_HasExitStack):
     def shpNum(self) -> int:
         return self.shp_writer.shpNum
 
-    @functools.wraps(ShpWriter.bbox)
     def bbox(self) -> BBox | None:
         return self.shp_writer.bbox
 
-    @functools.wraps(ShpWriter.zbox)
     def zbox(self) -> ZBox | None:
         return self.shp_writer.zbox
 
-    @functools.wraps(ShpWriter.mbox)
     def mbox(self) -> MBox | None:
         return self.shp_writer.mbox
 
-    @functools.wraps(DbfWriter.field)
+    bbox.__doc__ = ShpWriter.bbox.__doc__
+    zbox.__doc__ = ShpWriter.zbox.__doc__
+    mbox.__doc__ = ShpWriter.mbox.__doc__
+
     def field(
         # Types of args should match *Field
         self,
@@ -5653,6 +5858,8 @@ class Writer(_HasExitStack):
         decimal: int = 0,
     ) -> None:
         self.dbf_writer.field(name, field_type, size, decimal)
+
+    field.__doc__ = DbfWriter.field.__doc__
 
     def null(self) -> None:
         """Creates a null shape."""

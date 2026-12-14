@@ -4,12 +4,24 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ddtrace-internal"
-version = "0.3.0"
+version = "0.4.1"
 description = "Stub internal Datadog Python package (ddtrace-internal)."
 readme = "README.md"
 requires-python = ">=3.9"
 authors = [{ name = "Datadog, Inc.", email = "dev@datadoghq.com" }]
 license = "BSD-3-Clause OR Apache-2.0" 
+# Same constraints as dd-trace-py, so that the two resolve to the same wrapt/bytecode.
+dependencies = [
+  "bytecode>=0.19.0,<1; python_version>='3.15.0'",
+  "bytecode>=0.17.0,<1; python_version>='3.14.0'",
+  "bytecode>=0.16.0,<1; python_version>='3.13.0'",
+  "bytecode>=0.15.1,<1; python_version~='3.12.0'",
+  "bytecode>=0.14.0,<1; python_version~='3.11.0'",
+  "bytecode>=0.13.0,<1; python_version<'3.11'",
+  # `!=2.2.0`: wrapt 2.2.0's `FunctionWrapper.__get__(None, owner)` breaks class-level access to
+  # wrapped C method descriptors; see dd-trace-py's pyproject.toml for details.
+  "wrapt>=1,!=2.2.0,<3",
+]
 
 [project.urls]
 Repository = "https://github.com/DataDog/datadog-apm-python"
@@ -27,6 +39,9 @@ _ddtrace_internal = ["py.typed"]
 python_files = ["test.py", "test_*.py"]
 
 [tool.deptry]
+# deptry cannot tell that an absolute `_ddtrace_internal` import is the package
+# importing itself (the distribution is named `ddtrace-internal`).
+known_first_party = ["_ddtrace_internal"]
 # `setup.py`/`scripts/`/`tests/` aren't part of the installable
 # package and pull in their own build/dev-only imports; deptry's `exclude`
 # is `re.match`-anchored, hence the leading `.*` to match regardless of

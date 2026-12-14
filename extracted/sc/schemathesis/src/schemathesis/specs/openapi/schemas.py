@@ -23,6 +23,7 @@ from schemathesis.core.errors import (
     InvalidSchema,
     InvalidStateMachine,
     OperationNotFound,
+    RefResolutionError,
     not_found_message,
 )
 from schemathesis.core.jsonschema import Bundler
@@ -57,6 +58,11 @@ from schemathesis.generation.meta import (
 )
 from schemathesis.resources import ExtraDataSource, ResourcePool
 from schemathesis.specs.openapi import adapter
+from schemathesis.specs.openapi._auth_retry import (
+    build_retry_transport_kwargs,
+    get_security_parameters,
+    remove_auth,
+)
 from schemathesis.specs.openapi.adapter.parameters import RequestBodySchemaCache
 from schemathesis.specs.openapi.adapter.protocol import SpecificationAdapter
 from schemathesis.specs.openapi.adapter.responses import ResponseSchemaCache
@@ -82,7 +88,7 @@ from .operations import (
     resolve_path_item,
 )
 from .serialization import _build_urlencoded_serializer
-from .stateful import LinkedBody, collect_transitions, create_state_machine
+from .stateful import LinkedBody, collect_transitions, create_state_machine, label_invalid_link_values
 from .utils import PathTemplate, compile_path_template, parse_spec_version, read_from_wire
 from .validation import validate_documented_response
 
@@ -258,6 +264,18 @@ class OpenApiSchema(BaseSchema):
     def security_auth_providers(self) -> Iterator[AuthProvider]:
         return iter(self.security._auth_provider_cache.values())
 
+    @override
+    def without_credentials(self, case: Case) -> Case:
+        return remove_auth(super().without_credentials(case), get_security_parameters(case.operation))
+
+    @override
+    def transport_kwargs_without_credentials(
+        self, operation: APIOperation, kwargs: Mapping[str, Any] | None
+    ) -> dict[str, Any]:
+        return build_retry_transport_kwargs(
+            super().transport_kwargs_without_credentials(operation, kwargs), get_security_parameters(operation)
+        )
+
     @property
     def auth_schemes(
         self,
@@ -350,18 +368,18 @@ class OpenApiSchema(BaseSchema):
             validation_value = _validation_value(meta, location, value, current_hash)
             is_valid: bool | None
             if location == ParameterLocation.HEADER and coverage_scenario(case) in MEDIA_TYPE_PROBES:
-                # Headers cannot judge a Content-Type probe, which is negative through its media type.
+                # Headers cannot validate a Content-Type probe, which is negative through its media type.
                 is_valid = None
             else:
                 try:
                     is_valid = case._validate_component(location, validation_value, validator_cls)
                     if not is_valid and location != ParameterLocation.BODY and isinstance(validation_value, Mapping):
-                        # Parameters travel as text, so `"5"` written for an integer parameter reaches the server as `5`.
+                        # Parameters are sent as text, so `"5"` for an integer parameter reaches the server as `5`.
                         is_valid = case._validate_component(
                             location, read_from_wire(case.operation, location, validation_value), validator_cls
                         )
                 except jsonschema_rs.ValidationError:
-                    # A schema its own draft rejects cannot judge the value, so the generation-time mode stands.
+                    # A schema invalid under its own draft cannot validate the value, so the generation-time mode stays.
                     is_valid = None
             if location in meta.components and is_valid is not None:
                 new_mode = GenerationMode.POSITIVE if is_valid else GenerationMode.NEGATIVE
@@ -517,6 +535,10 @@ class OpenApiSchema(BaseSchema):
         )
 
     @override
+    def label_link_values(self, case: Case, overrides: dict[str, Any]) -> None:
+        label_invalid_link_values(case, overrides)
+
+    @override
     def iter_schema_warnings(self) -> list[SchemaWarning]:
         return list(self.analysis.iter_warnings())
 
@@ -579,9 +601,8 @@ class OpenApiSchema(BaseSchema):
 
     def _get_paths(self) -> Mapping[str, Any] | None:
         paths = self.raw_schema.get("paths")
-        if paths is None:
+        if not isinstance(paths, Mapping):
             return None
-        assert isinstance(paths, Mapping)
         return cast(Mapping[str, Any], paths)
 
     @override
@@ -595,11 +616,15 @@ class OpenApiSchema(BaseSchema):
         except InvalidSchema:
             # A reference to a non-object node declares no operations.
             path_resolver, path_item = self.root_resolver, {}
+        except RefResolutionError as exc:
+            self._operations._raise_invalid_schema(exc, key)
         scope = path_resolver.base_uri
         dispatch_before_process_path(self, HookContext(), key, path_item)
-        raw_path_item = path_item if isinstance(path_item, dict) else {}
+        if not isinstance(path_item, dict):
+            # A non-object Path Item declares no operations.
+            path_item = {}
         return APIOperationMap(
-            self, MethodMap(self, path_resolver, scope, key, CaseInsensitiveDict(path_item), raw_path_item)
+            self, MethodMap(self, path_resolver, scope, key, CaseInsensitiveDict(path_item), path_item)
         )
 
     @override
@@ -889,17 +914,17 @@ class MethodMap(Mapping):
             parameters = loader._iter_parameters(
                 operation, self._path_item.get("parameters", []), resolver=self._resolver
             )
+            return loader.make_operation(
+                path,
+                method,
+                parameters,
+                operation,
+                self._scope,
+                resolver=self._resolver,
+                path_item=self._path_item,
+            )
         except SCHEMA_PARSING_ERRORS as exc:
             loader._raise_invalid_schema(exc, path, method)
-        return loader.make_operation(
-            path,
-            method,
-            parameters,
-            operation,
-            self._scope,
-            resolver=self._resolver,
-            path_item=self._path_item,
-        )
 
     def __getitem__(self, item: str) -> APIOperation:
         try:

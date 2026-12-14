@@ -37,7 +37,7 @@ from pipenv.exceptions import PipenvUsageError
 # pip-internal chain.
 from pipenv.patched.pip._internal.req.req_install import InstallRequirement
 from pipenv.patched.pip._vendor.distlib.util import COMPARE_OP
-from pipenv.patched.pip._vendor.packaging.markers import Marker
+from pipenv.patched.pip._vendor.packaging.markers import InvalidMarker, Marker
 from pipenv.patched.pip._vendor.packaging.requirements import Requirement
 from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
 from pipenv.patched.pip._vendor.packaging.version import parse
@@ -61,7 +61,6 @@ from .constants import (
     INSTALLABLE_EXTENSIONS,
     RELEVANT_PROJECT_FILES,
     REMOTE_SCHEMES,
-    SCHEME_LIST,
     VCS_LIST,
     VCS_SCHEMES,
 )
@@ -160,11 +159,10 @@ def pep423_name(name):
     """Normalize package name to PEP 423 style standard.
 
     Lowercases ``name`` and rewrites ``_`` to ``-`` for plain
-    distribution names. If ``name`` contains a VCS scheme token
-    (``git``, ``svn``, ``hg``, ``bzr``) or URL scheme token
-    (``http://``, ``https://``, ``ftp://``, ``ftps://``, ``file://``)
-    the underscore rewrite is skipped so URL/VCS specifiers are not
-    mangled (e.g. ``git+ssh://host/path/some_repo``).
+    distribution names. If ``name`` contains a URL scheme separator
+    (``://``) or a VCS scheme prefix (``git+``, ``svn+``, ``hg+``,
+    ``bzr+``) the underscore rewrite is skipped so URL/VCS specifiers
+    are not mangled (e.g. ``git+ssh://host/path/some_repo``).
 
     Note: prior to the W4 cleanup this function had an inverted
     predicate (``any(token not in name ...)``) that made the early
@@ -174,7 +172,11 @@ def pep423_name(name):
     unchanged.
     """
     name = name.lower()
-    if not any(token in name for token in (VCS_LIST + SCHEME_LIST)):
+    # A bare VCS name is also part of plain distribution names such as
+    # ``python_gitlab``, so only ``://`` and ``<vcs>+``, which no name can
+    # hold, mark a URL or VCS specifier.
+    url_tokens = ("://",) + tuple(f"{vcs}+" for vcs in VCS_LIST)
+    if not any(token in name for token in url_tokens):
         return name.replace("_", "-")
     return name
 
@@ -259,6 +261,33 @@ def translate_markers(pipfile_entry: Mapping[str, Any]) -> Dict[str, Any]:
         )
         new_pipfile["markers"] = str(Marker(markers_str)).replace('"', "'")
     return new_pipfile
+
+
+def disjoint_platforms(default, other):
+    """Check for distinct sys_platform equality markers."""
+    if not isinstance(default, Mapping) or not isinstance(other, Mapping):
+        return False
+
+    def platform(entry):
+        try:
+            markers = translate_markers(entry).get("markers", "")
+        except (InvalidMarker, TypeError):
+            return None
+        match = re.fullmatch(r"sys_platform == '([a-zA-Z_][\w.-]*)'", markers)
+        return match[1] if match else None
+
+    left, right = platform(default), platform(other)
+    return left is not None and right is not None and left != right
+
+
+def filter_disjoint_platform_constraints(default_deps, category_deps):
+    """Drop default constraints for direct dependencies on disjoint platforms."""
+    direct = {canonicalize_name(name): entry for name, entry in category_deps.items()}
+    return {
+        name: entry
+        for name, entry in default_deps.items()
+        if not disjoint_platforms(entry, direct.get(canonicalize_name(name)))
+    }
 
 
 def unearth_hashes_for_dep(project, dep):
@@ -382,7 +411,13 @@ def _file_url_to_relative_path(file_url, base_dir):
         local_path = url2pathname(parsed.path)
         rel = os.path.relpath(local_path, base_dir)
         # Normalise to forward slashes for cross-platform lockfile portability.
-        return rel.replace(os.sep, "/") if os.sep != "/" else rel
+        rel = rel.replace(os.sep, "/") if os.sep != "/" else rel
+        # A path inside the project gets a "./" prefix, as top-level entries
+        # do (ensure_path_is_relative); pip reads a bare "pkg" as a package
+        # name to fetch from the index, not a local directory.
+        if rel != "." and not rel.startswith(".."):
+            rel = "./" + rel
+        return rel
     except (ValueError, TypeError):
         # os.path.relpath raises ValueError on Windows when source and target
         # are on different drives.  Fall back to the original URL.
@@ -417,7 +452,8 @@ def clean_resolved_dep(  # noqa: PLR0912
                 pass  # Invalid optional markers are omitted from the lock entry.
 
     version = dep.get("version", None)
-    if version and not version.startswith("=="):
+    # A skipped platform requirement can still carry its original specifier.
+    if version and not COMPARE_OP.match(version):
         version = f"=={version}"
     if version == "==*":
         if current_entry:
@@ -675,12 +711,17 @@ def dependency_as_pip_install_line(
         vcs_url = dep[vcs]
         # legacy format is the only format supported for editable installs https://github.com/pypa/pip/issues/9106
         if is_editable_path(dep[vcs]) or "file://" in dep[vcs]:
+            # The ref belongs to the URL path, before any fragment the URL
+            # already carries (``#egg=``); appended after it, it ends up in
+            # the egg name and pip rejects the line with InvalidEggFragment.
+            url, fragment_sep, fragment = dep[vcs].partition("#")
+            editable_url = f"{include_vcs}{url}{ref}{fragment_sep}{fragment}"
             if "#egg=" not in dep[vcs]:
                 # Extras must not be in the #egg= fragment (pip validates it as
                 # a PEP 508 project name). Append extras after the egg fragment.
-                git_req = f"-e {include_vcs}{dep[vcs]}{ref}#egg={dep_name}"
+                git_req = f"-e {editable_url}#egg={dep_name}"
             else:
-                git_req = f"-e {include_vcs}{dep[vcs]}{ref}"
+                git_req = f"-e {editable_url}"
             if "subdirectory" in dep:
                 git_req += f"&subdirectory={dep['subdirectory']}"
             git_req += extras
@@ -1303,8 +1344,11 @@ def expansive_install_req_from_line(
             name = pip_line_parts[0]
             pip_line = pip_line_parts[1]
     if pip_line.startswith("-e "):  # Editable requirements
-        pip_line = pip_line.split("-e ")[1]
-        return install_req_from_editable(pip_line, line_source), name
+        target, marker = _split_editable_target_and_marker(pip_line[3:])
+        install_req = install_req_from_editable(target, line_source)
+        if marker:
+            install_req.markers = Marker(marker)
+        return install_req, name
 
     if expand_env:
         pip_line = expand_env_variables(pip_line)
@@ -1316,8 +1360,6 @@ def expansive_install_req_from_line(
             # Extract markers from VCS line if present (e.g., "git+https://...@ref; sys_platform == 'win32'")
             if "; " in vcs_part:
                 vcs_url, markers_str = vcs_part.split("; ", 1)
-                from pipenv.patched.pip._vendor.packaging.markers import Marker
-
                 vcs_markers = Marker(markers_str.strip())
                 vcs_part = vcs_url
             link = get_link_from_line(vcs_part)
@@ -1367,6 +1409,48 @@ def normalize_editable_path_for_pip(path_str):
     # Windows paths need to be converted to POSIX paths otherwise path
     # separators (back slashes) are interpreted as escape characters.
     return path_str.replace(os.path.sep, "/")
+
+
+def _split_editable_target_and_marker(target):
+    # The path and the marker's quoted values can both contain semicolons.
+    for separator in re.finditer(";", target):
+        marker = target[separator.end() :].strip()
+        try:
+            Marker(marker)
+        except InvalidMarker:
+            continue
+        return target[: separator.start()].rstrip(), marker
+    return target, ""
+
+
+def quote_editable_line_for_requirements_file(line):
+    """Quote the target of an ``-e <path>`` line for a pip requirements file.
+
+    pip tokenizes the option part of a requirements-file line with
+    ``shlex.split()``, so ``-e ./my pkg`` is read as ``-e ./my`` plus a stray
+    ``pkg`` and pip rejects it as "not a valid editable requirement".  Wrapping
+    a target that contains whitespace in double quotes keeps it one token.
+    Keep any environment marker separate and preserve semicolons in the target.
+    Already quoted targets are returned unchanged.
+    """
+    for prefix in ("-e ", "--editable "):
+        if line.startswith(prefix):
+            break
+    else:
+        return line
+    target = line[len(prefix) :].strip()
+    if target.startswith(("'", '"')):
+        return line
+
+    target, marker = _split_editable_target_and_marker(target)
+    if re.search(r"\s", target):
+        escaped = target.replace("\\", "\\\\").replace('"', '\\"')
+        target = f'"{escaped}"'
+    elif not marker:
+        return line
+
+    marker_suffix = f" ; {marker}" if marker else ""
+    return f"{prefix}{target}{marker_suffix}"
 
 
 def file_path_from_pipfile(path_str, pipfile_entry, name=None):
@@ -1737,7 +1821,9 @@ def prepare_constraint_file(
         constraints_file.write(f"{requirementstxt_sources}\n")
 
     if constraints:
-        constraints_file.write("\n".join(constraints))
+        constraints_file.write(
+            "\n".join(quote_editable_line_for_requirements_file(c) for c in constraints)
+        )
     constraints_file.close()
     return constraints_file.name
 

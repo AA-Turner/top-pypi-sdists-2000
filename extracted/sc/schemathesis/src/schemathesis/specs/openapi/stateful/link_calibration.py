@@ -18,7 +18,7 @@ def _is_link_attributed(
     observations: tuple[Observation, ...],
     applied_parameters: list[tuple[ParameterLocation, str | None]],
 ) -> bool:
-    """True if an observation names a parameter the link wrote; `(location, None)` matches any body observation."""
+    """True if an observation refers to a parameter the link wrote; `(location, None)` matches any body observation."""
     if not observations or not applied_parameters:
         return False
     for location, name in applied_parameters:
@@ -50,7 +50,8 @@ def record_link_outcome(
         or response.status_code >= 500
     ):
         return
-    if step_input.case.meta is not None and step_input.case.meta.generation.mode.is_negative:
+    meta = step_input.case.meta
+    if meta is not None and meta.generation.mode.is_negative and not meta.is_negative_only_through_links():
         return
 
     status = response.status_code

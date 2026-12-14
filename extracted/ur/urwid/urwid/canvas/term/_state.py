@@ -39,9 +39,12 @@ from urwid.display.escape import (
 if typing.TYPE_CHECKING:
     from typing import Literal
 
-#: the terminal types a TermCanvas emulates, the Linux console or xterm, which the child is given as TERM
-TermType: typing.TypeAlias = typing.Literal["linux", "xterm-256color"]
+#: the terminal types a TermCanvas emulates: the Linux console or xterm, which a child on a pty is given as TERM,
+#: or a Windows pseudoconsole, which follows xterm
+TermType: typing.TypeAlias = typing.Literal["linux", "xterm-256color", "conpty"]
 TERM_TYPES: typing.Final = frozenset(typing.get_args(TermType))
+#: the number of lines that scrolled off the top of the main screen a TermCanvas keeps unless given another
+SCROLLBACK: typing.Final = 10000
 
 
 #: the final byte each TermCharset name is reported with, the inverse of _DESIGNATED_CHARSETS, ASCII for the default
@@ -102,6 +105,8 @@ class TermModes:
     alternate_scroll: bool = False
     # DECLRMM: CSI Pl ; Pr s sets the left and right margins (DECSLRM) rather than saving the cursor (SCOSC)
     left_right_margins: bool = False
+    # win32-input-mode (9001), which only the "conpty" terminal type sets: keys are sent as console input records
+    win32_input: bool = False
 
     def reset(self) -> None:
         """Reset every mode flag to its terminal-startup default."""
@@ -127,6 +132,7 @@ class TermModes:
         self.cursor_style = None
         self.iso_protection = False
         self.left_right_margins = False
+        self.win32_input = False
 
         self.keyboard_flags = []
 

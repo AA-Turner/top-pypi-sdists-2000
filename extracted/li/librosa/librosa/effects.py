@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 librosa.effects provides wrapper functions for time-series manipulation,
 harmonic-percussive source separation, and standard audio effects.
@@ -7,23 +6,31 @@ harmonic-percussive source separation, and standard audio effects.
 It also provides some basic functions for trimming, splitting, or
 splicing signals.
 """
+
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, overload
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from . import core, decompose, feature, util
-from .util.exceptions import ParameterError
+from ._cache import cache
+from .exceptions import (
+    ParameterTypeError,
+    ParameterValueError,
+)
 
 if TYPE_CHECKING:
-    from typing import Callable, Iterable, Literal
+    from collections.abc import Callable, Iterable
+    from typing import Literal
 
-    from numpy.typing import ArrayLike
+    from numpy.typing import ArrayLike, NDArray
 
     from ._typing import (
         _Array1D,
+        _Array2D,
         _FloatLike_co,
+        _InterpKind,
         _IntLike_co,
         _PadModeSTFT,
         _WindowSpec,
@@ -41,11 +48,13 @@ __all__ = [
     "split",
     "preemphasis",
     "deemphasis",
+    "vibrato",
+    "tremolo",
 ]
 
 
-def hpss(
-    y: np.ndarray,
+def hpss[FloatT: np.floating](
+    y: NDArray[FloatT],
     *,
     kernel_size: _IntLike_co | tuple[_IntLike_co, _IntLike_co] | list[_IntLike_co] = 31,
     power: float = 2.0,
@@ -57,7 +66,7 @@ def hpss(
     window: _WindowSpec = "hann",
     center: bool = True,
     pad_mode: _PadModeSTFT = "constant",
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[NDArray[FloatT], NDArray[FloatT]]:
     """Decompose an audio time series into harmonic and percussive components.
 
     This function automates the STFT->HPSS->ISTFT pipeline, and ensures that
@@ -128,11 +137,11 @@ def hpss(
     Examples
     --------
     >>> # Extract harmonic and percussive components
-    >>> y, sr = librosa.loadx('choice')
+    >>> y, sr = librosa.loadx("choice")
     >>> y_harmonic, y_percussive = librosa.effects.hpss(y)
 
     >>> # Get a more isolated percussive component by widening its margin
-    >>> y_harmonic, y_percussive = librosa.effects.hpss(y, margin=(1.0,5.0))
+    >>> y_harmonic, y_percussive = librosa.effects.hpss(y, margin=(1.0, 5.0))
     """
     # Compute the STFT matrix
     stft = core.stft(
@@ -146,9 +155,7 @@ def hpss(
     )
 
     # Decompose into harmonic and percussives
-    stft_harm, stft_perc = decompose.hpss(
-        stft, kernel_size=kernel_size, power=power, mask=mask, margin=margin
-    )
+    stft_harm, stft_perc = decompose.hpss(stft, kernel_size=kernel_size, power=power, mask=mask, margin=margin)
 
     # Invert the STFTs.  Adjust length to match the input.
     y_harm = core.istft(
@@ -175,8 +182,8 @@ def hpss(
     return y_harm, y_perc
 
 
-def harmonic(
-    y: np.ndarray,
+def harmonic[FloatT: np.floating](
+    y: NDArray[FloatT],
     *,
     kernel_size: _IntLike_co | tuple[_IntLike_co, _IntLike_co] | list[_IntLike_co] = 31,
     power: float = 2.0,
@@ -188,7 +195,7 @@ def harmonic(
     window: _WindowSpec = "hann",
     center: bool = True,
     pad_mode: _PadModeSTFT = "constant",
-) -> np.ndarray:
+) -> NDArray[FloatT]:
     """Extract harmonic elements from an audio time-series.
 
     Parameters
@@ -254,7 +261,7 @@ def harmonic(
     Examples
     --------
     >>> # Extract harmonic component
-    >>> y, sr = librosa.loadx('choice')
+    >>> y, sr = librosa.loadx("choice")
     >>> y_harmonic = librosa.effects.harmonic(y)
 
     >>> # Use a margin > 1.0 for greater harmonic separation
@@ -272,9 +279,7 @@ def harmonic(
     )
 
     # Remove percussives
-    stft_harm = decompose.hpss(
-        stft, kernel_size=kernel_size, power=power, mask=mask, margin=margin
-    )[0]
+    stft_harm = decompose.hpss(stft, kernel_size=kernel_size, power=power, mask=mask, margin=margin)[0]
 
     # Invert the STFTs
     y_harm = core.istft(
@@ -291,8 +296,8 @@ def harmonic(
     return y_harm
 
 
-def percussive(
-    y: np.ndarray,
+def percussive[FloatT: np.floating](
+    y: NDArray[FloatT],
     *,
     kernel_size: _IntLike_co | tuple[_IntLike_co, _IntLike_co] | list[_IntLike_co] = 31,
     power: float = 2.0,
@@ -304,7 +309,7 @@ def percussive(
     window: _WindowSpec = "hann",
     center: bool = True,
     pad_mode: _PadModeSTFT = "constant",
-) -> np.ndarray:
+) -> NDArray[FloatT]:
     """Extract percussive elements from an audio time-series.
 
     Parameters
@@ -370,7 +375,7 @@ def percussive(
     Examples
     --------
     >>> # Extract percussive component
-    >>> y, sr = librosa.loadx('choice')
+    >>> y, sr = librosa.loadx("choice")
     >>> y_percussive = librosa.effects.percussive(y)
 
     >>> # Use a margin > 1.0 for greater percussive separation
@@ -388,9 +393,7 @@ def percussive(
     )
 
     # Remove harmonics
-    stft_perc = decompose.hpss(
-        stft, kernel_size=kernel_size, power=power, mask=mask, margin=margin
-    )[1]
+    stft_perc = decompose.hpss(stft, kernel_size=kernel_size, power=power, mask=mask, margin=margin)[1]
 
     # Invert the STFT
     y_perc = core.istft(
@@ -407,8 +410,9 @@ def percussive(
     return y_perc
 
 
-def time_stretch(
-    y: np.ndarray,
+@cache(level=30)
+def time_stretch[FloatT: np.floating](
+    y: NDArray[FloatT],
     *,
     rate: float,
     n_fft: int = 2048,
@@ -417,7 +421,7 @@ def time_stretch(
     window: _WindowSpec = "hann",
     center: bool = True,
     pad_mode: _PadModeSTFT = "constant",
-) -> np.ndarray:
+) -> NDArray[FloatT]:
     """Time-stretch an audio series by a fixed rate.
 
     Parameters
@@ -466,11 +470,15 @@ def time_stretch(
     pyrubberband.pyrb.time_stretch :
         High-quality time stretching using RubberBand
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Compress to be twice as fast
 
-    >>> y, sr = librosa.loadx('choice')
+    >>> y, sr = librosa.loadx("choice")
     >>> y_fast = librosa.effects.time_stretch(y, rate=2.0)
 
     Or half the original speed
@@ -478,7 +486,7 @@ def time_stretch(
     >>> y_slow = librosa.effects.time_stretch(y, rate=0.5)
     """
     if rate <= 0:
-        raise ParameterError("rate must be a positive number")
+        raise ParameterValueError("rate must be a positive number")
 
     # Construct the short-term Fourier transform (STFT)
     stft = core.stft(
@@ -512,8 +520,9 @@ def time_stretch(
     return y_stretch
 
 
-def pitch_shift(
-    y: np.ndarray,
+@cache(level=30)
+def pitch_shift[FloatT: np.floating](
+    y: NDArray[FloatT],
     *,
     sr: float,
     n_steps: float,
@@ -526,7 +535,7 @@ def pitch_shift(
     window: _WindowSpec = "hann",
     center: bool = True,
     pad_mode: _PadModeSTFT = "constant",
-) -> np.ndarray:
+) -> NDArray[FloatT]:
     """Shift the pitch of a waveform by ``n_steps`` steps.
 
     A step is equal to a semitone if ``bins_per_octave`` is set to 12.
@@ -592,11 +601,15 @@ def pitch_shift(
     pyrubberband.pyrb.pitch_shift :
         High-quality pitch shifting using RubberBand
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Shift up by a major third (four steps if ``bins_per_octave`` is 12)
 
-    >>> y, sr = librosa.loadx('choice')
+    >>> y, sr = librosa.loadx("choice")
     >>> y_third = librosa.effects.pitch_shift(y, sr=sr, n_steps=4)
 
     Shift down by a tritone (six steps if ``bins_per_octave`` is 12)
@@ -605,13 +618,12 @@ def pitch_shift(
 
     Shift up by 3 quarter-tones
 
-    >>> y_three_qt = librosa.effects.pitch_shift(y, sr=sr, n_steps=3,
-    ...                                          bins_per_octave=24)
+    >>> y_three_qt = librosa.effects.pitch_shift(
+    ...     y, sr=sr, n_steps=3, bins_per_octave=24
+    ... )
     """
     if not util.is_positive_int(bins_per_octave):
-        raise ParameterError(
-            f"bins_per_octave={bins_per_octave} must be a positive integer."
-        )
+        raise ParameterValueError(f"bins_per_octave={bins_per_octave} must be a positive integer.")
 
     rate = 2.0 ** (-float(n_steps) / bins_per_octave)
 
@@ -637,9 +649,9 @@ def pitch_shift(
     return util.fix_length(y_shift, size=y.shape[-1])
 
 
-def remix(
-    y: np.ndarray, intervals: Iterable[tuple[int, int]], *, align_zeros: bool = True
-) -> np.ndarray:
+def remix[ScalarT: np.generic](
+    y: NDArray[ScalarT], intervals: Iterable[tuple[int, int]], *, align_zeros: bool = True
+) -> NDArray[ScalarT]:
     """Remix an audio signal by re-ordering time intervals.
 
     Parameters
@@ -664,12 +676,11 @@ def remix(
     --------
     Load in the example track and reverse the beats
 
-    >>> y, sr = librosa.loadx('choice')
+    >>> y, sr = librosa.loadx("choice")
 
     Compute beats
 
-    >>> _, beat_frames = librosa.beat.beat_track(y=y, sr=sr,
-    ...                                          hop_length=512)
+    >>> _, beat_frames = librosa.beat.beat_track(y=y, sr=sr, hop_length=512)
 
     Convert from frames to sample indices
 
@@ -677,8 +688,7 @@ def remix(
 
     Generate intervals from consecutive events
 
-    >>> intervals = librosa.util.frame(beat_samples, frame_length=2,
-    ...                                hop_length=1).T
+    >>> intervals = librosa.util.frame(beat_samples, frame_length=2, hop_length=1).T
 
     Reverse the beat intervals
 
@@ -748,7 +758,7 @@ def _signal_to_frame_nonsilent(
     mse = feature.rms(y=y, frame_length=frame_length, hop_length=hop_length)
 
     # Convert to decibels and slice out the mse channel
-    db: np.ndarray = core.amplitude_to_db(mse[..., 0, :], ref=ref, top_db=None)
+    db = np.asarray(core.amplitude_to_db(mse[..., 0, :], ref=ref, top_db=None))
 
     # Aggregate everything but the time dimension
     if db.ndim > 1:
@@ -760,15 +770,15 @@ def _signal_to_frame_nonsilent(
     return db > -top_db
 
 
-def trim(
-    y: np.ndarray,
+def trim[FloatT: np.floating](
+    y: NDArray[FloatT],
     *,
     top_db: float = 60,
     ref: float | Callable = np.max,
     frame_length: int = 2048,
     hop_length: int = 512,
     aggregate: Callable = np.max,
-) -> tuple[np.ndarray, _Array1D[np.int_]]:
+) -> tuple[NDArray[FloatT], _Array1D[np.int_]]:
     """Trim leading and trailing silence from an audio signal.
 
     Silence is defined as segments of the audio signal that are `top_db`
@@ -812,7 +822,7 @@ def trim(
     Examples
     --------
     >>> # Load some audio
-    >>> y, sr = librosa.loadx('choice')
+    >>> y, sr = librosa.loadx("choice")
     >>> # Trim the beginning and ending silence
     >>> yt, index = librosa.effects.trim(y)
     >>> # Print the durations
@@ -854,7 +864,7 @@ def split(
     frame_length: int = 2048,
     hop_length: int = 512,
     aggregate: Callable = np.max,
-) -> np.ndarray:
+) -> _Array2D[np.int_]:
     """Split an audio signal into non-silent intervals.
 
     Parameters
@@ -906,7 +916,7 @@ def split(
         edges.append(np.array([len(non_silent)]))
 
     # Convert from frames to samples
-    edges = core.frames_to_samples(np.concatenate(edges), hop_length=hop_length)
+    edges = np.asarray(core.frames_to_samples(np.concatenate(edges), hop_length=hop_length))
 
     # Clip to the signal duration
     edges = np.minimum(edges, y.shape[-1], out=edges)
@@ -916,22 +926,6 @@ def split(
     return edge_out
 
 
-@overload
-def preemphasis(
-    y: np.ndarray,
-    *,
-    coef: float = ...,
-    zi: ArrayLike | None = ...,
-    return_zf: Literal[False] = ...,
-) -> np.ndarray: ...
-@overload
-def preemphasis(
-    y: np.ndarray,
-    *,
-    coef: float = ...,
-    zi: ArrayLike | None = ...,
-    return_zf: Literal[True],
-) -> tuple[np.ndarray, np.ndarray]: ...
 def preemphasis(
     y: np.ndarray,
     *,
@@ -960,10 +954,11 @@ def preemphasis(
 
         .. [#] https://htk.eng.cam.ac.uk/
 
-    zi : number
+    zi : number or np.ndarray [shape=(..., 1)], optional
         Initial filter state.  When making successive calls to non-overlapping
         frames, this can be set to the ``zf`` returned from the previous call.
         (See example below.)
+        If an array is provided, it must be broadcastable to ``(*y.shape[:-1], 1)``.
 
         By default ``zi`` is initialized as ``2*y[0] - y[1]``.
 
@@ -975,8 +970,15 @@ def preemphasis(
     -------
     y_out : np.ndarray
         pre-emphasized signal
-    zf : number
+    zf : np.ndarray [shape=(..., 1)]
         if ``return_zf=True``, the final filter state is also returned
+
+    Raises
+    ------
+    ParameterTypeError
+        if ``y`` does not have a floating-point or complex dtype.
+    ParameterValueError
+        if ``zi`` is ``None`` and ``y.shape[-1] < 2``.
 
     See Also
     --------
@@ -987,17 +989,21 @@ def preemphasis(
     Apply a standard pre-emphasis filter
 
     >>> import matplotlib.pyplot as plt
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> y_filt = librosa.effects.preemphasis(y)
     >>> # and plot the results for comparison
-    >>> S_orig = librosa.amplitude_to_db(np.abs(librosa.stft(y)), ref=np.max, top_db=None)
-    >>> S_preemph = librosa.amplitude_to_db(np.abs(librosa.stft(y_filt)), ref=np.max, top_db=None)
+    >>> S_orig = librosa.amplitude_to_db(
+    ...     np.abs(librosa.stft(y)), ref=np.max, top_db=None
+    ... )
+    >>> S_preemph = librosa.amplitude_to_db(
+    ...     np.abs(librosa.stft(y_filt)), ref=np.max, top_db=None
+    ... )
     >>> fig, ax = plt.subplots(nrows=2, sharex=True, sharey=True)
-    >>> librosa.display.specshow(S_orig, y_axis='log', x_axis='time', ax=ax[0])
-    >>> ax[0].set(title='Original signal')
+    >>> librosa.display.specshow(S_orig, y_axis="log", x_axis="time", ax=ax[0])
+    >>> ax[0].set(title="Original signal")
     >>> ax[0].label_outer()
-    >>> img = librosa.display.specshow(S_preemph, y_axis='log', x_axis='time', ax=ax[1])
-    >>> ax[1].set(title='Pre-emphasized signal')
+    >>> img = librosa.display.specshow(S_preemph, y_axis="log", x_axis="time", ax=ax[1])
+    >>> ax[1].set(title="Pre-emphasized signal")
     >>> librosa.display.colorbar_db(img, ax=ax)
 
     Apply pre-emphasis in pieces for block streaming.  Note that the second block
@@ -1008,20 +1014,34 @@ def preemphasis(
     >>> np.allclose(y_filt, np.concatenate([y_filt_1, y_filt_2]))
     True
     """
-    b = np.asarray([1.0, -coef], dtype=y.dtype)
-    a = np.asarray([1.0], dtype=y.dtype)
+    if not np.issubdtype(y.dtype, np.inexact):
+        raise ParameterTypeError(f"Audio data must be floating-point or complex, got dtype={y.dtype}")
 
     if zi is None:
+        if y.shape[-1] < 2:
+            raise ParameterValueError(
+                f"Cannot extrapolate initial filter state zi from signal of length {y.shape[-1]}"
+            )
         # Initialize the filter to implement linear extrapolation
-        zi = 2 * y[..., 0:1] - y[..., 1:2]
+        zi_arr = 2 * y[..., 0:1] - y[..., 1:2]
+    else:
+        zi_arr = np.asarray(zi, dtype=y.dtype)
+        zi_arr = np.broadcast_to(zi_arr, (*y.shape[:-1], 1))
 
-    zi = np.atleast_1d(zi)
+    coef_d = np.asarray(coef, dtype=y.dtype)
 
     y_out: np.ndarray
     z_f: np.ndarray
-
-    import scipy.signal
-    y_out, z_f = scipy.signal.lfilter(b, a, y, zi=np.asarray(zi, dtype=y.dtype))
+    if y.shape[-1] > 0:
+        first = y[..., 0:1] + zi_arr
+        if y.shape[-1] > 1:
+            y_out = np.concat([first, y[..., 1:] - coef_d * y[..., :-1]], axis=-1)
+        else:
+            y_out = first
+        z_f = -coef_d * y[..., -1:]
+    else:
+        y_out = np.zeros(y.shape, dtype=y.dtype)
+        z_f = np.asarray(zi_arr, copy=True)
 
     if return_zf:
         return y_out, z_f
@@ -1029,22 +1049,6 @@ def preemphasis(
     return y_out
 
 
-@overload
-def deemphasis(
-    y: np.ndarray,
-    *,
-    coef: float = ...,
-    zi: ArrayLike | None = ...,
-    return_zf: Literal[False] = ...,
-) -> np.ndarray: ...
-@overload
-def deemphasis(
-    y: np.ndarray,
-    *,
-    coef: float = ...,
-    zi: ArrayLike | None = ...,
-    return_zf: Literal[True],
-) -> tuple[np.ndarray, np.ndarray]: ...
 def deemphasis(
     y: np.ndarray,
     *,
@@ -1056,7 +1060,7 @@ def deemphasis(
 
     If y = preemphasis(x, coef=coef, zi=zi), the deemphasis is:
 
-    >>> x[i] = y[i] + coef * x[i-1]
+    >>> x[i] = y[i] + coef * x[i - 1]
     >>> x = deemphasis(y, coef=coef, zi=zi)
 
     Parameters
@@ -1103,7 +1107,7 @@ def deemphasis(
     --------
     Apply a standard pre-emphasis filter and invert it with de-emphasis
 
-    >>> y, sr = librosa.loadx('trumpet')
+    >>> y, sr = librosa.loadx("trumpet")
     >>> y_filt = librosa.effects.preemphasis(y)
     >>> y_deemph = librosa.effects.deemphasis(y_filt)
     >>> np.allclose(y, y_deemph)
@@ -1115,17 +1119,14 @@ def deemphasis(
     y_out: np.ndarray
     zf: np.ndarray
     import scipy.signal
+
     if zi is None:
         # initialize with all zeros
         zi = np.zeros([*list(y.shape[:-1]), 1], dtype=y.dtype)
         y_out, zf = scipy.signal.lfilter(a, b, y, zi=zi)
 
         # factor in the linear extrapolation
-        y_out -= (
-            ((2 - coef) * y[..., 0:1] - y[..., 1:2])
-            / (3 - coef)
-            * (coef ** np.arange(y.shape[-1]))
-        )
+        y_out -= ((2 - coef) * y[..., 0:1] - y[..., 1:2]) / (3 - coef) * (coef ** np.arange(y.shape[-1]))
 
     else:
         zi = np.atleast_1d(zi)
@@ -1135,3 +1136,279 @@ def deemphasis(
         return y_out, zf
     else:
         return y_out
+
+
+def tremolo[FloatT: np.floating](
+    y: NDArray[FloatT],
+    *,
+    sr: float,
+    rate: float = 5.0,
+    depth: float = 0.5,
+    mode: Literal["sine", "triangle", "square"] = "sine",
+    phase: float = 0.0,
+) -> NDArray[FloatT]:
+    """Apply tremolo (amplitude modulation) to an audio signal.
+
+    Parameters
+    ----------
+    y : np.ndarray [shape=(..., n)]
+        Audio time series. Multi-channel is supported.
+
+    sr : number > 0 [scalar]
+        Audio sampling rate of ``y``.
+
+    rate : float > 0 [scalar]
+        Modulation frequency in Hertz (Hz).
+        Defaults to 5.0 Hz.
+
+    depth : float in [0.0, 1.0]
+        Modulation depth controlling the severity of amplitude variation.
+        At 0.0, no modulation occurs. At 1.0, maximum amplitude drops to zero.
+
+    mode : {'sine', 'triangle', 'square'}
+        The LFO waveform type used for modulation:
+        - 'sine' : Sinusoidal modulation
+        - 'triangle' : Triangular modulation
+        - 'square' : Square / pulse wave modulation
+
+    phase : float
+        Initial phase offset of the LFO in radians.
+
+    Returns
+    -------
+    y_tremolo : np.ndarray [shape=(..., n)]
+        The amplitude-modulated audio time series.
+
+    See Also
+    --------
+    vibrato
+
+    Examples
+    --------
+    Apply tremolo to a pure tone and plot the waveforms before and after.
+
+    >>> import matplotlib.pyplot as plt
+    >>> sr = 22050
+    >>> y = librosa.tone(80, sr=sr, duration=0.25)
+    >>> y_trem = librosa.effects.tremolo(y, sr=sr, rate=8.0, depth=0.7)
+    >>> fig, ax = plt.subplots(nrows=2, sharex=True, sharey=True)
+    >>> librosa.display.waveshow(y, sr=sr, ax=ax[0])
+    >>> ax[0].set(title="Original tone")
+    >>> librosa.display.waveshow(y_trem, sr=sr, ax=ax[1])
+    >>> ax[1].set(title="Tremolo tone")
+    """
+    util.valid_audio(y)
+
+    if sr <= 0:
+        raise ParameterValueError("sr must be a positive number")
+    if rate <= 0:
+        raise ParameterValueError("rate must be a positive number")
+    if not 0.0 <= depth <= 1.0:
+        raise ParameterValueError("depth must be between 0.0 and 1.0")
+
+    t = np.arange(y.shape[-1], dtype=np.float64) / float(sr)
+    angle = 2.0 * np.pi * rate * t + phase
+
+    lfo: np.ndarray
+    if mode == "sine":
+        lfo = 0.5 * (1.0 + np.sin(angle))
+    elif mode == "triangle":
+        import scipy.signal
+
+        lfo = 0.5 * (1.0 + scipy.signal.sawtooth(angle, width=0.5))
+    elif mode == "square":
+        import scipy.signal
+
+        lfo = 0.5 * (1.0 + scipy.signal.square(angle))
+    else:
+        raise ParameterValueError(f"Invalid mode='{mode}'. Must be 'sine', 'triangle', or 'square'.")
+
+    modulation: np.ndarray = 1.0 - depth * (1.0 - lfo)
+    y_out: np.ndarray = y * modulation
+    return y_out.astype(y.dtype, copy=False)
+
+
+def vibrato[FloatT: np.floating](
+    y: NDArray[FloatT],
+    *,
+    sr: float,
+    rate: float = 5.0,
+    depth: float = 0.5,
+    mode: Literal["sine", "triangle"] = "sine",
+    phase: float = 0.0,
+    kind: _InterpKind = "linear",
+    n_fft: int = 2048,
+    hop_length: int | None = None,
+    win_length: int | None = None,
+    window: _WindowSpec = "hann",
+    center: bool = True,
+    pad_mode: _PadModeSTFT = "constant",
+) -> NDArray[FloatT]:
+    """Apply vibrato (pitch modulation) to an audio signal.
+
+    Parameters
+    ----------
+    y : np.ndarray [shape=(..., n)]
+        Audio time series. Multi-channel is supported.
+
+    sr : number > 0 [scalar]
+        Audio sampling rate of ``y``.
+
+    rate : float > 0 [scalar]
+        Modulation frequency in Hertz (Hz).
+        Defaults to 5.0 Hz.
+
+    depth : float > 0 [scalar]
+        Modulation depth in semitones (e.g. 0.5 corresponds to +-0.5 semitones deviation).
+
+    mode : {'sine', 'triangle'}
+        The LFO waveform shape used for frequency modulation:
+        - 'sine' : Sinusoidal modulation
+        - 'triangle' : Triangular modulation
+
+    phase : float
+        Initial phase offset of the LFO in radians.
+
+    kind : str
+        Specifies the type of interpolation used when re-aligning time warping.
+        Passed to `scipy.interpolate.interp1d`. Defaults to "linear".
+
+        .. deprecated:: 1.1.0
+            ``kind='slinear'`` is deprecated and will be removed in version 2.0.0.
+            Use ``kind='linear'`` instead.
+
+    n_fft : int > 0 [scalar]
+        Length of the windowed signal after padding with zeros.
+        The number of rows in the STFT matrix is ``(1 + n_fft/2)``.
+
+    hop_length : int or None
+        Number of audio samples between adjacent STFT columns.
+        If unspecified, defaults to ``win_length // 4``.
+
+    win_length : int or None
+        Each frame of audio is windowed by ``window`` of length ``win_length``
+        and then padded with zeros to match ``n_fft``.
+        If unspecified, defaults to ``win_length = n_fft``.
+
+    window : str, tuple, number, function, or np.ndarray [shape=(n_fft,)]
+        Window specification. See `scipy.signal.get_window` for supported values.
+
+    center : bool
+        If ``True``, the signal is padded so that frame ``t`` is centered
+        at ``y[t * hop_length]``.
+
+    pad_mode : str
+        Padding mode used when ``center=True``.
+        See `numpy.pad` for available modes.
+
+    Returns
+    -------
+    y_vibrato : np.ndarray [shape=(..., n)]
+        The pitch-modulated audio time series.
+
+    See Also
+    --------
+    tremolo
+    pitch_shift
+    librosa.phase_vocoder
+
+    Examples
+    --------
+    Apply vibrato to a pure tone and plot the spectrograms before and after.
+
+    >>> import matplotlib.pyplot as plt
+    >>> sr = 22050
+    >>> y = librosa.tone(440, sr=sr, duration=2.0)
+    >>> y_vib = librosa.effects.vibrato(y, sr=sr, rate=5.0, depth=1.0)
+    >>> S_orig = librosa.stft(y)
+    >>> S_vib = librosa.stft(y_vib)
+    >>> fig, ax = plt.subplots(nrows=2, sharex=True, sharey=True)
+    >>> librosa.display.specshow(
+    ...     S_orig, sr=sr, vscale="dBFS", x_axis="time", y_axis="log", ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Original tone spectrogram")
+    >>> ax[0].label_outer()
+    >>> librosa.display.specshow(
+    ...     S_vib, sr=sr, vscale="dBFS", x_axis="time", y_axis="log", ax=ax[1]
+    ... )
+    >>> ax[1].set(title="Vibrato tone spectrogram")
+    """
+    util.valid_audio(y)
+
+    if sr <= 0:
+        raise ParameterValueError("sr must be a positive number")
+    if rate <= 0:
+        raise ParameterValueError("rate must be a positive number")
+    if depth < 0:
+        raise ParameterValueError("depth must be non-negative")
+    if mode not in ("sine", "triangle"):
+        raise ParameterValueError(f"Invalid mode='{mode}'. Must be 'sine' or 'triangle'.")
+
+    if depth == 0.0:
+        return y.copy()
+
+    if win_length is None:
+        win_length = n_fft
+
+    if hop_length is None:
+        hop_length = int(win_length // 4)
+
+    # STFT frame-level modulation time-steps
+    stft = core.stft(
+        y,
+        n_fft=n_fft,
+        hop_length=hop_length,
+        win_length=win_length,
+        window=window,
+        center=center,
+        pad_mode=pad_mode,
+    )
+    n_frames = stft.shape[-1]
+    if n_frames < 2:
+        return y.copy()
+
+    t_frames = np.arange(n_frames, dtype=np.float64) * hop_length / float(sr)
+    angle = 2.0 * np.pi * rate * t_frames + phase
+
+    if mode == "sine":
+        lfo = np.sin(angle)
+    else:  # mode == "triangle"
+        import scipy.signal
+
+        lfo = scipy.signal.sawtooth(angle, width=0.5)
+
+    # Pitch factor alpha = 2^(semitones / 12)
+    # Instantaneous time step size for phase vocoder is the pitch scaling factor
+    time_steps = 2.0 ** (depth * lfo / 12.0)
+
+    # Phase-vocoder stretch along the frame sequence
+    time_steps_accumulated = np.cumsum(time_steps) - time_steps[0]
+    t_out = time_steps_accumulated / time_steps_accumulated[-1] * (n_frames - 1)
+
+    stft_vib = core.phase_vocoder(stft, t_out=t_out)
+
+    y_vib = core.istft(
+        stft_vib,
+        n_fft=n_fft,
+        hop_length=hop_length,
+        win_length=win_length,
+        window=window,
+        center=center,
+        dtype=y.dtype,
+        length=y.shape[-1],
+    )
+
+    # Resample to compensate for the time-warping introduced by the phase vocoder
+    # This restores the original timing while preserving the pitch modulation
+    t_original = np.linspace(0, 1, y.shape[-1])
+    t_warped = np.interp(t_original, np.linspace(0, 1, len(t_out)), t_out / (n_frames - 1))
+
+    y_out = core.interp_time(
+        y_vib,
+        target_times=t_warped,
+        times=t_original,
+        kind=kind,
+        fill_value="extrapolate",
+    )
+
+    return y_out.astype(y.dtype, copy=False)

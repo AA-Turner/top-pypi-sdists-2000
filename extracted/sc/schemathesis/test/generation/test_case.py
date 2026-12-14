@@ -429,7 +429,7 @@ def test_call_without_base_url_error_message(ctx, method, servers, suggestion, p
         "so Schemathesis knows where to send the data.\n"
         f"{suggestion}"
         f"You can also pass `base_url` to `Case.{method}`.\n"
-        "If you use the ASGI integration, please supply your test client as the `session` argument to `call`.\n"
+        "If you use the ASGI integration, please provide your test client as the `session` argument to `call`.\n"
         f"URL: {path}"
     )
 
@@ -900,13 +900,100 @@ def test_call_overrides(ctx, echo_app, arg):
 
 
 @pytest.mark.parametrize("transport", ["requests", "wsgi"])
-def test_call_percent_encodes_non_latin1_cookies(ctx, echo_app, transport):
+def test_call_serializes_container_headers(ctx, transport):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/users": {
+                "get": {
+                    "parameters": [
+                        {"name": "X-Array", "in": "header", "schema": {"type": "array"}},
+                        {"name": "X-Object", "in": "header", "schema": {"type": "object"}},
+                        {"name": "X-Exploded", "in": "header", "explode": True, "schema": {"type": "object"}},
+                    ],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            }
+        }
+    )
+
+    @app.route("/users")
+    def users():
+        return flask.jsonify(dict(flask.request.headers))
+
+    if transport == "requests":
+        schema = ctx.openapi.load_app_schema(app)
+    else:
+        schema = schemathesis.openapi.from_wsgi("/openapi.json", app)
+    case = schema["/users"]["GET"].Case(
+        headers={"X-Array": ["a", "b"], "X-Object": {"k": "v", "k2": 1}, "X-Exploded": {"k": "v", "k2": 1}}
+    )
+    received = case.call().json()
+    assert {name: received[name] for name in ("X-Array", "X-Object", "X-Exploded")} == {
+        "X-Array": "a,b",
+        "X-Object": "k,v,k2,1",
+        "X-Exploded": "k=v,k2=1",
+    }
+
+
+@pytest.mark.parametrize("transport", ["requests", "wsgi"])
+@pytest.mark.parametrize("value", [["?"], ["#"], {"k": "?"}], ids=["question-mark", "hash", "object"])
+def test_call_keeps_container_path_values_in_one_segment(ctx, transport, value):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/items/{id}": {
+                "get": {"parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}]}
+            }
+        }
+    )
+
+    @app.route("/items/<path:id>")
+    def items(id):
+        return flask.jsonify({"id": id, "query": flask.request.query_string.decode()})
+
+    if transport == "requests":
+        schema = ctx.openapi.load_app_schema(app)
+    else:
+        schema = schemathesis.openapi.from_wsgi("/openapi.json", app)
+    case = schema["/items/{id}"]["GET"].Case(path_parameters={"id": value})
+    assert case.call().json() == {"id": str(value), "query": ""}
+
+
+@pytest.mark.parametrize("transport", ["requests", "wsgi"])
+def test_call_percent_encodes_unsafe_cookie_values(ctx, echo_app, transport):
     if transport == "requests":
         schema = ctx.openapi.load_app_schema(echo_app)
     else:
         schema = schemathesis.openapi.from_wsgi("/openapi.json", echo_app)
-    case = schema["/users"]["GET"].Case(cookies={"ascii": "a%b", "wide": "k,╯°□°%"})
-    assert case.call().json()["cookies"] == {"ascii": "a%b", "wide": "k%2C%E2%95%AF%C2%B0%E2%96%A1%C2%B0%25"}
+    case = schema["/users"]["GET"].Case(
+        cookies={
+            "ascii": "a%b",
+            "wide": "k,╯°□°%",
+            "delimiter": "x; admin=1",
+            "space": "a b%",
+            "items": "1,2",
+            "absent": None,
+        }
+    )
+    assert case.call().json()["cookies"] == {
+        "ascii": "a%b",
+        "wide": "k%2C%E2%95%AF%C2%B0%E2%96%A1%C2%B0%25",
+        "delimiter": "x%3B%20admin=1",
+        "space": "a%20b%25",
+        "items": "1,2",
+        "absent": "",
+    }
+
+
+@pytest.mark.parametrize("transport", ["requests", "wsgi"])
+def test_call_drops_none_headers(ctx, echo_app, transport):
+    if transport == "requests":
+        schema = ctx.openapi.load_app_schema(echo_app)
+    else:
+        schema = schemathesis.openapi.from_wsgi("/openapi.json", echo_app)
+    case = schema["/users"]["GET"].Case(headers={"X-Absent": None, "X-Present": "a"})
+    received = case.call().json()["headers"]
+    assert "X-Absent" not in received
+    assert received["X-Present"] == "a"
 
 
 @pytest.mark.parametrize(
@@ -915,8 +1002,11 @@ def test_call_percent_encodes_non_latin1_cookies(ctx, echo_app, transport):
         ({"type": "object"}, True, {"k": "v", "n": 1}, "k=v,n=1"),
         ({"type": "object"}, False, {"k": "v", "n": 1}, "k,v,n,1"),
         ({"type": "array"}, False, ["x", True], "x,true"),
+        ({"type": "object"}, True, {"k": "a;b", "n": "c d"}, "k=a%3Bb,n=c%20d"),
+        ({"type": "object"}, False, {"k": "a;b", "n": 'q"r'}, "k,a%3Bb,n,q%22r"),
+        ({"type": "array"}, False, ["a;b", "c d", 'q"r'], "a%3Bb,c%20d,q%22r"),
     ],
-    ids=["object-explode", "object", "array"],
+    ids=["object-explode", "object", "array", "object-explode-unsafe", "object-unsafe", "array-unsafe"],
 )
 @pytest.mark.parametrize("transport", ["requests", "wsgi"])
 def test_call_serializes_container_cookie_values(ctx, transport, schema, explode, value, expected):
@@ -942,6 +1032,39 @@ def test_call_serializes_container_cookie_values(ctx, transport, schema, explode
     assert case.call().json() == {"p": expected, "plain": "kept"}
 
 
+UNSAFE_ITEMS = {"type": "array", "items": {"enum": ["a;b"]}, "minItems": 2, "maxItems": 2}
+UNSAFE_PROPERTY = {
+    "type": "object",
+    "properties": {"k": {"enum": ["a;b"]}},
+    "required": ["k"],
+    "additionalProperties": False,
+}
+
+
+@pytest.mark.parametrize(
+    ("version", "parameter", "expected"),
+    [
+        ("3.0.2", {"explode": False, "schema": UNSAFE_ITEMS}, "p=a%3Bb,a%3Bb"),
+        ("3.0.2", {"schema": UNSAFE_PROPERTY}, "p=k=a%3Bb"),
+        ("3.2.0", {"style": "cookie", "schema": UNSAFE_ITEMS}, "p=a%3Bb; p=a%3Bb"),
+    ],
+    ids=["array", "object-explode", "cookie-style-array-explode"],
+)
+def test_call_encodes_generated_container_cookie_items(ctx, version, parameter, expected):
+    app = ctx.openapi.make_flask_app(
+        {"/cookies": {"get": {"parameters": [{"name": "p", "in": "cookie", "required": True, **parameter}]}}},
+        version=version,
+    )
+
+    @app.route("/cookies")
+    def cookies():
+        return flask.request.headers["Cookie"]
+
+    operation = ctx.openapi.load_app_schema(app)["/cookies"]["GET"]
+    [case] = generate_many(operation.as_strategy(), 1)
+    assert case.call().text == expected
+
+
 @pytest.mark.parametrize("transport", ["requests", "wsgi"])
 def test_call_sends_undeclared_container_cookies_as_json(ctx, echo_app, transport):
     if transport == "requests":
@@ -956,7 +1079,7 @@ def test_call_sends_undeclared_container_cookies_as_json(ctx, echo_app, transpor
     ("value", "expected"), [(True, "true"), (False, "false"), (42, "42")], ids=["true", "false", "integer"]
 )
 @pytest.mark.parametrize("transport", ["requests", "wsgi"])
-def test_configured_scalar_parameters_use_json_spelling(ctx, transport, value, expected):
+def test_configured_scalar_parameters_use_json_text(ctx, transport, value, expected):
     app = ctx.openapi.make_flask_app(
         {
             "/items/{id}": {

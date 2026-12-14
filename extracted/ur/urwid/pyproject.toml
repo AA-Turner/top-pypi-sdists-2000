@@ -43,12 +43,13 @@ Repository = "https://github.com/urwid/urwid"
 dev = [
   { include-group = "build" },
   { include-group = "documentation" },
+  { include-group = "examples" },
   { include-group = "lint" },
   { include-group = "mypy" },
   { include-group = "pre-commit" },
   { include-group = "pylint" },
   { include-group = "pyrefly" },
-  { include-group = "pytest" }
+  { include-group = "pytest" },
 ]
 build = [
   "build",
@@ -57,27 +58,52 @@ build = [
 documentation = [
   "sphinx",
 ]
+# The example programs' tests, run apart from urwid's: an example may need packages urwid does not.
+examples = [
+  "babel",
+  "paramiko",
+  "psutil",
+  "pygments",
+  { include-group = "pytest" },
+]
 lint = [
   "pyproject-fmt",
   "yamllint",
   { include-group = "ruff" },
 ]
 mypy = [
+  "babel",
   "mypy[faster-cache,reports]",
+  "types-paramiko",
+  "types-psutil",
+  "types-pygments",
   "types-pyserial",
 ]
 pre-commit = [
   "prek",
 ]
+# The examples are linted too, so their imports are installed.
 pylint = [
+  "babel",
+  "paramiko",
+  "psutil",
+  "pygments",
   "pylint",
 ]
 pyrefly = [
+  "babel",
   "pyrefly",
+  "types-paramiko",
+  "types-psutil",
+  "types-pygments",
   "types-pyserial",
 ]
 pyright = [
+  "babel",
   "pyright[nodejs]",
+  "types-paramiko",
+  "types-psutil",
+  "types-pygments",
   "types-pyserial",
 ]
 pytest = [
@@ -99,7 +125,7 @@ include = [
   "urwid",
   "urwid.*",
 ]
-namespaces = false
+namespaces = true
 [tool.setuptools.package-data]
 urwid = [ "py.typed" ]
 [tool.setuptools.dynamic]
@@ -120,6 +146,8 @@ skip = [ "pp*", "*-musllinux_*" ]
 [tool.ruff]
 target-version = "py311"
 line-length = 120
+# A twistd application file (examples/twisted_serve_ssh.tac) is Python, and the pre-commit hook checks it too.
+extend-include = [ "*.tac" ]
 # The test suite is not linted by ruff, or checked by mypy, pyrefly, pylint or refurb yet: it is not clean against
 # their rule sets, and that is a gap to close rather than a decision. Its formatting is checked.
 # tests/type_checks is the exception for mypy and pyrefly: it is a fixture written for them, and they check it.
@@ -133,9 +161,7 @@ docstring-code-format = true
 "docs/tutorial/*.py" = [ "D100", "D101", "D102", "D103", "D107" ]
 "docs/manual/*.py" = [ "D100", "D101", "D102", "D103", "D107" ]
 "tests/**" = [
-  "S101", # a test states its expectation with assert, which pytest rewrites to report the compared values
   "B023", # a closure made in a test loop runs in the iteration that made it
-  "E741", # short names such as l are the data of a test
   "D100", # a docstring on every test module, class and method would only repeat its name
   "D101",
   "D102",
@@ -144,6 +170,8 @@ docstring-code-format = true
   "D105",
   "D106",
   "D107",
+  "E741", # short names such as l are the data of a test
+  "S101", # a test states its expectation with assert, which pytest rewrites to report the compared values
 ]
 [tool.ruff.lint.isort]
 known-third-party = []
@@ -157,7 +185,6 @@ allow-dunder-method-names = [
   "_contents__setitem__", # class generation
 ]
 [tool.ruff.lint]
-exclude = [ "tests/**" ]
 extend-select = [
   "A",     # flake8-builtins
   "ASYNC", # flake8-async
@@ -193,6 +220,7 @@ extend-select = [
   "UP",    # pyupgrade
   "W",     # pycodestyle warnings
 ]
+exclude = [ "tests/**" ]
 extend-ignore = [
   "E203",    # handled by formatter
   "E221",    # handled by formatter
@@ -222,7 +250,7 @@ extend-ignore = [
   "TRY003",  # long messages prepare outside, ...
 ]
 # Codes only standalone refurb implements, suppressed inline for refurb.
-external = [ "FURB123", "FURB143" ]
+external = [ "FURB123", "FURB140", "FURB143" ]
 
 [tool.pylint]
 disable = [
@@ -248,7 +276,6 @@ disable = [
   "too-many-arguments",
   "too-many-branches",
   "too-many-instance-attributes",
-  "too-many-lines",
   "too-many-locals",
   "too-many-nested-blocks",
   "too-many-positional-arguments",
@@ -289,6 +316,8 @@ good-names = [
   "Run",
 ]
 [tool.pylint.format]
+# a module of 1500 lines or more is split into a package
+max-module-lines = 1499
 ignore-long-lines = "^(\\s*(# )?<?https?://\\S+>?)|(.+# type: ignore\\[[\\w\\-\\,]+\\])$"
 [tool.pylint.classes]
 exclude-protected = [
@@ -339,7 +368,7 @@ disable_error_code = [
 ]
 
 [[tool.mypy.overrides]]
-module = "urwid.display._win32"
+module = [ "urwid.display._win32", "urwid.vterm._conpty_api" ]
 disable_error_code = [
   # `ctypes.windll` and friends exist only on Windows in typeshed, while this module is Windows-only by design:
   # checking it from a non-Windows host produces platform-specific noise instead of real issues.
@@ -413,6 +442,11 @@ matches = "urwid/display/_win32*.py"
 [tool.pyrefly.sub-config.errors]
 # ctypes.windll exists on Windows only, and so does this module.
 missing-module-attribute = "ignore"
+[[tool.pyrefly.sub-config]]
+matches = "urwid/vterm/_conpty_api.py"
+[tool.pyrefly.sub-config.errors]
+# ctypes.WinDLL, WinError and get_last_error exist on Windows only, and so does this module.
+missing-attribute = "ignore"
 
 [tool.pyright]
 # Without it pyright checks for the version of the interpreter it runs on.
@@ -445,14 +479,22 @@ root = "urwid/display/_win32.py"
 extraPaths = [ "." ]
 reportAttributeAccessIssue = false
 
+[[tool.pyright.executionEnvironments]]
+# ctypes.WinDLL, WinError and get_last_error exist on Windows only, and so does this module.
+root = "urwid/vterm/_conpty_api.py"
+extraPaths = [ "." ]
+reportAttributeAccessIssue = false
+
 [tool.pytest.ini_options]
 minversion = "6.0"
 testpaths = [ "tests", "urwid" ]
 addopts = "-vvvv --doctest-modules -s --cov --cov-report=term"
 doctest_optionflags = [ "DONT_ACCEPT_TRUE_FOR_1", "ELLIPSIS", "IGNORE_EXCEPTION_DETAIL" ]
+# pytest-asyncio warns at startup while this is unset; the tests define no asyncio fixtures, so it changes nothing.
+asyncio_default_fixture_loop_scope = "function"
 # The timeout is in seconds per test, so a hang fails that one test instead of the whole CI job. The slowest test
-# takes about 1 s on a workstation and about 10 s on CI with CPython, but about 95 s on CI with free-threaded 3.13,
-# where coverage traces in Python.
+# takes about 1 s on a workstation and about 10 s on CI with CPython, but about 95 s with free-threaded 3.13 when
+# coverage is measured, because coverage.py traces in Python there.
 timeout = 300
 
 [tool.coverage.run]

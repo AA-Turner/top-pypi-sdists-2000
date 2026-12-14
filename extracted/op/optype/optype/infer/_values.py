@@ -43,11 +43,11 @@ class Gen:
     """An explored generator, iterator, or coroutine result, e.g. `Generator[R]`."""
 
     yielded: Sequence[object]
-    kind: str
+    origin: str
     bare_when_empty: bool = False
 
 
-# the `Gen.kind` of an awaited coroutine, rendered as `Coroutine[object, None, R]`
+# the `Gen.origin` of an awaited coroutine, rendered as `Coroutine[object, None, R]`
 COROUTINE = "Coroutine"
 
 
@@ -99,7 +99,7 @@ def as_mapping(value: object, /) -> Map | None:
     try:
         # not `list(...)`: its length hint would add a `len` requirement to the mapping
         pairs = [pair for pair in value.items()]  # ruff: ignore[unnecessary-comprehension]
-    except Exception:  # ruff: ignore[blind-except]
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception]
         return None
     return Map(type(value), pairs)
 

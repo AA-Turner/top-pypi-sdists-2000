@@ -7,7 +7,7 @@ import gc
 import logging
 from typing import Any, cast
 
-import orjson
+import meteorjson
 
 from policy_sentry.shared.constants import (
     DATASTORE_FILE_PATH,
@@ -26,7 +26,7 @@ def load_iam_definition() -> dict[str, Any]:
         # https://github.com/msgpack/msgpack-python?tab=readme-ov-file#performance-tips
         gc.disable()
 
-    data: dict[str, Any] = orjson.loads(iam_definition_path.read_bytes())
+    data: dict[str, Any] = meteorjson.loads(iam_definition_path.read_bytes())
 
     if gc_enabled:
         gc.enable()
@@ -61,7 +61,7 @@ def get_service_prefix_data(service_prefix: str) -> dict[str, Any]:
     """
     try:
         return cast("dict[str, Any]", iam_definition[service_prefix])
-    except:  # noqa: E722
+    except:  # ruff: ignore[bare-except]
         if service_prefix == "catalog":
             # the resource types "Portfolio" and "Product" have the service name "catalog" in their ARN
             # https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsservicecatalog.html#awsservicecatalog-resources-for-iam-policies

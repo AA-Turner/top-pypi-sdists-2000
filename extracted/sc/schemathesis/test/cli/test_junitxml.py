@@ -208,7 +208,7 @@ def test_internal_error(ctx, cli, tmp_path, monkeypatch):
         "Test Execution Error",
         "error",
     )
-    # The traceback below carries machine-specific paths
+    # The traceback below contains machine-specific paths
     assert testcase[0].text.startswith("Runtime Error\n\nEngine crashed\n\n    Traceback (most recent call last):\n")
 
 
@@ -351,6 +351,26 @@ def test_control_characters_in_failure_message(ctx, cli, app_runner, tmp_path):
         extract_message(testcase[0], base_url.removeprefix("http://"))
         == r"1. Test Case ID: <PLACEHOLDER>  - ST101 Server error  [500] Internal Server Error:      `bad token \x12\x00\ufffe in body`  Reproduce with:      curl -X GET http://localhost/api/boom"
     )
+
+
+def test_illegal_xml_character_in_operation_name(ctx, cli, app_runner, tmp_path):
+    xml_path = tmp_path / "junit.xml"
+    app = ctx.openapi.make_flask_app({"/ok\x01": {"get": {"responses": {"200": {"description": "OK"}}}}})
+
+    cli.run(app_runner.openapi_url(app), "--phases=examples", f"--report-junit-path={xml_path}")
+
+    assert [testcase.attrib["name"] for testcase in ElementTree.parse(xml_path).getroot()[0]] == [r"GET /ok\x01"]
+
+
+def test_surrogate_in_operation_name(ctx, cli, app_runner, tmp_path):
+    xml_path = tmp_path / "junit.xml"
+    app = ctx.openapi.make_flask_app({"/broken\ud800": {"get": {"responses": {"200": {"description": "OK"}}}}})
+
+    result = cli.run(app_runner.openapi_url(app), f"--report-junit-path={xml_path}")
+
+    assert "Internal Error" not in result.stdout, result.stdout
+    testcase = ElementTree.parse(xml_path).getroot()[0][0]
+    assert (testcase.attrib["name"], testcase[0].tag) == (r"/broken\ud800", "error")
 
 
 def test_timeout(ctx, cli, tmp_path, hypothesis_max_examples):

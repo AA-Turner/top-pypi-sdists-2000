@@ -3920,7 +3920,7 @@ def test_inline_items_of_a_qualified_collection_keyed_differently_are_another_re
 
 @pytest.mark.parametrize(
     ("method", "status", "schema", "pointer"),
-    [("get", "200", {"type": "array", "items": {"type": "string"}}, "/*"), ("post", "201", {"type": "string"}, "/")],
+    [("get", "200", {"type": "array", "items": {"type": "string"}}, "/*"), ("post", "201", {"type": "string"}, "")],
     ids=["listed", "created"],
 )
 def test_identifiers_of_a_qualified_collection_keyed_differently_are_another_resource(
@@ -4137,6 +4137,24 @@ def test_reference_to_non_object_response_schema(ctx, response_schema):
     schema.as_state_machine()
 
     assert schema.raw_schema["paths"]["/items"]["get"] == response("200", response_schema)
+
+
+@pytest.mark.parametrize("parameter_schema", [None, []], ids=["null", "array"])
+def test_content_parameter_with_non_object_schema(ctx, parameter_schema):
+    schema = ctx.openapi.load_schema(
+        {
+            "/items": {
+                "get": {
+                    "parameters": [
+                        {"name": "id", "in": "query", "content": {"application/json": {"schema": parameter_schema}}}
+                    ],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            }
+        }
+    )
+
+    schema.as_state_machine()
 
 
 def test_nested_fk_under_digit_named_property_links_into_object_body(ctx):
@@ -4453,7 +4471,7 @@ def warehouse_shipment_links(parameter, parent_value):
     ],
     ids=["inline", "all-of", "reference", "all-of-reference", "field-all-of-reference"],
 )
-def test_parent_path_param_without_producer_is_filled_from_item_carrying_it(ctx, schemas):
+def test_parent_path_param_without_producer_is_filled_from_item_holding_it(ctx, schemas):
     _, graph = analyze_dependencies(ctx, warehouse_shipment_paths(), components={"schemas": schemas})
 
     assert inferred_links(graph) == warehouse_shipment_links("warehouseId", "$response.body#/shipments/*/warehouseId")
@@ -4585,7 +4603,7 @@ def test_parent_path_param_with_producer_is_not_filled_from_item(ctx):
     item = "#/paths/~1warehouses~1{warehouseId}~1shipments~1{shipmentId}/get"
     collection = "#/paths/~1warehouses~1{warehouseId}~1shipments/get"
     from_warehouses = {"path.warehouseId": "$response.body#/*/id"}
-    carried = {"path.warehouseId": "$response.body#/shipments/*/warehouseId"}
+    from_shipments = {"path.warehouseId": "$response.body#/shipments/*/warehouseId"}
     assert inferred_links(graph) == [
         ["#/paths/~1warehouses/get", "200", parent_key_link(collection, from_warehouses)],
         ["#/paths/~1warehouses/get", "200", parent_key_link(item, from_warehouses)],
@@ -4595,9 +4613,9 @@ def test_parent_path_param_with_producer_is_not_filled_from_item(ctx):
             parent_key_link(item, {"path.shipmentId": "$response.body#/shipments/*/id"}),
         ],
         [collection, "200", listing_to_item("warehouseId", "$request.path.warehouseId")],
-        ["#/paths/~1shipments/get", "200", parent_key_link(collection, carried)],
-        ["#/paths/~1shipments/get", "200", parent_key_link(item, carried)],
-        [collection, "200", parent_key_link(item, carried)],
+        ["#/paths/~1shipments/get", "200", parent_key_link(collection, from_shipments)],
+        ["#/paths/~1shipments/get", "200", parent_key_link(item, from_shipments)],
+        [collection, "200", parent_key_link(item, from_shipments)],
         [item, "200", parent_key_link(collection, {"path.warehouseId": "$response.body#/warehouseId"})],
     ]
 
@@ -4617,7 +4635,7 @@ MESSAGE = {"type": "object", "properties": {"message": {"type": "string"}, "stat
     ids=["plain", "version-segment", "no-response-body", "nested"],
 )
 def test_create_sending_the_item_key_links_to_read(ctx, collection, pointer, parameters, create_response):
-    # The client picks the key and the create answers only with a message.
+    # The client picks the key and the create returns only a message.
     create_body = {"type": "object", "properties": {"book_title": {"type": "string"}, "secret": {"type": "string"}}}
     paths = {
         collection: {
@@ -5265,7 +5283,7 @@ def test_item_key_collection_shares_no_namespace_with_other_resources(ctx):
 
 
 def test_item_key_under_a_parent_other_scopes_also_key_keeps_its_binding(ctx):
-    # `{group_id}` keys groups of orgs and of enterprises; a runner listed in one would carry its group into the other
+    # `{group_id}` keys groups of orgs and of enterprises; a runner listed in one would pass its group into the other
     group = [path_param("group_id", "integer")]
     runner = [path_param("enterprise"), *group, path_param("runner_id", "integer")]
     org_runners = {"type": "object", "properties": {"runners": {"type": "array", "items": component_ref("runner")}}}
@@ -5339,7 +5357,7 @@ def test_bodyless_put_confirms_resource_its_key_rebinds_to(ctx):
 
 
 def test_parameter_binds_to_field_named_after_it_over_prefix_named_resource_with_inherited_id(ctx):
-    # A reservation transaction's id is not a reservation id; reservation details carry one
+    # A reservation transaction's id is not a reservation id; reservation details have one
     paths = {
         **operation(
             "get",
@@ -5677,7 +5695,7 @@ def test_top_level_array_body_takes_one_item_of_a_list_response(ctx, list_schema
             {
                 "operationRef": "#/paths/~1warehouses~1batch/post",
                 "x-schemathesis": {"is_inferred": True, "merge_body": True},
-                "requestBody": ["$response.body#/"],
+                "requestBody": ["$response.body#"],
             },
         ],
     ]
@@ -6758,7 +6776,7 @@ def test_form_field_takes_identifiers_of_any_type(ctx, media_type, expected):
     )
     paths = {**operation("post", "/customers", "201", {"type": "string"}), **orders}
     _, graph = analyze_dependencies(ctx, paths, version="3.1.0")
-    link = customer_to_order({"customer_ids": ["$response.body#/"]})
+    link = customer_to_order({"customer_ids": ["$response.body#"]})
     assert inferred_links(graph) == ([link] if expected else [])
 
 
@@ -6929,19 +6947,19 @@ OPTION_SCHEMAS = {
                 [path_param("optionId", "integer")],
             ),
             ADD_KIT_OPTION,
-            {"option": {"option_id": "$response.body#/"}},
+            {"option": {"option_id": "$response.body#"}},
         ),
         (
             operation_with_body("post", "/options", "200", KIT_OPTION, {"type": "integer"}),
             ADD_KIT_OPTION,
-            {"option": {"option_id": "$response.body#/"}},
+            {"option": {"option_id": "$response.body#"}},
         ),
         (
             operation_with_body(
                 "post", "/kits/{kitId}/options", "200", KIT_OPTION, {"type": "integer"}, [path_param("kitId")]
             ),
             ADD_KIT_OPTION,
-            {"option": {"option_id": "$response.body#/"}},
+            {"option": {"option_id": "$response.body#"}},
         ),
         (
             operation_with_body(
@@ -6960,7 +6978,7 @@ OPTION_SCHEMAS = {
                 "post", "/variants/{sku}/options", "200", KIT_OPTION, {"type": "integer"}, [path_param("sku")]
             ),
             operation_with_body("post", "/carts", "200", KIT_OPTION, {"type": "integer"}),
-            {"option": {"option_id": "$response.body#/"}},
+            {"option": {"option_id": "$response.body#"}},
         ),
         (
             operation("post", "/kits/{sku}/links/{optionId}", "200", parameters=OPTION_KEYS),
@@ -6983,7 +7001,7 @@ OPTION_SCHEMAS = {
         (
             operation("post", "/catalog/fields", "200", {"type": "integer"}),
             UPDATE_CATALOG_FIELD,
-            {"field": {"field_id": "$response.body#/"}},
+            {"field": {"field_id": "$response.body#"}},
         ),
         (operation("post", "/catalog/field-sets/fields", "200", {"type": "integer"}), UPDATE_CATALOG_FIELD, None),
         (
@@ -6995,7 +7013,7 @@ OPTION_SCHEMAS = {
                 {"type": "integer"},
             ),
             ADD_KIT_OPTION_REF,
-            {"option": {"option_id": "$response.body#/"}},
+            {"option": {"option_id": "$response.body#"}},
         ),
         (
             operation_with_body(
@@ -7053,17 +7071,17 @@ def links_into(graph, operation_ref):
 @pytest.mark.parametrize(
     ("producer", "value"),
     [
-        (operation("post", "/kits/options", "200", {"type": "integer"}), "$response.body#/"),
-        (operation("post", "/options", "200", {"type": "integer"}), "$response.body#/"),
+        (operation("post", "/kits/options", "200", {"type": "integer"}), "$response.body#"),
+        (operation("post", "/options", "200", {"type": "integer"}), "$response.body#"),
         (
             operation("post", "/kits/{kitId}/options", "200", {"type": "integer"}, [path_param("kitId")]),
-            "$response.body#/",
+            "$response.body#",
         ),
         (
             operation("post", "/shops/{shopId}/kits/options", "200", {"type": "integer"}, [path_param("shopId")]),
-            "$response.body#/",
+            "$response.body#",
         ),
-        (operation("post", "/kits/option", "200", {"type": "integer"}), "$response.body#/"),
+        (operation("post", "/kits/option", "200", {"type": "integer"}), "$response.body#"),
         (operation("post", "/variants/{sku}/options", "200", {"type": "integer"}, [path_param("sku")]), None),
         (
             operation(
@@ -7158,7 +7176,7 @@ def test_key_parameter_takes_keys_of_the_items_its_collection_sends(ctx, consume
         "200",
         {
             "operationRef": operation_ref,
-            "parameters": {slot: "$response.body#/"},
+            "parameters": {slot: "$response.body#"},
             "x-schemathesis": {"is_inferred": True},
         },
     ]
@@ -7192,7 +7210,7 @@ def test_key_parameter_of_a_collection_sending_no_items_takes_keys_of_same_named
             "200",
             {
                 "operationRef": "#/paths/~1groups~1{groupId}~1videos~1{videoId}/put",
-                "parameters": {"path.videoId": "$response.body#/"},
+                "parameters": {"path.videoId": "$response.body#"},
                 "x-schemathesis": {"is_inferred": True},
             },
         ]
@@ -7271,8 +7289,8 @@ def test_key_parameter_takes_keys_of_another_collection_writing_the_same_item_sc
                 "200",
                 {
                     "operationRef": "#/paths/~1kits~1options~1{optionId}/put",
-                    "parameters": {"path.optionId": "$response.body#/"},
-                    "requestBody": {"option": {"option_id": "$response.body#/"}},
+                    "parameters": {"path.optionId": "$response.body#"},
+                    "requestBody": {"option": {"option_id": "$response.body#"}},
                     "x-schemathesis": {"is_inferred": True, "merge_body": True},
                 },
             ],
@@ -7309,8 +7327,8 @@ def test_body_key_of_a_flat_collection_fills_the_same_item_under_its_parent(ctx)
             "200",
             {
                 "operationRef": "#/paths/~1kits~1{kitId}~1options~1{optionId}/put",
-                "parameters": {"path.optionId": "$response.body#/"},
-                "requestBody": {"option": {"option_id": "$response.body#/"}},
+                "parameters": {"path.optionId": "$response.body#"},
+                "requestBody": {"option": {"option_id": "$response.body#"}},
                 "x-schemathesis": {"is_inferred": True, "merge_body": True},
             },
         ],
@@ -7319,7 +7337,7 @@ def test_body_key_of_a_flat_collection_fills_the_same_item_under_its_parent(ctx)
             "200",
             {
                 "operationRef": "#/paths/~1kits~1options/post",
-                "requestBody": {"option": {"option_id": "$response.body#/"}},
+                "requestBody": {"option": {"option_id": "$response.body#"}},
                 "x-schemathesis": {"is_inferred": True, "merge_body": True},
             },
         ],
@@ -7393,12 +7411,12 @@ CREATED = {
         (
             operation("post", "/customers", "201", {"type": "string"}),
             nested_object("customer_ids", CUSTOMER_KEYS),
-            [customer_to_order({"customer_ids": ["$response.body#/"]})],
+            [customer_to_order({"customer_ids": ["$response.body#"]})],
         ),
         (
             operation("post", "/customers", "201", {"type": "string"}),
             nested_object("customer_id", {"type": "string"}),
-            [customer_to_order({"customer_id": "$response.body#/"})],
+            [customer_to_order({"customer_id": "$response.body#"})],
         ),
         (
             operation("get", "/customers", "200", CUSTOMER_KEYS),
@@ -7658,7 +7676,7 @@ def test_infer_fk_target_snake_case_unchanged(field, expected):
     ],
     ids=["snake-id", "snake-pk", "kebab-id"],
 )
-def test_foreign_key_spellings_link_both_ways_unless_holding_an_array(
+def test_foreign_key_name_variants_link_both_ways_unless_holding_an_array(
     ctx, collection, resource, key, foreign_key, nested, holds_array
 ):
     fields = {foreign_key: {"type": "array", "items": {"type": "integer"}} if holds_array else {"type": "integer"}}
@@ -8014,7 +8032,7 @@ def test_created_bare_identifier_does_not_fill_name_parameter(ctx, created, cons
             {
                 "operationRef": "#/paths/~1grants/get",
                 "x-schemathesis": {"is_inferred": True},
-                "parameters": {"query.permission_id": "$response.body#/"},
+                "parameters": {"query.permission_id": "$response.body#"},
             },
         ],
     ]
@@ -8051,7 +8069,7 @@ def test_created_bare_value_fills_name_key_of_its_own_collection(ctx, producer, 
             {
                 "operationRef": f"#/paths/{consumer.replace('/', '~1')}/get",
                 "x-schemathesis": {"is_inferred": True},
-                "parameters": {"path.tagName": "$response.body#/"},
+                "parameters": {"path.tagName": "$response.body#"},
             },
         ],
     ]
@@ -9314,6 +9332,107 @@ def test_body_composition_with_boolean_branch_does_not_crash(ctx):
         for slot in graph.operations["POST /events"].inputs
     }
     assert bindings.get(("body", "category_id")) == ("Category", "id"), bindings
+
+
+USER_ID_LINK = [
+    "#/paths/~1users/post",
+    "201",
+    {
+        "operationRef": "#/paths/~1users~1{id}/get",
+        "x-schemathesis": {"is_inferred": True},
+        "parameters": {"path.id": "$response.body#/id"},
+    },
+]
+
+
+@pytest.mark.parametrize(
+    ("response_schema", "expected"),
+    [
+        ({"type": "object", "properties": 1}, [USER_ID_LINK]),
+        ({"type": "object", "properties": {"id": None}}, [USER_ID_LINK]),
+        ({"allOf": [{"type": "object", "properties": 1}]}, [USER_ID_LINK]),
+        ({"type": "object", "properties": {"data": 1}}, [USER_ID_LINK]),
+        ({"type": "object", "properties": {"data": True}}, []),
+        ({"type": None, "properties": {}}, [USER_ID_LINK]),
+        ({"type": "object", "properties": {"id": {"type": 1}}}, [USER_ID_LINK]),
+    ],
+    ids=[
+        "properties-integer",
+        "property-null",
+        "all-of-properties-integer",
+        "envelope-field-integer",
+        "envelope-field-boolean",
+        "type-null",
+        "property-type-integer",
+    ],
+)
+def test_response_schema_with_non_mapping_keyword(ctx, response_schema, expected):
+    _, graph = analyze_dependencies(
+        ctx,
+        {
+            "/users": {
+                "post": {
+                    "responses": {"201": {"content": {"application/json": {"schema": response_schema}}}},
+                }
+            },
+            "/users/{id}": {
+                "get": {
+                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            },
+        },
+    )
+    assert inferred_links(graph) == expected
+
+
+def item_link(pointer):
+    return [
+        "#/paths/~1items/post",
+        "201",
+        {
+            "operationRef": "#/paths/~1items~1{id}/get",
+            "x-schemathesis": {"is_inferred": True},
+            "parameters": {"path.id": f"$response.body#{pointer}"},
+        },
+    ]
+
+
+ITEMS_WITH_ID = {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}}}}
+
+
+@pytest.mark.parametrize(
+    ("response_schema", "expected"),
+    [
+        ({"allOf": [{"type": "object", "properties": {"items": None}}]}, [item_link("/items/id")]),
+        ({"allOf": [{"type": "object", "properties": {"items": []}}]}, [item_link("/items/id")]),
+        ({"allOf": [{"type": "object", "properties": {"items": {"type": "array", "items": None}}}]}, []),
+        (
+            {"allOf": [{"properties": 1}, {"type": "object", "properties": {"items": ITEMS_WITH_ID}}]},
+            [item_link("/items/*/id")],
+        ),
+        ({"allOf": [1, {"type": "object", "properties": {"items": None}}]}, [item_link("/items/id")]),
+    ],
+    ids=["property-null", "property-array", "property-items-null", "branch-properties-integer", "branch-integer"],
+)
+def test_response_all_of_with_non_mapping_wrapper_property(ctx, response_schema, expected):
+    _, graph = analyze_dependencies(
+        ctx,
+        {
+            "/items": {
+                "post": {
+                    "responses": {"201": {"content": {"application/json": {"schema": response_schema}}}},
+                }
+            },
+            "/items/{id}": {
+                "get": {
+                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            },
+        },
+    )
+    assert inferred_links(graph) == expected
 
 
 @pytest.mark.parametrize(
@@ -12596,6 +12715,40 @@ def test_integer_body_field_named_after_collection_takes_its_key(ctx, collection
     ] == [(f"#/paths/~1{listing}/get", {field: "$response.body#/*/pk"}) for listing, field in expected]
 
 
+@pytest.mark.parametrize(
+    "created",
+    [component_ref("Missing"), {"type": "array", "items": component_ref("Missing")}],
+    ids=["object", "list-items"],
+)
+def test_integer_body_field_named_after_collection_takes_its_key_when_response_does_not_resolve(ctx, created):
+    paths = {
+        **operation("get", "/parts", "200", {"type": "array", "items": component_ref("Part")}),
+        **operation("get", "/supplierparts", "200", {"type": "array", "items": component_ref("SupplierPart")}),
+        **operation_with_body(
+            "post",
+            "/order-lines/{id}",
+            "201",
+            {"type": "object", "properties": {"part": {"type": "integer", "title": "Supplier Part"}}},
+            created,
+            parameters=[path_param("id")],
+        ),
+    }
+
+    _, graph = analyze_dependencies(ctx, paths, components={"schemas": {"Part": NAMED, "SupplierPart": NAMED}})
+
+    assert inferred_links(graph) == [
+        [
+            "#/paths/~1supplierparts/get",
+            "200",
+            {
+                "operationRef": "#/paths/~1order-lines~1{id}/post",
+                "requestBody": {"part": "$response.body#/*/pk"},
+                "x-schemathesis": {"is_inferred": True, "merge_body": True},
+            },
+        ]
+    ]
+
+
 def issue_and_pull_paths(field):
     # Issues and pull requests share `{index}` by name, but an issue's index is not a pull request's.
     repository = [path_param("owner"), path_param("repo")]
@@ -12734,7 +12887,7 @@ PAGINATION_NAMES = [
 
 @pytest.mark.parametrize("name", PAGINATION_NAMES)
 def test_pagination_parameter_is_not_bound_to_a_same_named_collection(ctx, name):
-    # The listed items may carry a field of that name too (`Comment.page`); the parameter still pages.
+    # The listed items may have a field of that name too (`Comment.page`); the parameter still pages.
     item = keyed(text={"type": "string"}, **{name: INTEGER})
     paths = {
         **operation("get", f"/{name}s", "200", {"type": "array", "items": component_ref(naming.to_pascal_case(name))}),
@@ -13190,7 +13343,7 @@ def test_identifier_parameters_take_fields_their_format_accepts(
             "201",
             {
                 "operationRef": f"#/paths/{path.replace('/', '~1')}/get",
-                "parameters": {f"{location}.{name}": f"$response.body#/{field}"},
+                "parameters": {f"{location}.{name}": f"$response.body#/{field}" if field else "$response.body#"},
                 "x-schemathesis": {"is_inferred": True},
             },
         ]
@@ -14302,7 +14455,7 @@ LINK_INFERENCE_CASES = [
                 }
             },
             "POST /users 201": {
-                "GetUser": {"operationRef": "#/paths/~1users~1{id}/get", "parameters": {"path.id": "$response.body#/"}}
+                "GetUser": {"operationRef": "#/paths/~1users~1{id}/get", "parameters": {"path.id": "$response.body#"}}
             },
         },
     ),
@@ -14827,7 +14980,7 @@ def test_item_path_parameter_bound_to_collection_keeps_path_keyed_creator(ctx):
     ]
 
 
-# The create operation already supplies the id; the listing must not take it over.
+# The create operation already provides the id; the listing must not take it over.
 def test_item_path_parameter_keeps_binding_to_creating_operation(ctx):
     _, graph = analyze_dependencies(
         ctx,
@@ -14949,7 +15102,7 @@ CALL_ID_FROM_CREATED_CALL = [
         {
             "operationRef": "#/paths/~1calls~1{call_id}~1accept/post",
             "x-schemathesis": {"is_inferred": True},
-            "parameters": {"path.call_id": "$response.body#/"},
+            "parameters": {"path.call_id": "$response.body#"},
         },
     ]
 ]
@@ -15282,7 +15435,7 @@ def test_prefixed_id_field_ignores_generic_association_schema(ctx):
     ]
 
 
-# An update answers `{result: "..."}` with a status message, not the id of anything it created.
+# An update returns `{result: "..."}` with a status message, not the id of anything it created.
 def test_update_result_message_is_not_an_identifier(ctx):
     _, graph = analyze_dependencies(
         ctx,
@@ -15353,8 +15506,8 @@ def test_created_id_links_to_both_item_and_path_named_consumers(ctx):
         if response_links.producer_operation_ref == "#/paths/~1entity/post"
         for link in response_links.links.values()
     } == {
-        "#/paths/~1entity/put": (None, {"id": "$response.body#/"}),
-        "#/paths/~1entity~1{id}/delete": ({"path.id": "$response.body#/"}, None),
+        "#/paths/~1entity/put": (None, {"id": "$response.body#"}),
+        "#/paths/~1entity~1{id}/delete": ({"path.id": "$response.body#"}, None),
     }
 
 
@@ -15481,7 +15634,7 @@ STATUSES_TO_TEAM = [
     ],
     ids=["inline", "reference"],
 )
-def test_map_values_supply_only_the_fields_they_declare(ctx, status, expected, wrap, extra_schemas):
+def test_map_values_provide_only_the_fields_they_declare(ctx, status, expected, wrap, extra_schemas):
     # Statuses are keyed by team id; a status points at its team only when it declares `id` itself.
     team = {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}}
     paths = {
@@ -15899,7 +16052,7 @@ def _nested_collection(parameter_type, item):
             {"type": "object", "properties": {"id": {"type": "integer"}, "name": {"type": "string"}}},
             "$response.body#/items/*/name",
         ),
-        # An ARM `id` spells the full resource path; the segment is the `name`
+        # An ARM `id` holds the full resource path; the segment is the `name`
         (
             "string",
             {
@@ -16126,7 +16279,7 @@ def test_generic_key_is_forwarded_within_its_collection(ctx):
 
 
 def test_parent_key_named_after_collection_skips_full_path_name(ctx):
-    # Next to `displayName`, an AIP `name` spells the full resource path, not the segment the path takes.
+    # Next to `displayName`, an AIP `name` holds the full resource path, not the segment the path takes.
     item = {"type": "object", "properties": {"name": {"type": "string"}, "displayName": {"type": "string"}}}
     paths, components = _nested_collection("string", item)
     _, graph = analyze_dependencies(ctx, paths, components=components)
@@ -16460,3 +16613,41 @@ def test_server_assigned_key_with_boolean_body_variant(ctx):
     request_body["content"] = {"application/octet-stream": {"schema": True}, **request_body["content"]}
     _, graph = analyze_dependencies(ctx, paths, version="3.1.0", components=components)
     assert inferred_links(graph) == [item_to_create("id", {"order_id": "$response.body#/order_id"})]
+
+
+@pytest.mark.parametrize(
+    "response_schema",
+    [
+        {"type": "object", "properties": {"id": {"type": "string"}}, "allOf": [{"$ref": 1}]},
+        {"allOf": [{"$ref": 1}, {"type": "object", "properties": {"id": {"type": "string"}}}]},
+    ],
+    ids=["all-of-sibling", "all-of-branch"],
+)
+def test_response_schema_with_non_string_ref(ctx, response_schema):
+    _, graph = analyze_dependencies(
+        ctx,
+        {
+            "/users": {
+                "post": {
+                    "responses": {"201": {"content": {"application/json": {"schema": response_schema}}}},
+                }
+            },
+            "/users/{id}": {
+                "get": {
+                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            },
+        },
+    )
+    assert inferred_links(graph) == [
+        [
+            "#/paths/~1users/post",
+            "201",
+            {
+                "operationRef": "#/paths/~1users~1{id}/get",
+                "x-schemathesis": {"is_inferred": True},
+                "parameters": {"path.id": "$response.body#/id"},
+            },
+        ]
+    ]

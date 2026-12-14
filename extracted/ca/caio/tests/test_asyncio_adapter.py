@@ -1,11 +1,27 @@
 import asyncio
 import hashlib
 import os
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import aiomisc
 import pytest
 from conftest import import_backend_or_skip
+
+
+@aiomisc.timeout(5)
+async def test_linux_aio_interrupted_read_yields_to_loop():
+    linux = import_backend_or_skip("caio.linux_aio_asyncio")
+    async with linux.AsyncioContext() as context:
+        with patch.object(context, "context") as backend:
+            process = backend.process_events
+            process.side_effect = [InterruptedError(), InterruptedError(), 1, 0]
+            context._on_read_event()
+            assert process.call_count == 1
+            await asyncio.sleep(0)
+            assert process.call_count == 2
+            await asyncio.sleep(0)
+            assert process.call_count == 4
+            backend.poll.assert_called_once_with()
 
 
 @aiomisc.timeout(5)
@@ -159,6 +175,21 @@ async def test_cancel_before_first_step_runs(tmp_path, async_context, asyncio_ex
         else:
             assert written == 1
         asyncio_exception_handler.assert_not_called()
+
+
+@aiomisc.timeout(5)
+async def test_uring_cancel_waits_for_write(tmp_path):
+    uring = import_backend_or_skip("caio.linux_uring_asyncio")
+    async with uring.AsyncioContext(max_requests=1, deferred=True, sqpoll=False) as ctx:
+        with (tmp_path / "cancel").open("wb") as file:
+            op = uring.Operation.write(b"x", file.fileno(), 0)
+            task = asyncio.create_task(ctx.submit(op))
+            await asyncio.sleep(0)
+            assert op.submitted
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert op.completed
 
 
 @aiomisc.timeout(5)

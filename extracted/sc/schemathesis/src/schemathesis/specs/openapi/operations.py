@@ -76,7 +76,7 @@ def iter_path_item_operations(path_item: Mapping[str, Any]) -> Iterator[tuple[Ht
 
 
 def is_parsable_operation(definition: object) -> bool:
-    """Whether an operation node carries something the adapters can read."""
+    """Whether an operation node holds something the adapters can read."""
     return isinstance(definition, dict) and bool(definition)
 
 
@@ -137,7 +137,7 @@ def _named_after_placeholder(parameters: list[OperationParameter], path: str) ->
     unnamed = [
         parameter
         for parameter in parameters
-        # A body is the other kind of parameter here, and it carries no `in`.
+        # A body is the other kind of parameter here, and it has no `in`.
         if isinstance(parameter, OpenApiParameter)
         and parameter.location is ParameterLocation.PATH
         and not isinstance(parameter.definition.get("name"), str)
@@ -146,16 +146,16 @@ def _named_after_placeholder(parameters: list[OperationParameter], path: str) ->
         # With several of them, no placeholder can be told from another.
         return parameters
     target = unnamed[0]
-    claimed = {
+    known_names = {
         parameter.name
         for parameter in parameters
         if parameter.definition.get("in") == "path" and parameter is not target
     }
-    unclaimed = [name for name in get_template_fields(path) if name not in claimed]
-    if len(unclaimed) != 1:
+    unmatched = [name for name in get_template_fields(path) if name not in known_names]
+    if len(unmatched) != 1:
         return parameters
     recovered = OpenApiParameter.from_definition(
-        definition={**target.definition, "name": next(iter(unclaimed))},
+        definition={**target.definition, "name": next(iter(unmatched))},
         name_to_uri=target.name_to_uri,
         adapter=target.adapter,
     )
@@ -204,7 +204,7 @@ class OperationLoader:
         schema = self.schema
         paths = schema._get_paths()
         if paths is None:
-            if parse_spec_version(schema.specification.version) < _V3_1:
+            if "paths" in schema.raw_schema or parse_spec_version(schema.specification.version) < _V3_1:
                 yield self._into_err(KeyError("paths"), None, None)
             return
 
@@ -323,15 +323,16 @@ class OperationLoader:
                         usage.record(self._filter_context)
                     if is_selected:
                         statistic.operations.selected += 1
-                        if "operationId" in definition:
-                            selected_operations_by_id.add(definition["operationId"])
+                        operation_id = definition.get("operationId")
+                        if isinstance(operation_id, str):
+                            selected_operations_by_id.add(operation_id)
                         selected_operations_by_path.add((method, path))
                     responses = definition.get("responses", {})
                     if not isinstance(responses, dict):
                         complete_walk = False
                         continue
                     for response in responses.values():
-                        # A vendor extension key inside `responses` may carry any JSON value.
+                        # A vendor extension key inside `responses` may hold any JSON value.
                         if not isinstance(response, dict):
                             continue
                         response_resolver, response = maybe_resolve_with_resolver(response, path_resolver)
@@ -353,7 +354,8 @@ class OperationLoader:
                 return False
 
             if "operationId" in link:
-                return link["operationId"] in selected_operations_by_id
+                operation_id = link["operationId"]
+                return isinstance(operation_id, str) and operation_id in selected_operations_by_id
             try:
                 resolve_reference(root_resolver, link["operationRef"])
                 path, method = parse_operation_reference(link["operationRef"])

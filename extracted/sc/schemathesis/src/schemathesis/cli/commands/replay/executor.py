@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from schemathesis.core import NOT_SET
 from schemathesis.core.curl import get_excluded_headers
+from schemathesis.core.failures import Failure, LabeledResponse, labeled_command
 from schemathesis.core.media_types import is_json
 from schemathesis.core.parameters import ParameterLocation
 from schemathesis.core.timing import Instant
@@ -21,7 +22,6 @@ if TYPE_CHECKING:
 
     from schemathesis.checks import CheckContext
     from schemathesis.config import ProjectConfig
-    from schemathesis.core.failures import Failure
     from schemathesis.core.transport import Response
     from schemathesis.engine.recorder import ScenarioRecorder
     from schemathesis.generation.case import Case
@@ -89,9 +89,11 @@ class ReplayOutcome:
     check_outcomes: list[CheckOutcome] = field(default_factory=list)
     failures: list[Failure] = field(default_factory=list)
     transport_response: Response | None = None
+    # Responses to requests the re-run checks sent for their failures, oldest first.
+    sent_responses: list[LabeledResponse] = field(default_factory=list)
     # Commands reproducing the requests this replay sent; empty when it stopped before the terminal step.
     code_sample: str = ""
-    unsupplied_masked: list[tuple[ParameterLocation, str]] = field(default_factory=list)
+    unreplaced_masked: list[tuple[ParameterLocation, str]] = field(default_factory=list)
     rejected: RejectedStep | None = None
 
 
@@ -169,7 +171,7 @@ def _replay_with_retries(
 
 
 def _unverified_without_recorded_values(outcome: ReplayOutcome, *, unrestorable: bool) -> ReplayOutcome:
-    """A pass without the values the recorded request carried, or with stale linked values, never counts as fixed."""
+    """A pass without the values the recorded request contained, or with stale linked values, never counts as fixed."""
     stale = next(
         (
             (number, value.name)
@@ -179,9 +181,9 @@ def _unverified_without_recorded_values(outcome: ReplayOutcome, *, unrestorable:
         ),
         None,
     )
-    if outcome.unsupplied_masked:
-        message = _missing_credentials_message(outcome.unsupplied_masked)
-        note = f"{_masked_names(outcome.unsupplied_masked)} masked in the crash file"
+    if outcome.unreplaced_masked:
+        message = _missing_credentials_message(outcome.unreplaced_masked)
+        note = f"{_masked_names(outcome.unreplaced_masked)} masked in the crash file"
     elif outcome.rejected is not None:
         message = _rejected_credentials_message(outcome.rejected, steps=len(outcome.step_outcomes))
         note = f"replay was not authenticated ({outcome.rejected.status})"
@@ -270,7 +272,7 @@ def _replay_sequence(
     terminal_response: Response | None = None
     replacement = schema.config.output.sanitization.replacement
     # Masked values no credential source replaced, so the replay sent the placeholder instead.
-    unsupplied: list[tuple[ParameterLocation, str]] = []
+    unreplaced: list[tuple[ParameterLocation, str]] = []
     # The first step the API rejected for authentication where the recorded request was accepted.
     rejected: RejectedStep | None = None
 
@@ -356,8 +358,8 @@ def _replay_sequence(
             )
 
         for parameter in _masked_parameters(step, replacement):
-            if parameter not in unsupplied and _sent_value(response.request, *parameter) in (None, replacement):
-                unsupplied.append(parameter)
+            if parameter not in unreplaced and _sent_value(response.request, *parameter) in (None, replacement):
+                unreplaced.append(parameter)
 
         parent_id = parent_output.case.id if parent_output is not None else None
         recorder.record_case(parent_id=parent_id, case=case)
@@ -390,6 +392,19 @@ def _replay_sequence(
     if not check_outcomes:
         return _errored_outcome("recorded no checks to verify", elapsed=elapsed, step_outcomes=step_outcomes)
     status = _case_status(check_outcomes)
+    sent_responses = []
+    curls = [outcome.curl for outcome in step_outcomes]
+    labels = {case_id: label for failure in check_failures for case_id, label in failure.request_labels().items()}
+    for case_id in _sent_case_ids(check_failures):
+        sent_case = recorder.cases[case_id].value
+        sent_response = recorder.find_response(case_id=case_id)
+        assert sent_response is not None
+        label = labels.get(case_id)
+        sent_responses.append(LabeledResponse(sent_response, label))
+        command = sent_case.as_reproduction_command(
+            headers=recorder.find_request_headers(case_id=case_id), verify=sent_response.verify
+        )
+        curls.append(labeled_command(command, label))
 
     return ReplayOutcome(
         status=status,
@@ -398,17 +413,24 @@ def _replay_sequence(
         check_outcomes=check_outcomes,
         failures=check_failures,
         transport_response=terminal_response,
-        code_sample="\n".join(outcome.curl for outcome in step_outcomes),
-        unsupplied_masked=unsupplied,
+        sent_responses=sent_responses,
+        code_sample="\n".join(curls),
+        unreplaced_masked=unreplaced,
         rejected=rejected,
     )
 
 
 def replayed_steps(sequence: list[CrashStep]) -> list[CrashStep]:
-    """Steps replay sends itself; the re-run check sends its extra request again."""
-    if sequence[-1].sent_by_check:
-        return sequence[:-1]
-    return sequence
+    """Steps replay sends itself; the re-run check sends its extra requests again."""
+    return [step for step in sequence if not step.sent_by_check]
+
+
+def _sent_case_ids(failures: list[Failure]) -> list[str]:
+    """Requests the failing checks sent, oldest first."""
+    sent: list[str] = []
+    for failure in failures:
+        sent.extend(case_id for case_id in failure.sent_case_ids if case_id not in sent)
+    return sent
 
 
 def _checked_index(sequence: list[CrashStep]) -> int:
@@ -501,11 +523,20 @@ def _evaluate_checks(
     recorder: ScenarioRecorder,
     transport_kwargs: dict[str, Any],
 ) -> tuple[list[CheckOutcome], list[Failure]]:
-    from schemathesis.checks import CHECKS, is_check_class, load_all_checks, run_checks
+    from schemathesis.checks import (
+        CHECKS,
+        build_response_checks,
+        is_check_class,
+        load_all_checks,
+        run_checks,
+        run_checks_for,
+    )
 
-    # Re-run exactly the recorded checks, ignoring the current enabled set; class-based ones report as unavailable.
+    # Re-run exactly the recorded checks; function checks ignore the enabled set, run-level checks are unavailable.
     load_all_checks()
     registry = {check.__name__: check for check in CHECKS.get_all() if not is_check_class(check)}
+    response_checks = build_response_checks(run_checks_for(case.operation.schema).for_responses())
+    registry.update({check.__name__: check for check in response_checks})
     check_context = _make_check_context(case.operation, recorder, transport_kwargs)
 
     runnable = {check.name: registry[check.name] for check in recorded_checks if check.name in registry}
@@ -579,7 +610,7 @@ _STALE_HEADERS = frozenset({"content-length", "host", "transfer-encoding", "conn
 def _build_case(operation: APIOperation, step: CrashStep) -> Case:
     from schemathesis.generation.meta import CaseMetadata
 
-    # Wire headers carry user-supplied ones such as `-H`; the transport regenerates the rest.
+    # Wire headers include user-provided ones such as `-H`; the transport regenerates the rest.
     excluded = get_excluded_headers()
     case_header_names = {key.lower() for key in step.case_headers}
     headers = {
@@ -663,7 +694,7 @@ def _missing_credentials_message(missing: list[tuple[ParameterLocation, str]]) -
 def _rejected_credentials_message(rejected: RejectedStep, *, steps: int) -> str:
     location = f" at step {rejected.number}" if steps > 1 else ""
     return (
-        f"replay was not authenticated: the API answered {rejected.status}{location} "
+        f"replay was not authenticated: the API responded with {rejected.status}{location} "
         f"where the recorded request got {rejected.recorded_status}; "
         "check the credentials passed via config, -H, --auth or an auth hook"
     )

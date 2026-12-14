@@ -10,6 +10,7 @@ from ..constants import ColorSpaces, FilterTypes, ImageAttributes, StreamAttribu
 from ..errors import EmptyImageDataError, LimitReachedError, PdfReadError
 from ..generic import (
     ArrayObject,
+    BooleanObject,
     DecodedStreamObject,
     EncodedStreamObject,
     FloatObject,
@@ -517,7 +518,7 @@ def _handle_flate(
                 img=img, nb=nb, base=base, lookup=lookup, mode=mode, conv=conv, hival=hival,
                 is_hival_limited=is_hival_limited, obj_as_text=obj_as_text
             )
-    elif not is_null_or_none(color_space) and color_space[0] == "/ICCBased":
+    elif not is_null_or_none(color_space) and color_space[0] == "/ICCBased":  # noqa: SIM102
         # Exclude pure black-and-white images.
         # TODO: The ICC profile itself is never applied; only the number of components
         #       (/N) and the alternate color space are used to pick the image mode.
@@ -648,19 +649,22 @@ def _apply_decode(
 def _get_mode_and_invert_color(
     x_object: dict[str, Any], colors: int, color_space: str | list[Any] | Any
 ) -> tuple[ImageMode, bool]:
-    bits = x_object.get("/BitsPerComponent", 8)
+    bits_per_component = x_object.get(ImageAttributes.BITS_PER_COMPONENT)
+    if bits_per_component is None:
+        # ISO 32000-2, Table 87: /BitsPerComponent defaults to 1
+        # for image masks and 8 for other image XObjects.
+        image_mask_flag = x_object.get(ImageAttributes.IMAGE_MASK, NullObject()).get_object()
+        bits_per_component = 1 if isinstance(image_mask_flag, BooleanObject) and image_mask_flag.value else 8
     if (
         ImageAttributes.COLOR_SPACE in x_object
         and x_object[ImageAttributes.COLOR_SPACE] == ColorSpaces.DEVICE_RGB
-        and bits >= 8
+        and bits_per_component >= 8
     ):
         # Full-width /DeviceRGB samples are RGB. Narrower samples stay on
         # the low-bit path so they can be expanded (#3367).
         return "RGB", False
-    if bits < 8:
-        mode, invert_color = _get_image_mode(
-            f"{bits}bit", 0, ""
-        )
+    if bits_per_component < 8:
+        mode, invert_color = _get_image_mode(f"{bits_per_component}bit", 0, "")
     else:
         mode, invert_color = _get_image_mode(
             color_space,

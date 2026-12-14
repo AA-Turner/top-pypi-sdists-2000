@@ -6,6 +6,8 @@ from functools import partial
 from typing import Any
 from urllib.parse import quote
 
+import jsonschema_rs
+
 from schemathesis.core import media_types
 from schemathesis.core.jsonschema import (
     maybe_resolve_bundled,
@@ -15,7 +17,7 @@ from schemathesis.core.jsonschema import (
 )
 from schemathesis.core.parameters import RAW_QUERY_STRING_KEY, DelimitedValue, RawQueryString
 from schemathesis.core.transforms import to_wire_text
-from schemathesis.transport.serialization import Binary
+from schemathesis.transport.serialization import Binary, encode_cookie_text
 
 Generated = dict[str, Any]
 Definition = dict[str, Any]
@@ -56,9 +58,17 @@ def _compose(functions: list[Callable | None]) -> Callable | None:
     return composed
 
 
+def name_as_written(name: object) -> str:
+    """A parameter name as the document writes it, in JSON."""
+    # YAML 1.1 turns `on` into `true` and numeric names into numbers
+    if not isinstance(name, str):
+        return jsonschema_rs.canonical.json.to_string(name)
+    return name
+
+
 def _serialize_openapi3(definitions: DefinitionList) -> Generator[Callable | None, None, None]:
     for definition in definitions:
-        name = definition["name"]
+        name = name_as_written(definition["name"])
         if "content" in definition:
             if definition["in"] == "querystring":
                 yield from _serialize_querystring_openapi3(name, definition["content"])
@@ -337,8 +347,7 @@ def _query_object_conversions(
     schema: dict[str, Any] | None,
     schema_was_top_ref: bool,
 ) -> Generator[Callable, None, None]:
-    # OpenAPI defines no style for nested objects, so only a bare top-level `$ref` gets recursive brackets.
-    is_nested = schema_was_top_ref and _schema_has_nested_object_properties(schema)
+    is_nested = _is_nested_object(schema, schema_was_top_ref)
     if style == "deepObject":
         if is_nested:
             yield nested_object(name)
@@ -352,6 +361,24 @@ def _query_object_conversions(
                 yield nested_object(name)
             else:
                 yield extracted_object(name)
+
+
+def sends_members_as_query_parameters(definition: Mapping[str, Any]) -> bool:
+    """Whether a query object parameter is sent as one top-level parameter per member."""
+    schema = definition.get("schema")
+    return (
+        definition.get("in") == "query"
+        and definition.get("style", "form") == "form"
+        and definition.get("explode", True) is True
+        # `content` parameters have no `schema` and are sent as one encoded value
+        and isinstance(schema, dict)
+        and not _is_nested_object(resolve_bundled_root(schema), isinstance(schema.get("$ref"), str))
+    )
+
+
+def _is_nested_object(schema: dict[str, Any] | None, schema_was_top_ref: bool) -> bool:
+    # OpenAPI defines no style for nested objects, so only a bare top-level `$ref` gets recursive brackets.
+    return schema_was_top_ref and _schema_has_nested_object_properties(schema)
 
 
 def _schema_has_nested_object_properties(schema: dict[str, Any] | None) -> bool:
@@ -393,20 +420,21 @@ def _serialize_header_openapi3(
 def _serialize_cookie_openapi3(
     name: str, type_: str | None, style: str | None, explode: bool | None
 ) -> Generator[Callable | None, None, None]:
-    if style != "cookie":
-        # A form-style cookie holds a single value, so arrays and objects use the header-style wire form.
-        yield from _serialize_header_openapi3(name, type_, explode)
-        return
-    yield to_string(name)
     if type_ == "array":
-        yield delimited(name, delimiter=f"; {name}=" if explode else ",")
-    if type_ == "object":
-        yield extracted_object(name, stringify=True) if explode else comma_delimited_object(name)
+        # An exploded `cookie`-style array repeats the cookie for each item
+        yield cookie_array(name, delimiter=f"; {name}=" if style == "cookie" and explode else ",")
+    elif type_ == "object":
+        if style == "cookie" and explode:
+            yield extracted_object(name, stringify=True)
+        else:
+            yield simple_object(name, explode=explode, encode=encode_cookie_text)
+    else:
+        yield to_string(name)
 
 
 def _serialize_swagger2(definitions: DefinitionList) -> Generator[Callable | None, None, None]:
     for definition in definitions:
-        name = definition["name"]
+        name = name_as_written(definition["name"])
         location = definition["in"]
         collection_format = definition.get("collectionFormat", "csv")
         type_ = definition.get("type")
@@ -518,7 +546,7 @@ def deep_object(item: Generated, name: str) -> None:
     # An empty object expands to nothing, so the parameter is omitted.
     if generated or isinstance(generated, dict):
         for key, value in force_dict(generated).items():
-            item.update(_expanded(f"{name}[{key}]", value))
+            item.update(expanded_member(f"{name}[{key}]", value))
     else:
         item[name] = ""
 
@@ -541,13 +569,13 @@ def extracted_object(item: Generated, name: str, stringify: bool = False) -> Non
     if isinstance(generated, dict):
         for key, value in generated.items():
             # A declared parameter of the same name keeps its own value.
-            for expanded_key, expanded_value in _expanded(key, value).items():
+            for expanded_key, expanded_value in expanded_member(key, value).items():
                 item.setdefault(expanded_key, to_wire_text(expanded_value) if stringify else expanded_value)
     else:
         item[name] = ""
 
 
-def _expanded(key: str, value: object) -> dict[str, object]:
+def expanded_member(key: str, value: object) -> dict[str, object]:
     # A nested object has no wire form of its own, so it expands into bracketed keys.
     if isinstance(value, dict) and value:
         flat: dict[str, object] = {}
@@ -591,18 +619,24 @@ def _flatten_nested(value: Any, prefix: str, out: dict[str, Any]) -> None:
         out[prefix] = value
 
 
-def _styled(tokens: list[tuple[str, str]]) -> DelimitedValue:
-    """Render `(delimiter, value)` pairs, keeping each style delimiter literal and percent-encoding each value."""
+def _quote_all(value: str) -> str:
+    return quote(value, safe="")
+
+
+def _styled(tokens: list[tuple[str, str]], encode: Callable[[str], str] = _quote_all) -> DelimitedValue:
+    """Render `(delimiter, value)` pairs, keeping each style delimiter literal and encoding each value."""
     logical = "".join(delimiter + value for delimiter, value in tokens)
-    encoded = "".join(delimiter + quote(value, safe="") for delimiter, value in tokens)
+    encoded = "".join(delimiter + encode(value) for delimiter, value in tokens)
     return DelimitedValue(logical, encoded)
 
 
-def _joined(prefix: str, delimiter: str, values: list[str]) -> DelimitedValue | str:
+def _joined(
+    prefix: str, delimiter: str, values: list[str], encode: Callable[[str], str] = _quote_all
+) -> DelimitedValue | str:
     """Join values after `prefix`; an empty collection renders as nothing."""
     if not values:
         return ""
-    return _styled([(prefix if index == 0 else delimiter, value) for index, value in enumerate(values)])
+    return _styled([(prefix if index == 0 else delimiter, value) for index, value in enumerate(values)], encode)
 
 
 def _array_items(value: object) -> list[str]:
@@ -617,7 +651,9 @@ def _object_flat(value: object) -> list[str]:
     return [part for pair in _object_pairs(value) for part in pair]
 
 
-def _object_exploded(value: object, prefix: str, delimiter: str) -> DelimitedValue | str:
+def _object_exploded(
+    value: object, prefix: str, delimiter: str, encode: Callable[[str], str] = _quote_all
+) -> DelimitedValue | str:
     pairs = _object_pairs(value)
     if not pairs:
         return ""
@@ -625,16 +661,21 @@ def _object_exploded(value: object, prefix: str, delimiter: str) -> DelimitedVal
     for index, (key, item) in enumerate(pairs):
         tokens.append((prefix if index == 0 else delimiter, key))
         tokens.append(("=", item))
-    return _styled(tokens)
+    return _styled(tokens, encode)
 
 
 @conversion
-def simple_object(item: Generated, name: str, explode: bool | None) -> None:
+def simple_object(item: Generated, name: str, explode: bool | None, encode: Callable[[str], str] = _quote_all) -> None:
     """`simple` style: `{"role": "admin", "id": 5}` becomes `role=admin,id=5` exploded, `role,admin,id,5` otherwise."""
     if explode:
-        item[name] = _object_exploded(item[name], "", ",")
+        item[name] = _object_exploded(item[name], "", ",", encode)
     else:
-        item[name] = _joined("", ",", _object_flat(item[name]))
+        item[name] = _joined("", ",", _object_flat(item[name]), encode)
+
+
+@conversion
+def cookie_array(item: Generated, name: str, delimiter: str) -> None:
+    item[name] = _joined("", delimiter, _array_items(item[name]), encode_cookie_text)
 
 
 @conversion

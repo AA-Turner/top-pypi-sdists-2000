@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """Feature manipulation utilities"""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -9,10 +9,16 @@ import numpy as np
 from numba import jit
 
 from .._cache import cache
-from ..util.exceptions import ParameterError
+from ..exceptions import (
+    ParameterShapeError,
+    ParameterTypeError,
+    ParameterValueError,
+)
 
 if TYPE_CHECKING:
     from typing import Any, Literal
+
+    import numpy.typing as npt
 
 __all__ = ["delta", "stack_memory"]
 
@@ -73,7 +79,7 @@ def delta(
     --------
     Compute MFCC deltas, delta-deltas
 
-    >>> y, sr = librosa.loadx('libri1', duration=5)
+    >>> y, sr = librosa.loadx("libri1", duration=5)
     >>> mfcc = librosa.feature.mfcc(y=y, sr=sr)
     >>> mfcc_delta = librosa.feature.delta(mfcc)
     >>> mfcc_delta
@@ -94,14 +100,14 @@ def delta(
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=3, sharex=True, sharey=True)
-    >>> img1 = librosa.display.specshow(mfcc, ax=ax[0], x_axis='time')
-    >>> ax[0].set(title='MFCC')
+    >>> img1 = librosa.display.specshow(mfcc, ax=ax[0], x_axis="time")
+    >>> ax[0].set(title="MFCC")
     >>> ax[0].label_outer()
-    >>> img2 = librosa.display.specshow(mfcc_delta, ax=ax[1], x_axis='time')
-    >>> ax[1].set(title=r'MFCC-$\Delta$')
+    >>> img2 = librosa.display.specshow(mfcc_delta, ax=ax[1], x_axis="time")
+    >>> ax[1].set(title=r"MFCC-$\Delta$")
     >>> ax[1].label_outer()
-    >>> img3 = librosa.display.specshow(mfcc_delta2, ax=ax[2], x_axis='time')
-    >>> ax[2].set(title=r'MFCC-$\Delta^2$')
+    >>> img3 = librosa.display.specshow(mfcc_delta2, ax=ax[2], x_axis="time")
+    >>> ax[2].set(title=r"MFCC-$\Delta^2$")
     >>> fig.colorbar(img1, ax=[ax[0]])
     >>> fig.colorbar(img2, ax=[ax[1]])
     >>> fig.colorbar(img3, ax=[ax[2]])
@@ -109,31 +115,31 @@ def delta(
     data = np.atleast_1d(data)
 
     if mode == "interp" and width > data.shape[axis]:
-        raise ParameterError(
-            f"when mode='interp', width={width} "
-            f"cannot exceed data.shape[axis]={data.shape[axis]}"
+        raise ParameterValueError(
+            f"when mode='interp', width={width} cannot exceed data.shape[axis]={data.shape[axis]}"
         )
 
     if width < 3 or np.mod(width, 2) != 1:
-        raise ParameterError("width must be an odd integer >= 3")
+        raise ParameterValueError("width must be an odd integer >= 3")
 
-    if order <= 0 or not isinstance(order, (int, np.integer)):
-        raise ParameterError("order must be a positive integer")
+    if not isinstance(order, (int, np.integer)):
+        raise ParameterTypeError(f"order={order} must be an integer")
+
+    if order <= 0:
+        raise ParameterValueError("order must be a positive integer")
 
     kwargs.pop("deriv", None)
     kwargs.setdefault("polyorder", order)
     import scipy.signal
 
-    result: np.ndarray = scipy.signal.savgol_filter(
-        data, width, deriv=order, axis=axis, mode=mode, **kwargs
-    )
+    result: np.ndarray = scipy.signal.savgol_filter(data, width, deriv=order, axis=axis, mode=mode, **kwargs)
     return result
 
 
 @cache(level=40)
-def stack_memory(
-    data: np.ndarray, *, n_steps: int = 2, delay: int = 1, **kwargs: Any
-) -> np.ndarray:
+def stack_memory[ScalarT: np.generic](
+    data: npt.NDArray[ScalarT], *, n_steps: int = 2, delay: int = 1, **kwargs: Any
+) -> npt.NDArray[ScalarT]:
     """Short-term history embedding: concatenate an array with delayed copies of itself.
 
     Each column ``data[:, i]`` is mapped to::
@@ -195,54 +201,75 @@ def stack_memory(
 
     Use reflection padding instead of zero-padding
 
-    >>> librosa.feature.stack_memory(data, n_steps=3, mode='reflect')
+    >>> librosa.feature.stack_memory(data, n_steps=3, mode="reflect")
     array([[-3, -2, -1,  0,  1,  2],
            [-2, -3, -2, -1,  0,  1],
            [-1, -2, -3, -2, -1,  0]])
 
     Or pad with edge-values, and delay by 2
 
-    >>> librosa.feature.stack_memory(data, n_steps=3, delay=2, mode='edge')
+    >>> librosa.feature.stack_memory(data, n_steps=3, delay=2, mode="edge")
     array([[-3, -2, -1,  0,  1,  2],
            [-3, -3, -3, -2, -1,  0],
            [-3, -3, -3, -3, -3, -2]])
 
     Stack time-lagged beat-synchronous chroma edge padding
 
-    >>> y, sr = librosa.loadx('sweetwaltz', duration=10)
+    >>> y, sr = librosa.loadx("sweetwaltz", duration=10)
     >>> chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
     >>> tempo, beats = librosa.beat.beat_track(y=y, sr=sr, hop_length=512)
     >>> beats = librosa.util.fix_frames(beats, x_min=0)
     >>> chroma_sync = librosa.util.sync(chroma, beats)
-    >>> chroma_lag = librosa.feature.stack_memory(chroma_sync, n_steps=3,
-    ...                                           mode='edge')
+    >>> chroma_lag = librosa.feature.stack_memory(chroma_sync, n_steps=3, mode="edge")
 
     Plot the result
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots()
     >>> beat_times = librosa.frames_to_time(beats, sr=sr, hop_length=512)
-    >>> librosa.display.specshow(chroma_lag, y_axis='chroma', x_axis='time',
-    ...                          x_coords=beat_times, ax=ax)
-    >>> ax.text(1.0, 1/6, "Lag=0", transform=ax.transAxes, rotation=-90, ha="left", va="center")
-    >>> ax.text(1.0, 3/6, "Lag=1", transform=ax.transAxes, rotation=-90, ha="left", va="center")
-    >>> ax.text(1.0, 5/6, "Lag=2", transform=ax.transAxes, rotation=-90, ha="left", va="center")
-    >>> ax.set(title='Time-lagged chroma', ylabel="")
+    >>> librosa.display.specshow(
+    ...     chroma_lag, y_axis="chroma", x_axis="time", x_coords=beat_times, ax=ax
+    ... )
+    >>> ax.text(
+    ...     1.0,
+    ...     1 / 6,
+    ...     "Lag=0",
+    ...     transform=ax.transAxes,
+    ...     rotation=-90,
+    ...     ha="left",
+    ...     va="center",
+    ... )
+    >>> ax.text(
+    ...     1.0,
+    ...     3 / 6,
+    ...     "Lag=1",
+    ...     transform=ax.transAxes,
+    ...     rotation=-90,
+    ...     ha="left",
+    ...     va="center",
+    ... )
+    >>> ax.text(
+    ...     1.0,
+    ...     5 / 6,
+    ...     "Lag=2",
+    ...     transform=ax.transAxes,
+    ...     rotation=-90,
+    ...     ha="left",
+    ...     va="center",
+    ... )
+    >>> ax.set(title="Time-lagged chroma", ylabel="")
     """
     if n_steps < 1:
-        raise ParameterError("n_steps must be a positive integer")
+        raise ParameterValueError("n_steps must be a positive integer")
 
     if delay == 0:
-        raise ParameterError("delay must be a non-zero integer")
+        raise ParameterValueError("delay must be a non-zero integer")
 
     data = np.atleast_2d(data)
     t = data.shape[-1]
 
     if t < 1:
-        raise ParameterError(
-            "Cannot stack memory when input data has "
-            f"no columns. Given data.shape={data.shape}"
-        )
+        raise ParameterShapeError(f"Cannot stack memory when input data has no columns. Given data.shape={data.shape}")
     kwargs.setdefault("mode", "constant")
 
     if kwargs["mode"] == "constant":
@@ -299,9 +326,7 @@ def __stack(history, data, n_steps, delay):
         for step in range(n_steps):
             q = n_steps - 1 - step
             # nth block is original shifted left by n*delay steps
-            history[..., step * d : (step + 1) * d, :] = data[
-                ..., q * delay : q * delay + t
-            ]
+            history[..., step * d : (step + 1) * d, :] = data[..., q * delay : q * delay + t]
     else:
         # Handle the last block separately to avoid -t:0 empty slices
         history[..., -d:, :] = data[..., -t:]
@@ -309,6 +334,4 @@ def __stack(history, data, n_steps, delay):
         for step in range(n_steps - 1):
             # nth block is original shifted right by n*delay steps
             q = n_steps - 1 - step
-            history[..., step * d : (step + 1) * d, :] = data[
-                ..., -t + q * delay : q * delay
-            ]
+            history[..., step * d : (step + 1) * d, :] = data[..., -t + q * delay : q * delay]

@@ -15,6 +15,7 @@ from .constants import Align, Sizing, WHSettings
 from .container import (
     _SELECT_COMMANDS,
     SelectNavigationListContentsMixin,
+    _FocusListContainer,
     _UnfocusedFocusAttrMixin,
     _WeakCallback,
 )
@@ -57,6 +58,7 @@ GridFlowContentsItem = tuple[AbstractFlowWidget, GridFlowOptions]
 
 
 class GridFlow(
+    _FocusListContainer,
     WidgetWrap["Pile | Divider"],  # quoted: pylint cannot infer a base subscripted with a "|" union
     SelectNavigationListContentsMixin[GridFlowContentsItem],
     _UnfocusedFocusAttrMixin,
@@ -97,8 +99,12 @@ class GridFlow(
 
     # base_widget is typed as GridFlow rather than Widget.
     def selectable(self) -> bool:
-        """Return whether the internal Pile (or Divider) is selectable."""
-        return self._w.selectable()
+        """Return whether any cell is selectable.
+
+        Asked of the cells rather than of the display widget.
+        The display widget is rebuilt only when the grid is laid out again.
+        """
+        return any(w.selectable() for w, _ in self.contents)
 
     @property
     def base_widget(self) -> GridFlow:
@@ -187,16 +193,6 @@ class GridFlow(
         )
         super().__init__(self.generate_display_widget((maxcol,)))
 
-    def _repr_words(self) -> list[str]:
-        """Return the base repr words followed by the number of items in the contents."""
-        if len(self.contents) > 1:
-            contents_string = f"({len(self.contents)} items)"
-        elif self.contents:
-            contents_string = "(1 item)"
-        else:
-            contents_string = "()"
-        return [*super()._repr_words(), contents_string]
-
     def _repr_attrs(self) -> dict[str, typing.Any]:
         """Return the constructor arguments that differ from their defaults, for the repr.
 
@@ -226,10 +222,6 @@ class GridFlow(
         yield "select_navigation", self.select_navigation, False
         yield "unfocused_focus_attr", self._unfocused_focus_attr, None
         yield "unfocused_focus_attr_func", self._unfocused_focus_attr_func, None
-
-    def __len__(self) -> int:
-        """Return the number of cells."""
-        return len(self._contents)
 
     def _invalidate(self) -> None:
         """Drop the cached display widget and the cached canvases."""
@@ -365,40 +357,25 @@ class GridFlow(
 
     @property
     def focus(self) -> AbstractFlowWidget | None:
-        """The child widget in focus or None when GridFlow is empty."""
+        """The child widget in focus or None when GridFlow is empty.
+
+        Setting it to a child widget or its position focuses that child.
+
+        :raises ValueError: on assignment, the widget is not in the contents.
+        :raises IndexError: on assignment, the position is past the contents.
+        """
         if not self.contents:
             return None
         return self.contents[self.focus_position][0]
 
-    @property
-    def focus_position(self) -> int:
-        """Index of child widget in focus.
+    @focus.setter
+    def focus(self, item: AbstractFlowWidget | int) -> None:
+        """Focus *item*, a child widget or its position.
 
-        Raises :exc:`IndexError` if read when GridFlow is empty, or when set to an invalid index.
-
-        :raises IndexError: the GridFlow is empty.
+        :raises ValueError: *item* is a widget that is not in the contents.
+        :raises IndexError: *item* is a position past the contents.
         """
-        if (focus := self.contents.focus) is not None:
-            return focus
-
-        raise IndexError("No focus_position, GridFlow is empty")
-
-    @focus_position.setter
-    def focus_position(self, position: int) -> None:
-        """
-        Set the widget in focus.
-
-        :param position: index of child widget to be made focus
-        :raises IndexError: *position* is not an index of a child widget.
-        """
-        try:
-            if position < 0 or position >= len(self.contents):
-                raise IndexError(f"No GridFlow child widget at position {position}")
-        except TypeError as exc:
-            raise IndexError(f"No GridFlow child widget at position {position}").with_traceback(
-                exc.__traceback__
-            ) from exc
-        self.contents.focus = position
+        self._set_focus(item)
 
     def _layout(self, size: tuple[int] | tuple[()]) -> tuple[int, tuple[int, ...]]:
         """Return the number of screen columns to lay the cells out in, and the width of each cell.
@@ -635,7 +612,13 @@ class GridFlow(
         return super().render(size, focus)
 
     def get_cursor_coords(self, size: tuple[int] | tuple[()]) -> tuple[int, int] | None:
-        """Get cursor from display widget, or None if the widget in focus shows no cursor."""
+        """Get the cursor from the display widget.
+
+        :returns: ``None`` when there is no cell or the widget in focus shows no cursor.
+        """
+        if not self.contents:
+            # the display widget is a Divider, which has no cursor methods
+            return None
         self.get_display_widget(size)
         return super().get_cursor_coords(size)
 
@@ -644,7 +627,11 @@ class GridFlow(
 
         The column, limited to the cell that gets the focus, is kept as the preferred column.
         A cell that changes the contents while it moves its cursor leaves no column kept.
+
+        :returns: ``False`` when there is no cell to move to.
         """
+        if not self.contents:
+            return False
         self.get_display_widget(size)
         generation_before = self._contents_generation
         rval = super().move_cursor_to_coords(size, col, row)
@@ -685,6 +672,11 @@ class GridFlow(
         return handled or self.contents.focus != focus_before
 
     def get_pref_col(self, size: tuple[int] | tuple[()]) -> int | None:
-        """Return pref col from display widget, or None if the widget in focus has no preferred column."""
+        """Return the preferred column from the display widget.
+
+        :returns: ``None`` when there is no cell or the widget in focus has no preferred column.
+        """
+        if not self.contents:
+            return None
         self.get_display_widget(size)
         return super().get_pref_col(size)

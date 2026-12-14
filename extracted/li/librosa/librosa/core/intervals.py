@@ -1,18 +1,19 @@
 #!/usr/bin/env python
-# -*- encoding: utf-8 -*-
 """Functions for interval construction"""
+
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final, overload
+from typing import TYPE_CHECKING, Final
 
 import msgpack
 import numpy as np
 
+from .. import util
 from .._cache import cache
 from ..util.files import _resource_file
 
 if TYPE_CHECKING:
-    from typing import Collection, Iterable, Literal
+    from collections.abc import Collection, Iterable
 
     from numpy.typing import ArrayLike, NDArray
 
@@ -28,11 +29,11 @@ with _resource_file("librosa.core", "intervals.msgpack") as _imsgpack, _imsgpack
 def interval_frequencies(
     n_bins: int,
     *,
-    fmin: _FloatLike_co,
+    fmin: _FloatLike_co | str,
     intervals: str | Collection[float],
     bins_per_octave: int = 12,
     tuning: float = 0.0,
-    sort: bool = True
+    sort: bool = True,
 ) -> _Array1D[np.float64]:
     """Construct a set of frequencies from an interval set
 
@@ -41,8 +42,8 @@ def interval_frequencies(
     n_bins : int
         The number of frequencies to generate
 
-    fmin : float > 0
-        The minimum frequency
+    fmin : float > 0 or str
+        The minimum frequency (in Hz) or note name (e.g., 'A1')
 
     intervals : str or array of floats in [1, 2)
         If `str`, must be one of the following:
@@ -71,11 +72,17 @@ def interval_frequencies(
     frequencies : array of float
         The frequencies
 
+    Notes
+    -----
+    This function caches at level 10.
+
     Examples
     --------
     Generate two octaves of Pythagorean intervals starting at 55Hz
 
-    >>> librosa.interval_frequencies(24, fmin=55, intervals="pythagorean", bins_per_octave=12)
+    >>> librosa.interval_frequencies(
+    ...     24, fmin=55, intervals="pythagorean", bins_per_octave=12
+    ... )
     array([ 55.   ,  58.733,  61.875,  66.075,  69.609,  74.334,  78.311,
             82.5  ,  88.099,  92.812,  99.112, 104.414, 110.   , 117.466,
            123.75 , 132.149, 139.219, 148.668, 156.621, 165.   , 176.199,
@@ -91,31 +98,25 @@ def interval_frequencies(
 
     Generate three octaves using only three intervals
 
-    >>> intervals = [1, 4/3, 3/2]
+    >>> intervals = [1, 4 / 3, 3 / 2]
     >>> librosa.interval_frequencies(9, fmin=55, intervals=intervals)
     array([ 55.   ,  73.333,  82.5  , 110.   , 146.667, 165.   , 220.   ,
        293.333, 330.   ])
     """
+    fmin = util._ensure_hz(fmin)
+
     if isinstance(intervals, str):
         if intervals == "equal":
             # Maybe include tuning here?
-            ratios = 2.0 ** (
-                (tuning + np.arange(0, bins_per_octave, dtype=float)) / bins_per_octave
-            )
+            ratios = 2.0 ** ((tuning + np.arange(0, bins_per_octave, dtype=float)) / bins_per_octave)
         elif intervals == "pythagorean":
-            ratios = pythagorean_intervals(bins_per_octave=bins_per_octave, sort=sort)
+            ratios = np.asarray(pythagorean_intervals(bins_per_octave=bins_per_octave, sort=sort))
         elif intervals == "ji3":
-            ratios = plimit_intervals(
-                primes=[3], bins_per_octave=bins_per_octave, sort=sort
-            )
+            ratios = np.asarray(plimit_intervals(primes=[3], bins_per_octave=bins_per_octave, sort=sort))
         elif intervals == "ji5":
-            ratios = plimit_intervals(
-                primes=[3, 5], bins_per_octave=bins_per_octave, sort=sort
-            )
+            ratios = np.asarray(plimit_intervals(primes=[3, 5], bins_per_octave=bins_per_octave, sort=sort))
         elif intervals == "ji7":
-            ratios = plimit_intervals(
-                primes=[3, 5, 7], bins_per_octave=bins_per_octave, sort=sort
-            )
+            ratios = np.asarray(plimit_intervals(primes=[3, 5, 7], bins_per_octave=bins_per_octave, sort=sort))
     else:
         ratios = np.array(intervals)
         bins_per_octave = len(ratios)
@@ -123,9 +124,7 @@ def interval_frequencies(
     # We have one octave of ratios, tile it up to however many we need
     # and trim back to the right number of bins
     n_octaves = np.ceil(n_bins / bins_per_octave)
-    all_ratios = np.multiply.outer(2.0 ** np.arange(n_octaves), ratios).flatten()[
-        :n_bins
-    ]
+    all_ratios = np.multiply.outer(2.0 ** np.arange(n_octaves), ratios).flatten()[:n_bins]
 
     if sort:
         all_ratios = np.sort(all_ratios)
@@ -134,14 +133,6 @@ def interval_frequencies(
     return frequencies
 
 
-@overload
-def pythagorean_intervals(
-    *, bins_per_octave: int = ..., sort: bool = ..., return_factors: Literal[False] = ...
-) -> _Array1D[np.float64]: ...
-@overload
-def pythagorean_intervals(
-    *, bins_per_octave: int = ..., sort: bool = ..., return_factors: Literal[True]
-) -> list[dict[int, int]]: ...
 @cache(level=10)
 def pythagorean_intervals(
     *, bins_per_octave: int = 12, sort: bool = True, return_factors: bool = False
@@ -151,7 +142,7 @@ def pythagorean_intervals(
     Intervals are constructed by stacking ratios of 3/2 (i.e.,
     just perfect fifths) and folding down to a single octave::
 
-        1, 3/2, 9/8, 27/16, 81/64, ...
+        1, 3 / 2, 9 / 8, 27 / 16, 81 / 64, ...
 
     Note that this differs from 3-limit just intonation intervals
     in that Pythagorean intervals only use positive powers of 3
@@ -180,6 +171,10 @@ def pythagorean_intervals(
     --------
     plimit_intervals
 
+    Notes
+    -----
+    This function caches at level 10.
+
     Examples
     --------
     Generate the first 12 intervals
@@ -188,7 +183,7 @@ def pythagorean_intervals(
     array([1.      , 1.067871, 1.125   , 1.201355, 1.265625, 1.351524,
            1.423828, 1.5     , 1.601807, 1.6875  , 1.802032, 1.898437])
     >>> # Compare to the 12-tone equal temperament intervals:
-    >>> 2**(np.arange(12)/12)
+    >>> 2 ** (np.arange(12) / 12)
     array([1.      , 1.059463, 1.122462, 1.189207, 1.259921, 1.33484 ,
            1.414214, 1.498307, 1.587401, 1.681793, 1.781797, 1.887749])
 
@@ -200,7 +195,9 @@ def pythagorean_intervals(
 
     Generate the first 7, in circle-of-fifths other and factored form
 
-    >>> librosa.pythagorean_intervals(bins_per_octave=7, sort=False, return_factors=True)
+    >>> librosa.pythagorean_intervals(
+    ...     bins_per_octave=7, sort=False, return_factors=True
+    ... )
     [
         {2: 0, 3: 0},
         {2: -1, 3: 1},
@@ -239,7 +236,7 @@ def pythagorean_intervals(
         idx = range(bins_per_octave)
 
     if return_factors:
-        return list({2: -pow2[i], 3: pow3[i]} for i in idx)
+        return [{2: -pow2[i], 3: pow3[i]} for i in idx]
 
     ratios: np.ndarray = np.power(2, log_ratios)
     return ratios
@@ -282,22 +279,6 @@ def _crystal_tie_break(a, b, logs):
     return logs.dot(np.abs(a)) < logs.dot(np.abs(b))
 
 
-@overload
-def plimit_intervals(
-    *,
-    primes: ArrayLike,
-    bins_per_octave: int = ...,
-    sort: bool = ...,
-    return_factors: Literal[False] = ...,
-) -> NDArray[np.float64]: ...
-@overload
-def plimit_intervals(
-    *,
-    primes: ArrayLike,
-    bins_per_octave: int = ...,
-    sort: bool = ...,
-    return_factors: Literal[True],
-) -> list[dict[int, int]]: ...
 @cache(level=10)
 def plimit_intervals(
     *,
@@ -345,6 +326,10 @@ def plimit_intervals(
     --------
     pythagorean_intervals
 
+    Notes
+    -----
+    This function caches at level 10.
+
     Examples
     --------
     Compare 3-limit tuning to Pythagorean tuning and 12-TET
@@ -359,7 +344,7 @@ def plimit_intervals(
            1.35152435, 1.42382812, 1.5       , 1.60180664, 1.6875    ,
            1.80203247, 1.8984375 ])
     >>> # 12-TET intervals:
-    >>> 2**(np.arange(12)/12)
+    >>> 2 ** (np.arange(12) / 12)
     array([1.        , 1.05946309, 1.12246205, 1.18920712, 1.25992105,
            1.33483985, 1.41421356, 1.49830708, 1.58740105, 1.68179283,
            1.78179744, 1.88774863])
@@ -372,8 +357,7 @@ def plimit_intervals(
 
     The same example, but now in factored form
 
-    >>> librosa.plimit_intervals(primes=[3, 5], bins_per_octave=7,
-    ...                          return_factors=True)
+    >>> librosa.plimit_intervals(primes=[3, 5], bins_per_octave=7, return_factors=True)
     [
         {},
         {2: -3, 3: 2},
@@ -429,10 +413,7 @@ def plimit_intervals(
 
                 HD += distances[s, point]
 
-            if HD < score or (
-                np.isclose(HD, score)
-                and _crystal_tie_break(point, frontier[best_f], logs)
-            ):
+            if HD < score or (np.isclose(HD, score) and _crystal_tie_break(point, frontier[best_f], logs)):
                 score = HD
                 best_f = f
 
@@ -474,9 +455,7 @@ def plimit_intervals(
             if pow2[i] != 0:
                 v[2] = -pow2[i]
 
-            v.update({p: int(power) for p, power in zip(primes,
-                                                        pows[i],
-                                                        strict=False) if power != 0})
+            v.update({p: int(power) for p, power in zip(primes, pows[i], strict=False) if power != 0})
 
             factors.append(v)
         return factors

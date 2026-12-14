@@ -1,27 +1,38 @@
-Metadata-Version: 2.1
+Metadata-Version: 2.4
 Name: pydata-google-auth
-Version: 1.9.1
+Version: 1.10.0
 Summary: PyData helpers for authenticating to Google APIs
-Home-page: https://github.com/pydata/pydata-google-auth
-Author: The PyData Development Team
-Author-email: pydata@googlegroups.com
-License: BSD License
+Author-email: The PyData Development Team <pydata@googlegroups.com>
+License-Expression: BSD-3-Clause
+Project-URL: Homepage, https://github.com/pydata/pydata-google-auth
+Project-URL: Repository, https://github.com/pydata/pydata-google-auth
+Project-URL: Documentation, https://auth.bigquery.dev/
+Project-URL: Changelog, https://auth.bigquery.dev/changelog.html
 Keywords: data
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Environment :: Console
 Classifier: Intended Audience :: Science/Research
 Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python
-Classifier: Programming Language :: Python :: 3.9
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Topic :: Scientific/Engineering
-Classifier: License :: OSI Approved :: BSD License
-Requires-Python: >=3.9
+Requires-Python: >=3.11
+Description-Content-Type: text/x-rst
 License-File: LICENSE.txt
-License-File: AUTHORS.md
+Requires-Dist: google-auth[requests]>=2.49.1
+Requires-Dist: google-auth-oauthlib>=1.0.0
+Requires-Dist: oauthlib>=4.0.1
+Requires-Dist: requests>=2.33.0
+Requires-Dist: certifi>=2026.10.18
+Requires-Dist: cryptography>=50.0.0
+Requires-Dist: idna>=3.15
+Requires-Dist: pyasn1>=0.6.5
+Requires-Dist: urllib3>=2.8.0
+Dynamic: license-file
 
 pydata-google-auth
 ==================
@@ -34,13 +45,9 @@ pydata-google-auth
 Installation
 ------------
 
-
-Install latest release version via conda
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. code-block:: shell
-
-   $ conda install pydata-google-auth --channel conda-forge
+`PyPI <https://pypi.org/project/pydata-google-auth/>`__
+(``pip install pydata-google-auth``) is the sole official distribution channel
+maintained by this repository.
 
 Install latest release version via pip
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -75,7 +82,7 @@ authenticate to Google APIs with user credentials.
     from google.cloud import bigquery
     client = bigquery.Client(project='YOUR-PROJECT-ID', credentials=credentials)
 
-See the `pydata-google-auth documentation <https://pydata-google-auth.readthedocs.io/>`_ for more details.
+See the `pydata-google-auth documentation <https://auth.bigquery.dev/>`_ for more details.
 
 .. |Build Status| image:: https://circleci.com/gh/pydata/pydata-google-auth/tree/master.svg?style=svg
    :target: https://circleci.com/gh/pydata/pydata-google-auth/tree/master

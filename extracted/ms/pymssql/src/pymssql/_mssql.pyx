@@ -1,5 +1,6 @@
-"""
-This is an effort to convert the pymssql low-level C module to Cython.
+"""Low-level interface to MS SQL Server over FreeTDS DB-Library.
+
+The :mod:`pymssql` DB-API 2.0 module is built on top of this module.
 """
 #
 # _mssql.pyx
@@ -14,8 +15,6 @@ This is an effort to convert the pymssql low-level C module to Cython.
 # cython: boundscheck=False
 # cython: wraparound=False
 # cython: cdivision=True
-
-from threading import Lock
 
 # This library is free software; you can redistribute it and/or
 # modify it under the terms of the GNU Lesser General Public
@@ -38,7 +37,20 @@ cdef int PYMSSQL_DEBUG_ERRORS = 0
 cdef enum: PYMSSQL_CHARSETBUFSIZE = 100
 cdef enum: PYMSSQL_MSGSIZE = (1024 * 8)
 
+# Limits of a SQL batch sent to the server, used to compute max_query_size.
+# SQL Server accepts at most 65535 packets per batch; each packet carries an
+# 8-byte header, and a SQL batch starts with a 22-byte ALL_HEADERS block (TDS
+# 7.2 and later). Measured on SQL Server 2019 with 4096-byte packets: the
+# largest batch accepted is (65535 * (4096 - 8) - 22) bytes, that is
+# 133,953,529 UCS-2 characters.
+cdef enum: TDS_MAX_PACKETS_PER_BATCH = 65535
+cdef enum: TDS_PACKET_HEADER_SIZE = 8
+cdef enum: TDS_ALL_HEADERS_SIZE = 22
+
+#: int: Row format of :meth:`MSSQLConnection.get_iterator`: rows are tuples.
 ROW_FORMAT_TUPLE = 1
+#: int: Row format of :meth:`MSSQLConnection.get_iterator`: rows are dicts keyed
+#: by both the 0-based column index and the column name.
 ROW_FORMAT_DICT = 2
 
 cdef int _ROW_FORMAT_TUPLE = ROW_FORMAT_TUPLE
@@ -55,7 +67,19 @@ import datetime
 import re
 import uuid
 
-class datetime2(datetime.datetime): pass
+class datetime2(datetime.datetime):
+    """A :class:`datetime.datetime` that is sent with ``DATETIME2`` precision.
+
+    When a query parameter is a ``datetime2``, it is quoted with microseconds, as
+    ``DATETIME2`` accepts, even if the connection was not opened with
+    *use_datetime2*. Plain :class:`datetime.datetime` values are then sent with
+    milliseconds, as ``DATETIME`` accepts. It is also available as
+    ``pymssql.datetime2``.
+
+    Example:
+        >>> conn.execute_non_query('INSERT INTO t (d2) VALUES (%s)',
+        ...                        datetime2(2024, 1, 2, 3, 4, 5, 123456))
+    """
 
 from .sqlfront cimport *
 
@@ -72,35 +96,79 @@ cdef extern from "version.h":
     const char *PYMSSQL_VERSION
 from . import exceptions
 
-# Vars to store messages from the server in
-cdef int _mssql_last_msg_no = 0
-cdef int _mssql_last_msg_severity = 0
-cdef int _mssql_last_msg_state = 0
-cdef int _mssql_last_msg_line = 0
-cdef char *_mssql_last_msg_str = <char *>PyMem_Malloc(PYMSSQL_MSGSIZE)
-_mssql_last_msg_str[0] = <char>0
-cdef char *_mssql_last_msg_srv = <char *>PyMem_Malloc(PYMSSQL_MSGSIZE)
-_mssql_last_msg_srv[0] = <char>0
-cdef char *_mssql_last_msg_proc = <char *>PyMem_Malloc(PYMSSQL_MSGSIZE)
-_mssql_last_msg_proc[0] = <char>0
+import threading
+
+
+cdef class _NoConnErrorState:
+    """Last server/DB-Library message for errors that have no connection.
+
+    Errors raised before a DBPROCESS exists (during dbopen()), or after
+    close() has detached the connection, cannot be stored on an
+    MSSQLConnection. They are kept here instead, one object per thread (see
+    _no_conn_state), so concurrent failing connects do not overwrite each
+    other's messages.
+    """
+    cdef int last_msg_no
+    cdef int last_msg_severity
+    cdef int last_msg_state
+    cdef int last_msg_line
+    cdef char *last_msg_str
+    cdef char *last_msg_srv
+    cdef char *last_msg_proc
+
+    def __cinit__(self):
+        self.last_msg_str = <char *>PyMem_Malloc(PYMSSQL_MSGSIZE)
+        self.last_msg_srv = <char *>PyMem_Malloc(PYMSSQL_MSGSIZE)
+        self.last_msg_proc = <char *>PyMem_Malloc(PYMSSQL_MSGSIZE)
+        if (self.last_msg_str == NULL or self.last_msg_srv == NULL
+                or self.last_msg_proc == NULL):
+            raise MemoryError()
+        self.last_msg_str[0] = 0
+        self.last_msg_srv[0] = 0
+        self.last_msg_proc[0] = 0
+
+    def __dealloc__(self):
+        PyMem_Free(self.last_msg_str)
+        PyMem_Free(self.last_msg_srv)
+        PyMem_Free(self.last_msg_proc)
+
+    cdef void clear(self):
+        # The same fields clr_err() resets for a connection.
+        self.last_msg_no = 0
+        self.last_msg_severity = 0
+        self.last_msg_state = 0
+        self.last_msg_str[0] = 0
+
+
+# Holds one _NoConnErrorState per thread, created on first use.
+cdef object _thread_state = threading.local()
+
+
+cdef _NoConnErrorState _no_conn_state():
+    """Return the calling thread's no-connection error state."""
+    cdef _NoConnErrorState state = getattr(_thread_state, 'no_conn_errors', None)
+    if state is None:
+        state = _NoConnErrorState()
+        _thread_state.no_conn_errors = state
+        log("_mssql: created no-connection error state for this thread")
+    return state
 
 cdef int _row_count = 0
 
 cdef bytes HOSTNAME = socket.gethostname().encode('utf-8')
-
-# List to store the connection objects in
-cdef list connection_object_list = list()
-
-# Lock for thread-safe access to connection_object_list (free-threaded support)
-cdef object connection_list_lock = Lock()
 
 # Store the 32bit int limit values
 cdef int MAX_INT = 2147483647
 cdef int MIN_INT = -2147483648
 
 # Store the module version
+#: See :data:`pymssql.__full_version__`.
 __full_version__ = PYMSSQL_VERSION.decode('ascii')
+#: See :data:`pymssql.__version__`.
 __version__ = '.'.join(__full_version__.split('.')[:3])
+#: See :data:`pymssql.VERSION`.
+#:
+#: .. versionadded:: 2.2.0
 VERSION = tuple(int(c) if c.isdigit() else c for c in __full_version__.split('.')[:3])
 
 # Singleton for parameterless queries
@@ -145,9 +213,9 @@ SQLVARBINARY = SYBVARBINARY
 SQLVARCHAR = SYBVARCHAR
 SQLUUID = 36
 
-SQLDATE = 40
-SQLTIME = 41
-SQLDATETIME2 = 42
+SQLDATE = SYBMSDATE # 40
+SQLTIME = SYBMSTIME # 41
+SQLDATETIME2 = SYBMSDATETIME2 # 42
 SQLDATETIMEOFFSET = SYBMSDATETIMEOFFSET # 43
 
 ####################
@@ -195,30 +263,58 @@ cpdef int py2db_type(py_type, value) except -1:
 #######################
 
 cdef class MSSQLException(Exception):
-    """
-    Base exception class for the MSSQL driver.
+    """Base class of the exceptions of the ``_mssql`` module.
+
+    The hierarchy is::
+
+        MSSQLException
+        |
+        +-- MSSQLDriverException
+        |
+        +-- MSSQLDatabaseException
     """
 
 cdef class MSSQLDriverException(MSSQLException):
-    """
-    Inherits from the base class and raised when an error is caused within
-    the driver itself.
+    """Raised when there is a problem within ``_mssql`` itself.
+
+    Examples are insufficient memory for data structures, a failed DB-Library
+    call, or an operation on a closed connection.
     """
 
 cdef class MSSQLDatabaseException(MSSQLException):
-    """
-    Raised when an error occurs within the database.
+    """Raised when there is a problem with the database.
+
+    Examples are a query syntax error or an invalid object name. The attributes
+    hold the details of the error as *SQL Server* reported it. ``args[0]`` is the
+    tuple ``(number, text)``. See the bottom of the :doc:`_mssql examples page
+    </_mssql_examples>` for how to use them.
     """
 
+    #: int: The error code, as returned by *SQL Server*.
     cdef readonly int number
+    #: int: The severity level, as returned by *SQL Server*. Errors whose
+    #: severity is below :data:`min_error_severity` are ignored and do not raise
+    #: exceptions.
     cdef readonly int severity
+    #: int: The third error code, as returned by *SQL Server*.
     cdef readonly int state
+    #: int: The line number in the batch or procedure that caused the error.
     cdef readonly int line
+    #: bytes: The error message, as returned by *SQL Server*.
     cdef readonly char *text
+    #: bytes: The name of the server that reported the error.
     cdef readonly char *srvname
+    #: bytes: The name of the stored procedure that caused the error, or empty.
     cdef readonly char *procname
 
     property message:
+        """str: The error message with its details, formatted for display.
+
+        The format is ``SQL Server message <number>, severity <severity>, state
+        <state>, procedure <procname>, line <line>:`` followed by a newline and
+        :attr:`text`. The procedure part is left out when :attr:`procname` is
+        empty.
+        """
 
         def __get__(self):
             if self.procname:
@@ -232,13 +328,46 @@ cdef class MSSQLDatabaseException(MSSQLException):
                     self.state, self.line, self.text)
 
 # Module attributes for configuring _mssql
+#: int: Timeout for connection and login in seconds, default 60.
+#:
+#: The setting is process-wide: DB-Library has no per-login timeout, so
+#: concurrent connects share the last value set. :func:`pymssql.connect` sets it
+#: from its *login_timeout* argument.
 login_timeout = 60
 
+#: int: Minimum severity of errors at which exceptions are raised. The default
+#: value of 6 should be appropriate in most cases.
 min_error_severity = 6
 
+#: Internal: the callback set by :func:`set_wait_callback`, or ``None``.
 wait_callback = None
 
 def set_wait_callback(a_callable):
+    """Set a callback that is called while pymssql waits for the server.
+
+    This lets pymssql work with cooperative multi-tasking systems such as
+    gevent. The callback receives one argument: the file descriptor (handle) of
+    the network socket connected to the server. Its body should call the API of
+    your multi-tasking framework that makes the current greenlet yield the CPU to
+    its siblings while there is no incoming data on the socket. See the
+    :doc:`pymssql examples </pymssql_examples>` for a concrete example.
+
+    The callback applies to all connections. It is also available as
+    ``pymssql.set_wait_callback``.
+
+    A pymssql extension to the DB-API 2.0.
+
+    Args:
+        a_callable: The callback, or ``None`` to remove it.
+
+    Example::
+
+        def wait_callback(read_fileno):
+            # Yield to other greenlets until read_fileno is readable.
+            ...
+
+    .. versionadded:: 2.1.0
+    """
     global wait_callback
 
     wait_callback = a_callable
@@ -258,17 +387,74 @@ cdef void log(char * message, ...):
         fprintf(stderr, "+++ %s\n", message)
 
 
+cdef MSSQLConnection _connection_from_dbproc(DBPROCESS *dbproc, const char *caller):
+    """Return the MSSQLConnection that owns dbproc, or None.
+
+    MSSQLConnection.__init__ stores a borrowed pointer to itself in the
+    DBPROCESS user data after dbopen() succeeds, and close() clears it before
+    dbclose(). Messages raised during dbopen(), after close(), or with no
+    DBPROCESS at all therefore find no connection. Must be called with the GIL.
+    """
+    cdef BYTE *userdata = NULL
+    cdef const char *found
+    # dbgetuserdata(NULL) would report an error through the error handler.
+    if dbproc != NULL:
+        userdata = dbgetuserdata(dbproc)
+    if PYMSSQL_DEBUG == 1:
+        found = "found" if userdata != NULL else "none"
+        fprintf(stderr, "+++ %s: dbproc = %p, userdata = %p, connection: %s\n",
+            caller, <void *>dbproc, <void *>userdata, found)
+    if userdata == NULL:
+        return None
+    return <MSSQLConnection><void *>userdata
+
+
+# Where a handler records the "last message" fields: a connection's own
+# buffers, or the no-connection fallback buffers.
+cdef struct _MsgTarget:
+    char *msgstr
+    char *srv
+    char *proc
+    int *no
+    int *severity
+    int *state
+    int *line
+
+
+cdef void _select_msg_target(MSSQLConnection conn, _MsgTarget *target):
+    """Point target at conn's message buffers, or at the calling thread's
+    no-connection error state if conn is None."""
+    cdef _NoConnErrorState state
+    if conn is not None:
+        target.msgstr = conn.last_msg_str
+        target.srv = conn.last_msg_srv
+        target.proc = conn.last_msg_proc
+        target.no = &conn.last_msg_no
+        target.severity = &conn.last_msg_severity
+        target.state = &conn.last_msg_state
+        target.line = &conn.last_msg_line
+    else:
+        state = _no_conn_state()
+        if PYMSSQL_DEBUG == 1:
+            fprintf(stderr, "+++ no connection: using error state of thread %lu\n",
+                <unsigned long>threading.get_ident())
+        target.msgstr = state.last_msg_str
+        target.srv = state.last_msg_srv
+        target.proc = state.last_msg_proc
+        target.no = &state.last_msg_no
+        target.severity = &state.last_msg_severity
+        target.state = &state.last_msg_state
+        target.line = &state.last_msg_line
+
+
 ###################
 ## Error Handler ##
 ###################
 cdef int err_handler(DBPROCESS *dbproc, int severity, int dberr, int oserr,
         char *dberrstr, char *oserrstr) noexcept with gil:
-    cdef char *mssql_lastmsgstr
-    cdef int *mssql_lastmsgno
-    cdef int *mssql_lastmsgseverity
-    cdef int *mssql_lastmsgstate
+    cdef _MsgTarget target
     cdef int _min_error_severity = min_error_severity
-    cdef object conn = None
+    cdef MSSQLConnection conn = None
     cdef bint dbproc_dead = False
     cdef char mssql_message[PYMSSQL_MSGSIZE]
 
@@ -285,55 +471,46 @@ cdef int err_handler(DBPROCESS *dbproc, int severity, int dberr, int oserr,
             "dberr = %d, oserr = %d, dberrstr = '%s',  oserrstr = '%s'); " \
             "DBDEAD(dbproc) = %d\n", <void *>dbproc, severity, dberr,
             oserr, dberrstr, oserrstr, DBDEAD(dbproc));
+
+    # The connection, if any, is stored in the DBPROCESS user data (see
+    # _connection_from_dbproc); no global lookup or lock is needed.
+    conn = _connection_from_dbproc(dbproc, "err_handler")
+    _select_msg_target(conn, &target)
+
+    if (PYMSSQL_DEBUG == 1 or PYMSSQL_DEBUG_ERRORS == 1):
         fprintf(stderr, "*** previous max severity = %d\n\n",
-            _mssql_last_msg_severity);
-
-    mssql_lastmsgstr = _mssql_last_msg_str
-    mssql_lastmsgno = &_mssql_last_msg_no
-    mssql_lastmsgseverity = &_mssql_last_msg_severity
-    mssql_lastmsgstate = &_mssql_last_msg_state
-
-    # Lock for thread-safe access to connection_object_list
-    with connection_list_lock:
-        for conn in connection_object_list:
-            if dbproc != (<MSSQLConnection>conn).dbproc:
-                continue
-            mssql_lastmsgstr = (<MSSQLConnection>conn).last_msg_str
-            mssql_lastmsgno = &(<MSSQLConnection>conn).last_msg_no
-            mssql_lastmsgseverity = &(<MSSQLConnection>conn).last_msg_severity
-            mssql_lastmsgstate = &(<MSSQLConnection>conn).last_msg_state
-            if DBDEAD(dbproc):
-                dbproc_dead = True
-            break
+            target.severity[0]);
+    if conn is not None and DBDEAD(dbproc):
+        dbproc_dead = True
 
     if dbproc_dead:
         log("+++ [FIX:1018] err_handler: dbproc is dead; killing conn...\n")
         conn.mark_disconnected()
 
-    if severity > mssql_lastmsgseverity[0]:
-        mssql_lastmsgseverity[0] = severity
-        mssql_lastmsgno[0] = dberr
-        mssql_lastmsgstate[0] = oserr
+    if severity > target.severity[0]:
+        target.severity[0] = severity
+        target.no[0] = dberr
+        target.state[0] = oserr
 
     if oserr != DBNOERR and oserr != 0:
         if severity == EXCOMM:
             snprintf(
                 mssql_message, sizeof(mssql_message),
                 '%sDB-Lib error message %d, severity %d:\n%s\nNet-Lib error during %s (%d)\n',
-                mssql_lastmsgstr, dberr, severity, dberrstr, oserrstr, oserr)
+                target.msgstr, dberr, severity, dberrstr, oserrstr, oserr)
         else:
             snprintf(
                 mssql_message, sizeof(mssql_message),
                 '%sDB-Lib error message %d, severity %d:\n%s\nOperating System error during %s (%d)\n',
-                mssql_lastmsgstr, dberr, severity, dberrstr, oserrstr, oserr)
+                target.msgstr, dberr, severity, dberrstr, oserrstr, oserr)
     else:
         snprintf(
             mssql_message, sizeof(mssql_message),
             '%sDB-Lib error message %d, severity %d:\n%s\n',
-            mssql_lastmsgstr, dberr, severity, dberrstr)
+            target.msgstr, dberr, severity, dberrstr)
 
-    strncpy(mssql_lastmsgstr, mssql_message, PYMSSQL_MSGSIZE)
-    mssql_lastmsgstr[ PYMSSQL_MSGSIZE - 1 ] = b'\0'
+    strncpy(target.msgstr, mssql_message, PYMSSQL_MSGSIZE)
+    target.msgstr[ PYMSSQL_MSGSIZE - 1 ] = b'\0'
 
     return INT_CANCEL
 
@@ -344,13 +521,7 @@ cdef int msg_handler(DBPROCESS *dbproc, DBINT msgno, int msgstate,
         int severity, char *msgtext, char *srvname, char *procname,
         LINE_T line) noexcept with gil:
 
-    cdef int *mssql_lastmsgno
-    cdef int *mssql_lastmsgseverity
-    cdef int *mssql_lastmsgstate
-    cdef int *mssql_lastmsgline
-    cdef char *mssql_lastmsgstr
-    cdef char *mssql_lastmsgsrv
-    cdef char *mssql_lastmsgproc
+    cdef _MsgTarget target
     cdef int _min_error_severity = min_error_severity
     cdef MSSQLConnection conn = None
 
@@ -360,17 +531,13 @@ cdef int msg_handler(DBPROCESS *dbproc, DBINT msgno, int msgstate,
             "srvname = '%s', procname = '%s', line = %d)\n",
             dbproc, msgno, msgstate, severity, msgtext, srvname,
             procname, line);
+
+    conn = _connection_from_dbproc(dbproc, "msg_handler")
+    _select_msg_target(conn, &target)
+
+    if (PYMSSQL_DEBUG == 1):
         fprintf(stderr, "+++ previous max severity = %d\n\n",
-            _mssql_last_msg_severity)
-
-    # Lock for thread-safe access to connection_object_list
-    with connection_list_lock:
-        for cnx in connection_object_list:
-            if (<MSSQLConnection>cnx).dbproc != dbproc:
-                continue
-
-            conn = <MSSQLConnection>cnx
-            break
+            target.severity[0])
 
     if conn is not None and conn.msghandler is not None:
         conn.msghandler(msgstate, severity, srvname, procname, line, msgtext)
@@ -378,33 +545,20 @@ cdef int msg_handler(DBPROCESS *dbproc, DBINT msgno, int msgstate,
     if severity < _min_error_severity:
         return INT_CANCEL
 
-    if conn is not None:
-        mssql_lastmsgstr = conn.last_msg_str
-        mssql_lastmsgsrv = conn.last_msg_srv
-        mssql_lastmsgproc = conn.last_msg_proc
-        mssql_lastmsgno = &conn.last_msg_no
-        mssql_lastmsgseverity = &conn.last_msg_severity
-        mssql_lastmsgstate = &conn.last_msg_state
-        mssql_lastmsgline = &conn.last_msg_line
-    else:
-        mssql_lastmsgstr = _mssql_last_msg_str
-        mssql_lastmsgsrv = _mssql_last_msg_srv
-        mssql_lastmsgproc = _mssql_last_msg_proc
-        mssql_lastmsgno = &_mssql_last_msg_no
-        mssql_lastmsgseverity = &_mssql_last_msg_severity
-        mssql_lastmsgstate = &_mssql_last_msg_state
-        mssql_lastmsgline = &_mssql_last_msg_line
-
     # Calculate the maximum severity of all messages in a row
     # Fill the remaining fields as this is going to raise the exception
-    if severity > mssql_lastmsgseverity[0]:
-        mssql_lastmsgseverity[0] = severity
-        mssql_lastmsgno[0] = msgno
-        mssql_lastmsgstate[0] = msgstate
-        mssql_lastmsgline[0] = line
-        strncpy(mssql_lastmsgstr, msgtext, PYMSSQL_MSGSIZE)
-        strncpy(mssql_lastmsgsrv, srvname, PYMSSQL_MSGSIZE)
-        strncpy(mssql_lastmsgproc, procname, PYMSSQL_MSGSIZE)
+    if severity > target.severity[0]:
+        target.severity[0] = severity
+        target.no[0] = msgno
+        target.state[0] = msgstate
+        target.line[0] = line
+        # strncpy() does not terminate a string that fills the buffer.
+        strncpy(target.msgstr, msgtext, PYMSSQL_MSGSIZE)
+        target.msgstr[PYMSSQL_MSGSIZE - 1] = 0
+        strncpy(target.srv, srvname, PYMSSQL_MSGSIZE)
+        target.srv[PYMSSQL_MSGSIZE - 1] = 0
+        strncpy(target.proc, procname, PYMSSQL_MSGSIZE)
+        target.proc[PYMSSQL_MSGSIZE - 1] = 0
 
 
     return 0
@@ -458,10 +612,7 @@ cdef void clr_err(MSSQLConnection conn):
         conn.last_msg_state = 0
         conn.last_msg_str[0] = 0
     else:
-        _mssql_last_msg_no = 0
-        _mssql_last_msg_severity = 0
-        _mssql_last_msg_state = 0
-        _mssql_last_msg_str[0] = 0
+        _no_conn_state().clear()
 
 cdef RETCODE db_cancel(MSSQLConnection conn):
     cdef RETCODE rtc
@@ -482,6 +633,12 @@ cdef RETCODE db_cancel(MSSQLConnection conn):
 ## MSSQL Row Iterator Class ##
 ##############################
 cdef class MSSQLRowIterator:
+    """Iterator over the rows of a connection's current result.
+
+    Returned by :meth:`MSSQLConnection.get_iterator` and ``iter(conn)``.
+
+    :meta private:
+    """
 
     def __init__(self, connection, int row_format):
         self.conn = connection
@@ -499,10 +656,106 @@ cdef class MSSQLRowIterator:
 ## MSSQL Connection Class ##
 ############################
 cdef class MSSQLConnection:
+    r"""A connection to an MS SQL Server database.
+
+    You make queries and obtain results through it. Create it with
+    :func:`_mssql.connect` or directly; both accept the arguments below. You can
+    use keyword arguments instead of positional arguments.
+
+    A connection is a context manager: leaving the ``with`` block closes it.
+    Iterating over it yields the rows of the current result as dicts.
+
+    Args:
+        server (str): Database server and instance to connect to. Valid examples
+            are:
+
+            * ``r'.\SQLEXPRESS'`` -- SQLEXPRESS instance on the local machine
+              (Windows only)
+            * ``r'(local)\SQLEXPRESS'`` -- same as above (Windows only)
+            * ``'SQLHOST'`` -- default instance at the default port (Windows only)
+            * ``'SQLHOST'`` -- specific instance at a specific port set up in
+              ``freetds.conf`` (Linux/\*nix only)
+            * ``'SQLHOST,1433'`` -- the given TCP port at the given host
+            * ``'SQLHOST:1433'`` -- the same as above
+            * ``'SQLHOST,5000'`` -- if you have set up an instance to listen on
+              port 5000
+            * ``'SQLHOST:5000'`` -- the same as above
+        user (str): Database user to connect as.
+        password (str): The user's password.
+        charset (str): Character set name to set for the connection.
+        database (str): The database to use after connecting. By default SQL Server
+            selects the default database of the login.
+        appname (str): The application name to use for the connection. Defaults
+            to ``"pymssql=<version>"``.
+        port (str): The TCP port to use to connect to the server. It is added to
+            *server* unless *server* has a port or an instance name.
+        tds_version (str): TDS protocol version to ask for: ``'4.2'``, ``'7.0'``,
+            ``'7.1'``, ``'7.2'``, ``'7.3'`` or ``'7.4'`` (``'8.0'`` means
+            ``'7.1'``). When ``None`` (the default), the version configured in
+            FreeTDS is used.
+        encryption (str): Whether to encrypt the connection; supported for
+            Microsoft servers. Possible values are ``'off'`` (disable encryption),
+            ``'request'`` (encrypt if available) and ``'require'`` (allow only
+            encrypted connections). ``'default'`` selects the FreeTDS default,
+            which is ``'request'`` for TDS 7.1 and later and ``'off'`` otherwise.
+            When ``None``, the FreeTDS configuration (e.g. ``freetds.conf``)
+            applies. The setting applies to this connection only and does not
+            require ``encryption`` in ``freetds.conf``.
+        read_only (bool): Tell the server that only read-only queries will be
+            sent. Supported from SQL Server 2012.
+        use_datetime2 (bool): Whether :class:`datetime.datetime` query
+            parameters are sent with microseconds, as ``DATETIME2`` accepts,
+            instead of milliseconds, as ``DATETIME`` accepts. See
+            :class:`datetime2`.
+        conn_properties (str | Iterable[str]): SQL queries to send to the server
+            after the connection is established. An iterable is joined with
+            spaces. When ``None``, the default is:
+
+            .. code-block:: sql
+
+                SET ARITHABORT ON;
+                SET CONCAT_NULL_YIELDS_NULL ON;
+                SET ANSI_NULLS ON;
+                SET ANSI_NULL_DFLT_ON ON;
+                SET ANSI_PADDING ON;
+                SET ANSI_WARNINGS ON;
+                SET ANSI_NULL_DFLT_ON ON;
+                SET CURSOR_CLOSE_ON_COMMIT ON;
+                SET QUOTED_IDENTIFIER ON;
+                SET TEXTSIZE 2147483647;
+
+    Raises:
+        ValueError: *encryption* is not one of the supported values.
+        MSSQLException: *tds_version* is not recognized.
+        MSSQLDatabaseException: The server reported an error while connecting.
+        MSSQLDriverException: DB-Library failed, e.g. it could not set up the
+            login or the connection properties, or the connection failed and the
+            server gave no error message.
+
+    .. versionadded:: 2.1.1
+        The *conn_properties* parameter.
+
+    .. versionchanged:: 2.1.1
+        Before 2.1.1, the initialization queries now specified by
+        *conn_properties* were not customizable and were hard-coded to the
+        default shown above.
+
+    .. versionadded:: 2.1.1
+        The ability to connect to Azure.
+
+    .. versionchanged:: 2.2.0
+        The default value of the *tds_version* parameter was changed to ``None``.
+        Between versions 2.0.0 and 2.1.2 its default value was ``'7.1'``.
+
+    .. versionadded:: 2.2.8
+        The *encryption* and *read_only* parameters.
+    """
 
     property charset:
-        """
-        The current encoding in use.
+        """str: The character set name used to exchange data with FreeTDS, or ``None``.
+
+        This is the one passed to the constructor, or ``UTF-8`` if FreeTDS is able
+        to convert data to the encoding of the columns.
         """
 
         def __get__(self):
@@ -511,31 +764,42 @@ cdef class MSSQLConnection:
             return None
 
     property connected:
-        """
-        True if the connection to a database is open.
-        """
+        """bool: ``True`` if the connection to a database is open."""
 
         def __get__(self):
             return self._connected
 
     property identity:
-        """
-        Returns identity value of the last inserted row. If the previous
-        operation did not involve inserting a row into a table with an
-        identity column, None is returned.
+        """The identity value of the last inserted row.
 
-        ** Usage **
-        >>> conn.execute_non_query("INSERT INTO table (name) VALUES ('John')")
-        >>> print 'Last inserted row has ID = %s' % conn.identity
-        Last inserted row has ID = 178
+        ``None`` if the previous operation did not insert a row into a table with
+        an identity column. Reading it runs ``SELECT SCOPE_IDENTITY()``, which
+        discards any pending results.
+
+        Example:
+            >>> conn.execute_non_query("INSERT INTO persons (name) VALUES ('John')")
+            >>> print(f"Last inserted row has ID = {conn.identity}")
+            Last inserted row has ID = 178
         """
 
         def __get__(self):
             return self.execute_scalar('SELECT SCOPE_IDENTITY()')
 
     property query_timeout:
-        """
-        A
+        """int: Query timeout in seconds.
+
+        The default, 0, means to wait for results indefinitely. Setting this
+        property affects only this connection; setting it to 0 removes the
+        connection's timeout.
+
+        Raises:
+            ValueError: The new value is less than 0.
+            MSSQLDriverException: The connection is closed, or setting the
+                timeout failed.
+
+        .. versionchanged:: 2.4.8
+            The timeout applies to this connection only; it used to affect all
+            connections in the process.
         """
         def __get__(self):
             return self._query_timeout
@@ -543,19 +807,51 @@ cdef class MSSQLConnection:
         def __set__(self, value):
             cdef int val = int(value)
             cdef RETCODE rtc
+            cdef bytes val_bytes
+            cdef const char *via
             if val < 0:
                 raise ValueError("The 'query_timeout' attribute must be >= 0.")
 
-            # XXX: Currently this will set it application wide :-(
-            rtc = dbsettime(val)
+            if self.dbproc == NULL:
+                log("_mssql.MSSQLConnection.query_timeout: no DBPROCESS, not setting")
+                raise MSSQLDriverException(
+                    "Cannot set query_timeout: the connection is not open.")
+
+            # Set the timeout on this DBPROCESS only. dbsetopt(DBSETTIME)
+            # rejects values <= 0, so "no timeout" clears the option instead;
+            # the connection then uses the application-wide value, which
+            # pymssql leaves at 0 (it never calls dbsettime()).
+            if val > 0:
+                via = "dbsetopt"
+                val_bytes = str(val).encode('ascii')
+                rtc = dbsetopt(self.dbproc, DBSETTIME, val_bytes, 0)
+            else:
+                via = "dbclropt"
+                rtc = dbclropt(self.dbproc, DBSETTIME, NULL)
+
+            if PYMSSQL_DEBUG == 1:
+                fprintf(stderr, "+++ query_timeout: dbproc=%p set %d via %s -> %d\n",
+                    <void *>self.dbproc, val, via, rtc)
+            if rtc == FAIL:
+                log("_mssql.MSSQLConnection.query_timeout: setting the timeout failed")
             check_and_raise(rtc, self)
+            if rtc == FAIL:
+                # check_and_raise() raises only when a handler recorded an
+                # error; do not report success for a timeout that was not set.
+                raise MSSQLDriverException("Setting query_timeout failed.")
 
             # if all is fine then set our attribute
             self._query_timeout = val
 
     property max_query_size:
-        """
-        Maximum query size.
+        """int: The maximum size in bytes of a batch sent by :meth:`executemany`.
+
+        :meth:`executemany` sends a batch earlier if adding the next query would
+        make it reach this size; the size is that of the formatted SQL in the
+        client character set. After connecting it is the server's batch limit
+        for the negotiated packet size, ``(65535 * (packet size - 8) - 22) / 2``
+        characters (133,953,529 for 4096-byte packets); 127 MiB before
+        connecting or if the packet size is unknown. Read/write.
         """
         def __get__(self):
             return self._max_query_size
@@ -564,17 +860,27 @@ cdef class MSSQLConnection:
             self._max_query_size = value
 
     property rows_affected:
-        """
-        Number of rows affected by last query. For SELECT statements this
-        value is only meaningful after reading all rows.
+        """int: The number of rows affected by the last query.
+
+        For ``SELECT`` statements this value is only meaningful after reading all
+        rows.
         """
 
         def __get__(self):
             return self._rows_affected
 
     property tds_version:
-        """
-        Returns what TDS version the connection is using.
+        """float: The TDS version used by this connection.
+
+        One of ``4.2``, ``5.0``, ``7.0``, ``7.1``, ``7.2``, ``7.3``, ``7.4``, or
+        ``None`` if no TDS version could be detected.
+
+        .. versionchanged:: 2.1.3
+            ``7.3`` was added as a possible value.
+
+        .. versionchanged:: 2.1.4
+            For correctness and consistency the value used to indicate TDS 7.1
+            changed from ``8.0`` to ``7.1``.
         """
         def __get__(self):
             cdef int version = dbtds(self.dbproc)
@@ -595,10 +901,13 @@ cdef class MSSQLConnection:
             return None
 
     property tds_version_tuple:
-        """
-        Reports what TDS version the connection is using in tuple form which is
-        more easily handled (parse, compare) programmatically. If no TDS
-        version can be detected the value is None.
+        """tuple: The TDS version used by this connection, as a tuple.
+
+        The tuple form is easier to parse and compare in code. One of ``(4, 2)``,
+        ``(5, 0)``, ``(7, 0)``, ``(7, 1)``, ``(7, 2)``, ``(7, 3)``, ``(7, 4)``, or
+        ``None`` if no TDS version could be detected.
+
+        .. versionadded:: 2.2.0
         """
         def __get__(self):
             cdef int version = dbtds(self.dbproc)
@@ -625,6 +934,9 @@ cdef class MSSQLConnection:
         self._charset[0] = <char>0
         self._max_query_size = 127*1024*1024
         self.use_datetime2 = False
+        self.encode_utf16 = True
+        self.send_uuid_output = False
+        self._input_charset = None
         self.last_msg_str = <char *>PyMem_Malloc(PYMSSQL_MSGSIZE)
         self.last_msg_str[0] = <char>0
         self.last_msg_srv = <char *>PyMem_Malloc(PYMSSQL_MSGSIZE)
@@ -646,6 +958,9 @@ cdef class MSSQLConnection:
         cdef bytes encryption_bytes
 
         self.use_datetime2 = use_datetime2
+        self.encode_utf16 = True
+        self.send_uuid_output = False
+        self._input_charset = None
 
         if encryption is not None:
             if encryption not in TDS_ENCRYPTION_OPTIONS:
@@ -703,10 +1018,25 @@ cdef class MSSQLConnection:
                 dbloginfree(login)
                 raise MSSQLDriverException("DBSETLENCRYPTION() failed")
 
+        # Let FreeTDS convert to the encoding of the columns, if supported
+        if DBSETLCHARCONV(login, 1) == SUCCEED:
+            self.encode_utf16 = False
+            # There is no way to ask FreeTDS if dbrpcparam() accepts
+            # uniqueidentifier values, but releases supporting this option
+            # have also the fix for it.
+            self.send_uuid_output = True
+
         cdef bytes charset_bytes
         cdef char *_charset
         # Set the character set name
         if charset:
+            if not self.encode_utf16:
+                # FreeTDS can convert only what the client character set can
+                # represent, so always use UTF-8. The requested one is still
+                # used to decode bytes passed by the application.
+                if charset.upper() != 'UTF-8':
+                    self._input_charset = charset
+                charset = 'UTF-8'
             charset_bytes = charset.encode('utf-8')
             _charset = charset_bytes
             strncpy(self._charset, _charset, PYMSSQL_CHARSETBUFSIZE)
@@ -715,6 +1045,7 @@ cdef class MSSQLConnection:
         # For Python 3, we need to convert unicode to byte strings
         cdef bytes dbname_bytes
         cdef char *dbname_cstr
+        cdef int packet_size
         # Put the DB name in the login LOGINREC because it helps with connections to Azure
         if database:
             dbname_bytes = database.encode('utf-8')
@@ -724,13 +1055,14 @@ cdef class MSSQLConnection:
         if read_only:
             DBSETLREADONLY(login, 1)
 
-        # Add ourselves to the global connection list
-        with connection_list_lock:
-            connection_object_list.append(self)
-
         # Set the login timeout
         # XXX: Currently this will set it application wide :-(
         dbsetlogintime(login_timeout)
+
+        # Errors during dbopen() go to this thread's no-connection state;
+        # start from a clean state so that a message left there earlier (for
+        # example during close()) is not reported as part of this connect.
+        clr_err(None)
 
         # Connect to the server
         with nogil:
@@ -741,13 +1073,27 @@ cdef class MSSQLConnection:
 
         if self.dbproc == NULL:
             log("_mssql.MSSQLConnection.__init__() -> dbopen() returned NULL")
-            with connection_list_lock:
-                if self in connection_object_list:
-                    connection_object_list.remove(self)
             maybe_raise_MSSQLDatabaseException(None)
             raise MSSQLDriverException("Connection to the database failed for an unknown reason.")
 
+        # Let the error and message handlers find this connection. The
+        # pointer is borrowed: this object owns the DBPROCESS, and close()
+        # (also called from __dealloc__) clears it before dbclose().
+        dbsetuserdata(self.dbproc, <BYTE *><void *>self)
+        log("_mssql.MSSQLConnection.__init__() -> attached connection to dbproc user data")
+
         self._connected = 1
+
+        # Size executemany() batches to the server's limit for the packet size
+        # negotiated at login; keep the default if the size is unknown.
+        packet_size = dbgetpacket(self.dbproc)
+        if packet_size > TDS_PACKET_HEADER_SIZE:
+            self._max_query_size = <int>((
+                <long long>TDS_MAX_PACKETS_PER_BATCH
+                * (packet_size - TDS_PACKET_HEADER_SIZE)
+                - TDS_ALL_HEADERS_SIZE) // 2)
+        log("_mssql.MSSQLConnection.__init__() -> packet size %d, max_query_size %d",
+            packet_size, self._max_query_size)
 
         if conn_properties is None:
             conn_properties = \
@@ -793,33 +1139,57 @@ cdef class MSSQLConnection:
         PyMem_Free(self.last_msg_proc)
 
     def __enter__(self):
+        """Return the connection itself, for use in a ``with`` statement."""
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
+        """Close the connection when the ``with`` block is left."""
         self.close()
 
     def __iter__(self):
+        """Return an iterator over the rows of the current result.
+
+        Each row is a dict keyed by both the 0-based column index and the column
+        name. Use :meth:`get_iterator` to get rows as tuples.
+
+        Raises:
+            MSSQLDriverException: The connection is closed.
+
+        .. versionadded:: 2.1.0
+        """
         assert_connected(self)
         clr_err(self)
         return MSSQLRowIterator(self, ROW_FORMAT_DICT)
 
     cpdef set_msghandler(self, object handler):
-        """
-        set_msghandler(handler) -- set the msghandler for the connection
+        """Set a handler for the messages the server returns on this connection.
 
-        This function allows setting a msghandler for the connection to
-        allow a client to gain access to the messages returned from the
-        server.
+        The handler is called for every message, including informational ones
+        such as ``PRINT`` output. *msgstate*, *severity* and *line* are integers;
+        *srvname*, *procname* and *msgtext* are bytes.
+
+        Args:
+            handler: A callable with the signature shown below, or ``None`` to
+                remove the handler.
+
+        Example::
+
+            def my_msg_handler(msgstate, severity, srvname, procname, line, msgtext):
+                # The body of the message handler.
+                ...
+
+        .. versionadded:: 2.1.1
         """
         self.msghandler = handler
 
     cpdef cancel(self):
-        """
-        cancel() -- cancel all pending results.
+        """Cancel all pending results of the last SQL operation.
 
-        This function cancels all pending results from the last SQL operation.
-        It can be called more than once in a row. No exception is raised in
-        this case.
+        It can be called more than once in a row; no exception is raised in this
+        case.
+
+        Raises:
+            MSSQLDriverException: The connection is closed.
         """
         log("_mssql.MSSQLConnection.cancel()")
         cdef RETCODE rtc
@@ -838,11 +1208,10 @@ cdef class MSSQLConnection:
         self.last_dbresults = 0
 
     def close(self):
-        """
-        close() -- close connection to an MS SQL Server.
+        """Close the connection and free all memory it uses.
 
-        This function tries to close the connection.  It can be called more than once in a row. No exception is raised
-        in this case.
+        It can be called more than once in a row; no exception is raised in this
+        case.
         """
         log("_mssql.MSSQLConnection.close()")
         if self == None:
@@ -854,6 +1223,10 @@ cdef class MSSQLConnection:
         # This handles both successful connections and failed connections
         # where dbproc was allocated but _connected was never set to 1
         if self.dbproc != NULL:
+            # Detach first: handlers fired during logout must not reach an
+            # object that may already be in __dealloc__.
+            dbsetuserdata(self.dbproc, NULL)
+            log("_mssql.MSSQLConnection.close() -> detached connection from dbproc user data")
             with nogil:
                 dbclose(self.dbproc)
             self.dbproc = NULL
@@ -862,13 +1235,14 @@ cdef class MSSQLConnection:
             self.mark_disconnected()
 
     def mark_disconnected(self):
+        """Mark the connection as closed; used by :meth:`close`.
+
+        :meta private:
+        """
         log("_mssql.MSSQLConnection.mark_disconnected()")
         # Do NOT set self.dbproc = NULL here - it's handled in close()
         # after dbclose() is called
         self._connected = 0
-        with connection_list_lock:
-            if self in connection_object_list:
-                connection_object_list.remove(self)
 
     cdef object convert_db_value(self, BYTE *data, int dbtype, int length):
         log("_mssql.MSSQLConnection.convert_db_value()")
@@ -955,6 +1329,8 @@ cdef class MSSQLConnection:
             int *dbtype, int *length) except -1:
         log("_mssql.MSSQLConnection.convert_python_value()")
         cdef int *intValue
+        cdef DBTINYINT *tinyValue
+        cdef DBSMALLINT *smallValue
         cdef double *dblValue
         cdef float *fltValue
         cdef PY_LONG_LONG *longValue
@@ -971,30 +1347,47 @@ cdef class MSSQLConnection:
             return 0
 
         if dbtype[0] in (SQLBIT, SQLBITN):
-            intValue = <int *>PyMem_Malloc(sizeof(int))
-            intValue[0] = <int>value
-            dbValue[0] = <BYTE *><DBBIT *>intValue
+            # FreeTDS reads a single byte, allocate exactly that so the
+            # value is right on big-endian platforms too. Convert through
+            # int, as before, so that a non-numeric value such as '0' still
+            # raises TypeError instead of being sent as 1.
+            tinyValue = <DBTINYINT *>PyMem_Malloc(sizeof(DBTINYINT))
+            tinyValue[0] = 1 if <int>value else 0
+            dbValue[0] = <BYTE *>tinyValue
             return 0
 
         if dbtype[0] == SQLINTN:
             dbtype[0] = SQLINT4
 
-        if dbtype[0] in (SQLINT1, SQLINT2, SQLINT4):
+        if dbtype[0] == SQLINT1:
+            if value > 255:
+                raise MSSQLDriverException('value cannot be larger than 255')
+            elif value < 0:
+                raise MSSQLDriverException('value cannot be smaller than 0')
+            tinyValue = <DBTINYINT *>PyMem_Malloc(sizeof(DBTINYINT))
+            tinyValue[0] = <DBTINYINT>value
+            dbValue[0] = <BYTE *>tinyValue
+            return 0
+
+        if dbtype[0] == SQLINT2:
+            if value > 32767:
+                raise MSSQLDriverException('value cannot be larger than 32767')
+            elif value < -32768:
+                raise MSSQLDriverException('value cannot be smaller than -32768')
+            smallValue = <DBSMALLINT *>PyMem_Malloc(sizeof(DBSMALLINT))
+            smallValue[0] = <DBSMALLINT>value
+            dbValue[0] = <BYTE *>smallValue
+            return 0
+
+        if dbtype[0] == SQLINT4:
             if value > MAX_INT:
                 raise MSSQLDriverException('value cannot be larger than %d' % MAX_INT)
             elif value < MIN_INT:
                 raise MSSQLDriverException('value cannot be smaller than %d' % MIN_INT)
             intValue = <int *>PyMem_Malloc(sizeof(int))
             intValue[0] = <int>value
-            if dbtype[0] == SQLINT1:
-                dbValue[0] = <BYTE *><DBTINYINT *>intValue
-                return 0
-            if dbtype[0] == SQLINT2:
-                dbValue[0] = <BYTE *><DBSMALLINT *>intValue
-                return 0
-            if dbtype[0] == SQLINT4:
-                dbValue[0] = <BYTE *><DBINT *>intValue
-                return 0
+            dbValue[0] = <BYTE *><DBINT *>intValue
+            return 0
 
         if dbtype[0] == SQLINT8:
             longValue = <PY_LONG_LONG *>PyMem_Malloc(sizeof(PY_LONG_LONG))
@@ -1016,7 +1409,7 @@ cdef class MSSQLConnection:
 
         if dbtype[0] == SQLDATE:
             if not isinstance(value, datetime.date):
-                raise TypeError('value can only be a datetime.date, got {type(value)}')
+                raise TypeError(f'value can only be a datetime.date, got {type(value)}')
             value = value.strftime(f'{value.year:04}-%m-%d').encode(self.charset)
             dbtype[0] = SQLCHAR
             
@@ -1088,9 +1481,9 @@ cdef class MSSQLConnection:
             if not isinstance(value, datetime.datetime):
                 raise TypeError(f'value can only be a datetime.datetime, got {type(value)}')
             t = value.strftime(f'{value.year:04}-%m-%d %H:%M:%S.%f')
-            tz = value.strftime('%Z')
+            tz = _format_utcoffset(value)
             if tz:
-                t = f"{t} {tz[3:]}"
+                t = f"{t} {tz}"
             value = t.encode(self.charset)
             dbtype[0] = SQLCHAR
 
@@ -1144,6 +1537,8 @@ cdef class MSSQLConnection:
 
             if strlen(self._charset) > 0 and type(value) is unicode:
                 value = value.encode(self.charset)
+            else:
+                value = self.input_to_client(value)
 
             strValue = <char *>PyMem_Malloc(len(value) + 1)
             tmp = value
@@ -1174,32 +1569,38 @@ cdef class MSSQLConnection:
         raise MSSQLDriverException(f'Unable to convert value dbtype={dbtype[0]}')
 
     def cur_db_name(self):
-        """
-        cur_db_name() -- Gets the current database name.
+        """Return the name of the current database of the connection.
 
-        This function returns the name of the current database.
+        Change the current database with :meth:`select_db`.
+
+        Returns:
+            str: The database name.
+
+        .. versionadded:: 2.3.10
         """
         log("_mssql.MSSQLConnection.cur_db_name()")
         cdef char* dn = dbname(self.dbproc)
         return dn.decode('UTF-8', 'strict')
 
     cpdef execute_non_query(self, query_string, params=NoParams):
-        """
-        execute_non_query(query_string, params=NoParams)
+        """Send a query to the server and discard its results.
 
-        This method sends a query to the MS SQL Server to which this object
-        instance is connected. After completion, its results (if any) are
-        discarded. An exception is raised on failure. If there are any pending
-        results or rows prior to executing this command, they are silently
-        discarded. This method accepts Python formatting. Please see
-        execute_query() for more details.
+        Pending results or rows of a previous command are discarded silently.
+        The query may contain parameter placeholders, which are replaced with the
+        properly quoted *params*, as in :meth:`execute_query`.
 
-        This method is useful for INSERT, UPDATE, DELETE and for Data
+        This method is useful for ``INSERT``, ``UPDATE``, ``DELETE`` and for Data
         Definition Language commands, i.e. when you need to alter your database
-        schema.
+        schema. Afterwards :attr:`rows_affected` holds the number of rows affected
+        by the last SQL command.
 
-        After calling this method, rows_affected property contains number of
-        rows affected by the last SQL command.
+        Args:
+            query_string (str): The SQL to execute.
+            params: A single value, a tuple or a dict of parameters.
+
+        Raises:
+            MSSQLDatabaseException: The server reported an error.
+            MSSQLDriverException: The connection is closed.
         """
         log("_mssql.MSSQLConnection.execute_non_query() BEGIN")
         cdef RETCODE rtc
@@ -1215,34 +1616,39 @@ cdef class MSSQLConnection:
         log("_mssql.MSSQLConnection.execute_non_query() END")
 
     cpdef execute_query(self, query_string, params=NoParams):
-        """
-        execute_query(query_string, params=NoParams)
+        """Send a query that returns results to the server.
 
-        This method sends a query to the MS SQL Server to which this object
-        instance is connected. An exception is raised on failure. If there
-        are pending results or rows prior to executing this command, they
-        are silently discarded. After calling this method you may iterate
-        over the connection object to get rows returned by the query.
+        Pending results or rows of a previous command are discarded silently.
+        After this call, iterate over the connection to get the rows returned by
+        the query. After all rows have been read, :attr:`rows_affected` holds the
+        number of rows returned by the last command (this is how SQL Server
+        reports it).
 
-        You can use Python formatting here and all values get properly
-        quoted:
+        Python formatting can be used in the query, and all values get properly
+        quoted. This method is intended for queries that return results, such as
+        ``SELECT``.
+
+        Args:
+            query_string (str): The SQL to execute.
+            params: A single value, a tuple or a dict of parameters.
+
+        Raises:
+            MSSQLDatabaseException: The server reported an error.
+            MSSQLDriverException: The connection is closed.
+
+        Example::
+
             conn.execute_query('SELECT * FROM empl WHERE id=%d', 13)
-            conn.execute_query('SELECT * FROM empl WHERE id IN %s', ((5,6),))
+            conn.execute_query('SELECT * FROM empl WHERE id IN %s', ((5, 6),))
             conn.execute_query('SELECT * FROM empl WHERE name=%s', 'John Doe')
             conn.execute_query('SELECT * FROM empl WHERE name LIKE %s', 'J%')
-            conn.execute_query('SELECT * FROM empl WHERE name=%(name)s AND \
-                city=%(city)s', { 'name': 'John Doe', 'city': 'Nowhere' } )
-            conn.execute_query('SELECT * FROM cust WHERE salesrep=%s \
-                AND id IN (%s)', ('John Doe', (1,2,3)))
-            conn.execute_query('SELECT * FROM empl WHERE id IN %s',\
-                (tuple(xrange(4)),))
-            conn.execute_query('SELECT * FROM empl WHERE id IN %s',\
-                (tuple([3,5,7,11]),))
-
-        This method is intended to be used on queries that return results,
-        i.e. SELECT. After calling this method AND reading all rows from,
-        result rows_affected property contains number of rows returned by
-        last command (this is how MS SQL returns it).
+            conn.execute_query(
+                'SELECT * FROM empl WHERE name=%(name)s AND city=%(city)s',
+                {'name': 'John Doe', 'city': 'Nowhere'})
+            conn.execute_query('SELECT * FROM cust WHERE salesrep=%s AND id IN (%s)',
+                               ('John Doe', (1, 2, 3)))
+            conn.execute_query('SELECT * FROM empl WHERE id IN %s', (tuple(range(4)),))
+            conn.execute_query('SELECT * FROM empl WHERE id IN %s', ((3, 5, 7, 11),))
         """
         log("_mssql.MSSQLConnection.execute_query() BEGIN")
         self.format_and_run_query(query_string, params)
@@ -1250,50 +1656,61 @@ cdef class MSSQLConnection:
         log("_mssql.MSSQLConnection.execute_query() END")
 
     cpdef execute_row(self, query_string, params=NoParams):
-        """
-        execute_row(query_string, params=NoParams)
+        """Send a query to the server and return the first row of the result.
 
-        This method sends a query to the MS SQL Server to which this object
-        instance is connected, then returns first row of data from result.
+        Pending results or rows of a previous command are discarded silently.
+        The query may contain parameter placeholders, which are replaced with the
+        properly quoted *params*, as in :meth:`execute_query`.
 
-        An exception is raised on failure. If there are pending results or
-        rows prior to executing this command, they are silently discarded.
+        This method is useful if you want just a single row and don't want to
+        iterate over the connection. It works the same as ``next(iter(conn))``.
+        Remaining rows, if any, can still be iterated after calling this method.
 
-        This method accepts Python formatting. Please see execute_query()
-        for details.
+        Args:
+            query_string (str): The SQL to execute.
+            params: A single value, a tuple or a dict of parameters.
 
-        This method is useful if you want just a single row and don't want
-        or don't need to iterate, as in:
+        Returns:
+            dict: The row, keyed by both the 0-based column index and the column
+            name, or ``None`` if the result has no rows.
 
-        conn.execute_row('SELECT * FROM employees WHERE id=%d', 13)
+        Raises:
+            MSSQLDatabaseException: The server reported an error.
+            MSSQLDriverException: The connection is closed.
 
-        This method works exactly the same as 'iter(conn).next()'. Remaining
-        rows, if any, can still be iterated after calling this method.
+        Example::
+
+            empinfo = conn.execute_row('SELECT * FROM employees WHERE empid=%d', 10)
         """
         log("_mssql.MSSQLConnection.execute_row()")
         self.format_and_run_query(query_string, params)
         return self.fetch_next_row(0, ROW_FORMAT_DICT)
 
     cpdef execute_scalar(self, query_string, params=NoParams):
-        """
-        execute_scalar(query_string, params=NoParams)
+        """Send a query to the server and return the first column of the first row.
 
-        This method sends a query to the MS SQL Server to which this object
-        instance is connected, then returns first column of first row from
-        result. An exception is raised on failure. If there are pending
+        Pending results or rows of a previous command are discarded silently.
+        The query may contain parameter placeholders, which are replaced with the
+        properly quoted *params*, as in :meth:`execute_query`.
 
-        results or rows prior to executing this command, they are silently
-        discarded.
+        This method is useful if you want just a single value. It works the same
+        as ``next(iter(conn))[0]``. Remaining rows, if any, can still be iterated
+        after calling this method.
 
-        This method accepts Python formatting. Please see execute_query()
-        for details.
+        Args:
+            query_string (str): The SQL to execute.
+            params: A single value, a tuple or a dict of parameters.
 
-        This method is useful if you want just a single value, as in:
-            conn.execute_scalar('SELECT COUNT(*) FROM employees')
+        Returns:
+            The value, or ``None`` if the result has no rows.
 
-        This method works in the same way as 'iter(conn).next()[0]'.
-        Remaining rows, if any, can still be iterated after calling this
-        method.
+        Raises:
+            MSSQLDatabaseException: The server reported an error.
+            MSSQLDriverException: The connection is closed.
+
+        Example::
+
+            count = conn.execute_scalar('SELECT COUNT(*) FROM employees')
         """
         cdef RETCODE rtc
         log("_mssql.MSSQLConnection.execute_scalar()")
@@ -1344,10 +1761,20 @@ cdef class MSSQLConnection:
         finally:
             log("_mssql.MSSQLConnection.fetch_next_row() END")
 
-    cdef format_and_run_query(self, query_string, params=NoParams):
+    cdef input_to_client(self, value):
+        """
+        Convert bytes passed by the application to the character set used to
+        exchange data with FreeTDS. Other types are returned unchanged.
+        """
+        if self._input_charset is not None and isinstance(value, (bytes, bytearray)):
+            return value.decode(self._input_charset).encode(self.charset)
+        return value
+
+    cdef format_and_run_query(self, query_string, params=NoParams, bint encoded=False):
         """
         This is a helper function, which does most of the work needed by any
         execute_*() function. It returns NULL on error, None on success.
+        If encoded is true query_string is already in the client character set.
         """
         cdef RETCODE rtc
 
@@ -1360,6 +1787,9 @@ cdef class MSSQLConnection:
         try:
             # Cancel any pending results
             self.cancel()
+
+            if not encoded:
+                query_string = self.input_to_client(query_string)
 
             if params is not NoParams:
                 query_string = self.format_sql_command(query_string, params)
@@ -1387,12 +1817,30 @@ cdef class MSSQLConnection:
         return _substitute_params(format, params, self.use_datetime2, self.charset)
 
     def executemany(self, query_string, seq_of_parameters, batch_size):
-        """
+        """Execute a query once for each set of parameters, in batches.
+
+        The formatted queries are joined with ``;`` and sent *batch_size* at a
+        time. A batch is sent earlier if adding the next query would make it reach
+        :attr:`max_query_size`. The results of each batch are read and discarded,
+        except those of the last batch.
+
+        Args:
+            query_string (str): The SQL to execute; see :meth:`execute_query` for
+                the placeholders.
+            seq_of_parameters (Sequence): The parameters for each execution; it
+                must support :func:`len`.
+            batch_size (int): The maximum number of queries sent at a time.
+
+        Raises:
+            MSSQLDatabaseException: The server reported an error.
+            MSSQLDriverException: The connection is closed.
         """
         cdef RETCODE rtc
         cdef bytes query_string_bytes
         cdef char *query_string_cstr
         log("_mssql.MSSQLConnection.executemany()")
+
+        query_string = self.input_to_client(query_string)
 
         sqls_size, sqls = 0, []
         for n, params in enumerate(seq_of_parameters, start=1):
@@ -1413,24 +1861,26 @@ cdef class MSSQLConnection:
                 query_string_bytes = b";".join(sqls)
                 sqls_size, sqls = len(sql) + 1, [ sql ]
 
-            self.format_and_run_query(query_string_bytes)
+            self.format_and_run_query(query_string_bytes, NoParams, True)
             self.get_result()
 
         if sqls:
             if PYMSSQL_DEBUG == 1:
                 print(f"\n_mssql.MSSQLConnection.executemany(3) {n=} {batch_size=} {sqls_size=} {len(sqls)=}")
             query_string_bytes = b";".join(sqls)
-            self.format_and_run_query(query_string_bytes)
+            self.format_and_run_query(query_string_bytes, NoParams, True)
             self.get_result()
 
     def get_header(self):
-        """
-        get_header() -- get the Python DB-API compliant header information.
+        """Return the DB-API compliant description of the current result.
 
-        This method is infrastructure and doesn't need to be called by your
-        code. It returns a list of 7-element tuples describing the current
-        result header. Only name and DB-API compliant type is filled, rest
-        of the data is None, as permitted by the specs.
+        This method is infrastructure and doesn't need to be called by your code.
+        Only the name and the DB-API type code are filled; the rest is ``None``,
+        as the specification permits.
+
+        Returns:
+            tuple: One 7-item tuple per column, or ``None`` if the current result
+            has no columns.
         """
         cdef int col
         log("_mssql.MSSQLConnection.get_header() BEGIN")
@@ -1451,11 +1901,17 @@ cdef class MSSQLConnection:
             log("_mssql.MSSQLConnection.get_header() END")
 
     def get_iterator(self, int row_format):
-        """
-        get_iterator(row_format) -- allows the format of the iterator to be specified
+        """Return an iterator over the rows of the current result.
 
-        While the iter(conn) call will always return a dictionary, this
-        method allows the return type of the row to be specified.
+        ``iter(conn)`` always returns rows as dicts; this method lets you choose.
+
+        Args:
+            row_format (int): :data:`ROW_FORMAT_TUPLE` for tuples or
+                :data:`ROW_FORMAT_DICT` for dicts keyed by both the 0-based column
+                index and the column name.
+
+        Raises:
+            MSSQLDriverException: The connection is closed.
         """
         assert_connected(self)
         clr_err(self)
@@ -1563,24 +2019,33 @@ cdef class MSSQLConnection:
             return drecord
 
     def init_procedure(self, procname):
-        """
-        init_procedure(procname) -- creates and returns a MSSQLStoredProcedure
-        object.
+        """Prepare a call of a stored procedure.
 
-        This methods initializes a stored procedure or function on the server
-        and creates a MSSQLStoredProcedure object that allows parameters to
-        be bound.
+        Args:
+            procname (str): The name of the stored procedure.
+
+        Returns:
+            MSSQLStoredProcedure: An object to bind parameters to and execute the
+            procedure with.
+
+        Raises:
+            MSSQLDriverException: The TDS version of the connection is below 7.0,
+                which has no remote procedure calls, or cannot be detected.
         """
         log("_mssql.MSSQLConnection.init_procedure()")
         return MSSQLStoredProcedure(procname.encode(self.charset), self)
 
     def nextresult(self):
-        """
-        nextresult() -- move to the next result, skipping all pending rows.
+        """Move to the next result, skipping all pending rows.
 
-        This method fetches and discards any rows remaining from the current
-        resultset, then it advances to the next (if any) resultset. Returns
-        True if the next resultset is available, otherwise None.
+        Any rows remaining in the current result are fetched and discarded.
+
+        Returns:
+            ``1`` if another result is available, ``None`` otherwise.
+
+        Raises:
+            MSSQLDatabaseException: The server reported an error.
+            MSSQLDriverException: The connection is closed.
         """
 
         cdef RETCODE rtc
@@ -1603,11 +2068,15 @@ cdef class MSSQLConnection:
             return 1
 
     def select_db(self, dbname):
-        """
-        select_db(dbname) -- Select the current database.
+        """Make the given database the current one.
 
-        This function selects the given database. An exception is raised on
-        failure.
+        Args:
+            dbname (str): The name of the database.
+
+        Note:
+            The result of DB-Library's ``dbuse()`` is not checked, so no exception
+            is raised here if the database cannot be used. Check the current
+            database with :meth:`cur_db_name`.
         """
         cdef RETCODE rtc
         log("_mssql.MSSQLConnection.select_db()")
@@ -1627,7 +2096,7 @@ cdef class MSSQLConnection:
 
         log("_mssql.MSSQLBCPContext.bcp_init()")
 
-        table_name_bytes = ensure_bytes(table_name, self.charset)
+        table_name_bytes = ensure_bytes(self.input_to_client(table_name), self.charset)
         table_name_cstr = table_name_bytes
 
         with nogil:
@@ -1700,6 +2169,10 @@ cdef class MSSQLConnection:
             raise_MSSQLDatabaseException(self)
 
     cpdef bcp_sendrow(self, object element, object column_ids, object unicode_column_ids=None):
+        """Send one row of a bulk copy; used by ``pymssql.Connection.bulk_copy``.
+
+        :meta private:
+        """
         cdef DBPROCESS *dbproc = self.dbproc
         cdef RETCODE rtc
         cdef int length = len(element)
@@ -1732,7 +2205,8 @@ cdef class MSSQLConnection:
                     else:
                         db_type = py2db_type(type(col_value), col_value)
                         bind_value = col_value
-                        if (unicode_column_ids is not None
+                        if (self.encode_utf16
+                                and unicode_column_ids is not None
                                 and column_id in unicode_column_ids
                                 and isinstance(col_value, unicode)):
                             log("_mssql.MSSQLBCPContext.bcp_sendrow() [FIX] UTF-16LE for Unicode column %d", column_id)
@@ -1765,19 +2239,29 @@ cdef class MSSQLConnection:
 ## MSSQL Stored Procedure Class ##
 ##################################
 cdef class MSSQLStoredProcedure:
+    """A call of a stored procedure.
+
+    Create it with :meth:`MSSQLConnection.init_procedure`, then :meth:`bind` the
+    parameters and :meth:`execute` it. It needs TDS 7.0 or later.
+    """
 
     property connection:
-        """The underlying MSSQLConnection object."""
+        """MSSQLConnection: The underlying connection."""
         def __get__(self):
             return self.conn
 
     property name:
-        """The name of the procedure that this object represents."""
+        """bytes: The name of the procedure that this object represents."""
         def __get__(self):
             return self.procname
 
     property parameters:
-        """The parameters that have been bound to this procedure."""
+        """dict: The parameters that have been bound to this procedure.
+
+        Each value is stored under its 0-based position and, if it has one, under
+        its name. After :meth:`execute` the values of output parameters are
+        replaced with the values the procedure returned.
+        """
         def __get__(self):
             return self.params
 
@@ -1821,11 +2305,43 @@ cdef class MSSQLStoredProcedure:
 
     def bind(self, object value, int dbtype, str param_name=None,
             int output=False, int null=False, int max_length=-1):
-        """
-        bind(value, data_type, param_name = None, output = False,
-            null = False, max_length = -1) -- bind a parameter
+        """Bind a parameter to the stored procedure.
 
-        This method binds a parameter to the stored procedure.
+        *value* and *dbtype* are mandatory, the rest is optional. Named
+        parameters cannot follow positional ones. An input parameter of an
+        ``SQLINTN`` or ``SQLBITN`` type whose value is ``None`` is not bound, so
+        the procedure's default applies.
+
+        Args:
+            value: The value of the parameter.
+            dbtype (int): One of the ``SQL*`` constants of this module:
+                ``SQLBINARY``, ``SQLBIT``, ``SQLBITN``, ``SQLCHAR``,
+                ``SQLDATETIME``, ``SQLDATETIM4``, ``SQLDATETIMN``, ``SQLDECIMAL``,
+                ``SQLFLT4``, ``SQLFLT8``, ``SQLFLTN``, ``SQLIMAGE``, ``SQLINT1``,
+                ``SQLINT2``, ``SQLINT4``, ``SQLINT8``, ``SQLINTN``, ``SQLMONEY``,
+                ``SQLMONEY4``, ``SQLMONEYN``, ``SQLNUMERIC``, ``SQLREAL``,
+                ``SQLTEXT``, ``SQLVARBINARY``, ``SQLVARCHAR``, ``SQLUUID``,
+                ``SQLDATE``, ``SQLTIME``, ``SQLDATETIME2`` or
+                ``SQLDATETIMEOFFSET``.
+            param_name (str): The name of the parameter, in ``"@name"`` form.
+                When ``None``, the parameter is positional.
+            output (bool): The direction of the parameter. ``True`` means an
+                output parameter, i.e. one that returns a value after the
+                procedure has run (declared with the ``output`` suffix in SQL,
+                e.g. ``@aname varchar(10) output``). *value* is sent to the server
+                as the input value of the parameter; pass ``None`` to send NULL.
+                A ``uniqueidentifier`` output parameter is the exception: its
+                value is sent only if FreeTDS supports ``DBSETLCHARCONV``; older
+                versions can't send it and NULL is sent instead.
+            null (bool): Send NULL as the value of this input parameter.
+            max_length (int): The maximum length of the data returned in this
+                parameter by the stored procedure.
+
+        Raises:
+            MSSQLDriverException: A named parameter follows a positional one, or
+                the value cannot be converted or is out of range for *dbtype*.
+            TypeError: The value has the wrong Python type for *dbtype*.
+            MSSQLDatabaseException: DB-Library rejected the parameter.
         """
         cdef int length = -1
         cdef RETCODE rtc
@@ -1842,9 +2358,14 @@ cdef class MSSQLStoredProcedure:
         # Convert the PyObject to the db type
         self.conn.convert_python_value(value, &data, &dbtype, &length)
 
-        # We support nullable parameters by just not binding them
+        # We support nullable input parameters by just not binding them.
+        # An output parameter is always sent, as NULL, so that the server
+        # sees it and later positional parameters keep their place.
         if dbtype in (SQLINTN, SQLBITN) and data == NULL:
-            return
+            if not output:
+                return
+            if dbtype == SQLINTN:
+                dbtype = SQLINT4
 
         # Store the converted parameter in our parameter list so we can
         # free() it later.
@@ -1869,7 +2390,11 @@ cdef class MSSQLStoredProcedure:
                 length = strlen(<char *>data)
         else:
             # Fixed length data type
-            if null or (output and dbtype not in (SQLDECIMAL, SQLNUMERIC)):
+            if null or (output and data == NULL and dbtype not in (SQLDECIMAL, SQLNUMERIC)):
+                length = 0
+            elif output and dbtype == SQLUUID and not self.conn.send_uuid_output:
+                # FreeTDS since 0.95 and without the fix rejects a
+                # uniqueidentifier value in dbrpcparam(), keep sending NULL
                 length = 0
             max_length = -1
 
@@ -1877,7 +2402,7 @@ cdef class MSSQLStoredProcedure:
         if dbtype == SQLBITN:
             if output:
                 max_length = 1
-                length = 0
+                length = 0 if (null or data == NULL) else 1
             else:
                 length = 1
 
@@ -1915,6 +2440,18 @@ cdef class MSSQLStoredProcedure:
         self.param_count += 1
 
     def execute(self):
+        """Run the stored procedure.
+
+        Afterwards the values of output parameters are available in
+        :attr:`parameters`, and the procedure's result sets can be read from the
+        connection.
+
+        Returns:
+            int: The return status of the procedure.
+
+        Raises:
+            MSSQLDatabaseException: The server reported an error.
+        """
         cdef RETCODE rtc
         cdef int output_count, i, type, length
         cdef char *param_name_bytes
@@ -1978,25 +2515,40 @@ cdef int check_cancel_and_raise(RETCODE rtc, MSSQLConnection conn) except 1:
         return maybe_raise_MSSQLDatabaseException(conn)
 
 cdef char *get_last_msg_str(MSSQLConnection conn):
-    return conn.last_msg_str if conn != None else _mssql_last_msg_str
+    # The thread-local keeps the state object, and so its buffer, alive.
+    cdef _NoConnErrorState state
+    if conn != None:
+        return conn.last_msg_str
+    state = _no_conn_state()
+    return state.last_msg_str
 
 cdef char *get_last_msg_srv(MSSQLConnection conn):
-    return conn.last_msg_srv if conn != None else _mssql_last_msg_srv
+    # The thread-local keeps the state object, and so its buffer, alive.
+    cdef _NoConnErrorState state
+    if conn != None:
+        return conn.last_msg_srv
+    state = _no_conn_state()
+    return state.last_msg_srv
 
 cdef char *get_last_msg_proc(MSSQLConnection conn):
-    return conn.last_msg_proc if conn != None else _mssql_last_msg_proc
+    # The thread-local keeps the state object, and so its buffer, alive.
+    cdef _NoConnErrorState state
+    if conn != None:
+        return conn.last_msg_proc
+    state = _no_conn_state()
+    return state.last_msg_proc
 
 cdef int get_last_msg_no(MSSQLConnection conn):
-    return conn.last_msg_no if conn != None else _mssql_last_msg_no
+    return conn.last_msg_no if conn != None else _no_conn_state().last_msg_no
 
 cdef int get_last_msg_severity(MSSQLConnection conn):
-    return conn.last_msg_severity if conn != None else _mssql_last_msg_severity
+    return conn.last_msg_severity if conn != None else _no_conn_state().last_msg_severity
 
 cdef int get_last_msg_state(MSSQLConnection conn):
-    return conn.last_msg_state if conn != None else _mssql_last_msg_state
+    return conn.last_msg_state if conn != None else _no_conn_state().last_msg_state
 
 cdef int get_last_msg_line(MSSQLConnection conn):
-    return conn.last_msg_line if conn != None else _mssql_last_msg_line
+    return conn.last_msg_line if conn != None else _no_conn_state().last_msg_line
 
 cdef int maybe_raise_MSSQLDatabaseException(MSSQLConnection conn) except 1:
     if get_last_msg_severity(conn) < min_error_severity:
@@ -2125,6 +2677,27 @@ cdef str _quote_decimal(value):
         return s
     return fixed
 
+cdef str _format_utcoffset(value):
+    """
+    Return the UTC offset of a datetime as '+HH:MM' or '-HH:MM', the form
+    SQL Server accepts in DATETIMEOFFSET literals.
+
+    Returns '' for naive values and for a zero offset (SQL Server treats a
+    literal without an offset as +00:00). Raises ValueError for offsets
+    that are not a whole number of minutes, which SQL Server cannot store.
+    """
+    offset = value.utcoffset()
+    if not offset:
+        return ''
+    seconds = int(offset.total_seconds())
+    if seconds % 60 or offset.microseconds:
+        raise ValueError(
+            f'UTC offset {offset} of {value!r} is not a whole number of '
+            'minutes, which SQL Server does not support')
+    sign = '-' if seconds < 0 else '+'
+    hours, minutes = divmod(abs(seconds) // 60, 60)
+    return f'{sign}{hours:02d}:{minutes:02d}'
+
 cdef _quote_simple_value(value, use_datetime2=False, charset='utf8'):
 
     if value == None:
@@ -2172,7 +2745,7 @@ cdef _quote_simple_value(value, use_datetime2=False, charset='utf8'):
 
     if isinstance(value, datetime.datetime):
         t = value.strftime(f'{value.year:04}-%m-%d %H:%M:%S.')
-        tz = value.strftime('%Z')[3:]
+        tz = _format_utcoffset(value)
         if use_datetime2 or tz or isinstance(value, datetime2):
             t += value.strftime('%f')
         else:
@@ -2290,22 +2863,42 @@ cdef _substitute_params(toformat, params=NoParams, use_datetime2=False, charset=
 # We'll add these methods to the module to allow for unit testing of the
 # underlying C methods.
 def quote_simple_value(value, use_datetime2=False, charset='utf-8'):
+    """Quote a single value as an SQL literal; exposed for unit tests.
+
+    :meta private:
+    """
     return _quote_simple_value(value, use_datetime2, charset)
 
 def quote_data(data, use_datetime2=False, charset='utf-8'):
+    """Quote a value, sequence or dict as SQL literals; exposed for unit tests.
+
+    :meta private:
+    """
     return _quote_data(data, use_datetime2, charset)
 
 def substitute_params(toformat, params=NoParams, use_datetime2=False, charset='utf-8'):
+    """Substitute quoted parameters into a query; exposed for unit tests.
+
+    :meta private:
+    """
     return _substitute_params(toformat, params, use_datetime2, charset)
 
 ###########################
 ## Compatibility Aliases ##
 ###########################
 def connect(*args, **kwargs):
+    """Create a :class:`MSSQLConnection`; accepts its arguments.
+
+    Returns:
+        MSSQLConnection: The new connection.
+    """
     return MSSQLConnection(*args, **kwargs)
 
+#: Deprecated alias of :exc:`MSSQLDatabaseException`.
 MssqlDatabaseException = MSSQLDatabaseException
+#: Deprecated alias of :exc:`MSSQLDriverException`.
 MssqlDriverException = MSSQLDriverException
+#: Deprecated alias of :class:`MSSQLConnection`.
 MssqlConnection = MSSQLConnection
 
 ###########################
@@ -2313,8 +2906,9 @@ MssqlConnection = MSSQLConnection
 ###########################
 
 def test_err_handler(connection, int severity, int dberr, int oserr, dberrstr, oserrstr):
-    """
-    Expose err_handler function and its side effects to facilitate testing.
+    """Call the DB-Library error handler and return its side effects; for tests.
+
+    :meta private:
     """
     cdef DBPROCESS *dbproc = NULL
     cdef char *dberrstrc = NULL
@@ -2342,23 +2936,36 @@ def test_err_handler(connection, int severity, int dberr, int oserr, dberrstr, o
 ## Max Connections ##
 #####################
 def get_max_connections():
-    """
-    Get maximum simultaneous connections db-lib will open to the server.
+    """Return the maximum number of simultaneous database connections.
+
+    This is the number of connections DB-Library allows to be open at any given
+    time. FreeTDS sets it to 4096 (``TDS_MAX_CONN``) when it is initialized.
+
+    Returns:
+        int: The current limit.
     """
     return dbgetmaxprocs()
 
 def set_max_connections(int limit):
-    """
-    Set maximum simultaneous connections db-lib will open to the server.
+    """Set the maximum number of simultaneous database connections.
 
-    :param limit: the connection limit
-    :type limit: int
+    This is the number of connections DB-Library allows to be open at any given
+    time. The FreeTDS default is 4096 (``TDS_MAX_CONN``).
+
+    Args:
+        limit (int): The new connection limit.
     """
     dbsetmaxprocs(limit)
 
 def get_dbversion():
-    """
-    Return string representing the version of db-lib.
+    """Return the version of FreeTDS DB-Library as a string.
+
+    This wraps DB-Library's ``dbversion()`` function, e.g. ``"freetds v1.2.5"``.
+
+    Returns:
+        str: The DB-Library version string.
+
+    .. versionadded:: 2.2.0
     """
     return dbversion().decode('ascii')
 

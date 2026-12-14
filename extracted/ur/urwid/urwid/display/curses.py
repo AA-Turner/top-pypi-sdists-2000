@@ -23,7 +23,7 @@
 from __future__ import annotations
 
 import curses
-import errno
+import itertools
 import math
 import os
 import sys
@@ -35,6 +35,7 @@ from urwid import util
 
 from . import escape
 from .common import UNPRINTABLE_TRANS_TABLE, AttrSpec, BaseScreen, RealTerminal
+from .common._screen import HANG_UP_ERRNOS
 
 if typing.TYPE_CHECKING:
     from collections.abc import Hashable
@@ -49,20 +50,26 @@ if typing.TYPE_CHECKING:
     _ModifyKeysReport = tuple[typing.Literal["modify keys report"], int, int | None]
     _DeviceAttributesReport = tuple[typing.Literal["device attributes"], tuple[int, ...]]
     _WindowSizeReport = tuple[typing.Literal["window size report"], int, int]
+    _TextAreaReport = tuple[typing.Literal["text area report"], int, int]
     _TerminalVersionReport = tuple[typing.Literal["terminal version"], str]
     _TerminalCapabilitiesReport = tuple[typing.Literal["terminal capabilities"], tuple[tuple[str, str | None], ...]]
     _DefaultColorReport = tuple[typing.Literal["default color"], int, str]
     _SettingReport = tuple[typing.Literal["setting report"], bool, str]
+    _NotificationReport = tuple[typing.Literal["notification report"], str]
+    _ColorSchemeReport = tuple[typing.Literal["color scheme"], typing.Literal["dark", "light"]]
     _TerminalReport = (
         _PrivateModeReport
         | _KeyboardProtocolReport
         | _ModifyKeysReport
         | _DeviceAttributesReport
+        | _ColorSchemeReport
         | _WindowSizeReport
+        | _TextAreaReport
         | _TerminalVersionReport
         | _TerminalCapabilitiesReport
         | _DefaultColorReport
         | _SettingReport
+        | _NotificationReport
     )
     _DecodedInput = list[str | _MouseInput | _CursorPosition]
 
@@ -182,6 +189,8 @@ class Screen(BaseScreen, RealTerminal):
         self.keep_cache_alive_link: Canvas | None = None
         # The IEXTEN and FLUSHO bits that start() cleared on the terminal input, for stop() to set again.
         self._cleared_lflag = 0
+        # Set while curses holds the mode start() saved with def_prog_mode(), which a key change joins.
+        self._prog_mode_saved = False
 
         self.register_palette_entry(None, "default", "default")
 
@@ -229,6 +238,32 @@ class Screen(BaseScreen, RealTerminal):
 
         self._mouse_tracking_enabled = enable
 
+    def tty_signal_keys(
+        self,
+        intr: Literal["undefined"] | int | bytes | None = None,
+        quit: Literal["undefined"] | int | bytes | None = None,  # noqa: A002
+        start: Literal["undefined"] | int | bytes | None = None,
+        stop: Literal["undefined"] | int | bytes | None = None,
+        susp: Literal["undefined"] | int | bytes | None = None,
+        fileno: int | None = None,
+        *,
+        keep: bool | None = None,
+    ) -> tuple[bytes, bytes, bytes, bytes, bytes] | None:
+        """Read and/or set the terminal's signal keys, as :meth:`RealTerminal.tty_signal_keys` does.
+
+        While the screen runs, a change also becomes part of the mode curses saved,
+        which cbreak() and halfdelay() set again before each key read.
+
+        .. important::
+            Curses is not thread-safe: call it from the thread that runs the screen.
+        """
+        keys = super().tty_signal_keys(intr, quit, start, stop, susp, fileno, keep=keep)
+        if self._prog_mode_saved and any(key is not None for key in (intr, quit, start, stop, susp)):
+            # Curses has no mode to save when its output is no terminal.
+            with suppress(curses.error):
+                curses.def_prog_mode()
+        return keys
+
     def _start(self, *args: typing.Any, **kwargs: typing.Any) -> None:
         """Initialize the screen and input mode."""
         self.s = curses.initscr()
@@ -251,6 +286,9 @@ class Screen(BaseScreen, RealTerminal):
         curses.halfdelay(10)  # use set_input_timeouts to adjust
         self.s.keypad(False)
 
+        # before def_prog_mode() below: cbreak() and halfdelay() in _getch() set the mode it saves again
+        self._start_signal_keys()
+
         if not IS_WINDOWS and os.isatty(fd := sys.stdin.fileno()):
             import termios
             import tty
@@ -267,6 +305,7 @@ class Screen(BaseScreen, RealTerminal):
             # Curses has no mode to save when its output is no terminal, and then never changes stdin's.
             with suppress(curses.error):
                 curses.def_prog_mode()
+            self._prog_mode_saved = True
 
         # the reports arrive in the input, so both ends have to be the terminal
         if (
@@ -276,9 +315,6 @@ class Screen(BaseScreen, RealTerminal):
             and os.isatty(_CURSES_OUTPUT_FD)
         ):
             self._set_in_band_resize(True)
-
-        if not self._signal_keys_set:
-            self._old_signal_keys = self.tty_signal_keys()
 
         super()._start()
 
@@ -294,15 +330,15 @@ class Screen(BaseScreen, RealTerminal):
             if self._in_band_resize:
                 self._set_in_band_resize(False)
         except OSError as exc:
-            # A hung-up terminal (EIO, or ENXIO on FreeBSD) or a closed output pipe (EPIPE) has nothing to restore,
-            # and raising here would hide the error that ended the run.
-            if exc.errno not in {errno.EIO, errno.ENXIO, errno.EPIPE}:
+            # raising here would hide the error that ended the run
+            if exc.errno not in HANG_UP_ERRNOS:
                 raise
         finally:
             self._stop_curses()
 
     def _stop_curses(self) -> None:
         """Leave curses mode and restore the terminal settings and signal keys start() changed."""
+        self._prog_mode_saved = False
         # A start that failed in initscr() left nothing to undo here, and these calls then raise "must call initscr()
         # first"; that error must not replace the one that ended the start.
         with suppress(curses.error):
@@ -321,8 +357,7 @@ class Screen(BaseScreen, RealTerminal):
                 termios.tcsetattr(fd, termios.TCSANOW, mode)
         finally:
             self._cleared_lflag = 0
-            if self._old_signal_keys:
-                self.tty_signal_keys(*self._old_signal_keys)
+            self._stop_signal_keys()
             super()._stop()
 
     @staticmethod
@@ -383,10 +418,13 @@ class Screen(BaseScreen, RealTerminal):
                     | "keyboard protocol report"
                     | "modify keys report"
                     | "device attributes"
+                    | "color scheme"
                     | "terminal version"
                     | "terminal capabilities"
                     | "setting report"
-                    | "default color",
+                    | "default color"
+                    | "text area report"
+                    | "notification report",
                     *_,
                 ):
                     logger.debug(f"Dropped a reply to a query this screen did not send: {item!r}")
@@ -548,7 +586,7 @@ class Screen(BaseScreen, RealTerminal):
         if partial and now >= partial_deadline:
             # Its deadline passed before this call: it is decoded alone, ahead of the keys that came since.
             self._partial_keys = []
-            expired_raw = [code for codes in self._partial_raw for code in codes]
+            expired_raw = list(itertools.chain.from_iterable(self._partial_raw))
             self._partial_raw = []
             decoded = escape.decode_input(partial, more_available=False)[0]
             expired_keys, held = self._apply_terminal_reports(decoded, self._resize_held)
@@ -642,7 +680,7 @@ class Screen(BaseScreen, RealTerminal):
             self._partial_keys = []
             consumed = len(keys)
         self._partial_raw = keys_raw[consumed:]
-        raw = [*(code for codes in keys_raw[:consumed] for code in codes), *other_raw]
+        raw = [*itertools.chain.from_iterable(keys_raw[:consumed]), *other_raw]
 
         if self._partial_keys:
             # a resize read after keys still kept is reported once they are decoded, after them
@@ -749,8 +787,11 @@ class Screen(BaseScreen, RealTerminal):
 
     def _setattr(self, a: Hashable) -> None:
         # curses cannot draw hyperlinks, so attributes differing only by one share a cache entry;
-        # it draws the 8 colors of the pairs _setup_colour_pairs() initialised
-        a = self._drawn_attr(a, 0, 8 if self.has_color else 1).style_only()
+        # it draws the 8 colors of the pairs _setup_colour_pairs() initialised, or the monochrome field without color
+        if self.has_color:
+            a = self._drawn_attr(a, 0, 8).style_only()
+        else:
+            a = self._drawn_attr(a, 1, 1).style_only()
 
         try:
             attr = self._curses_attr_cache[a]
@@ -854,6 +895,17 @@ class Screen(BaseScreen, RealTerminal):
 
         self.s.refresh()
         self.keep_cache_alive_link = canvas
+
+    def bell(self) -> None:
+        """Ring the terminal's bell with ``curses.beep()``.
+
+        Where the terminal has no audible bell, curses flashes the screen instead.
+
+        :raises RuntimeError: the screen is not running.
+        """
+        if not self._started:
+            raise RuntimeError("Start the screen before ringing the bell")
+        curses.beep()
 
     def clear(self) -> None:
         """Force the screen to be completely repainted on the next call to draw_screen()."""

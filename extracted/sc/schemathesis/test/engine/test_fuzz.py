@@ -9,6 +9,7 @@ from queue import Queue
 
 import pytest
 import requests
+from flask import jsonify, request
 from hypothesis import assume
 from hypothesis.errors import Flaky, Unsatisfiable
 from werkzeug.exceptions import InternalServerError
@@ -189,7 +190,7 @@ def test_fuzz_skips_operation_with_unresolvable_required_body(ctx):
 
 
 def test_fuzz_wsgi_app_without_error_feedback_and_response_data(ctx):
-    # A WSGI app supplies source constants; the fuzz run draws them alongside disabled feedback sources.
+    # A WSGI app provides source constants; the fuzz run draws them alongside disabled feedback sources.
     api = ctx.openapi.apps.success()
     config = SchemathesisConfig.from_dict(
         {"phases": {"fuzzing": {"error-feedback": {"enabled": False}, "extra-data-sources": {"responses": False}}}}
@@ -247,6 +248,8 @@ def test_fuzz_reports_once_when_generation_fails_after_preflight(ctx):
 
     schema = ctx.openapi.load_app_schema(app)
     schema.config.seed = 1
+    # A check failure would end the run, possibly before any non-ASCII value is drawn.
+    schema.config.checks.update(included_check_names=["not_a_server_error"])
 
     # The minimal empty string passes the preflight draw; later non-ASCII values break the hook.
     @schema.hook
@@ -256,7 +259,19 @@ def test_fuzz_reports_once_when_generation_fails_after_preflight(ctx):
             value.encode("ascii")
         return query
 
-    errors = _non_fatal_errors(_fuzz_events(schema))
+    # Keep fuzzing for several scenarios after the first error to see that it is not reported again.
+    collected = []
+    finished_after_error = 0
+    stream = from_schema(schema).fuzz()
+    for event in stream:
+        collected.append(event)
+        if isinstance(event, events.FuzzScenarioFinished):
+            finished_after_error += bool(_non_fatal_errors(collected))
+            if finished_after_error >= 5 or len(_finished_scenarios(collected)) >= 100:
+                stream.stop()
+                break
+    stream.generator.close()
+    errors = _non_fatal_errors(collected)
     assert [(type(event.value), event.label) for event in errors] == [(UnicodeEncodeError, "GET /search")]
 
 
@@ -449,6 +464,161 @@ def test_fuzz_parameter_overrides_apply_to_linked_steps(ctx):
                 break
     stream.generator.close()
     assert set(linked_codes) == {7}
+
+
+ORDER_SCHEMA = {
+    "type": "object",
+    "properties": {"itemId": {"type": "integer"}},
+    "required": ["itemId"],
+    "additionalProperties": False,
+}
+GET_ITEM_LINK = {"operationId": "getItem", "parameters": {"itemId": "$response.body#/id"}}
+CREATE_ORDER_LINK = {
+    "operationId": "createOrder",
+    "requestBody": {"itemId": "$response.body#/id"},
+    "x-schemathesis": {"merge_body": False},
+}
+
+
+def _fuzz_linked_steps(ctx, *, link, is_linked, item_id=1.5, hook=None, checks=("positive_data_acceptance",)):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/items": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "description": "OK",
+                            "content": {
+                                "application/json": {
+                                    "schema": {"type": "object", "properties": {"id": {"type": "number"}}}
+                                }
+                            },
+                            "links": {"Next": link},
+                        }
+                    }
+                }
+            },
+            "/items/{itemId}": {
+                "get": {
+                    "operationId": "getItem",
+                    "parameters": [ctx.openapi.parameter("path", "itemId", {"type": "integer"})],
+                    "responses": {"200": {"description": "OK"}, "400": {"description": "Bad request"}},
+                }
+            },
+            "/orders": {
+                "post": {
+                    "operationId": "createOrder",
+                    "requestBody": ctx.openapi.request_body(ORDER_SCHEMA),
+                    "responses": {"201": {"description": "Created"}, "400": {"description": "Bad request"}},
+                }
+            },
+        }
+    )
+
+    @app.route("/items", methods=["GET"])
+    def list_items():
+        return jsonify({"id": item_id})
+
+    @app.route("/items/<item_id>", methods=["GET"])
+    def get_item(item_id):
+        if not item_id.lstrip("-").isdigit():
+            return jsonify({"detail": "Bad request"}), 400
+        return jsonify({})
+
+    @app.route("/orders", methods=["POST"])
+    def create_order():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or set(body) != {"itemId"} or type(body["itemId"]) is not int:
+            return jsonify({"detail": "Bad request"}), 400
+        return jsonify({}), 201
+
+    schema = ctx.openapi.load_app_schema(app)
+    if hook is not None:
+        schema.hook(hook)
+    schema.config.continue_on_failure = True
+    schema.config.generation.update(modes=[GenerationMode.POSITIVE])
+    schema.config.checks.update(included_check_names=list(checks))
+    stream = from_schema(schema).fuzz(FuzzConfig(max_time=30))
+    linked_cases = 0
+    linked_checks = set()
+    errors = []
+    for event in stream:
+        if isinstance(event, events.NonFatalError):
+            errors.append(f"{event.label}: {str(event.value).splitlines()[0]}")
+        if isinstance(event, events.FuzzScenarioFinished):
+            for case_id, node in event.recorder.cases.items():
+                if is_linked(node.value):
+                    linked_cases += 1
+                    linked_checks.update((check.name, check.status) for check in event.recorder.checks.get(case_id, []))
+            if linked_cases >= 3:
+                stream.stop()
+                break
+    stream.generator.close()
+    return linked_cases >= 3, linked_checks, errors
+
+
+def _sends_item_id(case):
+    return case.path_parameters.get("itemId") == 1.5
+
+
+def _sends_order_body(case):
+    return case.body == {"itemId": 1.5}
+
+
+@pytest.mark.parametrize(
+    ("link", "is_linked"),
+    [(GET_ITEM_LINK, _sends_item_id), (CREATE_ORDER_LINK, _sends_order_body)],
+    ids=["path-parameter", "whole-body"],
+)
+def test_fuzz_link_value_violating_schema_is_not_positive_data(ctx, link, is_linked):
+    assert _fuzz_linked_steps(ctx, link=link, is_linked=is_linked) == (
+        True,
+        {("positive_data_acceptance", Status.SUCCESS)},
+        [],
+    )
+
+
+def test_fuzz_link_body_matching_schema_stays_positive_data(ctx):
+    # The server accepts the linked body, which `negative_data_rejection` reports only for a negative case.
+    assert _fuzz_linked_steps(
+        ctx,
+        link=CREATE_ORDER_LINK,
+        is_linked=lambda case: case.body == {"itemId": 1},
+        item_id=1,
+        checks=("negative_data_rejection",),
+    ) == (True, {("negative_data_rejection", Status.SUCCESS)}, [])
+
+
+def test_fuzz_link_body_sent_with_undeclared_media_type(ctx):
+    def before_generate_case(context, strategy):
+        def to_text(case):
+            case.media_type = "text/plain"
+            return case
+
+        return strategy.map(to_text)
+
+    # The server rejects a text body, and a body the schema cannot validate keeps the case positive.
+    assert _fuzz_linked_steps(ctx, link=CREATE_ORDER_LINK, is_linked=_sends_order_body, hook=before_generate_case) == (
+        True,
+        {("positive_data_acceptance", Status.FAILURE)},
+        [],
+    )
+
+
+def test_fuzz_link_body_on_case_without_metadata(ctx):
+    def before_generate_case(context, strategy):
+        return strategy.map(
+            lambda case: case.operation.Case(
+                path_parameters=case.path_parameters, body=case.body, media_type=case.media_type
+            )
+        )
+
+    # Checks need case metadata, so the linked steps go out unchecked.
+    assert _fuzz_linked_steps(ctx, link=CREATE_ORDER_LINK, is_linked=_sends_order_body, hook=before_generate_case) == (
+        True,
+        set(),
+        [],
+    )
 
 
 @pytest.mark.parametrize("workers", [1, 3], ids=["single-worker", "multiple-workers"])

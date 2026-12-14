@@ -14,6 +14,7 @@ import sys
 import copy
 import re
 import html
+from html.entities import html5
 from urllib.request import pathname2url, url2pathname
 from urllib.parse import urlparse
 from functools import wraps
@@ -29,6 +30,8 @@ else:
 
 PY39 = (3, 9) <= sys.version_info
 PY314 = (3, 14) <= sys.version_info
+
+RE_ATTR_CHAR_REF = re.compile(r'&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[a-zA-Z][a-zA-Z0-9]*[;=]?)')
 
 # Stop this many levels short of the recursion limit (the same margin Python Markdown uses)
 RECURSION_MARGIN = 100
@@ -61,6 +64,30 @@ def nearing_depth_limit(parser: BlockParser, parent: etree.Element | None = None
         node = node[-1] if len(node) else None
 
     return sys.getrecursionlimit() - (stack_depth + tree_depth) < RECURSION_MARGIN
+
+
+def escape_attribute_quotes(value: Any) -> str:
+    """Escape double quotes without re-encoding existing character references."""
+
+    return str(value).replace('"', '&quot;')
+
+
+def unescape_attribute(value: str) -> str:
+    """
+    Resolve character references the way a browser does in an attribute value.
+
+    `html.unescape` follows the rules for text, where a legacy name is resolved even when it is only the start of a
+    longer word: `&region=us` becomes `\u00aeion=us`. In an attribute, a name with no semicolon is left alone if it
+    is followed by `=` or an alphanumeric character.
+    """
+
+    def replace(m: re.Match[str]) -> str:
+        """Resolve numeric references and exact names."""
+
+        ref = m.group(0)
+        return html.unescape(ref) if ref.startswith('&#') or ref[1:] in html5 else ref
+
+    return RE_ATTR_CHAR_REF.sub(replace, value)
 
 
 def clamp(value: float, mn: float, mx: float) -> float:
@@ -98,6 +125,8 @@ RE_WIN_DRIVE_LETTER = re.compile(r"^[A-Za-z]$")
 RE_WIN_DRIVE_PATH = re.compile(r"^[A-Za-z]:(?:\\.*)?$")
 RE_URL = re.compile('(http|ftp)s?|data|mailto|tel|news')
 RE_WIN_DEFAULT_PROTOCOL = re.compile(r"^///[A-Za-z]:(?:/.*)?$")
+# Windows file URL that uses backslashes: `file://c:\path` or `file://\c:\path`
+RE_WIN_FILE_BACKSLASH = re.compile(r'\s*file://(?=(?:[a-z]:)?\\)[^?#]*', re.IGNORECASE | re.ASCII)
 
 
 def url2path(path: str) -> str:
@@ -152,7 +181,7 @@ def escape_chars(md: Markdown, echrs: Sequence[str]) -> None:
     md.ESCAPED_CHARS = escaped
 
 
-def parse_url(url: str) -> tuple[str, str, str, str, str, str, bool, bool]:
+def parse_url(url: str, unescape: bool = True) -> tuple[str, str, str, str, str, str, bool, bool]:
     """
     Parse the URL.
 
@@ -164,11 +193,21 @@ def parse_url(url: str) -> tuple[str, str, str, str, str, str, bool, bool]:
     We also assume if we see something like c:/ it is a Windows path.
     We don't bother checking if this **is** a Windows system, but
     'nix users really shouldn't be creating weird names like c: for their folder.
+
+    Character references are resolved first. Disable `unescape` if this has already been done.
     """
 
     is_url = False
     is_absolute = False
-    scheme, netloc, path, params, query, fragment = urlparse(html.unescape(url))
+    unescaped = unescape_attribute(url) if unescape else url
+
+    # Python 3.16+ rejects backslashes after a colon in the network location as an invalid port,
+    # so normalize them in Windows file URLs before parsing.
+    win_file = RE_WIN_FILE_BACKSLASH.match(unescaped)
+    if win_file:
+        unescaped = win_file[0].replace('\\', '/') + unescaped[win_file.end():]
+
+    scheme, netloc, path, params, query, fragment = urlparse(unescaped)
 
     if RE_URL.match(scheme):
         # Clearly a URL
@@ -179,11 +218,6 @@ def parse_url(url: str) -> tuple[str, str, str, str, str, str, bool, bool]:
     elif scheme == 'file' and (RE_WIN_DRIVE_PATH.match(netloc)):
         # file://c:/path or file://c:\path
         path = '/' + (netloc + path).replace('\\', '/')
-        netloc = ''
-        is_absolute = True
-    elif scheme == 'file' and netloc.startswith('\\'):
-        # file://\c:\path or file://\\path
-        path = (netloc + path).replace('\\', '/')
         netloc = ''
         is_absolute = True
     elif scheme == 'file':

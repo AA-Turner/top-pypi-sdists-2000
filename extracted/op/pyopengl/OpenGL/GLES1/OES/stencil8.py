@@ -1,3 +1,7 @@
+# mypy: ignore-errors
+# The names in this module arrive from the declaration tables at import
+# time, so a checker reading this file sees calls to things it cannot
+# find.  The typed surface is the .pyi stub beside the package.
 '''OpenGL extension OES.stencil8
 
 This module customises the behaviour of the 
@@ -16,8 +20,8 @@ from OpenGL import platform, constant, arrays
 from OpenGL import extensions, wrapper
 import ctypes
 from OpenGL.raw.GLES1 import _types, _glgets
-from OpenGL.raw.GLES1.OES.stencil8 import *
-from OpenGL.raw.GLES1.OES.stencil8 import _EXTENSION_NAME
+from OpenGL._declarations import define as _define
+_EXTENSION_NAME = _define(globals(), 'OpenGL.raw.GLES1.OES.stencil8')
 
 def glInitStencil8OES():
     '''Return boolean indicating whether this extension is available'''

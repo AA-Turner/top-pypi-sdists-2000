@@ -1,6 +1,8 @@
 import json
 import re
 import shlex
+import shutil
+import subprocess
 from dataclasses import dataclass, field
 
 import pytest
@@ -13,6 +15,7 @@ from werkzeug.exceptions import InternalServerError
 
 import schemathesis
 from schemathesis import Case
+from schemathesis.auths import AuthContext
 from schemathesis.core.failures import FailureGroup
 from schemathesis.core.parameters import RAW_QUERY_STRING_KEY, ParameterLocation, RawQueryString
 from schemathesis.core.shell import MAX_SHELL_SCAN_BYTES, ShellType
@@ -76,7 +79,7 @@ def loose_schema(ctx, app_runner):
         }
     }
     schema = ctx.openapi.load_schema(paths, version="2.0")
-    # A live server answers every generated command, so only a malformed one can make curl fail.
+    # A live server responds to every generated command, so only a malformed one can make curl fail.
     app = make_permissive_flask_app(ctx.openapi.build_schema(paths, version="2.0"))
     schema.config.update(base_url=app_runner.openapi_url(app, path="/api"))
     return schema
@@ -103,6 +106,13 @@ def test_non_utf_8_body(curl):
     case = schema["/users"]["GET"].Case(body=b"42\xff", media_type="application/octet-stream")
     command = case.as_curl_command()
     assert command == "curl -X GET -H 'Content-Type: application/octet-stream' -d '42�' http://localhost/users"
+    curl.assert_valid(command)
+
+
+def test_body_starting_with_at_sign_is_sent_literally(curl):
+    case = schema["/users"]["GET"].Case(body="@etc-passwd", media_type="text/plain")
+    command = case.as_curl_command()
+    assert command == "curl -X GET -H 'Content-Type: text/plain' --data-raw @etc-passwd http://localhost/users"
     curl.assert_valid(command)
 
 
@@ -152,6 +162,32 @@ def test_as_curl_command_sanitizes_string_query_params(curl):
     curl.assert_valid(command)
 
 
+class _QueryKeyAuth(requests.auth.AuthBase):
+    def __call__(self, request):
+        request.prepare_url(request.url, {"api_key": "query-secret"})
+        return request
+
+
+@pytest.mark.parametrize(
+    ("auth", "secret"),
+    [
+        (requests.auth.HTTPBasicAuth("user", "basic-secret"), "Basic "),
+        (_QueryKeyAuth(), "query-secret"),
+    ],
+    ids=["header", "query"],
+)
+def test_as_curl_command_sanitizes_credentials_from_requests_auth(curl, auth, secret):
+    local_schema = schemathesis.openapi.from_dict(app.openapi())
+    local_schema.auth.set_from_requests(auth)
+    operation = local_schema["/users"]["GET"]
+    case = operation.Case()
+    local_schema.auth.set(case, AuthContext(operation=operation, app=None))
+    command = case.as_curl_command()
+    assert secret not in command
+    assert "[Filtered]" in command or "%5BFiltered%5D" in command
+    curl.assert_valid(command)
+
+
 @pytest.mark.parametrize(
     ("name", "raw_query", "expected"),
     [
@@ -191,6 +227,32 @@ def test_as_curl_command_sanitizes_json_body(ctx, body, expected):
     assert case.as_curl_command() == (
         f"curl -X POST -H 'Content-Type: application/json' -d '{expected}' http://localhost/sign-in"
     )
+    assert case.body == body
+
+
+@pytest.mark.parametrize(
+    ("media_type", "expected"),
+    [
+        ("application/x-www-form-urlencoded", "-d 'email=a%40b.c&password=%5BFiltered%5D'"),
+        ("multipart/form-data", '\\r\\nContent-Disposition: form-data; name="password"\\r\\n\\r\\n[Filtered]\\r\\n'),
+    ],
+    ids=["urlencoded", "multipart"],
+)
+def test_as_curl_command_sanitizes_form_body(ctx, media_type, expected):
+    operation = ctx.openapi.load_operation(
+        "POST /sign-in",
+        {
+            "requestBody": ctx.openapi.request_body(
+                {"type": "object", "properties": {"email": {"type": "string"}, "password": {"type": "string"}}},
+                media_type=media_type,
+            ),
+        },
+    )
+    body = {"email": "a@b.c", "password": "hunter2"}
+    case = operation.Case(body=body, media_type=media_type)
+    command = case.as_curl_command()
+    assert "hunter2" not in command
+    assert expected in command
     assert case.body == body
 
 
@@ -408,6 +470,35 @@ def test_truncated_printable_body_is_quoted(monkeypatch, shell_type):
         "\n\n⚠️  Request body was truncated for shell display."
     )
     assert command == expected_command
+
+
+TRUNCATED_BACKSLASHES = "\\" * (MAX_SHELL_SCAN_BYTES + 1)
+
+
+@pytest.mark.parametrize("shell", ["bash", "zsh", "fish"])
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("a\\\\b", "a\\\\b"),
+        ("it\\'s", "it\\'s"),
+        (
+            TRUNCATED_BACKSLASHES,
+            f"{TRUNCATED_BACKSLASHES[:MAX_SHELL_SCAN_BYTES]} <...truncated, {MAX_SHELL_SCAN_BYTES + 1} bytes total>",
+        ),
+    ],
+    ids=["double-backslash", "backslash-before-quote", "truncated"],
+)
+def test_printable_body_round_trips_through_shell(monkeypatch, shell, body, expected):
+    executable = shutil.which(shell)
+    if executable is None:
+        pytest.skip(f"{shell} is not installed")
+    monkeypatch.setenv("SHELL", f"/bin/{shell}")
+    command = schema["/users"]["GET"].Case(body=body, media_type="text/plain").as_curl_command()
+    argument = command.split("\n\n")[0].split(" -d ", 1)[1].removesuffix(" http://localhost/users")
+    # Read from stdin: an escaped truncated body exceeds the size limit of a single command-line argument
+    printed = subprocess.run([executable], input=f"printf %s {argument}".encode(), capture_output=True, check=False)
+    assert printed.stderr == b""
+    assert printed.stdout.decode() == expected
 
 
 def test_multipart_with_array_of_bytes_body(ctx, curl):

@@ -21,7 +21,7 @@ write_to_template = 'const char* PYMSSQL_VERSION = "{version}";'
 local_scheme = "no-local-version"
 
 [tool.freetds]
-version_for_pypi_wheels = "1.5.22"
+version_for_pypi_wheels = "1.6.3"
 
 [project]
 name =  "pymssql"
@@ -61,9 +61,12 @@ documentation = "http://pymssql.readthedocs.io"
 
 [tool.cibuildwheel]
 build-verbosity = 1
-before-test = "pip install -r dev/requirements-test.txt"
+before-test = [
+            "pip install -r dev/requirements-test-core.txt",
+            "python dev/install_optional_test_deps.py",
+            ]
 test-requires = "pytest"
-test-command = "pytest {project}/tests"
+test-command = "pytest -n auto --durations=15 {project}/tests"
 container-engine = { name = "docker", create-args = ["--network", "host"] }
 
 [tool.cibuildwheel.linux]
@@ -86,10 +89,12 @@ before-all = [
 
 [tool.cibuildwheel.macos]
 environment = { PYMSSQL_FREETDS = "./deps", LD_LIBRARY_PATH = "./deps/lib" }
+# FreeTDS uses the system iconv (/usr/lib/libiconv), so Homebrew libiconv is not
+# installed. ./deps may be restored from the CI cache (build_wheels.yml); then the
+# FreeTDS build is skipped.
 before-all = [
             "brew install openssl",
-            "brew install libiconv",
-            "python3 ./dev/build.py --prefix=./deps --static-freetds"
+            "if [ -f ./deps/lib/libsybdb.a ]; then echo 'before_all: FreeTDS already built in ./deps, skipping dev/build.py'; else python3 ./dev/build.py --prefix=./deps --static-freetds; fi"
             ]
 
 [[tool.cibuildwheel.overrides]]

@@ -26,7 +26,7 @@ import typing
 from collections import deque
 from collections.abc import Iterable
 
-from .list_walker import _REVERSE_NOT_GIVEN, ListWalker, ListWalkerError, _positions_reverse
+from .list_walker import _REVERSE_NOT_GIVEN, ListWalker, ListWalkerError, _positions_reverse, _set_focus
 from .monitored_deque import MonitoredDeque, MonitoredFocusDeque
 
 if typing.TYPE_CHECKING:
@@ -78,10 +78,11 @@ class _DequeWalker(deque[_T]):
 
     def __reduce__(self) -> tuple[typing.Any, ...]:
         """Pass the capacity in its walker constructor position when reconstructing."""
-        factory, args, *rest = super().__reduce__()
-        contents = args[0] if args else ()
+        factory, _args, state, *_items = super().__reduce__()
+        # Pass the items to the constructor: restored after the state, they would clamp the focus.
+        contents = list(self)
         walker_args = (contents,) if self.maxlen is None else (contents, self.wrap_around, self.maxlen)
-        return factory, walker_args, *rest
+        return factory, walker_args, state
 
 
 class SimpleDequeWalker(
@@ -133,6 +134,14 @@ class SimpleDequeWalker(
         if self.focus >= len(self):
             self.focus = max(0, len(self) - 1)
         ListWalker._modified(self)
+
+    def copy(self) -> Self:
+        """Return a shallow copy with the same capacity, wrapping setting and focus."""
+        result = super().copy()
+        result.focus = self.focus
+        return result
+
+    __copy__ = copy
 
     def set_modified_callback(self, callback: Callable[[], typing.Any]) -> typing.NoReturn:
         """Raise :exc:`NotImplementedError`: this function inherited from MonitoredDeque is not implemented here.
@@ -204,6 +213,17 @@ class SimpleDequeWalker(
             return range(len(self) - 1, -1, -1)
         return range(len(self))
 
+    def position_index(self, position: int) -> int:
+        """Return the number of positions before *position*.
+
+        A position is an index, so it is *position* itself.
+        See :ref:`list-walker-interface`.
+
+        >>> SimpleDequeWalker([]).position_index(3)
+        3
+        """
+        return position
+
 
 class SimpleFocusDequeWalker(
     _DequeWalker[_T],
@@ -256,9 +276,11 @@ class SimpleFocusDequeWalker(
         self.wrap_around = wrap_around
 
     def copy(self) -> Self:
-        """Return a shallow copy with the same capacity, wrapping and :attr:`follow_end` settings."""
+        """Return a shallow copy with the same capacity, wrapping and :attr:`follow_end` settings, and focus."""
         result = super().copy()
         result.follow_end = self.follow_end
+        if (focus := self.focus) is not None:
+            result.focus = focus
         return result
 
     __copy__ = copy
@@ -280,9 +302,12 @@ class SimpleFocusDequeWalker(
         """Set focus position.
 
         :param position: position to focus
+        :raises IndexError: *position* is out of range.
+        :raises TypeError: *position* is not an integer.
+        :raises BaseException: whatever a focus callback of the deque raises.
+            ``"modified"`` is still sent when the focus moved before the callback raised.
         """
-        self.focus = position
-        self._modified()
+        _set_focus(self, position, self._modified)
 
     def next_position(self, position: typing.SupportsIndex) -> int:
         """Return position after ``position``.
@@ -334,3 +359,14 @@ class SimpleFocusDequeWalker(
         if _positions_reverse(args, reverse=reverse):
             return range(len(self) - 1, -1, -1)
         return range(len(self))
+
+    def position_index(self, position: int) -> int:
+        """Return the number of positions before *position*.
+
+        A position is an index, so it is *position* itself.
+        See :ref:`list-walker-interface`.
+
+        >>> SimpleFocusDequeWalker([]).position_index(3)
+        3
+        """
+        return position

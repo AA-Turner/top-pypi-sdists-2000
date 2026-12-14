@@ -1,3 +1,8 @@
+# mypy: ignore-errors
+# The names in this module arrive from the declaration tables at import
+# time, so a checker reading this file sees calls to things it cannot
+# find.  The typed surface is the .pyi stub beside the package.
+from OpenGL._opaque import opaque_pointer_cls as _opaque_pointer_cls
 from OpenGL import platform as _p, constant, extensions
 from ctypes import *
 from OpenGL.raw.GL._types import *
@@ -6,64 +11,127 @@ c_void = None
 void = None 
 Bool = c_uint
 
+def displayName():
+    """The X display to connect to, as ``XOpenDisplay`` wants it
+
+    Bytes, because the parameter is a ``char *``: handed a ``str`` with no
+    ``argtypes`` set, ctypes passes ``wchar_t *``, X reads a display name out
+    of the wrong encoding and the connection fails -- which is reported as an
+    X server with GLX version 0.0 and no extensions at all.
+
+    ``None`` where nothing names one, which X reads as "whatever this session
+    is using".  That is not the same as an empty name, which it refuses.
+    """
+    import os
+
+    name = os.environ.get('DISPLAY', '').strip()
+    return name.encode('utf-8') if name else None
+
+
+def _x11():
+    """The Xlib entry points this module calls, with their signatures set"""
+    from OpenGL.raw.GLX import _types
+    from OpenGL.platform import ctypesloader
+    import ctypes
+
+    library = ctypesloader.loadLibrary(ctypes.cdll, 'X11')
+    library.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    library.XOpenDisplay.restype = ctypes.POINTER(_types.Display)
+    library.XCloseDisplay.argtypes = [ctypes.POINTER(_types.Display)]
+    library.XDefaultScreen.argtypes = [ctypes.POINTER(_types.Display)]
+    library.XDefaultScreen.restype = ctypes.c_int
+    return library
+
+
 class _GLXQuerier( extensions.ExtensionQuerier ):
+    """What GLX's version and extension list are asked through
+
+    Every GLX extension entry point is resolved through this: the gate in
+    ``OpenGL._dispatch.support`` asks ``checkExtension('GLX_...')``, which ends
+    up here.  So an answer of "no extensions" makes every GLX extension read as
+    absent -- which is not a small thing, since ``GLX_ARB_create_context`` is
+    how a context is asked for a version or a profile.
+
+    It answers **without a current context**, by opening a display connection
+    of its own, because it has to: the extension that creates a context cannot
+    be gated on already having one.
+    """
     prefix = as_8_bit('GLX_')
-    assumed_version = [1,1]
+    assumed_version = (1,1)
     version_prefix = as_8_bit('GLX_VERSION_GLX_')
+
+    def display( self ):
+        """A display connection for the length of the ``with`` block
+
+        Closed on the way out.  Each query used to open one and drop it, so a
+        program that probed a few extensions leaked a file descriptor apiece.
+        """
+        import contextlib
+
+        @contextlib.contextmanager
+        def opened():
+            library = _x11()
+            connection = library.XOpenDisplay(displayName())
+            try:
+                yield connection
+            finally:
+                if connection:
+                    library.XCloseDisplay(connection)
+
+        return opened()
+
     def getDisplay( self ):
-        from OpenGL.raw.GLX import _types
-        from OpenGL.platform import ctypesloader
-        import ctypes, os
-        X11 = ctypesloader.loadLibrary( ctypes.cdll, 'X11' )
-        XOpenDisplay = X11.XOpenDisplay 
-        XOpenDisplay.restype = ctypes.POINTER(_types.Display)
-        return XOpenDisplay( os.environ.get( 'DISPLAY' ))
+        """A display connection the caller then owns and must close
+
+        :meth:`display` is the form that closes it; this stays for callers
+        that already had it.
+        """
+        return _x11().XOpenDisplay(displayName())
+
     def getScreen( self, display ):
-        from OpenGL.platform import ctypesloader
-        from OpenGL.raw.GLX import _types
-        import ctypes, os
-        X11 = ctypesloader.loadLibrary( ctypes.cdll, 'X11' )
-        XDefaultScreen = X11.XDefaultScreen
-        XDefaultScreen.argtypes = [ctypes.POINTER(_types.Display)]
-        return XDefaultScreen( display )
-        
+        return _x11().XDefaultScreen( display )
+
     def pullVersion( self ):
         from OpenGL.GLX import glXQueryVersion
         import ctypes
-        if glXQueryVersion:
-            display = self.getDisplay()
-            major,minor = ctypes.c_int(),ctypes.c_int()
-            glXQueryVersion(display, major, minor)
-            return [major.value,minor.value]
-        else:
+        if not glXQueryVersion:
             return [1,1]
+        with self.display() as connection:
+            if not connection:
+                return [1,1]        # no server to ask; assume the base version
+            major,minor = ctypes.c_int(),ctypes.c_int()
+            if not glXQueryVersion(connection, major, minor):
+                return [1,1]        # the server has no GLX at all
+            return [major.value,minor.value]
+
     def pullExtensions( self ):
         if self.getVersion() >= [1,2]:
             from OpenGL.GLX import glXQueryExtensionsString
-            display = self.getDisplay()
-            screen = self.getScreen( display )
-            
-            if glXQueryExtensionsString:
-                return glXQueryExtensionsString( display,screen ).split()
+
+            if not glXQueryExtensionsString:
+                return []
+            with self.display() as connection:
+                if not connection:
+                    return []
+                reported = glXQueryExtensionsString(
+                    connection, self.getScreen( connection ))
+                # A ctypes c_char_p result is already a copy, but the split
+                # happens here anyway: the string belongs to the connection.
+                return reported.split() if reported else []
         return []
 GLXQuerier=_GLXQuerier()
 
 
-class struct___GLXcontextRec(Structure):
-    __slots__ = [
-    ]
-struct___GLXcontextRec._fields_ = [
-    ('_opaque_struct', c_int)
-]
-
-class struct___GLXcontextRec(Structure):
-    __slots__ = [
-    ]
-struct___GLXcontextRec._fields_ = [
-    ('_opaque_struct', c_int)
-]
-
-GLXContext = POINTER(struct___GLXcontextRec) 	# /usr/include/GL/glx.h:178
+# /usr/include/GL/glx.h:178.  An opaque pointer class rather than a bare
+# POINTER to a placeholder struct, as EGLContext and OSMesaContext are: a
+# plain ctypes pointer is unhashable and compares by object identity, and a
+# context handle is used as neither.  `OpenGL.contextdata` files everything it
+# holds per context under this -- the client-side arrays the GL goes on
+# reading, and the cached version and extension list -- so an unhashable
+# handle is `TypeError: unhashable type` out of the first call that stores
+# anything, and one that compares by identity is a lookup that never hits.
+# See OpenGL/_opaque.py and https://github.com/mcfletch/pyopengl/issues/33
+GLXContext = _opaque_pointer_cls( 'GLXContext' )
 XID = c_ulong 	# /usr/include/X11/X.h:66
 GLXPixmap = XID 	# /usr/include/GL/glx.h:179
 GLXDrawable = XID 	# /usr/include/GL/glx.h:180
@@ -252,10 +320,64 @@ struct___GLXEvent._fields_ = [
 GLXEvent = struct___GLXEvent 	# /usr/include/GL/glx.h:520
 
 class GLXHyperpipeConfigSGIX( Structure ):
-    _fields_ = [
+    _fields_ = (
         ('pipeName', c_char * 80),
         ('channel',c_int),
         ('participationType',c_uint),
         ('timeSlice',c_int),
+    )
+
+
+#: ``GLX_SGIX_hyperpipe``'s other structure, alongside the configuration one
+#: above.  Both name a pipe in the same 80-byte field; the specification writes
+#: that length as ``GLX_HYPERPIPE_PIPE_NAME_LENGTH_SGIX`` and gives it as 80.
+class GLXHyperpipeNetworkSGIX( Structure ):
+    _fields_ = (
+        ('pipeName', c_char * 80),
+        ('networkId', c_int),
+    )
+
+#: ``GLX_SGIX_fbconfig``'s framebuffer configuration.  The same opaque record
+#: the core ``GLXFBConfig`` points at -- the extension is what the core
+#: mechanism was promoted from, so the two name one thing.
+GLXFBConfigSGIX = POINTER(struct___GLXFBConfigRec)
+
+#: ``GLX_NV_video_capture``'s device handle: an X resource id, as the other
+#: GLX handles that are not pointers are.
+GLXVideoCaptureDeviceNV = XID
+
+#: X11's colour map, an X resource id like every other -- `GLX_MESA_pixmap_colormap`
+#: takes one to say how a pixmap's indices are read.
+Colormap = XID
+
+#: X11's `Status`: zero for failure, non-zero for success.  What
+#: `glXGetTransparentIndexSUN` answers.
+Status = c_int
+
+#: `GLX_NV_video_out`'s output device, numbered rather than an X resource:
+#: the spec declares it `unsigned int`.
+GLXVideoDeviceNV = c_uint
+
+
+class struct___DMparams(Structure):
+    """SGI digital-media parameter list; only ever handled by pointer."""
+
+    __slots__ = [
     ]
 
+
+struct___DMparams._fields_ = [
+    ('_opaque_struct', c_int)
+]
+
+#: `GLX_SGIX_dmbuffer` passes a parameter list by pointer and a buffer by
+#: value, both belonging to SGI's digital-media library rather than to GLX.
+DMparams = struct___DMparams
+DMbuffer = c_void_p
+
+#: `GLX_SGIX_video_source` names a video path on a video server, both from
+#: SGI's video library: the server is a handle, the path and the node are
+#: numbers within it.
+VLServer = c_void_p
+VLPath = c_int
+VLNode = c_int

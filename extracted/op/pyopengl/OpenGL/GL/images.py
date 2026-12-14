@@ -38,6 +38,8 @@ images.COMPONENT_COUNTS.update( {
     GL_3_0.GL_ALPHA_INTEGER : 1,
     GL_1_1.GL_LUMINANCE : 1,
     GL_1_1.GL_LUMINANCE_ALPHA : 2,
+    GL_3_0.GL_RG : 2,
+    GL_3_0.GL_RG_INTEGER : 2,
     GL_1_1.GL_COLOR_INDEX : 1,
     GL_1_1.GL_STENCIL_INDEX : 1,
     GL_1_1.GL_DEPTH_COMPONENT : 1,
@@ -54,6 +56,7 @@ images.COMPONENT_COUNTS.update( {
     GL_3_0.GL_RGB8UI : 3,
     GL_3_0.GL_RGB9_E5 : 3,
     GL_3_0.GL_RGB_INTEGER : 3,
+    GL_3_0.GL_BGR_INTEGER : 3,
 
     GL_1_1.GL_RGBA : 4,
     GL_1_2.GL_BGRA : 4,
@@ -66,6 +69,7 @@ images.COMPONENT_COUNTS.update( {
     GL_3_0.GL_RGBA8I : 4,
     GL_3_0.GL_RGBA8UI : 4,
     GL_3_0.GL_RGBA_INTEGER : 4,
+    GL_3_0.GL_BGRA_INTEGER : 4,
 } )
 
 images.TYPE_TO_ARRAYTYPE.update( {
@@ -284,13 +288,13 @@ for suffix,type in [
     def glGetTexImage( target, level,format,type=type, array=None, outputType=bytes ):
         """Get a texture-level as an image
         
-        target -- enum constant for the texture engine to be read
-        level -- the mip-map level to read
-        format -- image format to read out the data
-        type -- data-type into which to read the data
-        array -- optional array/offset into which to store the value
+        target - enum constant for the texture engine to be read
+        level - the mip-map level to read
+        format - image format to read out the data
+        type - data-type into which to read the data
+        array - optional array/offset into which to store the value
 
-        outputType -- default (bytes) provides string output of the
+        outputType - default (bytes) provides string output of the
             results iff OpenGL.UNSIGNED_BYTE_IMAGES_AS_STRING is True
             and type == GL_UNSIGNED_BYTE.  Any other value will cause
             output in the default array output format.
@@ -340,12 +344,12 @@ for suffix,type in [
 def glReadPixels( x,y,width,height,format,type, array=None, outputType=bytes ):
     """Read specified pixels from the current display buffer
 
-    x,y,width,height -- location and dimensions of the image to read
+    x,y,width,height - location and dimensions of the image to read
         from the buffer
-    format -- pixel format for the resulting data
-    type -- data-format for the resulting data
-    array -- optional array/offset into which to store the value
-    outputType -- default (bytes) provides string output of the
+    format - pixel format for the resulting data
+    type - data-format for the resulting data
+    array - optional array/offset into which to store the value
+    outputType - default (bytes) provides string output of the
         results iff OpenGL.UNSIGNED_BYTE_IMAGES_AS_STRING is True
         and type == GL_UNSIGNED_BYTE.  Any other value will cause
         output in the default array output format.
@@ -380,13 +384,13 @@ def glReadPixels( x,y,width,height,format,type, array=None, outputType=bytes ):
 def glGetTexImage( target, level,format,type, array=None, outputType=bytes ):
     """Get a texture-level as an image
 
-    target -- enum constant for the texture engine to be read
-    level -- the mip-map level to read
-    format -- image format to read out the data
-    type -- data-type into which to read the data
-    array -- optional array/offset into which to store the value
+    target - enum constant for the texture engine to be read
+    level - the mip-map level to read
+    format - image format to read out the data
+    type - data-type into which to read the data
+    array - optional array/offset into which to store the value
 
-    outputType -- default (bytes) provides string output of the
+    outputType - default (bytes) provides string output of the
         results iff OpenGL.UNSIGNED_BYTE_IMAGES_AS_STRING is True
         and type == GL_UNSIGNED_BYTE.  Any other value will cause
         output in the default array output format.
@@ -432,9 +436,9 @@ def setDimensionsAsInts( baseOperation ):
     """Set arguments with names in INT_DIMENSION_NAMES to asInt processing"""
     baseOperation = asWrapper( baseOperation )
     argNames = getattr( baseOperation, 'pyConverterNames', baseOperation.argNames )
-    for i,argName in enumerate(argNames):
+    for _i,argName in enumerate(argNames):
         if argName in INT_DIMENSION_NAMES:
-            baseOperation.setPyConverter( argName, asIntConverter )
+            baseOperation = baseOperation.setPyConverter( argName, asIntConverter )
     return baseOperation
 
 
@@ -523,22 +527,27 @@ def setImageInput(
         argName for argName in baseOperation.argNames
         if argName in dimNames
     ]) + 1
+    # Each setter's return value is assigned back.  A setter may return a
+    # different object.  The C dispatch layer does so when a call changes
+    # which arguments the entry point takes, as removing the dimensions and
+    # the type does here.  Ignoring the return value would give the typed
+    # variant the base function's signature.
     if arrayType:
         converter = TypedImageInputConverter( rank, pixelName, arrayType, typeName=typeName )
-        for i,argName in enumerate(baseOperation.argNames):
+        for _i,argName in enumerate(baseOperation.argNames):
             if argName in dimNames:
-                baseOperation.setPyConverter( argName )
-                baseOperation.setCConverter( argName, getattr(converter,argName) )
+                baseOperation = baseOperation.setPyConverter( argName )
+                baseOperation = baseOperation.setCConverter( argName, getattr(converter,argName) )
             elif argName == 'type' and typeName is not None:
-                baseOperation.setPyConverter( argName )
-                baseOperation.setCConverter( argName, converter.type )
+                baseOperation = baseOperation.setPyConverter( argName )
+                baseOperation = baseOperation.setCConverter( argName, converter.type )
     else:
         converter = ImageInputConverter( rank, pixelsName=pixelName, typeName=typeName or 'type' )
     for argName in baseOperation.argNames:
         if argName in DATA_SIZE_NAMES:
-            baseOperation.setPyConverter( argName )
-            baseOperation.setCConverter( argName, converter.imageDataSize )
-    baseOperation.setPyConverter(
+            baseOperation = baseOperation.setPyConverter( argName )
+            baseOperation = baseOperation.setCConverter( argName, converter.imageDataSize )
+    baseOperation = baseOperation.setPyConverter(
         pixelName, converter,
     )
 #	baseOperation.setCResolver(

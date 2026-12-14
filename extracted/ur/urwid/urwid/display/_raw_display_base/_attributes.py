@@ -43,6 +43,9 @@ if typing.TYPE_CHECKING:
 # BaseScreen.register_palette_entry() emits via UPDATE_PALETTE_ENTRY, keyed by this screen's
 # current color count.
 _ATTRSPEC_INDEX_BY_COLORS: Mapping[_ColorCount, int] = {16: 0, 1: 1, 88: 2, 256: 3, 16777216: 4}
+# Palette entries per OSC 4 sequence: libghostty-vt drops an OSC string over 2 KiB whole, and 16 entries stay
+# under 300 bytes.
+_OSC4_ENTRIES: typing.Final = 16
 
 
 class _AttributesScreen(_ScreenBase):  # pylint: disable=abstract-method  # a platform screen completes it
@@ -77,10 +80,7 @@ class _AttributesScreen(_ScreenBase):  # pylint: disable=abstract-method  # a pl
 
     def _drawn_spec(self, a: Hashable) -> AttrSpec:
         """Return the :class:`AttrSpec` canvas run attribute *a* is drawn with, in the colors the terminal draws."""
-        colors = self._terminal_properties.colors
-        if self.term.lower() == "fbterm" and colors == 16777216:
-            # fbterm's own color sequences take palette entries only
-            colors = 256
+        colors = _sgr.drawn_colors(self._terminal_properties.colors, fbterm=self.term.lower() == "fbterm")
         return self._drawn_attr(a, _ATTRSPEC_INDEX_BY_COLORS[colors], colors)
 
     def _attrspec_to_escape(self, a: AttrSpec) -> str:
@@ -98,36 +98,21 @@ class _AttributesScreen(_ScreenBase):  # pylint: disable=abstract-method  # a pl
         >>> a2e(s.AttrSpec("default,curly underline", "default", underline_color="#f00"))
         '\x1b[0;39;4:3;58:5:196;49m'
         """
-        st = "".join(
-            self._underline_parameters(a) if name == "underline" else f"{code:d};" * getattr(a, name)
-            for name, code in _sgr.FLAGS
-        )
-        if self.term.lower() == "fbterm":
-            # fbterm takes a palette color from its own sequences, after SGR for the default colors and the settings;
-            # an unset color has no palette entry, as entry 0 is black. Its 39 also ends underline, so it comes first.
-            escapes = f"{escape.CSI}0;39;49;{st}".removesuffix(";") + "m"
-            if a.foreground_basic or a.foreground_high:
-                escapes += f"{escape.CSI}1;{a.foreground_number:d}}}"
-            if a.background_basic or a.background_high:
-                escapes += f"{escape.CSI}2;{a.background_number:d}}}"
-            return escapes
-
         properties = self._terminal_properties
-        fg = _sgr.color_parameters(a, background=False, bright_flag=properties.fg_bright_is_bold) or "39"
-        bg = _sgr.color_parameters(a, background=True, bright_flag=properties.bg_bright_is_blink) or "49"
-        return f"{escape.CSI}0;{fg};{st}{bg}m"
+        return _sgr.sequence(
+            a,
+            fg_bright_flag=properties.fg_bright_is_bold,
+            bg_bright_flag=properties.bg_bright_is_blink,
+            underline=self._underline_parameters(a),
+            fbterm=self.term.lower() == "fbterm",
+        )
 
     def _underline_parameters(self, a: AttrSpec) -> str:
         """Return the SGR parameters of the underline of *a*, each followed by ``;``, empty without an underline.
 
         Its style and its color are written only to a terminal that draws them.
         """
-        if not a.underline:
-            return ""
-        if not self._terminal_properties.underline_styles:
-            return "4;"
-        color = _sgr.underline_color_parameter(a)
-        return f"{_sgr.underline_style_parameter(a)};" + (f"{color};" if color is not None else "")
+        return _sgr.underline_parameters(a, styles=self._terminal_properties.underline_styles)
 
     def reset_default_terminal_palette(self) -> None:
         """Attempt to set the terminal palette to default values as taken from xterm.
@@ -148,8 +133,8 @@ class _AttributesScreen(_ScreenBase):  # pylint: disable=abstract-method  # a pl
     def modify_terminal_palette(self, entries: Iterable[tuple[int, int, int, int]]) -> None:
         """Attempt to set part of the terminal palette; this does not work on all terminals.
 
-        The changes are sent as a single escape sequence so they should all take effect at the same time.
-        The Linux console takes one sequence per entry instead, and applies each as it arrives.
+        The changes are sent in one write, as one OSC 4 sequence per 16 entries, which a terminal applies in turn.
+        The Linux console takes one sequence per entry instead.
 
         0 <= index < 256 (some terminals will only have 16 or 88 colors)
         0 <= red, green, blue < 256
@@ -188,6 +173,11 @@ class _AttributesScreen(_ScreenBase):  # pylint: disable=abstract-method  # a pl
             self.write(f"{escape.CSI}3;{';'.join(modify)}}}")
         else:
             modify = [f"{index:d};rgb:{red:02x}/{green:02x}/{blue:02x}" for index, red, green, blue in entries]
-            self.write(f"{escape.OSC}4;{';'.join(modify)}{escape.ST}")
+            self.write(
+                "".join(
+                    f"{escape.OSC}4;{';'.join(modify[start : start + _OSC4_ENTRIES])}{escape.ST}"
+                    for start in range(0, len(modify), _OSC4_ENTRIES)
+                )
+            )
         self.flush()
         self._modified_palette_entries.update(index for index, _red, _green, _blue in entries)

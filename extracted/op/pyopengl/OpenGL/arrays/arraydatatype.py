@@ -9,12 +9,49 @@ from OpenGL.arrays import formathandler, _arrayconstants as GL_1_1
 from OpenGL import logs
 
 _log = logs.getLog("OpenGL.arrays.arraydatatype")
-try:
-    unicode
-except NameError:
-    unicode = str
-
+from OpenGL._bytes import unicode
 from OpenGL import acceleratesupport
+
+
+def buffer_offset(value):
+    """Return ``value`` as a byte offset into a bound buffer, or ``None``.
+
+    Many entry points declare a ``const void *`` parameter that, with a buffer
+    object bound, is read as an offset from the start of that buffer instead
+    of an address.  Examples are the indices of ``glDrawElements``, the
+    pointer of ``glVertexAttribPointer``, the client-side array pointers, and
+    the pixel calls when a pixel buffer is bound.  The usual value is zero,
+    written as ``0``.
+
+    Without this check, the array machinery converts an integer into a
+    one-element array holding that number.  The address of that array then
+    goes to the driver as the offset: a pointer into the heap instead of a
+    small offset.
+
+    Only a Python ``int`` counts, not a ``bool``.  A numpy integer or a ctypes
+    scalar is as likely to be data to upload, and reading it as an offset
+    would be the opposite error.  ``None`` means the value is not an offset,
+    and the caller goes on to the array conversion.
+    """
+    if type(value) is int:
+        return ctypes.c_void_p(value)
+    return None
+
+
+def as_offset_or_array(value, typeCode=None):
+    """Convert a ``const void *`` argument to a buffer offset or an array.
+
+    Used for every parameter the C API declares as a pointer and GL reads as
+    either an offset or an address.  ``typeCode`` is the element type, where
+    the entry point gives one in another argument, as ``glDrawElements``
+    does.
+    """
+    offset = buffer_offset(value)
+    if offset is not None:
+        return offset
+    if typeCode is None:
+        return ArrayDatatype.asArray(value)
+    return ArrayDatatype.asArray(value, typeCode)
 
 ADT = None
 if acceleratesupport.ACCELERATE_AVAILABLE:
@@ -25,7 +62,7 @@ if acceleratesupport.ACCELERATE_AVAILABLE:
 if ADT is None:
     # Python-coded version
     class HandlerRegistry(dict):
-        GENERIC_OUTPUT_PREFERENCES = ["numpy", "ctypesarrays"]
+        GENERIC_OUTPUT_PREFERENCES = ("numpy", "ctypesarrays")
 
         def __init__(self, plugin_match):
             self.match = plugin_match
@@ -130,12 +167,28 @@ if ADT is None:
             """Get our handler registry"""
             return cls.handler
 
+        @classmethod
+        @logs.logOnFailDec(_log)
         def from_param(cls, value, typeConstant=None):
             """Given a value in a known data-pointer type, convert to a ctypes pointer"""
             return cls.getHandler(value).from_param(value, cls.typeConstant)
 
-        from_param = classmethod(logs.logOnFail(from_param, _log))
+        @classmethod
+        def get_ffi_argtype(cls):
+            """Declare our ffi calling-convention type (PyPy ctypes hook)
 
+            PyPy's pure-Python ``_ctypes`` asks each argument type for its libffi
+            type when it builds a foreign function from a raw address (the path
+            PyOpenGL uses for extension/proc-address entry points).  The bare
+            ``ArrayDatatype`` marker is not itself a ctypes type, but its
+            ``from_param`` always yields a plain data pointer, so a ``void *``
+            ffi type is the correct declaration.  CPython's C ``ctypes`` never
+            calls this hook.
+            """
+            return ctypes.c_void_p.get_ffi_argtype()
+
+        @classmethod 
+        @logs.logOnFailDec(_log)
         def dataPointer(cls, value):
             """Given a value in a known data-pointer type, return long for pointer"""
             try:
@@ -148,8 +201,8 @@ if ADT is None:
                 )
                 raise
 
-        dataPointer = classmethod(logs.logOnFail(dataPointer, _log))
-
+        @classmethod 
+        @logs.logOnFailDec(_log)
         def voidDataPointer(cls, value):
             """Given value in a known data-pointer type, return void_p for pointer"""
             pointer = cls.dataPointer(value)
@@ -158,20 +211,20 @@ if ADT is None:
             except TypeError:
                 return pointer
 
-        voidDataPointer = classmethod(logs.logOnFail(voidDataPointer, _log))
-
+        @classmethod 
+        @logs.logOnFailDec(_log)
         def typedPointer(cls, value):
             """Return a pointer-to-base-type pointer for given value"""
             return ctypes.cast(cls.dataPointer(value), ctypes.POINTER(cls.baseType))
 
-        typedPointer = classmethod(typedPointer)
-
+        @classmethod 
+        @logs.logOnFailDec(_log)
         def asArray(cls, value, typeCode=None):
             """Given a value, convert to preferred array representation"""
             return cls.getHandler(value).asArray(value, typeCode or cls.typeConstant)
 
-        asArray = classmethod(logs.logOnFail(asArray, _log))
-
+        @classmethod 
+        @logs.logOnFailDec(_log)
         def arrayToGLType(cls, value):
             """Given a data-value, guess the OpenGL type of the corresponding pointer
 
@@ -180,14 +233,14 @@ if ADT is None:
             """
             return cls.getHandler(value).arrayToGLType(value)
 
-        arrayToGLType = classmethod(logs.logOnFail(arrayToGLType, _log))
-
+        @classmethod 
+        @logs.logOnFailDec(_log)
         def arraySize(cls, value, typeCode=None):
             """Given a data-value, calculate dimensions for the array (number-of-units)"""
             return cls.getHandler(value).arraySize(value, typeCode or cls.typeConstant)
 
-        arraySize = classmethod(logs.logOnFail(arraySize, _log))
-
+        @classmethod 
+        @logs.logOnFailDec(_log)
         def unitSize(cls, value, typeCode=None):
             """Determine unit size of an array (if possible)
 
@@ -195,28 +248,26 @@ if ADT is None:
             """
             return cls.getHandler(value).unitSize(value, typeCode or cls.typeConstant)
 
-        unitSize = classmethod(logs.logOnFail(unitSize, _log))
-
+        @classmethod 
+        @logs.logOnFailDec(_log)
         def zeros(cls, dims, typeCode=None):
             """Allocate a return array of the given dimensions filled with zeros"""
             return cls.returnHandler().zeros(dims, typeCode or cls.typeConstant)
 
-        zeros = classmethod(logs.logOnFail(zeros, _log))
-
+        @classmethod 
+        @logs.logOnFailDec(_log)
         def dimensions(cls, value):
             """Given a data-value, get the dimensions (assumes full structure info)"""
             return cls.getHandler(value).dimensions(value)
 
-        dimensions = classmethod(logs.logOnFail(dimensions, _log))
-
+        @classmethod 
+        @logs.logOnFailDec(_log)
         def arrayByteCount(cls, value):
             """Given a data-value, try to determine number of bytes it's final form occupies
 
             For most data-types this is arraySize() * atomic-unit-size
             """
             return cls.getHandler(value).arrayByteCount(value)
-
-        arrayByteCount = classmethod(logs.logOnFail(arrayByteCount, _log))
 
     # the final array data-type classes...
     class GLclampdArray(ArrayDatatype, ctypes.POINTER(_types.GLclampd)):
@@ -296,16 +347,32 @@ if ADT is None:
         typeConstant = _types.GL_UNSIGNED_INT
 
     class GLint64Array(ArrayDatatype, ctypes.POINTER(_types.GLint64)):
-        """Array datatype for GLuint types"""
+        """Array datatype for GLint64 types"""
 
         baseType = _types.GLint64
-        typeConstant = None  # TODO: find out what this should be!
+        typeConstant = _types.GL_INT64
 
     class GLuint64Array(ArrayDatatype, ctypes.POINTER(_types.GLuint64)):
-        """Array datatype for GLuint types"""
+        """Array datatype for GLuint64 types"""
 
         baseType = _types.GLuint64
         typeConstant = _types.GL_UNSIGNED_INT64
+
+    class GLintptrArray(ArrayDatatype, ctypes.POINTER(_types.GLintptr)):
+        """Array datatype for GLintptr types (buffer offsets, VDPAU handles)
+
+        As wide as a pointer.  It matches GLint64Array on a 64-bit build and
+        differs from it on a 32-bit build.
+        """
+
+        baseType = _types.GLintptr
+        typeConstant = GL_1_1.GL_INTPTR
+
+    class GLsizeiptrArray(ArrayDatatype, ctypes.POINTER(_types.GLsizeiptr)):
+        """Array datatype for GLsizeiptr types (buffer sizes)"""
+
+        baseType = _types.GLsizeiptr
+        typeConstant = GL_1_1.GL_SIZEIPTR
 
     class GLenumArray(ArrayDatatype, ctypes.POINTER(_types.GLenum)):
         """Array datatype for GLenum types"""
@@ -320,7 +387,7 @@ if ADT is None:
         typeConstant = _types.GL_INT
 
     class GLvoidpArray(ArrayDatatype, ctypes.POINTER(_types.GLvoid)):
-        """Array datatype for GLenum types"""
+        """Array datatype for GLvoidp (void pointer) types"""
 
         baseType = _types.GLvoidp
         typeConstant = _types.GL_VOID_P
@@ -345,8 +412,10 @@ else:
     GLubyteArray = GLbooleanArray = ADT(GL_1_1.GL_UNSIGNED_BYTE, _types.GLubyte)
     GLushortArray = ADT(GL_1_1.GL_UNSIGNED_SHORT, _types.GLushort)
     GLuintArray = ADT(GL_1_1.GL_UNSIGNED_INT, _types.GLuint)
-    GLint64Array = ADT(None, _types.GLint64)
+    GLint64Array = ADT(GL_1_1.GL_INT64, _types.GLint64)
     GLuint64Array = ADT(GL_1_1.GL_UNSIGNED_INT64, _types.GLuint64)
+    GLintptrArray = ADT(GL_1_1.GL_INTPTR, _types.GLintptr)
+    GLsizeiptrArray = ADT(GL_1_1.GL_SIZEIPTR, _types.GLsizeiptr)
     GLenumArray = ADT(GL_1_1.GL_UNSIGNED_INT, _types.GLenum)
     GLsizeiArray = ADT(GL_1_1.GL_INT, _types.GLsizei)
     GLvoidpArray = ADT(_types.GL_VOID_P, _types.GLvoidp)
@@ -367,6 +436,37 @@ GL_CONSTANT_TO_ARRAY_TYPE = {
     GL_1_1.GL_UNSIGNED_BYTE: GLubyteArray,
     GL_1_1.GL_UNSIGNED_SHORT: GLushortArray,
     GL_1_1.GL_UNSIGNED_INT: GLuintArray,
+    GL_1_1.GL_UNSIGNED_INT64: GLuint64Array,
+    GL_1_1.GL_INT64: GLint64Array,
     _types.GL_FIXED: GLfixedArray,
+    GL_1_1.GL_INTPTR: GLintptrArray,
+    GL_1_1.GL_SIZEIPTR: GLsizeiptrArray,
     # GL_1_1.GL_UNSIGNED_INT : GLenumArray,
 }
+
+
+#: Every array class by the ctypes element type it holds, built once.  A
+#: declaration naming ``ctypes.POINTER(GLintptr)`` instead of
+#: ``arrays.GLintptrArray`` still describes an array of that element, and this
+#: table finds its conversion.
+_BY_ELEMENT = None
+
+
+def arrayTypeForElement(element):
+    """Return the array class whose elements are ``element``, or ``None``.
+
+    Not every ctypes type an argument may be declared as has an array class.
+    In that case this returns ``None`` instead of raising, and the caller
+    decides what to do.
+    """
+    global _BY_ELEMENT
+    if _BY_ELEMENT is None:
+        found = {}
+        for name, value in list(globals().items()):
+            if not name.endswith('Array'):
+                continue
+            baseType = getattr(value, 'baseType', None)
+            if baseType is not None and hasattr(value, 'asArray'):
+                found.setdefault(baseType, value)
+        _BY_ELEMENT = found
+    return _BY_ELEMENT.get(element)

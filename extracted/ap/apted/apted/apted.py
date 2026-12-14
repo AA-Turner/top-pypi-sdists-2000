@@ -28,6 +28,11 @@ import math
 from .node_indexer import NodeIndexer
 from .config import Config
 from .single_path_functions import spf1, SinglePathFunction, LEFT, RIGHT, INNER
+try:
+    from .fast import Engine, NotApplicable
+except (ImportError, SyntaxError):
+    # A Python that fast.py does not run on: the general code does it all
+    Engine = None
 # pylint: disable=invalid-name
 # pylint: disable=fixme
 
@@ -49,7 +54,6 @@ class APTED(object):
     """Implements APTED algorithm [1,2].
 
     - Optimal strategy with all paths.
-    - Single-node single path function supports currently only unit cost.
     - Two-node single path function not included.
     - \\Delta^L and \\Delta^R based on Zhang and Shasha's algorithm for executing
       left and right paths (as in [3]). If only left and right paths are used
@@ -91,10 +95,35 @@ class APTED(object):
         self.result = None
         self.mapping = None
 
+        # The fast path (fast.py), when it computed the result
+        self.engine = None
+
+    @property
+    def delta(self):
+        """The distance matrix [1, Sections 3.4,8.2,8.3]. The fast path
+        builds it when something asks for it"""
+        if self._delta is None:
+            self._delta = self.engine.delta()
+        return self._delta
+
+    @delta.setter
+    def delta(self, value):
+        self._delta = value
 
     def compute_edit_distance(self):
         """Compute tree edit distance between source and destination trees
         using APTED algorithm [1,2]."""
+        if (self.result is None and Engine is not None and
+                self.spf is SinglePathFunction):
+            # Integer costs and the default single path functions: fast.py
+            # gives the same distance, delta and mapping
+            try:
+                self.engine = Engine(self)
+            except NotApplicable:
+                self.engine = None
+            else:
+                self.result = self.engine.run()
+                self._delta = None
         # Initialize delta array
         if self.result is None:
             if self.it1.lchl < self.it1.rchl:
@@ -366,9 +395,10 @@ class APTED(object):
         tree1, tree2 = data
 
         if tree1.size == 1 or tree2.size == 1:  # Use spf1
-            result = spf1(it1, it2, self.config, tree1, tree2)
-            self.delta[tree1.pre_ltr][tree2.pre_ltr] = result
-            return result
+            # The result is the distance between the two subtrees. delta
+            # keeps the distance between the forests under their roots,
+            # which ted_init has stored for this pair: it must stay there
+            return spf1(it1, it2, self.config, tree1, tree2)
 
         path_id = int(self.delta[tree1.pre_ltr][tree2.pre_ltr])
         node_id = abs(path_id) - 1

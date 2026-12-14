@@ -19,6 +19,7 @@ log = logging.getLogger('openglgenerator')
 import ctypes
 from OpenGL.platform import GL, GLU, GLUT, GLE
 from OpenGL import constant
+from typing import ClassVar
 
 
 def indent(code, indentation='\t'):
@@ -164,7 +165,7 @@ class OpenGLFunction(codegenerator.Function):
             )
         )
 
-    SUFFIX_TO_ARRAY_DATATYPE = [
+    SUFFIX_TO_ARRAY_DATATYPE: ClassVar[list] = [
         ('ub', 'GLGL_1_0.GL_UNSIGNED_BYTE'),
         ('us', 'GLGL_1_0.GL_UNSIGNED_SHORT'),
         ('ui', 'GLGL_1_0.GL_UNSIGNED_INT'),
@@ -174,7 +175,7 @@ class OpenGLFunction(codegenerator.Function):
         ('s', 'GLGL_1_0.GL_SHORT'),
         ('b', 'GLGL_1_0.GL_BYTE'),
     ]
-    CTYPE_TO_ARRAY_TYPE = {
+    CTYPE_TO_ARRAY_TYPE: ClassVar[dict] = {
         'GLfloat': 'GLfloatArray',
         'float': 'GLfloatArray',
         'GLclampf': 'GLclampfArray',
@@ -186,6 +187,11 @@ class OpenGLFunction(codegenerator.Function):
         'unsigned int': 'GLuintArray',
         'unsigned char': 'GLbyteArray',
         'uint': 'GLuintArray',
+        'GLintptr': 'GLintptrArray',
+        'GLintptrARB': 'GLintptrArray',
+        'GLvdpauSurfaceNV': 'GLintptrArray',
+        'GLsizeiptr': 'GLsizeiptrArray',
+        'GLsizeiptrARB': 'GLsizeiptrArray',
         'GLshort': 'GLshortArray',
         'GLushort': 'GLushortArray',
         'short unsigned int': 'GLushortArray',
@@ -245,7 +251,7 @@ class OpenGLDecorator(OpenGLFunction):
         if base.endswith('v'):
             base = base[:-1]
             found = 0
-            for suffix, typ in self.SUFFIX_TO_ARRAY_DATATYPE:
+            for suffix, _typ in self.SUFFIX_TO_ARRAY_DATATYPE:
                 if base.endswith(suffix):
                     found = 1
                     base = base[: -len(suffix)]
@@ -256,12 +262,12 @@ class OpenGLDecorator(OpenGLFunction):
                     break
         elif base[:-1].endswith('Matrix'):
             # glLoadMatrix, glMultMatrix
-            for suffix, typ in self.SUFFIX_TO_ARRAY_DATATYPE:
+            for suffix, _typ in self.SUFFIX_TO_ARRAY_DATATYPE:
                 if name.endswith(suffix):
                     size = 16
                     break
         result = ''
-        for index, (arg, argName) in enumerate(
+        for _index, (arg, argName) in enumerate(
             zip(func.iterArgTypes(), func.iterArgNames())
         ):
             type = self.arrayTypeName(generator, arg)

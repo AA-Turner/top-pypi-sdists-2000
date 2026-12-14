@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: jupyterlab
-Version: 4.6.7
+Version: 4.7.0
 Summary: JupyterLab computational environment
 Project-URL: Homepage, https://jupyter.org
 Project-URL: Changelog, https://jupyterlab.readthedocs.io/en/stable/getting_started/changelog.html
@@ -10,33 +10,7 @@ Project-URL: Issues, https://github.com/jupyterlab/jupyterlab/issues/new/choose
 Project-URL: Zulip, https://jupyter.zulipchat.com/#narrow/channel/469762-jupyterlab
 Project-URL: Pypi, https://pypi.org/project/jupyterlab
 Author-email: Jupyter Development Team <jupyter@googlegroups.com>
-License: Copyright (c) 2015-2026 Project Jupyter Contributors
-        All rights reserved.
-        
-        Redistribution and use in source and binary forms, with or without
-        modification, are permitted provided that the following conditions are met:
-        
-        1. Redistributions of source code must retain the above copyright notice, this
-           list of conditions and the following disclaimer.
-        
-        2. Redistributions in binary form must reproduce the above copyright notice,
-           this list of conditions and the following disclaimer in the documentation
-           and/or other materials provided with the distribution.
-        
-        3. Neither the name of the copyright holder nor the names of its
-           contributors may be used to endorse or promote products derived from
-           this software without specific prior written permission.
-        
-        THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-        AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-        IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-        DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-        FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-        DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-        SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-        CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-        OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-        OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+License-Expression: BSD-3-Clause
 License-File: LICENSE
 Keywords: ipython,jupyter
 Classifier: Development Status :: 5 - Production/Stable
@@ -46,49 +20,47 @@ Classifier: Framework :: Jupyter :: JupyterLab :: 4
 Classifier: Intended Audience :: Developers
 Classifier: Intended Audience :: Science/Research
 Classifier: Intended Audience :: System Administrators
-Classifier: License :: OSI Approved :: BSD License
 Classifier: Programming Language :: Python
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
-Requires-Python: >=3.10
-Requires-Dist: async-lru>=1.0.0
-Requires-Dist: httpx<1,>=0.25.0
+Classifier: Programming Language :: Python :: 3.15
+Requires-Python: >=3.11
+Requires-Dist: async-lru>=2.0.0
+Requires-Dist: httpx2<3,>=2
 Requires-Dist: ipykernel!=6.30.0,>=6.5.0
 Requires-Dist: jinja2>=3.0.3
-Requires-Dist: jupyter-builder>=1.0.2
+Requires-Dist: jupyter-builder>=1.4.0
 Requires-Dist: jupyter-core
 Requires-Dist: jupyter-lsp>=2.0.0
 Requires-Dist: jupyter-server<3,>=2.19.0
-Requires-Dist: jupyterlab-server<3,>=2.28.0
+Requires-Dist: jupyterlab-server<3,>=2.29.0
 Requires-Dist: notebook-shim>=0.2
-Requires-Dist: packaging>=23.2
-Requires-Dist: tomli>=1.2.2; python_version < '3.11'
+Requires-Dist: packaging>=24.2
 Requires-Dist: tornado>=6.2.0
 Requires-Dist: traitlets
-Requires-Dist: typing-extensions>=4.4.0; python_version < '3.12'
+Requires-Dist: typing-extensions>=4.6.1; python_version < '3.12'
 Provides-Extra: dev
 Requires-Dist: build; extra == 'dev'
-Requires-Dist: bump2version; extra == 'dev'
+Requires-Dist: bump-my-version<2,>=1; extra == 'dev'
 Requires-Dist: coverage; extra == 'dev'
 Requires-Dist: hatch; extra == 'dev'
+Requires-Dist: mypy==2.4.1; extra == 'dev'
 Requires-Dist: pre-commit; extra == 'dev'
 Requires-Dist: pytest-cov; extra == 'dev'
-Requires-Dist: ruff==0.15.15; extra == 'dev'
+Requires-Dist: ruff==0.17.4; extra == 'dev'
 Requires-Dist: shellcheck-py; extra == 'dev'
 Provides-Extra: docs-screenshots
-Requires-Dist: altair==6.0.0; extra == 'docs-screenshots'
-Requires-Dist: ipykernel<7.0; extra == 'docs-screenshots'
-Requires-Dist: ipython==8.16.1; extra == 'docs-screenshots'
-Requires-Dist: ipywidgets==8.1.5; extra == 'docs-screenshots'
+Requires-Dist: altair==6.3.0; extra == 'docs-screenshots'
+Requires-Dist: ipython==9.16.1; extra == 'docs-screenshots'
+Requires-Dist: ipywidgets==8.1.9; extra == 'docs-screenshots'
 Requires-Dist: jupyterlab-geojson==3.4.0; extra == 'docs-screenshots'
-Requires-Dist: jupyterlab-language-pack-zh-cn==4.3.post1; extra == 'docs-screenshots'
-Requires-Dist: matplotlib==3.10.0; extra == 'docs-screenshots'
+Requires-Dist: jupyterlab-language-pack-zh-cn==4.5.post3; extra == 'docs-screenshots'
+Requires-Dist: matplotlib==3.11.2; extra == 'docs-screenshots'
 Requires-Dist: nbconvert>=7.0.0; extra == 'docs-screenshots'
-Requires-Dist: pandas==2.2.3; extra == 'docs-screenshots'
-Requires-Dist: scipy==1.15.1; extra == 'docs-screenshots'
+Requires-Dist: pandas==3.1.1; extra == 'docs-screenshots'
+Requires-Dist: scipy==1.17.1; extra == 'docs-screenshots'
 Provides-Extra: test
 Requires-Dist: coverage; extra == 'test'
 Requires-Dist: pytest-check-links>=0.7; extra == 'test'
@@ -147,7 +119,7 @@ via [PyPI](https://pypi.org/search/?q=jupyterlab&o=-created&c=Framework+%3A%3A+J
 conda, and other package managers. The _source_ extensions can be installed
 directly from npm (search for [jupyterlab-extension](https://www.npmjs.com/search?q=keywords:jupyterlab-extension)) but require an additional build step.
 You can also find JupyterLab extensions exploring GitHub topic [jupyterlab-extension](https://github.com/topics/jupyterlab-extension).
-To learn more about extensions, see the [user documentation](https://jupyterlab.readthedocs.io/en/stable/user/extensions.html).
+To learn more about extensions, see the [user documentation](https://jupyterlab.readthedocs.io/en/latest/user/extensions.html).
 
 Read the current JupyterLab documentation on [ReadTheDocs](http://jupyterlab.readthedocs.io/en/stable/).
 
@@ -176,7 +148,7 @@ If you use [conda](https://docs.conda.io/en/latest/), [mamba](https://mamba.read
   ```
   If installing using `pip install --user`, you must add the user-level `bin` directory to your `PATH` environment variable in order to launch `jupyter lab`. If you are using a Unix derivative (e.g., FreeBSD, GNU/Linux, macOS), you can do this by running `export PATH="$HOME/.local/bin:$PATH"`.
 
-For more detailed instructions, consult the [installation guide](http://jupyterlab.readthedocs.io/en/stable/getting_started/installation.html). Project installation instructions from the git sources are available in the [contributor documentation](CONTRIBUTING.md).
+For more detailed instructions, consult the [installation guide](http://jupyterlab.readthedocs.io/en/latest/getting_started/installation.html). Project installation instructions from the git sources are available in the [contributor documentation](CONTRIBUTING.md).
 
 #### Installing with Previous Versions of Jupyter Notebook
 
@@ -194,7 +166,7 @@ Start up JupyterLab using:
 jupyter lab
 ```
 
-JupyterLab will open automatically in the browser. See the [documentation](http://jupyterlab.readthedocs.io/en/stable/getting_started/starting.html) for additional details.
+JupyterLab will open automatically in the browser. See the [documentation](http://jupyterlab.readthedocs.io/en/latest/getting_started/starting.html) for additional details.
 
 If you encounter an error like "Command 'jupyter' not found", please make sure `PATH` environment variable is set correctly. Alternatively, you can start up JupyterLab using `~/.local/bin/jupyter lab` without changing the `PATH` environment variable.
 
@@ -206,7 +178,7 @@ The latest versions of the following browsers are currently _known to work_:
 - Chrome
 - Safari
 
-See our [documentation](http://jupyterlab.readthedocs.io/en/stable/getting_started/installation.html) for additional details.
+See our [documentation](http://jupyterlab.readthedocs.io/en/latest/getting_started/installation.html) for additional details.
 
 ---
 
@@ -216,7 +188,7 @@ We encourage you to ask questions on the [Discourse forum](https://discourse.jup
 
 ### Bug report
 
-To report a bug please read the [guidelines](https://jupyterlab.readthedocs.io/en/stable/getting_started/issue.html) and then open a [Github issue](https://github.com/jupyterlab/jupyterlab/issues/new?labels=bug%2C+status%3ANeeds+Triage&template=bug_report.md). To keep resolved issues self-contained, the [lock bot](https://github.com/apps/lock) will lock closed issues as resolved after a period of inactivity. If a related discussion is still needed after an issue is locked, please open a new issue and reference the old issue.
+To report a bug please read the [guidelines](https://jupyterlab.readthedocs.io/en/latest/getting_started/issue.html) and then open a [Github issue](https://github.com/jupyterlab/jupyterlab/issues/new?labels=bug%2C+status%3ANeeds+Triage&template=bug_report.md). To keep resolved issues self-contained, the [lock bot](https://github.com/apps/lock) will lock closed issues as resolved after a period of inactivity. If a related discussion is still needed after an issue is locked, please open a new issue and reference the old issue.
 
 ### Feature request
 
@@ -228,18 +200,18 @@ We also welcome suggestions for new features as they help make the project more 
 
 ### Extending JupyterLab
 
-To start developing an extension for JupyterLab, see the [developer documentation](https://jupyterlab.readthedocs.io/en/stable/extension/extension_dev.html) and the [API docs](https://jupyterlab.readthedocs.io/en/stable/api/).
+To start developing an extension for JupyterLab, see the [developer documentation](https://jupyterlab.readthedocs.io/en/latest/extension/extension_dev.html) and the [API docs](https://jupyterlab.readthedocs.io/en/latest/api/).
 
 ### Contributing
 
-To contribute code or documentation to JupyterLab itself, please read the [contributor documentation](https://jupyterlab.readthedocs.io/en/stable/developer/contributing.html).
+To contribute code or documentation to JupyterLab itself, please read the [contributor documentation](https://jupyterlab.readthedocs.io/en/latest/developer/contributing.html).
 
 JupyterLab follows the Jupyter [Community Guides](https://jupyter.readthedocs.io/en/latest/community/content-community.html).
 
 ### License
 
 JupyterLab uses a shared copyright model that enables all contributors to maintain the
-copyright on their contributions. All code is licensed under the terms of the revised [BSD license](https://github.com/jupyterlab/jupyterlab/blob/4.6.x/LICENSE).
+copyright on their contributions. All code is licensed under the terms of the revised [BSD license](https://github.com/jupyterlab/jupyterlab/blob/main/LICENSE).
 
 ### Team
 

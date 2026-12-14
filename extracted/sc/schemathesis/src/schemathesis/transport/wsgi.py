@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, cast
@@ -69,6 +69,11 @@ def _auth_headers(
     return {name: value for name, value in prepared.headers.items() if before.get(name) != value}
 
 
+def _without_none(headers: Mapping[str, Any]) -> dict[str, Any]:
+    # Werkzeug sends `None` as the text "None"; other transports drop such headers.
+    return {name: value for name, value in headers.items() if value is not None}
+
+
 class WSGITransport(BaseTransport["werkzeug.Client"]):
     @override
     def serialize_case(self, case: Case, **kwargs: Any) -> dict[str, Any]:
@@ -100,7 +105,7 @@ class WSGITransport(BaseTransport["werkzeug.Client"]):
             "method": case.method,
             "path": case.operation.schema.get_full_path(prepare_path(case.path, case.path_parameters)),
             # Convert to regular dict for Werkzeug compatibility
-            "headers": dict(final_headers),
+            "headers": _without_none(final_headers),
             "query_string": prepare_query(case),
             **extra,
         }
@@ -181,7 +186,7 @@ class WSGITransport(BaseTransport["werkzeug.Client"]):
             except Exception as exc:
                 if raise_app_exceptions:
                     raise
-                # A server would answer with an error; the application left that to its caller
+                # A server would respond with an error; the application left that to its caller
                 captured.exception = exc
                 response = wsgi.get_client(_internal_server_error).open(**data)
             elapsed = started_at.elapsed
@@ -199,6 +204,7 @@ class WSGITransport(BaseTransport["werkzeug.Client"]):
         )
         # The reported request is the one sent, with the caller's body rather than the generated one.
         requests_kwargs.update(body)
+        requests_kwargs["headers"] = _without_none(requests_kwargs["headers"])
 
         headers = {}
         for name, value in response.headers:
@@ -283,7 +289,8 @@ def cookie_handler(client: werkzeug.Client, cookies: dict[str, Any] | None) -> G
         yield
     else:
         for key, value in cookies.items():
-            client.set_cookie(key=key, value=value, domain="localhost")
+            # A `None` cookie goes with an empty value, as other transports send it.
+            client.set_cookie(key=key, value="" if value is None else value, domain="localhost")
         yield
         for key in cookies:
             client.delete_cookie(key=key, domain="localhost")
@@ -306,7 +313,7 @@ def _to_werkzeug_parts(files: list | None, data: dict[str, Any] | None) -> dict[
             filename, content, *rest = part
             content_type = rest[0] if rest else None
         else:
-            # A bare value carries no filename of its own and is named after its field
+            # A bare value has no filename of its own and is named after its field
             filename, content, content_type = name, part, None
         if filename is None and content_type is None and not isinstance(content, (bytes, Binary)):
             parts.setdefault(name, []).append(content)

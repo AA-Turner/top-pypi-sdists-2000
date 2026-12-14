@@ -32,6 +32,10 @@ from collections import ChainMap
 from functools import partial
 from pathlib import Path
 from subprocess import check_call
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from sphinx.application import Sphinx
 
 HERE = Path(__file__).parent.resolve()
 
@@ -141,7 +145,7 @@ if "sphinxcontrib.spelling" in extensions:
             "spelling_word_list_filename": ["spelling_wordlist.txt"],
             "spelling_exclude_patterns": [
                 "api/**",
-                "getting_started/changelog.md",
+                "getting_started/changelog*.md",
             ],
             "spelling_filters": [
                 "spelling_filters.CodeIdentifierFilter",
@@ -484,7 +488,7 @@ html_sidebars = {
 html_context = {
     "github_user": "jupyterlab",  # Username
     "github_repo": "jupyterlab",  # Repo name
-    "github_version": "4.6.x",  # Version
+    "github_version": "main",  # Version
     "doc_path": "docs/source/",  # Path in the checkout to the docs root
 }
 
@@ -575,7 +579,7 @@ epub_exclude_files = ["search.html"]
 intersphinx_mapping = {"python": ("https://docs.python.org/3", None)}
 
 
-def setup(app):
+def setup(app: "Sphinx"):
     if SPELLING_BUILD_ENABLED:
         return
 
@@ -586,8 +590,6 @@ def setup(app):
         body="window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};plausible.init({hashBasedRouting:true})",
     )
 
-    dest = HERE / "getting_started/changelog.md"
-    shutil.copy(str(HERE.parent.parent / "CHANGELOG.md"), str(dest))
     app.add_css_file("css/custom.css")  # may also be an URL
     app.add_js_file("js/plugin_playground_embed.js")
     # Skip expensive API docs build for i18n and spelling-only builders.
@@ -598,7 +600,7 @@ def setup(app):
     copy_code_files(Path(app.srcdir) / SNIPPETS_FOLDER)
     tmp_files = copy_automated_screenshots(Path(app.srcdir) / IMAGES_FOLDER)
 
-    def clean_code_files(tmp_files, app, exception):
+    def clean_code_files(tmp_files: list[Path], app: "Sphinx", exception: Exception | None):
         """Remove temporary folder."""
         try:
             shutil.rmtree(str(Path(app.srcdir) / SNIPPETS_FOLDER))

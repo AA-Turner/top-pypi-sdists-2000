@@ -192,6 +192,61 @@ def test_cassette_uri_with_single_quote(ctx, cli, cassette_path):
     ] == ["api/o'brien"]
 
 
+@pytest.mark.parametrize("args", [(), ("--report-preserve-bytes",)], ids=("plain", "base64"))
+def test_cassette_response_with_quotes_in_charset_and_header_names(ctx, cli, cassette_path, args):
+    app = ctx.openapi.make_flask_app({"/api/text": {"get": {}}})
+
+    @app.route("/api/text")
+    def text_body():
+        response = flask.Response(b"hi", content_type="text/plain; charset=utf'8")
+        response.headers['X-Double"Quote'] = "1"
+        response.headers["X-Back\\Slash"] = "2"
+        return response
+
+    cli.run_openapi_app(
+        app,
+        f"--report-vcr-path={cassette_path}",
+        "--max-examples=1",
+        "--phases=fuzzing",
+        "--mode=positive",
+        *args,
+    )
+    assert [
+        (
+            interaction["response"]["body"]["encoding"],
+            interaction["response"]["headers"]['x-double"quote'],
+            interaction["response"]["headers"]["x-back\\slash"],
+        )
+        for interaction in load_cassette(cassette_path)["http_interactions"]
+    ] == [("utf'8", ["1"], ["2"])]
+
+
+def test_vcr_keeps_check_failure_titles(ctx, cli, cassette_path):
+    title = "both ' and \"\n"
+    hooks = ctx.write_pymodule(
+        f"""
+@schemathesis.check
+def titled(ctx, response, case):
+    raise schemathesis.errors.Failure(operation=case.operation.label, title={title!r}, message="m")
+"""
+    )
+    api = ctx.openapi.apps.success()
+    cli.run_and_assert(
+        "-c",
+        "titled",
+        "--mode=positive",
+        "--phases=fuzzing",
+        "--max-examples=1",
+        api.schema_url,
+        f"--report-vcr-path={cassette_path}",
+        hooks=hooks,
+        exit_code=ExitCode.TESTS_FAILED,
+    )
+    cassette = load_cassette(cassette_path)
+    messages = [check["message"] for interaction in cassette["http_interactions"] for check in interaction["checks"]]
+    assert title in messages
+
+
 @pytest.mark.skipif(platform.system() == "Windows", reason="Simpler to setup on Linux")
 def test_run_subprocess(ctx, testdir, hypothesis_max_examples, snapshot_cli):
     api = ctx.openapi.apps.success()
@@ -205,7 +260,7 @@ def test_run_subprocess(ctx, testdir, hypothesis_max_examples, snapshot_cli):
     )
     assert result == snapshot_cli
     cassette = load_cassette(cassette_path)
-    assert len(cassette["http_interactions"]) == 12
+    assert len(cassette["http_interactions"]) == 13
     command = f"st run --report-vcr-path={cassette_path} --max-examples={hypothesis_max_examples or 2} {api.schema_url}"
     assert cassette["command"] == command
 
@@ -298,7 +353,7 @@ def test_har_cookies(ctx, cli, cassette_path):
     ] == [([{"name": "theme", "value": "dark"}], [{"name": "session", "value": "abc", "path": "/"}])]
 
 
-# HAR headers and crash files keep only the first value of a repeated header.
+# Crash files keep only the first value of a repeated header.
 @pytest.mark.snapshot(replace_reproduce_with=False)
 def test_reports_sanitize_cookies_and_api_keys_by_name(ctx, cli, tmp_path, snapshot_cli):
     app = ctx.openapi.make_flask_app(
@@ -401,7 +456,7 @@ def test_reports_sanitize_cookies_and_api_keys_by_name(ctx, cli, tmp_path, snaps
                 {"name": "jwt", "value": "[Filtered]"},
             ],
             query,
-            set_cookie[:1],
+            set_cookie,
             [
                 {"name": "sessionid", "value": "[Filtered]", "path": "/", "httpOnly": True},
                 {"name": "lang", "value": "en", "path": "/"},
@@ -586,6 +641,7 @@ def test_report_dir(ctx, cli, tmp_path, in_config):
 @given(text=st.text())
 @example("Test")
 @example("\ufeff")
+@example("\ufffe")
 @example("\ue001")
 @example("\xa1")
 @example("\x21")

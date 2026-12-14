@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import enum
 import functools
+import operator
 import re
 import typing
 
@@ -50,6 +51,8 @@ _SI_SO: typing.Final = SI + SO
 DEC_TAG: typing.Final = "0"
 DEC_SPECIAL_CHARS: typing.Final = "▮◆▒␉␌␍␊°±␤␋┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·"
 ALT_DEC_SPECIAL_CHARS: typing.Final = "_`abcdefghijklmnopqrstuvwxyz{|}~"
+#: Characters drawn in place of their ASCII counterparts while the DEC Special Graphics character set is shifted in.
+_DEC_SPECIAL_GRAPHICS: typing.Final = str.maketrans(ALT_DEC_SPECIAL_CHARS, DEC_SPECIAL_CHARS)
 
 DEC_SPECIAL_CHARMAP: typing.Final[dict[int, str]] = {}
 
@@ -84,6 +87,47 @@ TITLE_PUSH: typing.Final = f"{CSI}22;0t"
 TITLE_POP: typing.Final = f"{CSI}23;0t"
 # OSC 52 then the base64 text then BEL puts the text on the system clipboard ("c")
 SET_CLIPBOARD: typing.Final = f"{OSC}52;c;"
+# ConEmu's progress of a task, which Windows Terminal and other terminals show in the tab or the taskbar:
+# OSC 9 ; 4 ; state ; percent ST, state 0 removing it
+SET_PROGRESS: typing.Final = f"{OSC}9;4;"
+#: the progress states a screen shows
+ProgressState: typing.TypeAlias = typing.Literal["normal", "error", "indeterminate", "paused"]
+#: the progress each OSC 9;4 state number sets, None removing it
+PROGRESS_STATES: typing.Final[tuple[ProgressState | None, ...]] = (
+    None,
+    "normal",
+    "error",
+    "indeterminate",
+    "paused",
+)
+#: the highest percent of an OSC 9;4 progress
+PROGRESS_MAX: typing.Final = 100
+
+
+def _checked_progress(state: ProgressState | None, percent: int) -> tuple[ProgressState, int] | None:
+    """Return the progress *state* and *percent* stand for.
+
+    None stands for no progress, and ``"indeterminate"`` ignores *percent* and gives 0.
+
+    :returns: ``(state, percent)``, or None for no progress.
+    :raises TypeError: *percent* is not an integer, for a state that takes it.
+    :raises ValueError: *percent* is outside 0 to 100, for a state that takes it.
+        Also raised when *state* is none of the states.
+    """
+    match state:
+        case None:
+            return None
+        case "indeterminate":
+            return state, 0
+        case "normal" | "error" | "paused":
+            # a ratio times 100 is a float, which a screen cannot show, so it is refused before it is kept
+            percent = operator.index(percent)
+            if not 0 <= percent <= PROGRESS_MAX:
+                raise ValueError(f"The progress percent must be from 0 to {PROGRESS_MAX}, not {percent!r}")
+            return state, percent
+        case _:
+            # a caller without type checking can pass any string
+            raise ValueError(f"Unknown progress state {state!r}")
 
 
 class PrivateMode(enum.StrEnum):
@@ -113,6 +157,9 @@ class PrivateMode(enum.StrEnum):
     # A Terminal always sends Meta and Alt as ESC and the key, so it recognises these and does not track them.
     META_SENDS_ESCAPE = "1036"
     ALT_SENDS_ESCAPE = "1039"
+    # Keys as Windows console input records, CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _; a Windows pseudoconsole sets it, and a
+    # Terminal acts on it only under the "conpty" terminal type.
+    WIN32_INPUT = "9001"
 
     # Alternate screen
     # The alternate screen (47, 1047, 1049) and the cursor saved as DECSC saves it (1048); a Terminal implements them
@@ -139,11 +186,13 @@ class PrivateMode(enum.StrEnum):
     # The urxvt encoding is recognised, but never turned on or used.
     # xterm's documentation advises against it, because a report looks like CSI Pn M, which is the delete-lines command.
     MOUSE_URXVT_MODE = "1015"
+    # SGR reports with the position in pixels instead of cells; a Terminal does not act on it.
+    MOUSE_SGR_PIXEL_MODE = "1016"
 
     # Reports and notifications the terminal sends in the input
     FOCUS_REPORTING = "1004"
     BRACKETED_PASTE = "2004"
-    # Colour scheme change notifications; not queried or turned on yet.
+    # Colour scheme notifications: the terminal reports a change between dark and light colours as CSI ? 997 ; Ps n.
     COLOR_SCHEME_REPORTING = "2031"
     # In-band resize notifications: the terminal reports each size change in the input, as CSI 48 ; rows ; cols t.
     IN_BAND_RESIZE = "2048"
@@ -179,6 +228,8 @@ NUM_KEYPAD_MODE: typing.Final = f"{ESC}>"
 
 REPORT_STATUS: typing.Final = f"{CSI}5n"
 REPORT_CURSOR_POSITION: typing.Final = f"{CSI}6n"
+# XTWINOPS 14: the size of the text area in pixels, answered as CSI 4 ; height ; width t
+REPORT_TEXT_AREA_SIZE: typing.Final = f"{CSI}14t"
 # Primary DA; every terminal answers it, so its reply arriving first means an earlier query got no answer
 REPORT_DEVICE_ATTRIBUTES: typing.Final = f"{CSI}c"
 # XTVERSION, replied as DCS > | name and version ST
@@ -188,6 +239,11 @@ REQUEST_RENDITION: typing.Final = f"{DCS}$qm{ST}"
 # the default foreground and background colors (OSC 10 and OSC 11 queries), replied as OSC 10 ; color ST and OSC 11 ;
 # color ST, or ended by BEL
 REPORT_DEFAULT_COLORS: typing.Final = f"{OSC}10;?{ST}{OSC}11;?{ST}"
+# the query of kitty's desktop notifications (OSC 99),
+# replied as OSC 99 ; i=urwid:p=? ; ... ST by a terminal that has them
+REPORT_NOTIFICATIONS: typing.Final = f"{OSC}99;i=urwid:p=?;{ST}"
+# whether the terminal's colours are dark or light, replied as CSI ? 997 ; 1 n (dark) or CSI ? 997 ; 2 n (light)
+REPORT_COLOR_SCHEME: typing.Final = f"{CSI}?996n"
 
 
 def request_capability(name: str) -> str:
@@ -323,3 +379,4 @@ MOUSE_TRACKING_OFF: typing.Final = "".join(mode.disable_seq for mode in reversed
 DESIGNATE_G1_SPECIAL: typing.Final = f"{ESC})0"
 
 ERASE_IN_LINE_RIGHT: typing.Final = f"{CSI}K"
+ERASE_IN_DISPLAY_BELOW: typing.Final = f"{CSI}J"

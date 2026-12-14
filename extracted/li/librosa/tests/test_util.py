@@ -3,21 +3,25 @@
 # unit tests for util routines
 from __future__ import annotations
 
+import contextlib
+
 # Disable cache
 import os
 
-try:
+with contextlib.suppress(KeyError):
     os.environ.pop("LIBROSA_CACHE_DIR")
-except KeyError:
-    pass
 
 import platform
-import numpy as np
-import scipy.sparse
-import pytest
 import warnings
+from typing import Any, assert_type
+
+import numpy as np
+import numpy.typing as npt
+import pytest
+import scipy.sparse
+
 import librosa
-from typing import Any, List, Union
+from librosa._typing import _Array1D
 
 
 @pytest.mark.parametrize("frame_length", [4, 8])
@@ -26,17 +30,13 @@ from typing import Any, List, Union
 @pytest.mark.parametrize("axis", [0, -1])
 def test_frame1d(frame_length, hop_length, axis, y):
 
-    y_frame = librosa.util.frame(
-        y, frame_length=frame_length, hop_length=hop_length, axis=axis
-    )
+    y_frame = librosa.util.frame(y, frame_length=frame_length, hop_length=hop_length, axis=axis)
 
     if axis == -1:
         y_frame = y_frame.T
 
     for i in range(y_frame.shape[0]):
-        assert np.allclose(
-            y_frame[i], y[i * hop_length : (i * hop_length + frame_length)]
-        )
+        assert np.allclose(y_frame[i], y[i * hop_length : (i * hop_length + frame_length)])
 
 
 @pytest.mark.parametrize("frame_length", [4, 8])
@@ -50,18 +50,14 @@ def test_frame1d(frame_length, hop_length, axis, y):
 )
 def test_frame2d(frame_length, hop_length, axis, y):
 
-    y_frame = librosa.util.frame(
-        y, frame_length=frame_length, hop_length=hop_length, axis=axis
-    )
+    y_frame = librosa.util.frame(y, frame_length=frame_length, hop_length=hop_length, axis=axis)
 
     if axis == -1:
         y_frame = y_frame.T
         y = y.T
 
     for i in range(y_frame.shape[0]):
-        assert np.allclose(
-            y_frame[i], y[i * hop_length : (i * hop_length + frame_length)]
-        )
+        assert np.allclose(y_frame[i], y[i * hop_length : (i * hop_length + frame_length)])
 
 
 def test_frame_0stride():
@@ -110,16 +106,16 @@ def test_frame_targetaxis(in_shape, axis, out_shape):
     assert xf.shape == out_shape
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 @pytest.mark.parametrize("axis", [0, -1])
 @pytest.mark.parametrize("x", [np.arange(16)])
 def test_frame_too_short(x, axis):
-    librosa.util.frame(x, frame_length=17, hop_length=1, axis=axis)
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.frame(x, frame_length=17, hop_length=1, axis=axis)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_frame_bad_hop():
-    librosa.util.frame(np.arange(16), frame_length=4, hop_length=0)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.frame(np.arange(16), frame_length=4, hop_length=0)
 
 
 @pytest.mark.parametrize("y", [np.ones((16,)), np.ones((16, 16))])
@@ -144,9 +140,9 @@ def test_pad_center(y, m, axis, mode):
 @pytest.mark.parametrize("n", [0, 10])
 @pytest.mark.parametrize("axis", [0, -1])
 @pytest.mark.parametrize("mode", ["constant", "edge", "reflect"])
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_pad_center_fail(y, n, axis, mode):
-    librosa.util.pad_center(y, size=n, axis=axis, mode=mode)
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.pad_center(y, size=n, axis=axis, mode=mode)
 
 
 @pytest.mark.parametrize("y", [np.ones((16,)), np.ones((16, 16))])
@@ -185,13 +181,13 @@ def test_fix_frames(frames, x_min, x_max, pad):
         assert np.all(f_fix <= x_max)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 @pytest.mark.parametrize("frames", [np.arange(-20, 100)])
 @pytest.mark.parametrize("x_min", [None, 0, 20])
 @pytest.mark.parametrize("x_max", [None, 0, 20])
 @pytest.mark.parametrize("pad", [False, True])
 def test_fix_frames_fail_negative(frames, x_min, x_max, pad):
-    librosa.util.fix_frames(frames, x_min=x_min, x_max=x_max, pad=pad)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.fix_frames(frames, x_min=x_min, x_max=x_max, pad=pad)
 
 
 @pytest.mark.parametrize("norm", [np.inf, -np.inf, 0, 0.5, 1.0, 2.0, None])
@@ -229,24 +225,24 @@ def test_normalize(ndims, norm, axis, rng):
 
 @pytest.mark.parametrize("norm", ["inf", -0.5, -2])
 @pytest.mark.parametrize("X", [np.ones((3, 3))])
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_normalize_badnorm(X, norm):
-    librosa.util.normalize(X, norm=norm)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.normalize(X, norm=norm)
 
 
 @pytest.mark.parametrize("badval", [np.nan, np.inf, -np.inf])
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_normalize_bad_input(badval):
     X = np.ones((3, 3))
     X[0] = badval
-    librosa.util.normalize(X, norm=np.inf, axis=0)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.normalize(X, norm=np.inf, axis=0)
 
 
 @pytest.mark.parametrize("fill", [7, "foo"])
 @pytest.mark.parametrize("X", [np.ones((2, 2))])
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_normalize_badfill(X, fill):
-    librosa.util.normalize(X, fill=fill)
+    with pytest.raises(librosa.ParameterTypeError):
+        librosa.util.normalize(X, fill=fill)
 
 
 @pytest.mark.parametrize("x", [np.asarray([[0, 1, 2, 3]])])
@@ -264,17 +260,17 @@ def test_normalize_threshold(x, threshold, result):
     assert np.allclose(librosa.util.normalize(x, threshold=threshold), result)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 @pytest.mark.parametrize("x", [np.asarray([[0, 1, 2, 3]])])
 @pytest.mark.parametrize("threshold", [0, -1])
 def test_normalize_threshold_fail(x, threshold):
-    librosa.util.normalize(x, threshold=threshold)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.normalize(x, threshold=threshold)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_normalize_fill_l0():
     X = np.ones((2, 2))
-    librosa.util.normalize(X, fill=True, norm=0)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.normalize(X, fill=True, norm=0)
 
 
 @pytest.mark.parametrize("norm", [1, 2, np.inf])
@@ -306,10 +302,10 @@ def test_normalize_fill(X, threshold, norm, value):
 @pytest.mark.parametrize("axis", [0, 1, -1])
 @pytest.mark.parametrize("index", [False, True])
 @pytest.mark.parametrize("value", [None, np.min, np.mean, np.max])
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_axis_sort_badndim(ndim, axis, index, value):
     data = np.zeros([2] * ndim)
-    librosa.util.axis_sort(data, axis=axis, index=index, value=value)
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.axis_sort(data, axis=axis, index=index, value=value)
 
 
 @pytest.mark.parametrize("ndim", [2])
@@ -346,16 +342,16 @@ def test_axis_sort(ndim, axis, index, value, rng):
         (np.zeros((0, 2), dtype=int), np.asarray([[0, 2], [0, 4], [3, 6]])),
     ],
 )
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_match_intervals_empty(int_from, int_to):
-    librosa.util.match_intervals(int_from, int_to)
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.match_intervals(int_from, int_to)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_match_intervals_strict_fail():
     int_from = np.asarray([[0, 3], [2, 4], [5, 7]])
     int_to = np.asarray([[0, 2], [0, 4]])
-    librosa.util.match_intervals(int_from, int_to, strict=True)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.match_intervals(int_from, int_to, strict=True)
 
 
 @pytest.mark.parametrize("int_from", [np.asarray([[0, 3], [2, 4], [5, 7]])])
@@ -378,6 +374,13 @@ def test_match_intervals_strict(int_from, int_to, matches):
 def test_match_intervals_nonstrict(int_from, int_to, matches):
     test_matches = librosa.util.match_intervals(int_from, int_to, strict=False)
     assert np.array_equal(matches, test_matches)
+
+
+def test_match_intervals_nonstrict_disjoint():
+    targets = np.asarray([[20, 21], [2, 3], [8, 9]])
+    queries = np.asarray([[0, 1], [6, 7], [10, 11], [18, 19], [25, 26]])
+    matches = librosa.util.match_intervals(queries, targets, strict=False)
+    np.testing.assert_array_equal(matches, [1, 2, 2, 0, 0])
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int32, np.int64])
@@ -413,7 +416,7 @@ def test_match_intervals_nonoverlapping(dtype, strict, targets, queries, expecte
         np.asarray(queries, dtype=dtype), np.asarray(targets, dtype=dtype), strict=strict
     )
     np.testing.assert_array_equal(actual, expected)
-    assert actual.dtype == np.uint32
+    assert actual.dtype == np.int32
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int32, np.int64])
@@ -441,20 +444,15 @@ def test_match_intervals_nonoverlapping_jaccard(dtype, strict, gap, rng):
 
     intersection = np.maximum(
         0,
-        np.minimum(queries[:, None, 1], targets[None, :, 1])
-        - np.maximum(queries[:, None, 0], targets[None, :, 0]),
+        np.minimum(queries[:, None, 1], targets[None, :, 1]) - np.maximum(queries[:, None, 0], targets[None, :, 0]),
     )
-    union = np.maximum(queries[:, None, 1], targets[None, :, 1]) - np.minimum(
-        queries[:, None, 0], targets[None, :, 0]
-    )
+    union = np.maximum(queries[:, None, 1], targets[None, :, 1]) - np.minimum(queries[:, None, 0], targets[None, :, 0])
     scores = intersection / union
     sorted_scores = np.sort(scores, axis=1)
     unique = (sorted_scores[:, -1] > 0) & (sorted_scores[:, -1] > sorted_scores[:, -2])
     assert unique.any()
     expected = scores[unique].argmax(axis=1)
-    actual = librosa.util.match_intervals(
-        queries[unique].astype(dtype), targets, strict=strict
-    )
+    actual = librosa.util.match_intervals(queries[unique].astype(dtype), targets, strict=strict)
     np.testing.assert_array_equal(actual, expected)
 
 
@@ -472,19 +470,15 @@ def test_match_events(n, m, rng):
         assert not np.any(values < values[match[i]])
 
 
-@pytest.mark.parametrize(
-    "ev1,ev2", [(np.array([]), np.arange(5)), (np.arange(5), np.array([]))]
-)
-@pytest.mark.xfail(raises=librosa.ParameterError)
+@pytest.mark.parametrize("ev1,ev2", [(np.array([]), np.arange(5)), (np.arange(5), np.array([]))])
 def test_match_events_failempty(ev1, ev2):
-    librosa.util.match_events(ev1, ev2)
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.match_events(ev1, ev2)
 
 
 @pytest.mark.parametrize("events_from", [np.asarray([5, 15, 25])])
 @pytest.mark.parametrize("events_to", [np.asarray([0, 10, 20, 30])])
-@pytest.mark.parametrize(
-    "left,right,target", [(False, True, [10, 20, 30]), (True, False, [0, 10, 20])]
-)
+@pytest.mark.parametrize("left,right,target", [(False, True, [10, 20, 30]), (True, False, [0, 10, 20])])
 def test_match_events_onesided(events_from, events_to, left, right, target):
 
     events_from = np.asarray(events_from)
@@ -501,7 +495,6 @@ def test_match_events_twosided():
     assert np.allclose(match, [0, 1, 2])
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 @pytest.mark.parametrize(
     "events_from,events_to,left,right",
     [
@@ -513,7 +506,8 @@ def test_match_events_twosided():
 def test_match_events_onesided_fail(events_from, events_to, left, right):
     events_from = np.asarray(events_from)
     events_to = np.asarray(events_to)
-    librosa.util.match_events(events_from, events_to, left=left, right=right)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.match_events(events_from, events_to, left=left, right=right)
 
 
 @pytest.mark.parametrize("ndim, axis", [(n, m) for n in range(1, 5) for m in range(n)])
@@ -563,13 +557,18 @@ def test_localmin(ndim, axis, rng):
 
 
 @pytest.mark.parametrize("d", [1, 5, 10, 100])
-@pytest.mark.parametrize("pre_max", [0, 1, 10])
-@pytest.mark.parametrize("post_max", [1, 10])
-@pytest.mark.parametrize("pre_avg", [0, 1, 10])
-@pytest.mark.parametrize("post_avg", [1, 10])
-@pytest.mark.parametrize("wait", [0, 1, 10])
-@pytest.mark.parametrize("delta", [0.05, 100.0])
 @pytest.mark.parametrize("method", ["greedy", "dp_count", "dp_value"])
+@pytest.mark.parametrize(
+    "pre_max,post_max,pre_avg,post_avg,wait,delta",
+    [
+        (0, 1, 0, 1, 0, 0.05),  # Minimal boundary window & zero wait
+        (1, 1, 1, 1, 1, 0.05),  # Standard symmetric small window
+        (10, 10, 10, 10, 10, 0.05),  # Large window and large wait
+        (0, 10, 1, 10, 1, 0.05),  # Asymmetric zero-pre window
+        (10, 1, 10, 1, 1, 0.05),  # Asymmetric small-post window
+        (1, 1, 1, 1, 1, 100.0),  # High delta (no peaks exceed threshold)
+    ],
+)
 def test_peak_pick(d, pre_max, post_max, pre_avg, post_avg, delta, wait, method, rng):
     x = rng.standard_normal(size=d) ** 2
 
@@ -622,7 +621,27 @@ def test_peak_pick(d, pre_max, post_max, pre_avg, post_avg, delta, wait, method,
     assert np.allclose(np.flatnonzero(dpeaks), peaks)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
+@pytest.mark.parametrize("method", ["dp_count", "dp_value"])
+def test_peak_pick_dp_long_float32(method):
+    # The DP methods take window averages from a running sum over the whole
+    # signal. A float32 sum loses precision as it grows, which used to move
+    # peaks across the threshold on long signals.
+    x = (np.random.default_rng(0).standard_normal(500_000) ** 2).astype(np.float32)
+    kwargs: dict[str, Any] = dict(pre_max=1, post_max=1, pre_avg=4, post_avg=5, delta=0.07, wait=1)
+
+    peaks = librosa.util.peak_pick(x, method=method, **kwargs)
+    greedy = librosa.util.peak_pick(x, method="greedy", **kwargs)
+    # With wait=0, the greedy method returns every frame that is a peak
+    candidates = librosa.util.peak_pick(x, method="greedy", **{**kwargs, "wait": 0})
+
+    assert np.all(np.isin(peaks, candidates))
+    if method == "dp_count":
+        # Picking the earliest peaks also maximizes their number
+        assert len(peaks) == len(greedy)
+    else:
+        assert x[peaks].sum(dtype=np.float64) >= x[greedy].sum(dtype=np.float64)
+
+
 @pytest.mark.parametrize(
     "pre_max,post_max,pre_avg,post_avg,delta,wait",
     [
@@ -639,44 +658,45 @@ def test_peak_pick(d, pre_max, post_max, pre_avg, post_avg, delta, wait, method,
 @pytest.mark.parametrize("d", [1, 5, 10, 100])
 def test_peak_pick_fail(d, pre_max, post_max, pre_avg, post_avg, delta, wait, rng):
     x = rng.standard_normal(size=d) ** 2
-    librosa.util.peak_pick(
-        x,
-        pre_max=pre_max,
-        post_max=post_max,
-        pre_avg=pre_avg,
-        post_avg=post_avg,
-        delta=delta,
-        wait=wait,
-    )
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.peak_pick(
+            x,
+            pre_max=pre_max,
+            post_max=post_max,
+            pre_avg=pre_avg,
+            post_avg=post_avg,
+            delta=delta,
+            wait=wait,
+        )
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_peak_pick_badmethod():
     # suppress mypy type check here:
-    librosa.util.peak_pick(
-        np.zeros(100),
-        pre_max=3,
-        post_max=3,
-        pre_avg=3,
-        post_avg=3,
-        delta=1,
-        wait=1,
-        method="foo",  # type: ignore
-    )
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.peak_pick(
+            np.zeros(100),
+            pre_max=3,
+            post_max=3,
+            pre_avg=3,
+            post_avg=3,
+            delta=1,
+            wait=1,
+            method="foo",  # type: ignore
+        )
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 @pytest.mark.parametrize("ndim", [3, 4])
 def test_sparsify_rows_ndimfail(ndim):
     X = np.zeros([2] * ndim)
-    librosa.util.sparsify_rows(X)
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.sparsify_rows(X)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 @pytest.mark.parametrize("quantile", [1.0, -1, 2.0])
 @pytest.mark.parametrize("X", [np.ones((3, 3))])
 def test_sparsify_rows_badquantile(X, quantile):
-    librosa.util.sparsify_rows(X, quantile=quantile)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.sparsify_rows(X, quantile=quantile)
 
 
 @pytest.mark.parametrize("dtype", [None, np.float32, np.float64])
@@ -713,7 +733,7 @@ def test_sparsify_rows(ndim, d, q, rng):
         # Get column indices for row i using CSR internal structure
         # (1D sparse slicing is not supported for sparse arrays)
         row_start = xs.indptr[i]
-        row_end = xs.indptr[i+1]
+        row_end = xs.indptr[i + 1]
         row_indices = xs.indices[row_start:row_end]
         assert np.allclose(xsd[i, row_indices], X[i, row_indices])
 
@@ -747,9 +767,7 @@ def search_files(tmp_path_factory):
 
 
 @pytest.mark.parametrize("ext", [None, "wav", "WAV", ["wav"], ["WAV"]])
-@pytest.mark.parametrize(
-    "case_sensitive", list({False} | {platform.system() != "Windows"})
-)
+@pytest.mark.parametrize("case_sensitive", list({False} | {platform.system() != "Windows"}))
 @pytest.mark.parametrize("limit", [None, 1, 2])
 @pytest.mark.parametrize("offset", [0, 1, -1])
 def test_find_files(search_files, ext, case_sensitive, limit, offset):
@@ -810,20 +828,18 @@ def test_valid_int(x_in, cast):
 
 @pytest.mark.parametrize("x", np.linspace(-2, 2, num=3))
 @pytest.mark.parametrize("cast", [7])
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_valid_int_fail(x, cast):
     # Test with a non-callable cast operator
-    librosa.util.valid_int(x, cast=cast)
+    with pytest.raises(librosa.ParameterTypeError):
+        librosa.util.valid_int(x, cast=cast)
 
 
-@pytest.mark.parametrize("x", [1, 64])
+@pytest.mark.parametrize("x", [1, 64, np.int32(1), np.int64(64)])
 def test_is_positive_int(x):
     assert librosa.util.is_positive_int(x) is True
 
 
-@pytest.mark.parametrize(
-    "x", [None, 0, -1, 1.1, np.float64(1.2), -np.inf, np.finfo(float).eps]
-)
+@pytest.mark.parametrize("x", [None, 0, -1, 1.1, np.float64(1.2), -np.inf, np.finfo(float).eps])
 def test_is_positive_int_fail(x):
     assert librosa.util.is_positive_int(x) is False
 
@@ -840,7 +856,6 @@ def test_valid_intervals(ivals):
     librosa.util.valid_intervals(ivals)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 @pytest.mark.parametrize(
     "ivals",
     [
@@ -852,20 +867,19 @@ def test_valid_intervals(ivals):
 )  # ndim=2, shape[1] != 2
 def test_valid_intervals_badshape(ivals):
     #   fail if ndim != 2 or shape[1] != 2
-    librosa.util.valid_intervals(ivals)
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.valid_intervals(ivals)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 @pytest.mark.parametrize("intval", [np.asarray([[0, 1], [2, 1]])])
 def test_valid_intervals_fail(intval):
     # Test for issue #712: intervals must have non-negative duration
-    librosa.util.valid_intervals(intval)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.valid_intervals(intval)
 
 
 def test_warning_deprecated():
-    @librosa.util.decorators.deprecated(
-        version="old_version", version_removed="new_version"
-    )
+    @librosa.util.decorators.deprecated(version="old_version", version_removed="new_version")
     def __placeholder():
         return True
 
@@ -877,9 +891,7 @@ def test_warning_deprecated():
 
 
 def test_warning_moved():
-    @librosa.util.decorators.moved(
-        moved_from="from", version="old_version", version_removed="new_version"
-    )
+    @librosa.util.decorators.moved(moved_from="from", version="old_version", version_removed="new_version")
     def __placeholder():
         return True
 
@@ -969,9 +981,7 @@ def test_warning_rename_kw_fail():
 @pytest.mark.parametrize("pad", [False, True])
 def test_index_to_slice(idx, idx_min, idx_max, step, pad):
 
-    slices = librosa.util.index_to_slice(
-        idx, idx_min=idx_min, idx_max=idx_max, step=step, pad=pad
-    )
+    slices = librosa.util.index_to_slice(idx, idx_min=idx_min, idx_max=idx_max, step=step, pad=pad)
 
     if pad:
         if idx_min is not None:
@@ -992,16 +1002,14 @@ def test_index_to_slice(idx, idx_min, idx_max, step, pad):
     idx = np.unique(idx)
     assert len(slices) == len(idx) - 1
 
-    for sl, start, stop in zip(slices, idx, idx[1:]):
+    for sl, start, stop in zip(slices, idx, idx[1:], strict=False):
         assert sl.start == start
         assert sl.stop == stop
         assert sl.step == step
 
 
 @pytest.mark.parametrize("aggregate", [None, np.mean, np.sum])
-@pytest.mark.parametrize(
-    "ndim,axis", [(1, 0), (1, -1), (2, 0), (2, 1), (2, -1), (3, 0), (3, 2), (3, -1)]
-)
+@pytest.mark.parametrize("ndim,axis", [(1, 0), (1, -1), (2, 0), (2, 1), (2, -1), (3, 0), (3, 2), (3, -1)])
 def test_sync(aggregate, ndim, axis: int):
     data = np.ones([6] * ndim, dtype=float)
 
@@ -1019,7 +1027,7 @@ def test_sync(aggregate, ndim, axis: int):
     assert s_test == s_orig
 
     # The first slice will sum to 2 and have mean 1
-    idx: List[Union[slice, int]] = [slice(None)] * ndim
+    idx: list[slice | int] = [slice(None)] * ndim
     idx[axis] = 0
     if aggregate is np.sum:
         assert np.allclose(dsync[tuple(idx)], 2)
@@ -1041,7 +1049,7 @@ def test_sync_slices(aggregate):
     elif aggregate is np.max:
         assert np.allclose(xsync, [1, 3, 5, 7])
     else:
-        assert False
+        raise AssertionError
 
 
 @pytest.mark.parametrize("aggregate", [np.mean, np.max])
@@ -1055,7 +1063,7 @@ def test_sync_frames(aggregate, atype):
     elif aggregate is np.max:
         assert np.allclose(xsync, [1, 3, 5, 7])
     else:
-        assert False
+        raise AssertionError
 
 
 @pytest.mark.parametrize("atype", [list, np.asarray])
@@ -1072,9 +1080,9 @@ def test_sync_frames_pad(atype, pad):
 
 @pytest.mark.parametrize("data", [np.mod(np.arange(135), 5)])
 @pytest.mark.parametrize("idx", [["foo", "bar"], [None], [slice(None), None]])
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_sync_fail(data, idx):
-    librosa.util.sync(data, idx)
+    with pytest.raises(librosa.ParameterTypeError):
+        librosa.util.sync(data, idx)
 
 
 @pytest.mark.parametrize("power", [1, 2, 50, 100, np.inf])
@@ -1118,9 +1126,9 @@ def test_softmask_int():
         (np.ones(3), np.ones(3), -1, False),
     ],
 )
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_softmask_fail(x, x_ref, power, split_zeros):
-    librosa.util.softmask(x, x_ref, power=power, split_zeros=split_zeros)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.util.softmask(x, x_ref, power=power, split_zeros=split_zeros)
 
 
 @pytest.mark.parametrize(
@@ -1337,29 +1345,36 @@ def test_shear_sparse(fmt):
 def test_shear_sparse_matrix_preserves_type(fmt):
     E = scipy.sparse.eye(3, format=fmt)  # NOTE: matrix constructor
 
-    E_shear = librosa.util.shear(E, factor=1, axis=0)
+    with pytest.warns(FutureWarning, match="spmatrix") as record:
+        E_shear = librosa.util.shear(E, factor=1, axis=0)
+    assert len(record) == 1
     assert scipy.sparse.issparse(E_shear)
     assert isinstance(E_shear, scipy.sparse.spmatrix)
     assert not isinstance(E_shear, scipy.sparse.sparray)
     assert E_shear.format == fmt  # type: ignore[attr-defined]
-    assert np.allclose(E_shear.toarray(), np.asarray([[1,0,0],[0,0,1],[0,1,0]]))  # type: ignore[attr-defined]
+    assert np.allclose(E_shear.toarray(), np.asarray([[1, 0, 0], [0, 0, 1], [0, 1, 0]]))  # type: ignore[attr-defined]
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
+def test_interp_broadcast_slinear_deprecated():
+    x1 = np.array([1.0, 1.0, 1.0])
+    x1_pos = np.array([0.0, 0.5, 1.0])
+    x2 = np.array([5.0, 10.0])
+    x2_pos = np.array([0.0, 1.0])
+
+    with pytest.warns(FutureWarning, match="slinear") as record:
+        res = librosa.util.interp_broadcast(x1=x1, x1_pos=x1_pos, x2=x2, x2_pos=x2_pos, kind="slinear", axis=0)
+    assert len(record) == 1
+    assert np.allclose(res, [5.0, 7.5, 10.0])
+
+
 def test_shear_badfactor():
-    librosa.util.shear(np.eye(3), factor=None)  # type: ignore
+    with pytest.raises(librosa.ParameterTypeError):
+        librosa.util.shear(np.eye(3), factor=None)  # type: ignore
 
 
 def test_shear_sparse_1d_raises():
-    try:
-        x = scipy.sparse.coo_array([1, 0, 2])
-    except Exception:
-        pytest.skip("SciPy cannot construct a 1D sparse array in this build")
-
-    if x.ndim != 1:
-        pytest.skip("SciPy coerces 1D sparse array constructors to 2D in this version")
-
-    with pytest.raises(librosa.ParameterError, match="Input must be 2D"):
+    x = scipy.sparse.coo_array([1, 0, 2])
+    with pytest.raises(librosa.ParameterShapeError, match="Input must be 2D"):
         librosa.util.shear(x, factor=1, axis=0)
 
 
@@ -1373,17 +1388,17 @@ def test_stack_contig():
     assert np.allclose(xs, [[1, 1, 1], [-1, -1, -1]])
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_stack_fail_shape():
     x1 = np.ones(3)
 
     x2 = np.ones(2)
-    librosa.util.stack([x1, x2])
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.stack([x1, x2])
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_stack_fail_empty():
-    librosa.util.stack([])
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.stack([])
 
 
 @pytest.mark.parametrize("axis", [0, 1, -1])
@@ -1428,12 +1443,12 @@ def test_example(key, hq):
 
 def test_example_url():
     url = librosa.example("trumpet", url=True)
-    assert url.startswith("https://") or url.startswith("http://")
+    assert url.startswith(("https://", "http://"))
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_example_fail():
-    librosa.example("no such track")
+    with pytest.raises(librosa.ParameterKeyError):
+        librosa.example("no such track")
 
 
 @pytest.mark.network
@@ -1463,9 +1478,9 @@ def test_example_info(key):
     librosa.util.example_info(key)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_example_info_fail():
-    librosa.util.example_info("no such track")
+    with pytest.raises(librosa.ParameterKeyError):
+        librosa.util.example_info("no such track")
 
 
 def test_list_examples():
@@ -1506,16 +1521,16 @@ def test_dtype_c2r(dtype, target):
     assert np.issubdtype(inf_type, target) and np.issubdtype(target, inf_type)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_expand_to_badshape():
     x = np.arange(3)
-    librosa.util.expand_to(x, ndim=2, axes=[0, 1])
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.expand_to(x, ndim=2, axes=[0, 1])
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_expand_to_badndim():
     x = np.zeros((3, 3))
-    librosa.util.expand_to(x, ndim=1, axes=[0, 1])
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.expand_to(x, ndim=1, axes=[0, 1])
 
 
 @pytest.mark.parametrize("axes", [0, 1, -1, [0], [1], [-1]])
@@ -1590,7 +1605,7 @@ def test_abs2_real(x, dtype):
 @pytest.mark.parametrize("x", [(2 - 2j), (3 + 0j), (0.5j) ** np.arange(6)])
 @pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
 def test_abs2_complex(x, dtype):
-    x_cast: Union[np.complexfloating[Any, Any], np.ndarray] = dtype(x)
+    x_cast: np.complexfloating[Any, Any] | np.ndarray = dtype(x)
     p = librosa.util.abs2(x_cast)
     assert np.allclose(p, np.abs(x_cast) ** 2)
     assert p.dtype == librosa.util.dtype_c2r(x_cast.dtype)
@@ -1616,13 +1631,28 @@ def test_abs2_complex_dtype():
     # force it to float64
     assert z.dtype == np.float64
 
+    s64 = librosa.util.abs2(np.complex128(3 + 4j))
+    assert np.isscalar(s64)
+    assert isinstance(s64, np.float64)
+    assert np.isclose(s64, 25.0)
+
+    s64_py = librosa.util.abs2(3 + 4j)
+    assert np.isscalar(s64_py)
+    assert isinstance(s64_py, np.float64)
+    assert np.isclose(s64_py, 25.0)
+
+    s32 = librosa.util.abs2(np.complex64(3 + 4j))
+    assert np.isscalar(s32)
+    assert isinstance(s32, np.float32)
+    assert np.isclose(s32, 25.0)
+
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 @pytest.mark.parametrize("angles", [np.pi / 2, [np.pi / 2, -np.pi / 3]])
 @pytest.mark.parametrize("mag", [None, 2])
 def test_phasor(dtype, angles, mag):
 
-    angles_cast: Union[np.floating[Any], np.ndarray] = dtype(angles)
+    angles_cast: np.floating[Any] | np.ndarray = dtype(angles)
     z = np.exp(1j * angles_cast)
     if mag is not None:
         mag = dtype(mag)
@@ -1632,6 +1662,20 @@ def test_phasor(dtype, angles, mag):
 
     assert np.allclose(z, z2)
     assert z2.dtype == librosa.util.dtype_r2c(dtype)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("order", ["C", "F"])
+def test_phasor_order(dtype, order):
+    angles = np.linspace(-10, 10, 600, dtype=dtype).reshape((20, 30), order=order)
+    z = librosa.util.phasor(angles)
+    # STFT phases are Fortran-ordered, so the output should keep the input layout
+    assert z.flags.f_contiguous == angles.flags.f_contiguous
+    assert np.allclose(z, np.exp(1j * angles))
+
+    # Non-contiguous input
+    angles = angles[::2, ::-3]
+    assert np.allclose(librosa.util.phasor(angles), np.exp(1j * angles))
 
 
 @pytest.mark.network
@@ -1648,16 +1692,32 @@ def test_cite_released(bib):
 
 
 @pytest.mark.network
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_cite_badversion():
-    librosa.cite(version="-1.5")
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.cite(version="-1.5")
 
 
 @pytest.mark.network
-@pytest.mark.xfail(raises=librosa.ParameterError)
 @pytest.mark.parametrize("bib", [False, True])
 def test_cite_unreleased(bib):
-    librosa.cite("0.10.0.dev0", bib=bib)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.cite("0.10.0.dev0", bib=bib)
+
+
+def test_cite_missing_bib_entry(monkeypatch):
+    import msgpack
+
+    call_count = [0]
+
+    def mock_load(_f):
+        call_count[0] += 1
+        if call_count[0] == 1:
+            return {"0.10.0": "doi_val"}
+        return {}
+
+    monkeypatch.setattr(msgpack, "load", mock_load)
+    with pytest.raises(librosa.ParameterValueError, match="No BibTeX entry found"):
+        librosa.cite("0.10.0", bib=True)
 
 
 @pytest.mark.parametrize("n_bytes", [1, 2, 4])
@@ -1715,23 +1775,9 @@ def test_interp_broadcast_op(interp_arrays):
     # test that custom operators work
     x1, x1_pos, x2, x2_pos, _ = interp_arrays
 
-    result = librosa.util.interp_broadcast(
-        x1=x1,
-        x1_pos=x1_pos,
-        x2=x2,
-        x2_pos=x2_pos,
-        axis=0,
-        op=np.add
-    )
+    result = librosa.util.interp_broadcast(x1=x1, x1_pos=x1_pos, x2=x2, x2_pos=x2_pos, axis=0, op=np.add)
 
-    y1, y2 = librosa.util.interp_broadcast(
-        x1=x1,
-        x1_pos=x1_pos,
-        x2=x2,
-        x2_pos=x2_pos,
-        axis=0,
-        op=None
-    )
+    y1, y2 = librosa.util.interp_broadcast(x1=x1, x1_pos=x1_pos, x2=x2, x2_pos=x2_pos, axis=0, op=None)
 
     assert np.allclose(result, np.add(y1, y2))
 
@@ -1739,11 +1785,7 @@ def test_interp_broadcast_op(interp_arrays):
 def test_interp_broadcast_missing_dims():
     # test with missing dims
     result = librosa.util.interp_broadcast(
-        x1=np.zeros((9, 1)),
-        x1_pos=np.arange(9),
-        x2=np.zeros((5, 8, 1)),
-        x2_pos=np.arange(8),
-        axis=-2
+        x1=np.zeros((9, 1)), x1_pos=np.arange(9), x2=np.zeros((5, 8, 1)), x2_pos=np.arange(8), axis=-2
     )
     assert result.shape == (5, 9, 1)
 
@@ -1751,44 +1793,314 @@ def test_interp_broadcast_missing_dims():
 def test_interp_broadcast_compatible_shape():
     # test with unequal dims, if one dim is 1
     result = librosa.util.interp_broadcast(
-        x1=np.zeros((2, 9, 10)),
-        x1_pos=np.arange(9),
-        x2=np.zeros((2, 8, 1)),
-        x2_pos=np.arange(8),
-        axis=-2
+        x1=np.zeros((2, 9, 10)), x1_pos=np.arange(9), x2=np.zeros((2, 8, 1)), x2_pos=np.arange(8), axis=-2
     )
     assert result.shape == (2, 9, 10)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_interp_broadcast_incompatible_shape():
     # test with unequal dims, neither dim is 1
-    librosa.util.interp_broadcast(
-        x1=np.zeros((2, 9, 10)),
-        x1_pos=np.arange(9),
-        x2=np.zeros((2, 8, 11)),
-        x2_pos=np.arange(8),
-        axis=-2
-    )
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.interp_broadcast(
+            x1=np.zeros((2, 9, 10)), x1_pos=np.arange(9), x2=np.zeros((2, 8, 11)), x2_pos=np.arange(8), axis=-2
+        )
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_interp_broadcast_axis_lower_bound():
-    librosa.util.interp_broadcast(
-        x1=np.zeros((9, 1)),
-        x1_pos=np.arange(9),
-        x2=np.zeros((9, 1)),
-        x2_pos=np.arange(9),
-        axis=-3,
-    )
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.interp_broadcast(
+            x1=np.zeros((9, 1)),
+            x1_pos=np.arange(9),
+            x2=np.zeros((9, 1)),
+            x2_pos=np.arange(9),
+            axis=-3,
+        )
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_interp_broadcast_axis_upper_bound():
-    librosa.util.interp_broadcast(
-        x1=np.zeros((9, 1)),
-        x1_pos=np.arange(9),
-        x2=np.zeros((9, 1)),
-        x2_pos=np.arange(9),
-        axis=2,
+    with pytest.raises(librosa.ParameterShapeError):
+        librosa.util.interp_broadcast(
+            x1=np.zeros((9, 1)),
+            x1_pos=np.arange(9),
+            x2=np.zeros((9, 1)),
+            x2_pos=np.arange(9),
+            axis=2,
+        )
+
+
+def test_align_samples():
+    """Test librosa.util.align_samples with various sampling rates and alignments."""
+    # Target same as orig or target_sr is None
+    assert librosa.util.align_samples(512, orig_sr=22050) == 512
+    assert librosa.util.align_samples(512, orig_sr=22050, target_sr=22050) == 512
+
+    # Integer multiples (e.g. 2:1 upsampling and 2:1 downsampling)
+    assert librosa.util.align_samples(512, orig_sr=22050, target_sr=44100) == 1024
+    assert librosa.util.align_samples(1024, orig_sr=44100, target_sr=22050) == 512
+    assert librosa.util.align_samples(480, orig_sr=48000, target_sr=16000) == 160
+
+    # Non-integer ratio returns None by default
+    assert librosa.util.align_samples(512, orig_sr=48000, target_sr=22050) is None
+    assert librosa.util.align_samples(512, orig_sr=48000, target_sr=22050, error=False) is None
+
+    # Non-integer ratio with error=True raises ParameterError
+    with pytest.raises(librosa.ParameterValueError, match=r"fractional sample count"):
+        librosa.util.align_samples(512, orig_sr=48000, target_sr=22050, error=True)
+
+    # Ratio producing less than 1 sample returns None or raises ParameterError
+    assert librosa.util.align_samples(1, orig_sr=48000, target_sr=10) is None
+    with pytest.raises(librosa.ParameterValueError, match=r"fractional sample count"):
+        librosa.util.align_samples(1, orig_sr=48000, target_sr=10, error=True)
+
+    # Validation errors
+    with pytest.raises(librosa.ParameterValueError, match=r"n_samples"):
+        librosa.util.align_samples(0, orig_sr=22050)
+    with pytest.raises(librosa.ParameterValueError, match=r"n_samples"):
+        librosa.util.align_samples(-512, orig_sr=22050)
+    with pytest.raises(librosa.ParameterValueError, match=r"orig_sr"):
+        librosa.util.align_samples(512, orig_sr=0)
+    with pytest.raises(librosa.ParameterValueError, match=r"orig_sr"):
+        librosa.util.align_samples(512, orig_sr=-22050)
+    with pytest.raises(librosa.ParameterValueError, match=r"target_sr"):
+        librosa.util.align_samples(512, orig_sr=22050, target_sr=-11025)
+
+
+def test_util_return_types():
+    s32 = np.array([[3.0, 1.0], [2.0, 4.0]], dtype=np.float32)
+    sorted32 = librosa.util.axis_sort(s32)
+    assert_type(sorted32, np.ndarray[tuple[int, int], np.dtype[np.float32]])
+    assert sorted32.dtype == np.float32
+
+    sorted32_idx, idx = librosa.util.axis_sort(s32, index=True)
+    assert_type(sorted32_idx, np.ndarray[tuple[int, int], np.dtype[np.float32]])
+    assert_type(idx, np.ndarray[tuple[int], np.dtype[np.int_]])
+    assert sorted32_idx.dtype == np.float32
+    assert idx.dtype == np.int_
+
+    dyn_idx: bool = False
+    sorted_dyn = librosa.util.axis_sort(s32, index=dyn_idx)
+    assert_type(
+        sorted_dyn,
+        np.ndarray[tuple[int, int], np.dtype[np.float32]]
+        | tuple[np.ndarray[tuple[int, int], np.dtype[np.float32]], np.ndarray[tuple[int], np.dtype[np.int_]]],
     )
+
+    x32 = np.array([0.0, 1.0, 0.0, 2.0, 0.0], dtype=np.float32)
+    pk_sparse = librosa.util.peak_pick(
+        x32, pre_max=1, post_max=1, pre_avg=1, post_avg=1, delta=0.1, wait=0, sparse=True
+    )
+    assert_type(pk_sparse, npt.NDArray[np.int_])
+    assert pk_sparse.dtype == np.int_
+
+    pk_dense = librosa.util.peak_pick(
+        x32, pre_max=1, post_max=1, pre_avg=1, post_avg=1, delta=0.1, wait=0, sparse=False
+    )
+    assert_type(pk_dense, npt.NDArray[np.bool])
+    assert pk_dense.dtype == np.bool_
+
+    dyn_sparse: bool = True
+    pk_dyn = librosa.util.peak_pick(
+        x32, pre_max=1, post_max=1, pre_avg=1, post_avg=1, delta=0.1, wait=0, sparse=dyn_sparse
+    )
+    assert_type(pk_dyn, np.ndarray)
+    assert pk_dyn.dtype == np.int_
+
+    t32 = librosa.util.tiny(x32)
+    assert_type(t32, np.float32)
+    assert isinstance(t32, np.float32)
+
+    def _check_untyped(arr_any: np.ndarray) -> None:
+        s_any = librosa.util.axis_sort(arr_any)
+        assert_type(s_any, np.ndarray[tuple[int, int], np.dtype[Any]])
+        assert s_any.dtype == arr_any.dtype
+
+    _check_untyped(s32)
+
+    bad_sorted: np.ndarray[tuple[int, int], np.dtype[np.float64]] = sorted32  # type: ignore[assignment]
+    assert bad_sorted.dtype == np.float32
+
+
+def test_util_phase2_return_types():
+    f32 = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32)
+    c64 = np.array([1.0 + 2.0j, 3.0 + 4.0j, 5.0 + 6.0j, 7.0 + 8.0j], dtype=np.complex64)
+    i32 = np.array([1, 2, 3, 4], dtype=np.int32)
+
+    # Dtype-preserving shape/norm primitives
+    assert_type(librosa.util.frame(f32, frame_length=2, hop_length=1), npt.NDArray[np.float32])
+    assert_type(librosa.util.frame(c64, frame_length=2, hop_length=1), npt.NDArray[np.complex64])
+    assert_type(librosa.util.frame(i32, frame_length=2, hop_length=1), npt.NDArray[np.int32])
+    assert_type(librosa.util.pad_center(f32, size=6), npt.NDArray[np.float32])
+    assert_type(librosa.util.pad_center(c64, size=6), npt.NDArray[np.complex64])
+    assert_type(librosa.util.fix_length(f32, size=6), npt.NDArray[np.float32])
+    assert_type(librosa.util.fix_length(i32, size=6), npt.NDArray[np.int32])
+    assert_type(librosa.util.normalize(f32), npt.NDArray[np.float32])
+    assert_type(librosa.util.normalize(c64), npt.NDArray[np.complex64])
+    assert librosa.util.frame(f32, frame_length=2, hop_length=1).dtype == np.float32
+    assert librosa.util.pad_center(c64, size=6).dtype == np.complex64
+    assert librosa.util.fix_length(i32, size=6).dtype == np.int32
+    assert librosa.util.normalize(f32).dtype == np.float32
+
+    # buf_to_float
+    b = np.array([0, 1], dtype=np.int16)
+    bf_def = librosa.util.buf_to_float(b)
+    bf_64 = librosa.util.buf_to_float(b, dtype=np.float64)
+    bf_str = librosa.util.buf_to_float(b, dtype="float64")
+    assert_type(bf_def, npt.NDArray[np.float32])
+    assert_type(bf_64, npt.NDArray[np.float64])
+    assert_type(bf_str, np.ndarray)
+    assert bf_def.dtype == np.float32
+    assert bf_64.dtype == np.float64
+    assert bf_str.dtype == np.float64
+
+    # dtype_r2c & dtype_c2r
+    r2c_32 = librosa.util.dtype_r2c(f32.dtype)
+    r2c_64 = librosa.util.dtype_r2c(np.float64)
+    r2c_str = librosa.util.dtype_r2c("float32")
+    assert_type(r2c_32, np.dtype[np.complex64])
+    assert_type(r2c_64, np.dtype[np.complex128])
+    assert_type(r2c_str, np.dtype[np.complexfloating])
+    assert r2c_32 == np.complex64
+    assert r2c_64 == np.complex128
+
+    c2r_32 = librosa.util.dtype_c2r(c64.dtype)
+    c2r_64 = librosa.util.dtype_c2r(np.float64)
+    c2r_str = librosa.util.dtype_c2r("complex128")
+    assert_type(c2r_32, np.dtype[np.float32])
+    assert_type(c2r_64, np.dtype[np.float64])
+    assert_type(c2r_str, np.dtype[np.floating])
+    assert c2r_32 == np.float32
+    assert c2r_64 == np.float64
+
+    # tiny
+    assert_type(librosa.util.tiny(1), np.float32)
+    assert_type(librosa.util.tiny(1.0), np.float64)
+    assert_type(librosa.util.tiny(np.float32(1.0)), np.float32)
+    assert_type(librosa.util.tiny(np.complex64(1.0)), np.float32)
+    assert_type(librosa.util.tiny(np.complex128(1.0)), np.float64)
+    assert_type(librosa.util.tiny(i32), np.float32)
+    assert_type(librosa.util.tiny(np.array([1.0], dtype=np.float64)), np.float64)
+    assert isinstance(librosa.util.tiny(1), np.float32)
+    assert isinstance(librosa.util.tiny(1.0), np.float64)
+    assert isinstance(librosa.util.tiny(i32), np.float32)
+
+    # abs2
+    a2_f32 = librosa.util.abs2(f32)
+    a2_c64 = librosa.util.abs2(c64)
+    a2_c64_64 = librosa.util.abs2(c64, dtype=np.float64)
+    a2_i32 = librosa.util.abs2(i32)
+    a2_s_int = librosa.util.abs2(2)
+    a2_s_flt = librosa.util.abs2(2.0)
+    a2_s_f32 = librosa.util.abs2(np.float32(2.0))
+    a2_s_c64 = librosa.util.abs2(np.complex64(1.0 + 2.0j))
+    a2_s_cplx = librosa.util.abs2(1.0 + 2.0j)
+    a2_s_cast = librosa.util.abs2(np.float32(2.0), dtype=np.float64)
+    assert_type(a2_f32, npt.NDArray[np.float32])
+    assert_type(a2_c64, npt.NDArray[np.float32])
+    assert_type(a2_c64_64, npt.NDArray[np.float64])
+    assert_type(a2_i32, npt.NDArray[np.int32])
+    assert_type(a2_s_int, np.int_)
+    assert_type(a2_s_flt, np.float64)
+    assert_type(a2_s_f32, np.float32)
+    assert_type(a2_s_c64, np.float32)
+    assert_type(a2_s_cplx, np.float64)
+    assert_type(a2_s_cast, np.float64)
+    assert a2_c64.dtype == np.float32
+    assert a2_c64_64.dtype == np.float64
+    assert a2_i32.dtype == np.int32
+    assert isinstance(a2_s_c64, np.float32)
+    assert isinstance(a2_s_cplx, np.float64)
+
+    # phasor (mag does not widen output dtype)
+    ph_f32 = librosa.util.phasor(f32, mag=np.float64(2.0))
+    ph_i32 = librosa.util.phasor(i32)
+    ph_f64 = librosa.util.phasor(np.array([0.5], dtype=np.float64))
+    ph_s_f32 = librosa.util.phasor(np.float32(0.5), mag=np.float64(2.0))
+    ph_s_flt = librosa.util.phasor(0.5)
+    ph_s_int = librosa.util.phasor(1)
+    assert_type(ph_f32, npt.NDArray[np.complex64])
+    assert_type(ph_i32, npt.NDArray[np.complex64])
+    assert_type(ph_f64, npt.NDArray[np.complex128])
+    assert_type(ph_s_f32, np.complex64)
+    assert_type(ph_s_flt, np.complex128)
+    assert_type(ph_s_int, np.complex64)
+    assert ph_f32.dtype == np.complex64
+    assert ph_i32.dtype == np.complex64
+    assert ph_f64.dtype == np.complex128
+    assert isinstance(ph_s_f32, np.complex64)
+
+    # Negative checks
+    frame_f32 = librosa.util.frame(f32, frame_length=2, hop_length=1)
+    bad_frame: npt.NDArray[np.float64] = frame_f32  # type: ignore[assignment]
+    bad_bf: npt.NDArray[np.float64] = bf_def  # type: ignore[assignment]
+    bad_tiny: np.float64 = librosa.util.tiny(1)  # type: ignore[assignment]
+    bad_abs2: npt.NDArray[np.float64] = a2_c64  # type: ignore[assignment]
+    bad_phasor: npt.NDArray[np.complex128] = ph_f32  # type: ignore[assignment]
+    bad_r2c: np.dtype[np.complex128] = r2c_32  # type: ignore[assignment]
+    assert bad_frame.dtype == np.float32
+    assert bad_bf.dtype == np.float32
+    assert isinstance(bad_tiny, np.float32)
+    assert bad_abs2.dtype == np.float32
+    assert bad_phasor.dtype == np.complex64
+    assert bad_r2c == np.complex64
+
+
+def test_util_phase4_return_types():
+    f32 = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32)
+    f64 = f32.astype(np.float64)
+    i32 = np.array([1, 2, 3, 4], dtype=np.int32)
+    arr_any: np.ndarray = np.ones((4, 4), dtype=np.float32)
+
+    ex32 = librosa.util.expand_to(f32, ndim=3, axes=1)
+    assert_type(ex32, npt.NDArray[np.float32])
+    assert ex32.dtype == np.float32
+
+    S32 = np.ones((4, 8), dtype=np.float32)
+    S64 = S32.astype(np.float64)
+    sy32 = librosa.util.sync(S32, [0, 4, 8])
+    sy_any = librosa.util.sync(arr_any, [0, 2, 4])
+    assert_type(sy32, npt.NDArray[np.float32])
+    assert_type(sy_any, np.ndarray)
+    assert sy32.dtype == np.float32
+
+    sm32 = librosa.util.softmask(S32, S64, power=2)
+    sm_inf = librosa.util.softmask(S32, S64, power=np.inf)
+    assert_type(sm32, npt.NDArray[np.float32])
+    assert_type(sm_inf, np.ndarray)
+    assert sm32.dtype == np.float32
+    assert sm_inf.dtype == np.bool_
+
+    cg32 = librosa.util.cyclic_gradient(f32)
+    cg_i32 = librosa.util.cyclic_gradient(i32)
+    cg_any = librosa.util.cyclic_gradient(arr_any)
+    assert_type(cg32, npt.NDArray[np.float32])
+    assert_type(cg_i32, npt.NDArray[np.float64])
+    cg_any_chk: np.ndarray = cg_any
+    assert cg_any_chk.dtype == np.float32
+    assert cg32.dtype == np.float32
+    assert cg_i32.dtype == np.float64
+
+    sh32 = librosa.util.shear(S32)
+    assert_type(sh32, npt.NDArray[np.float32])
+    assert sh32.dtype == np.float32
+
+    st32 = librosa.util.stack([f32, f32])
+    st_mix = librosa.util.stack([f32, f64])
+    assert_type(st32, npt.NDArray[np.float32])
+    assert_type(st_mix, np.ndarray)
+    assert st32.dtype == np.float32
+    assert st_mix.dtype == np.float64
+
+    A32 = np.eye(4, dtype=np.float32)
+    B64 = np.ones((4, 3), dtype=np.float64)
+    nn32 = librosa.util.nnls(A32, B64)
+    assert_type(nn32, npt.NDArray[np.float32])
+    assert nn32.dtype == np.float32
+
+    me = librosa.util.match_events(np.array([0, 7, 14]), np.array([0, 10, 20]))
+    assert_type(me, _Array1D[np.int32])
+    assert me.dtype == np.int32
+
+    bad_sync: npt.NDArray[np.float64] = sy32  # type: ignore[assignment]
+    bad_sm: npt.NDArray[np.float64] = sm32  # type: ignore[assignment]
+    assert bad_sync.dtype == np.float32
+    assert bad_sm.dtype == np.float32

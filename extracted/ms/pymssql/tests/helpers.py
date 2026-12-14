@@ -4,7 +4,10 @@ Various test helper functions.
 """
 
 import logging
-import time
+import os
+import socket
+import threading
+import uuid
 
 import pytest
 from pymssql import _mssql
@@ -21,6 +24,96 @@ def mark_slow(f):
     return f
 
 mssql_server_required = pytest.mark.mssql_server_required
+
+
+def closed_local_port():
+    """Return a local TCP port with nothing listening on it.
+
+    A connect to it is refused at once, so tests of failed connects do not wait
+    for a network timeout.
+    """
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    log.debug("closed local port %d", port)
+    return port
+
+
+class DroppingServer:
+    """Local listener that accepts, reads the prelogin packet and hangs up.
+
+    A connect to it fails quickly on every platform. A closed port is slower on
+    Windows, which retries a refused connect (about 2 s per connect, inferred
+    from CI timings).
+    """
+
+    def __init__(self):
+        self._socket = socket.socket()
+        self._socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._socket.bind(("127.0.0.1", 0))
+        self._socket.listen(64)
+        # close() does not wake a thread blocked in accept(), so the loop polls
+        # an event with a short accept timeout.
+        self._socket.settimeout(0.2)
+        self.port = self._socket.getsockname()[1]
+        self.accepted = 0
+        self._stopping = threading.Event()
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+
+    def __enter__(self):
+        self._thread.start()
+        log.debug("dropping server listening on port %d", self.port)
+        return self
+
+    def __exit__(self, *args):
+        self._stopping.set()
+        self._socket.close()
+        self._thread.join(timeout=1)
+        log.debug("dropping server on port %d stopped, %d connection(s) accepted",
+                  self.port, self.accepted)
+
+    def _serve(self):
+        while not self._stopping.is_set():
+            try:
+                client, _ = self._socket.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            self.accepted += 1
+            try:
+                client.settimeout(5)
+                _read_tds_packet(client)
+            except OSError:
+                pass
+            finally:
+                # The whole packet has been read, so closing sends FIN, not RST:
+                # the client always sees EOF (20017), never "connection reset".
+                try:
+                    client.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                client.close()
+
+
+def _read_exactly(sock, size):
+    data = b""
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
+        if not chunk:
+            break
+        data += chunk
+    return data
+
+
+def _read_tds_packet(sock):
+    """Read one TDS packet: an 8-byte header whose bytes 2-3 hold the length."""
+    header = _read_exactly(sock, 8)
+    if len(header) < 8:
+        return header
+    length = int.from_bytes(header[2:4], "big")
+    return header + _read_exactly(sock, max(length - 8, 0))
 
 
 
@@ -55,55 +148,118 @@ def pymssqlconn(**kwargs):
     )
 
 
-def get_app_lock():
+log = logging.getLogger(__name__)
+
+SESSION_DATABASE_PREFIX = 'pymssql_test_'
+
+
+def _server_description():
+    # Never log `config` itself: Config.__str__ includes the password.
+    return f"server={config.server}, port={config.port}, database={config.database}"
+
+
+def connect_test_server():
+    """Open the connection used to manage the session database.
+
+    Sets ``global_mssqlconn``; ``pytest_collection_modifyitems`` skips server tests
+    when it stays None. Returns True if the server is reachable.
+    """
     global global_mssqlconn
 
-    if global_mssqlconn is None:
-        try:
-            global_mssqlconn = mssqlconn()
-        except Exception as exc:
-            print(f"Could not connect to {config}:\n{exc}")
-            return False
-
-    t1 = time.time()
-
-    while True:
-        t2 = time.time()
-        print("*** %d: Grabbing app lock for pymssql tests" % (t2,))
-        result = global_mssqlconn.execute_scalar("""
-        DECLARE @result INTEGER;
-        EXEC @result = sp_getapplock
-            @Resource = 'pymssql_tests',
-            @LockMode = 'Exclusive',
-            @LockOwner = 'Session',
-            @LockTimeout = 60000;
-        SELECT @result AS result;
-        """)
-        if result != -1:  # -1 => timeout; keep looping
-            break
-
-    t2 = time.time()
-    print(
-        "*** %d: sp_getapplock for 'pymssql_tests' returned %d - "
-        "it took %d seconds"
-        % (t2, result, t2 - t1))
+    log.debug("Connecting to the test server: %s", _server_description())
+    try:
+        global_mssqlconn = mssqlconn()
+    except Exception as exc:
+        log.warning("Could not connect to the test server (%s): %s",
+                    _server_description(), exc)
+        return False
+    log.info("Connected to the test server: %s", _server_description())
     return True
 
 
-def release_app_lock():
+def close_test_server():
+    """Close the connection opened by connect_test_server(), if any."""
+    global global_mssqlconn
+
     if global_mssqlconn is None:
         return
-    t1 = time.time()
-    result = global_mssqlconn.execute_scalar("""
-    DECLARE @result INTEGER;
-    EXEC @result = sp_releaseapplock
-        @Resource = 'pymssql_tests',
-        @LockOwner = 'Session';
-    SELECT @result AS result;
-    """)
-    print(
-        "*** %d: sp_releaseapplock for 'pymssql_tests' returned %d"
-        % (t1, result))
+    try:
+        global_mssqlconn.close()
+        log.debug("Closed the test server connection")
+    except Exception as exc:
+        log.warning("Could not close the test server connection: %s", exc)
+    global_mssqlconn = None
+
+
+def session_database_name():
+    """Return a new, unique name for this process's test database."""
+    worker = os.environ.get('PYTEST_XDIST_WORKER', 'main')
+    return f"{SESSION_DATABASE_PREFIX}{worker}_{uuid.uuid4().hex[:8]}"
+
+
+def _execute(sql):
+    log.debug("SQL: %s", sql)
+    global_mssqlconn.execute_non_query(sql)
+
+
+def create_session_database(name):
+    """Create database ``name``. Returns False if the login may not do that."""
+    try:
+        _execute(f"CREATE DATABASE [{name}]")
+    except _mssql.MSSQLDatabaseException as exc:
+        log.warning("Could not create test database %s: %s", name, exc)
+        return False
+    log.info("Created test database %s", name)
+    return True
+
+
+def _drop_database(name):
+    # A wait callback left by a test (it is process-wide) could time out the
+    # ALTER DATABASE below while it waits for other sessions to roll back.
+    if _mssql.wait_callback is not None:
+        log.debug("Clearing wait callback %r before dropping %s",
+                  _mssql.wait_callback, name)
+        _mssql.set_wait_callback(None)
+    _execute("USE master")
+    _execute(f"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE")
+    _execute(f"DROP DATABASE [{name}]")
+
+
+def drop_session_database(name):
+    """Drop database ``name``, closing connections that still use it.
+
+    Errors are logged, not raised: a database left behind is removed later by
+    sweep_orphan_session_databases().
+    """
+    try:
+        _drop_database(name)
+    except Exception as exc:
+        log.warning("Could not drop test database %s: %s", name, exc)
+        return False
+    log.info("Dropped test database %s", name)
+    return True
+
+
+def sweep_orphan_session_databases(max_age_hours=24):
+    """Drop test databases left by runs that ended without cleaning up.
+
+    Only databases older than ``max_age_hours`` are dropped, so databases of runs
+    still in progress are kept.
+    """
+    try:
+        sql = ("SELECT name FROM sys.databases"
+               " WHERE name LIKE 'pymssql[_]test[_]%'"
+               f" AND create_date < DATEADD(hour, -{int(max_age_hours)}, GETDATE())")
+        log.debug("SQL: %s", sql)
+        global_mssqlconn.execute_query(sql)
+        names = [row['name'] for row in global_mssqlconn]
+    except Exception as exc:
+        log.warning("Could not list old test databases: %s", exc)
+        return
+    log.debug("Old test databases found: %s", names)
+    for name in names:
+        log.info("Dropping old test database %s", name)
+        drop_session_database(name)
 
 
 def drop_table(conn, tname):

@@ -1,5 +1,6 @@
 """Simple plug-in mechanism to provide replacement for setuptools plugins"""
 import logging 
+from typing import ClassVar
 log = logging.getLogger(__name__)
 
 class Plugin( object ):
@@ -45,15 +46,58 @@ def importByName( fullName ):
     module = __import__( ".".join(moduleName), {}, {}, moduleName)
     return getattr( module, className )
 
-        
+
+def _registries( ):
+    """Iterate over every distinct registry any Plugin subclass declares"""
+    seen = []
+    pending = [Plugin]
+    while pending:
+        cls = pending.pop()
+        pending.extend( cls.__subclasses__() )
+        registry = getattr( cls, 'registry', None )
+        if registry is not None and not any( registry is known for known in seen ):
+            seen.append( registry )
+    return seen
+
+def registered_modules( prefix=None ):
+    """Report the modules the registered plug-ins import, as a sorted list
+
+    A plug-in declares its entry point as a dotted ``import_path`` and imports
+    it only when something matches.  Freezers such as PyInstaller, cx_Freeze
+    and Nuitka follow import statements, so they miss these modules.  The
+    frozen application then cannot load a platform, a format handler or,
+    with OpenGLContext, a scenegraph node.  Pass this list to the freezer so
+    it includes those modules.
+
+    Every registry is read, including those declared by packages built on
+    PyOpenGL, so the result covers every package imported at the time of the
+    call.
+
+    prefix - when given, report only the modules within this package. Matching
+        is on whole dotted components, so ``OpenGL`` selects ``OpenGL.arrays``
+        and not ``OpenGLContext``.
+    """
+    modules = set()
+    for registry in _registries():
+        for plugin in registry:
+            module = plugin.import_path.rpartition( '.' )[0]
+            if module:
+                modules.add( module )
+    if prefix is not None:
+        modules = set([
+            module for module in modules
+            if module == prefix or module.startswith( prefix + '.' )
+        ])
+    return sorted( modules )
+
 class PlatformPlugin( Plugin ):
     """Platform-level plugin registration"""
-    registry = []
+    registry: ClassVar[list["PlatformPlugin"]] = []
     @classmethod
     def match( cls, key ):
         """Determine what platform module to load
         
-        key -- (sys.platform,os.name) key to load 
+        key - (sys.platform,os.name) key to load
         """
         for possible in key:
             # prefer sys.platform, *then* os.name
@@ -64,7 +108,7 @@ class PlatformPlugin( Plugin ):
 
 class FormatHandler( Plugin ):
     """Data-type storage-format handler"""
-    registry = []
+    registry: ClassVar[list["FormatHandler"]] = []
     @classmethod
     def match( cls, value ):
         """Lookup appropriate handler based on value (a type)"""

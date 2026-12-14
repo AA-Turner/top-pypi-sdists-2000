@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: urwid
-Version: 5.2.1
+Version: 5.3.0
 Summary: A full-featured console (xterm et al.) user interface library
 Author-email: Ian Ward <ian@excess.org>
 License-Expression: LGPL-2.1-only
@@ -110,12 +110,13 @@ Windows support is limited to the Windows 10+ due to ANSI support requirement.
 
 * Not supported:
 
-1. Terminal widget (it runs a child process on a pty)
-2. Any file descriptors except sockets (Windows OS limitation)
-3. ZMQEventLoop.
+1. Any file descriptors except sockets (Windows OS limitation)
+2. ZMQEventLoop.
 
-* Supported, although they belong to the terminal emulation: ``TerminalOutput``, ``TermCanvas``, ``TermCharset`` and
-  ``TermModes``.
+* Supported from the terminal emulation: ``Terminal`` with a child process on a Windows pseudoconsole
+  (``ConPtyTransport``), which takes keys as Windows console input records (win32-input-mode), ``Terminal`` over a
+  ``TerminalTransport``, such as a ``ThreadedTransport`` over a socket or an SSH channel, and ``TerminalOutput``,
+  ``TermCanvas``, ``TermCharset`` and ``TermModes``.
 
 * Special requirements:
 

@@ -589,7 +589,11 @@ def test_report_writers_do_not_import(cli, ctx, ndjson_path, tmp_path, monkeypat
     real_import = builtins.__import__
 
     def guarded_import(name, *args, **kwargs):
-        on_writer = threading.current_thread().name in ("SchemathesisNdjsonWriter", "SchemathesisHarWriter")
+        on_writer = threading.current_thread().name in (
+            "SchemathesisNdjsonWriter",
+            "SchemathesisHarWriter",
+            "SchemathesisVcrWriter",
+        )
         if on_writer and not imported_by_coverage():
             raise RuntimeError(f"deadlock detected by _ModuleLock({name!r})")
         return real_import(name, *args, **kwargs)
@@ -607,7 +611,10 @@ def test_report_writers_do_not_import(cli, ctx, ndjson_path, tmp_path, monkeypat
     assert event_types[0] == "Initialize"
     assert event_types[-1] == "EngineFinished"
     assert "ScenarioFinished" in event_types
-    assert yaml.safe_load(cassette_path.read_text())["http_interactions"]
+    interactions = yaml.safe_load(cassette_path.read_text())["http_interactions"]
+    assert [json.loads(interaction["response"]["body"]["string"]) for interaction in interactions] == [
+        {"success": True}
+    ] * len(interactions)
     assert json.loads(har_path.read_text())["log"]["entries"]
 
 
@@ -633,7 +640,7 @@ def serve_numbered_responses(ctx, schema, make_response):
     return app
 
 
-MALFORMED_REQUESTS = {"unspecified_http_method", "malformed_content_type", "malformed_accept"}
+MALFORMED_REQUESTS = {"unspecified_http_method", "malformed_content_type", "malformed_accept", "unsatisfiable_accept"}
 SEEN_EVERY_TIME = {"distinct": 1, "singletons": 0, "doubletons": 0, "discovering": 0, "discoveries": [1]}
 
 

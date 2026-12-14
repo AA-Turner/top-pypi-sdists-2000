@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 librosa.decompose provides functions to decompose a feature matrix or spectrogram
 into components.
@@ -7,6 +6,7 @@ into components.
 This includes harmonic-percussive source separation (HPSS), nearest-neighbor filtering, and
 general matrix decomposition (e.g. NMF).
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -16,14 +16,23 @@ import scipy.sparse
 
 from . import core, segment, util
 from ._cache import cache
-from .util.exceptions import ParameterError
+from .exceptions import (
+    ParameterShapeError,
+    ParameterTypeError,
+    ParameterValueError,
+)
+from .filters import pitch_basis
+from .util.deprecation import _warn_spmatrix
 
 if TYPE_CHECKING:
-    from typing import Any, Callable
+    from collections.abc import Callable, Collection, Sequence
+    from typing import Any
 
-    from ._typing import _FloatLike_co, _IntLike_co, _SparseArray
+    from numpy.typing import ArrayLike, NDArray
 
-__all__ = ["decompose", "hpss", "nn_filter"]
+    from ._typing import _FloatLike_co, _IntLike_co, _SparseArray, _WindowSpec
+
+__all__ = ["decompose", "hpss", "nn_filter", "pitch_basis", "pitch_nmf"]
 
 
 def decompose(
@@ -33,6 +42,8 @@ def decompose(
     transformer: object | None = None,
     sort: bool = False,
     fit: bool = True,
+    components: np.ndarray | None = None,
+    activations: np.ndarray | None = None,
     **kwargs: Any,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Decompose a feature matrix.
@@ -59,7 +70,8 @@ def decompose(
     n_components : int > 0 [scalar] or None
         number of desired components
 
-        if None, then ``n_features`` components are used
+        if None and ``components`` is provided, ``components.shape[-1]`` is used.
+        if None and ``components`` is None, then ``n_features`` components are used.
 
     transformer : None or object
         If None, use `sklearn.decomposition.NMF`
@@ -94,7 +106,18 @@ def decompose(
         If `True`, components are estimated from the input ``S``.
 
         If `False`, components are assumed to be pre-computed and stored
-        in ``transformer``, and are not changed.
+        in ``transformer`` or passed via ``components``, and are not changed.
+
+    components : np.ndarray, optional
+        Pre-computed or initial components (basis).
+        If ``fit=True``, these serve as custom initial basis components.
+        If ``fit=False``, these components are kept fixed and only activations are estimated.
+        If ``S`` is multi-channel, ``components`` may be 2D (automatically broadcast across channels)
+        or match the leading channel dimensions of ``S``.
+
+    activations : np.ndarray, optional
+        Pre-computed or initial activations.
+        Used when ``fit=True`` and custom initial components are provided.
 
     **kwargs : Additional keyword arguments to the default transformer
         `sklearn.decomposition.NMF`
@@ -109,26 +132,27 @@ def decompose(
     Raises
     ------
     ParameterError
-        if ``fit`` is False and no ``transformer`` object is provided.
+        if ``fit`` is False and neither ``transformer`` nor ``components`` is provided.
 
         if the input array is multi-channel and ``sort=True`` is specified.
 
     See Also
     --------
+    pitch_nmf
+    pitch_basis
     sklearn.decomposition : SciKit-Learn matrix decomposition modules
 
     Examples
     --------
     Decompose a magnitude spectrogram into 16 components with NMF
 
-    >>> y, sr = librosa.loadx('pistachio', duration=5)
+    >>> y, sr = librosa.loadx("pistachio", duration=5)
     >>> S = np.abs(librosa.stft(y))
     >>> comps, acts = librosa.decompose.decompose(S, n_components=16)
 
     Sort components by ascending peak frequency
 
-    >>> comps, acts = librosa.decompose.decompose(S, n_components=16,
-    ...                                           sort=True)
+    >>> comps, acts = librosa.decompose.decompose(S, n_components=16, sort=True)
 
     Or with sparse dictionary learning
 
@@ -136,72 +160,294 @@ def decompose(
     >>> T = sklearn.decomposition.MiniBatchDictionaryLearning(n_components=16)
     >>> scomps, sacts = librosa.decompose.decompose(S, transformer=T, sort=True)
 
+    Decompose using fixed pre-computed basis components:
+
+    >>> basis = librosa.filters.pitch_basis(sr=sr, n_fft=2048)
+    >>> comps, acts = librosa.decompose.decompose(S, components=basis, fit=False)
+
     >>> import matplotlib.pyplot as plt
     >>> layout = [list(".AAAA"), list("BCCCC"), list(".DDDD")]
     >>> fig, ax = plt.subplot_mosaic(layout, constrained_layout=True)
-    >>> librosa.display.specshow(S, vscale='dBFS',
-    ...                          y_axis='log', x_axis='time', ax=ax['A'])
-    >>> ax['A'].set(title='Input spectrogram')
-    >>> ax['A'].label_outer()
-    >>> librosa.display.specshow(comps, vscale='dBFS',
-    ...                          y_axis='log', ax=ax['B'])
-    >>> ax['B'].set(title='Components')
-    >>> ax['B'].label_outer()
-    >>> ax['B'].sharey(ax['A'])
-    >>> librosa.display.specshow(acts, x_axis='time', ax=ax['C'], cmap='gray_r')
-    >>> ax['C'].set(ylabel='Components', title='Activations')
-    >>> ax['C'].sharex(ax['A'])
-    >>> ax['C'].label_outer()
+    >>> librosa.display.specshow(
+    ...     S, vscale="dBFS", y_axis="log", x_axis="time", ax=ax["A"]
+    ... )
+    >>> ax["A"].set(title="Input spectrogram")
+    >>> ax["A"].label_outer()
+    >>> librosa.display.specshow(comps, vscale="dBFS", y_axis="log", ax=ax["B"])
+    >>> ax["B"].set(title="Components")
+    >>> ax["B"].label_outer()
+    >>> ax["B"].sharey(ax["A"])
+    >>> librosa.display.specshow(acts, x_axis="time", ax=ax["C"], cmap="gray_r")
+    >>> ax["C"].set(ylabel="Components", title="Activations")
+    >>> ax["C"].sharex(ax["A"])
+    >>> ax["C"].label_outer()
     >>> S_approx = comps.dot(acts)
-    >>> img = librosa.display.specshow(S_approx, vscale='dBFS',
-    ...                                y_axis='log', x_axis='time', ax=ax['D'])
-    >>> ax['D'].set(title='Reconstructed spectrogram')
-    >>> ax['D'].sharex(ax['A'])
-    >>> ax['D'].sharey(ax['A'])
-    >>> ax['D'].label_outer()
+    >>> img = librosa.display.specshow(
+    ...     S_approx, vscale="dBFS", y_axis="log", x_axis="time", ax=ax["D"]
+    ... )
+    >>> ax["D"].set(title="Reconstructed spectrogram")
+    >>> ax["D"].sharex(ax["A"])
+    >>> ax["D"].sharey(ax["A"])
+    >>> ax["D"].label_outer()
     >>> librosa.display.colorbar_db(img, ax=list(ax.values()))
     """
-    # Do a swapaxes and unroll
     orig_shape = list(S.shape)
 
     if S.ndim > 2 and sort:
-        raise ParameterError(
-            "Parameter sort=True is unsupported for input with more than two dimensions"
-        )
+        raise ParameterShapeError("Parameter sort=True is unsupported for input with more than two dimensions")
 
-    # Transpose S and unroll feature dimensions
-    # Use order='F' here to preserve the temporal ordering
-    S = S.T.reshape((S.shape[-1], -1), order="F")
+    # Move sample/time axis to front and unroll leading feature dimensions in C order
+    S = np.moveaxis(S, -1, 0).reshape((S.shape[-1], -1))
+
+    if components is not None:
+        components = np.asarray(components)
+        if len(orig_shape) > 2 and components.ndim == 2 and components.shape[0] == orig_shape[-2]:
+            components = np.broadcast_to(components, (*orig_shape[:-1], components.shape[-1]))
+
+        if components.shape[:-1] != tuple(orig_shape[:-1]):
+            raise ParameterShapeError(
+                f"components feature dimensions {components.shape[:-1]} "
+                f"must match input S dimensions {tuple(orig_shape[:-1])}"
+            )
+        if n_components is None:
+            n_components = components.shape[-1]
+        elif n_components != components.shape[-1]:
+            raise ParameterShapeError(
+                f"n_components={n_components} does not match components.shape[-1]={components.shape[-1]}"
+            )
 
     if n_components is None:
         n_components = S.shape[-1]
 
     if transformer is None:
-        if fit is False:
-            raise ParameterError("fit must be True if transformer is None")
-
         import sklearn.decomposition
 
-        transformer = sklearn.decomposition.NMF(n_components=n_components, **kwargs)
+        if not fit:
+            if components is None:
+                raise ParameterValueError("fit must be True if transformer and components are None")
+            transformer = sklearn.decomposition.NMF(n_components=n_components, **kwargs)
+            H_fixed = components.reshape((-1, n_components)).T.astype(S.dtype)
+            transformer.components_ = H_fixed
+            transformer.n_components_ = n_components
+        else:
+            init_mode = "custom" if components is not None else kwargs.pop("init", None)
+            transformer = sklearn.decomposition.NMF(n_components=n_components, init=init_mode, **kwargs)
+
+    fit_kwargs = {}
+    if fit and components is not None:
+        H_init = components.reshape((-1, n_components)).T.astype(S.dtype)
+        fit_kwargs["H"] = H_init
+        if activations is None:
+            avg = np.sqrt(S.mean() / n_components)
+            W_init = np.full((S.shape[0], n_components), avg, dtype=S.dtype)
+        else:
+            activations_arr = np.asarray(activations)
+            if activations_arr.shape != (n_components, orig_shape[-1]):
+                raise ParameterShapeError(
+                    f"activations shape {activations_arr.shape} must match "
+                    f"(n_components, n_samples) = {(n_components, orig_shape[-1])}"
+                )
+            W_init = activations_arr.T.astype(S.dtype)
+        fit_kwargs["W"] = W_init
 
     # Suppressing type errors here because we don't want to overly restrict
     # the transformer object type
-    activations: np.ndarray
+    activations_out: np.ndarray
     if fit:
-        activations = transformer.fit_transform(S).T  # type: ignore
+        activations_out = transformer.fit_transform(S, **fit_kwargs).T  # type: ignore
     else:
-        activations = transformer.transform(S).T  # type: ignore
+        activations_out = transformer.transform(S).T  # type: ignore
 
-    components: np.ndarray = transformer.components_  # type: ignore
-    component_shape = [*orig_shape[:-1], -1]
-    # use order='F' here to preserve component ordering
-    components = components.reshape(component_shape[::-1], order="F").T
+    components_out: np.ndarray = transformer.components_  # type: ignore
+    # Reshape back to (*orig_shape[:-1], n_components) matching C-order flattening of S
+    components_out = np.moveaxis(components_out.reshape((-1, *orig_shape[:-1])), 0, -1)
 
     if sort:
-        components, idx = util.axis_sort(components, index=True)
-        activations = activations[idx]
+        components_out, idx = util.axis_sort(components_out, index=True)
+        activations_out = activations_out[idx]
 
-    return components, activations
+    return components_out, activations_out
+
+
+@cache(level=30)
+def pitch_nmf[FloatT: np.floating](
+    S: NDArray[FloatT],
+    *,
+    sr: float = 22050,
+    n_fft: int | None = None,
+    freq_in: ArrayLike | None = None,
+    n_pitches: int = 84,
+    fmin: _FloatLike_co | str | None = None,
+    intervals: str | Collection[float] = "equal",
+    bins_per_octave: int = 12,
+    tuning: float = 0.0,
+    window: _WindowSpec = "triangle",
+    harmonics: Sequence[float] | None = None,
+    harmonic_weights: Sequence[float] | None = None,
+    offset: float = 1e-4,
+    n_residual: int = 5,
+    residual: ArrayLike | None = None,
+    norm: float | None = 2,
+    fit: bool = True,
+    solver: str = "mu",
+    beta_loss: float | str = "frobenius",
+    max_iter: int = 200,
+    **kwargs: Any,
+) -> tuple[NDArray[FloatT], NDArray[FloatT]]:
+    """Perform pitch-informed Non-negative Matrix Factorization (NMF).
+
+    This function constructs a pitch template basis matrix via `pitch_basis`
+    and applies Non-negative Matrix Factorization to decompose the input spectrogram
+    ``S ~= components.dot(activations)``.
+
+    By default, it uses multiplicative updates (``solver='mu'``) initialized with
+    harmonic comb templates (decaying as :math:`1/m`) and 5 DCT-based residual
+    templates (broadband, low shelf, high shelf, mid-scoop, and mid-hump) to capture
+    non-pitched transients and noise.
+
+    Parameters
+    ----------
+    S : np.ndarray [shape=(..., n_features, n_samples)]
+        Input spectrogram (e.g., magnitude spectrogram).
+    sr : number > 0 [scalar], default=22050
+        Audio sampling rate.
+    n_fft : int > 0 [scalar, optional]
+        FFT window length. If not provided and ``freq_in`` is not given,
+        it is inferred from ``S.shape[-2]`` as ``2 * (S.shape[-2] - 1)``.
+    freq_in : np.ndarray, optional
+        Frequencies of the spectrogram rows.
+    n_pitches : int > 0, default=84
+        Number of pitch bands to generate. Default 84 covers 7 octaves.
+    fmin : float > 0, str, or None, optional
+        Minimum pitch center frequency (in Hz) or note name in SPN format (e.g. `'C1'`).
+        Defaults to `'C1'` (~32.7 Hz).
+    intervals : str or collection of float, default='equal'
+        Interval system to use (`'equal'`, `'pythagorean'`, `'ji5'`, etc.).
+    bins_per_octave : int > 0, default=12
+        Number of bins per octave in the interval system.
+    tuning : float, default=0.0
+        Tuning deviation from A440 in fractions of a bin.
+    window : str or callable, default='triangle'
+        Filter shape for each pitch / harmonic peak.
+    harmonics : sequence of float, optional
+        Harmonics to include in each pitch template.
+        If None, includes all harmonics up to Nyquist with :math:`1/m` decay.
+        Pass ``harmonics=[1]`` for fundamental-only templates.
+    harmonic_weights : sequence of float, optional
+        Weights for each harmonic. If None, defaults to :math:`1/m`.
+    offset : float >= 0, default=1e-4
+        Small additive offset applied to all template values to ensure
+        well-posed multiplicative updates.
+    n_residual : int >= 0, default=5
+        Number of DCT-based residual templates (for broadband transients/noise).
+        Odd numbers (e.g., 1, 3, 5) produce symmetric shelf/hump pairs.
+    residual : np.ndarray, optional
+        Custom residual basis templates to append instead of DCT basis.
+    norm : {None, number}, default=2
+        Column normalization for basis templates.
+    fit : bool, default=True
+        If True, estimates components and activations via NMF starting from
+        the pitch template basis.
+        If False, uses the pitch template basis as fixed components and estimates
+        only activations.
+    solver : {'mu', 'cd'}, default='mu'
+        NMF solver. Multiplicative updates (``'mu'``) is the standard in music
+        audio decomposition.
+    beta_loss : {'frobenius', 'kullback-leibler', 'itakura-saito'} or float, default='frobenius'
+        Beta divergence loss to minimize.
+    max_iter : int, default=200
+        Maximum number of iterations.
+    **kwargs : additional keyword arguments
+        Additional arguments to `sklearn.decomposition.NMF` or `decompose`.
+        Note: ``transformer`` is not supported and raises ``ParameterTypeError``.
+
+    Returns
+    -------
+    components : np.ndarray [shape=(..., n_features, n_components)]
+        Learned or fixed basis components, where ``n_components = n_pitches + n_residual``.
+        Pitch components are in ``components[..., :n_pitches]``, and residual
+        components are in ``components[..., n_pitches:]``.
+    activations : np.ndarray [shape=(n_components, n_samples)]
+        Temporal activations for each component.
+
+    See Also
+    --------
+    decompose
+    pitch_basis
+    librosa.filters.pitch_filterbank
+
+    Notes
+    -----
+    This function caches at level 30.
+
+    Examples
+    --------
+    Decompose a trumpet spectrogram into pitch and residual components:
+
+    >>> y, sr = librosa.loadx("trumpet", duration=3)
+    >>> S = np.abs(librosa.stft(y))
+    >>> comps, acts = librosa.decompose.pitch_nmf(S, sr=sr, n_pitches=72, fmin="C2")
+
+    >>> import matplotlib.pyplot as plt
+    >>> layout = [list(".AAAA"), list("BCCCC"), list(".DDDD")]
+    >>> fig, ax = plt.subplot_mosaic(layout, constrained_layout=True)
+    >>> librosa.display.specshow(
+    ...     S, vscale="dBFS", y_axis="log", x_axis="time", ax=ax["A"]
+    ... )
+    >>> ax["A"].set(title="Input spectrogram")
+    >>> ax["A"].label_outer()
+    >>> librosa.display.specshow(comps, vscale="dBFS", y_axis="log", ax=ax["B"])
+    >>> ax["B"].set(title="Components")
+    >>> ax["B"].label_outer()
+    >>> ax["B"].sharey(ax["A"])
+    >>> librosa.display.specshow(acts, x_axis="time", ax=ax["C"], cmap="gray_r")
+    >>> ax["C"].set(ylabel="Components", title="Activations")
+    >>> ax["C"].sharex(ax["A"])
+    >>> ax["C"].label_outer()
+    >>> S_approx = comps.dot(acts)
+    >>> img = librosa.display.specshow(
+    ...     S_approx, vscale="dBFS", y_axis="log", x_axis="time", ax=ax["D"]
+    ... )
+    >>> ax["D"].set(title="Reconstructed spectrogram")
+    >>> ax["D"].sharex(ax["A"])
+    >>> ax["D"].sharey(ax["A"])
+    >>> ax["D"].label_outer()
+    >>> librosa.display.colorbar_db(img, ax=list(ax.values()))
+    """
+    if "transformer" in kwargs:
+        raise ParameterTypeError("The 'transformer' keyword argument is not supported by pitch_nmf")
+
+    if freq_in is None and n_fft is None:
+        n_fft = 2 * (S.shape[-2] - 1)
+
+    basis = pitch_basis(
+        sr=sr,
+        n_fft=n_fft,
+        freq_in=freq_in,
+        n_pitches=n_pitches,
+        fmin=fmin,
+        intervals=intervals,
+        bins_per_octave=bins_per_octave,
+        tuning=tuning,
+        window=window,
+        harmonics=harmonics,
+        harmonic_weights=harmonic_weights,
+        offset=offset,
+        n_residual=n_residual,
+        residual=residual,
+        norm=norm,
+        dtype=S.dtype,
+    )
+
+    return decompose(
+        S,
+        components=basis,
+        fit=fit,
+        solver=solver,
+        beta_loss=beta_loss,
+        max_iter=max_iter,
+        **kwargs,
+    )
 
 
 @cache(level=30)
@@ -288,24 +534,27 @@ def hpss(
     --------
     Separate into harmonic and percussive
 
-    >>> y, sr = librosa.loadx('choice', duration=5)
+    >>> y, sr = librosa.loadx("choice", duration=5)
     >>> D = librosa.stft(y)
     >>> H, P = librosa.decompose.hpss(D)
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=3, sharex=True, sharey=True)
-    >>> img = librosa.display.specshow(D, vscale='dBFS',
-    ...                                y_axis='log', x_axis='time', ax=ax[0])
-    >>> ax[0].set(title='Full power spectrogram')
+    >>> img = librosa.display.specshow(
+    ...     D, vscale="dBFS", y_axis="log", x_axis="time", ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Full power spectrogram")
     >>> ax[0].label_outer()
     >>> ref = np.max(np.abs(D))  # reference for dBFS scaling comes from full mix
-    >>> librosa.display.specshow(H, vscale=f'dB[{ref}]',
-    ...                          y_axis='log', x_axis='time', ax=ax[1])
-    >>> ax[1].set(title='Harmonic power spectrogram')
+    >>> librosa.display.specshow(
+    ...     H, vscale=f"dB[{ref}]", y_axis="log", x_axis="time", ax=ax[1]
+    ... )
+    >>> ax[1].set(title="Harmonic power spectrogram")
     >>> ax[1].label_outer()
-    >>> librosa.display.specshow(P, vscale=f'dB[{ref}]',
-    ...                          y_axis='log', x_axis='time', ax=ax[2])
-    >>> ax[2].set(title='Percussive power spectrogram')
+    >>> librosa.display.specshow(
+    ...     P, vscale=f"dB[{ref}]", y_axis="log", x_axis="time", ax=ax[2]
+    ... )
+    >>> ax[2].set(title="Percussive power spectrogram")
     >>> librosa.display.colorbar_db(img, ax=ax)
 
     Or with a narrower horizontal filter
@@ -333,14 +582,14 @@ def hpss(
     Separate into harmonic/percussive/residual components by using a margin > 1.0
 
     >>> H, P = librosa.decompose.hpss(D, margin=3.0)
-    >>> R = D - (H+P)
+    >>> R = D - (H + P)
     >>> y_harm = librosa.istft(H)
     >>> y_perc = librosa.istft(P)
     >>> y_resi = librosa.istft(R)
 
     Get a more isolated percussive component by widening its margin
 
-    >>> H, P = librosa.decompose.hpss(D, margin=(1.0,5.0))
+    >>> H, P = librosa.decompose.hpss(D, margin=(1.0, 5.0))
     """
     phase: float | np.ndarray
 
@@ -365,9 +614,7 @@ def hpss(
 
     # margin minimum is 1.0
     if margin_harm < 1 or margin_perc < 1:
-        raise ParameterError(
-            "Margins must be >= 1.0. " "A typical range is between 1 and 10."
-        )
+        raise ParameterValueError("Margins must be >= 1.0. A typical range is between 1 and 10.")
 
     # shape for kernels
     harm_shape = [1] * S.ndim
@@ -388,17 +635,13 @@ def hpss(
     split_zeros = margin_harm == 1 and margin_perc == 1
 
     ref_perc = perc if margin_harm == 1 else perc * margin_harm
-    mask_harm = util.softmask(
-        harm, ref_perc, power=power, split_zeros=split_zeros
-    )
+    mask_harm = util.softmask(harm, ref_perc, power=power, split_zeros=split_zeros)
 
     if split_zeros and np.isfinite(power):
         mask_perc = 1.0 - mask_harm
     else:
         ref_harm = harm if margin_perc == 1 else harm * margin_perc
-        mask_perc = util.softmask(
-            perc, ref_harm, power=power, split_zeros=split_zeros
-        )
+        mask_perc = util.softmask(perc, ref_harm, power=power, split_zeros=split_zeros)
 
     if mask:
         return mask_harm, mask_perc
@@ -407,14 +650,14 @@ def hpss(
 
 
 @cache(level=30)
-def nn_filter(
-    S: np.ndarray,
+def nn_filter[ScalarT: np.number](
+    S: NDArray[ScalarT],
     *,
     rec: np.ndarray | _SparseArray | None = None,
     aggregate: Callable | None = None,
     axis: int = -1,
     **kwargs: Any,
-) -> np.ndarray:
+) -> NDArray[ScalarT]:
     """Filter by nearest-neighbor aggregation.
 
     Each data point (e.g, spectrogram column) is replaced
@@ -445,6 +688,10 @@ def nn_filter(
     rec : (optional) scipy.sparse array or np.ndarray
         Optionally, a pre-computed nearest-neighbor array
         as provided by `librosa.segment.recurrence_matrix`
+
+        .. deprecated:: 1.1.0
+            Support for ``scipy.sparse.spmatrix`` inputs is deprecated and will
+            be removed in version 2.0.0. Use ``scipy.sparse`` arrays instead.
 
     aggregate : function
         aggregation function (default: `np.mean`)
@@ -488,38 +735,42 @@ def nn_filter(
     By default this would use euclidean distance to select neighbors,
     but this can be overridden directly by setting the ``metric`` parameter.
 
-    >>> y, sr = librosa.loadx('brahms', offset=30, duration=10)
+    >>> y, sr = librosa.loadx("brahms", offset=30, duration=10)
     >>> chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
-    >>> chroma_med = librosa.decompose.nn_filter(chroma,
-    ...                                          aggregate=np.median,
-    ...                                          metric='cosine')
+    >>> chroma_med = librosa.decompose.nn_filter(
+    ...     chroma, aggregate=np.median, metric="cosine"
+    ... )
 
     To use non-local means, provide an affinity matrix and ``aggregate=np.average``.
 
-    >>> rec = librosa.segment.recurrence_matrix(chroma, mode='affinity',
-    ...                                         metric='cosine', sparse=True)
-    >>> chroma_nlm = librosa.decompose.nn_filter(chroma, rec=rec,
-    ...                                          aggregate=np.average)
+    >>> rec = librosa.segment.recurrence_matrix(
+    ...     chroma, mode="affinity", metric="cosine", sparse=True
+    ... )
+    >>> chroma_nlm = librosa.decompose.nn_filter(chroma, rec=rec, aggregate=np.average)
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=5, sharex=True, sharey=True, figsize=(10, 10))
-    >>> librosa.display.specshow(chroma, y_axis='chroma', x_axis='time', ax=ax[0])
-    >>> ax[0].set(title='Unfiltered')
+    >>> librosa.display.specshow(chroma, y_axis="chroma", x_axis="time", ax=ax[0])
+    >>> ax[0].set(title="Unfiltered")
     >>> ax[0].label_outer()
-    >>> librosa.display.specshow(chroma_med, y_axis='chroma', x_axis='time', ax=ax[1])
-    >>> ax[1].set(title='Median-filtered')
+    >>> librosa.display.specshow(chroma_med, y_axis="chroma", x_axis="time", ax=ax[1])
+    >>> ax[1].set(title="Median-filtered")
     >>> ax[1].label_outer()
-    >>> imgc = librosa.display.specshow(chroma_nlm, y_axis='chroma', x_axis='time', ax=ax[2])
-    >>> ax[2].set(title='Non-local means')
+    >>> imgc = librosa.display.specshow(
+    ...     chroma_nlm, y_axis="chroma", x_axis="time", ax=ax[2]
+    ... )
+    >>> ax[2].set(title="Non-local means")
     >>> ax[2].label_outer()
-    >>> imgr1 = librosa.display.specshow(chroma - chroma_med,
-    ...                          y_axis='chroma', x_axis='time', ax=ax[3])
-    >>> ax[3].set(title='Original - median')
+    >>> imgr1 = librosa.display.specshow(
+    ...     chroma - chroma_med, y_axis="chroma", x_axis="time", ax=ax[3]
+    ... )
+    >>> ax[3].set(title="Original - median")
     >>> ax[3].label_outer()
-    >>> imgr2 = librosa.display.specshow(chroma - chroma_nlm,
-    ...                          y_axis='chroma', x_axis='time', ax=ax[4])
+    >>> imgr2 = librosa.display.specshow(
+    ...     chroma - chroma_nlm, y_axis="chroma", x_axis="time", ax=ax[4]
+    ... )
     >>> ax[4].label_outer()
-    >>> ax[4].set(title='Original - NLM')
+    >>> ax[4].set(title="Original - NLM")
     >>> fig.colorbar(imgc, ax=ax[:3])
     >>> fig.colorbar(imgr1, ax=[ax[3]])
     >>> fig.colorbar(imgr2, ax=[ax[4]])
@@ -530,27 +781,25 @@ def nn_filter(
     if rec is None:
         kwargs = dict(kwargs)
         kwargs["sparse"] = True
-        rec_s = segment.recurrence_matrix(S, axis=axis, **kwargs)
+        rec_s = scipy.sparse.csc_array(segment.recurrence_matrix(S, axis=axis, **kwargs))
     elif not scipy.sparse.issparse(rec):
         rec_s = scipy.sparse.csc_array(rec)
     else:
+        _warn_spmatrix(rec, stacklevel=3)
         # Normalize any sparse input (matrix/array, any format) to csc_array
         rec_s = scipy.sparse.csc_array(rec)
 
     if rec_s.shape[0] != S.shape[axis] or rec_s.shape[0] != rec_s.shape[1]:
-        raise ParameterError(
-            "Invalid self-similarity matrix shape "
-            f"rec.shape={rec_s.shape} for S.shape={S.shape}"
+        raise ParameterShapeError(
+            f"Invalid self-similarity matrix shape rec.shape={rec_s.shape} for S.shape={S.shape}"
         )
 
-    return __nn_filter_helper(
-        rec_s.data, rec_s.indices, rec_s.indptr, S.swapaxes(0, axis), aggregate
-    ).swapaxes(0, axis)
+    return __nn_filter_helper(rec_s.data, rec_s.indices, rec_s.indptr, S.swapaxes(0, axis), aggregate).swapaxes(
+        0, axis
+    )
 
 
-def __nn_filter_helper(
-    R_data, R_indices, R_ptr, S: np.ndarray, aggregate: Callable
-) -> np.ndarray:
+def __nn_filter_helper(R_data, R_indices, R_ptr, S: np.ndarray, aggregate: Callable) -> np.ndarray:
     """Nearest-neighbor filter helper function.
 
     This is an internal function, not for use outside of the decompose module.

@@ -1,8 +1,9 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """Rhythmic feature extraction"""
+
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -13,12 +14,18 @@ from ..core.audio import autocorrelate
 from ..core.convert import fourier_tempo_frequencies, tempo_frequencies, time_to_frames
 from ..core.harmonic import f0_harmonics, interp_harmonics
 from ..core.spectrum import stft
+from ..exceptions import (
+    ParameterValueError,
+)
 from ..filters import get_window
-from ..util.exceptions import ParameterError
+from ..util._interp import _interp1d
+from ..util.deprecation import _warn_interp_kind
 
 if TYPE_CHECKING:
-    from typing import Any, Callable
+    from collections.abc import Callable
+    from typing import Any, Literal
 
+    import numpy.typing as npt
     import scipy
 
     from .._typing import _InterpKind, _WindowSpec
@@ -35,6 +42,7 @@ __all__ = [
 
 
 # -- Rhythmic features -- #
+@cache(level=30)
 def tempogram(
     *,
     y: np.ndarray | None = None,
@@ -106,62 +114,98 @@ def tempogram(
     librosa.util.normalize
     librosa.stft
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     >>> # Compute local onset autocorrelation
-    >>> y, sr = librosa.loadx('nutcracker', duration=30)
+    >>> y, sr = librosa.loadx("nutcracker", duration=30)
     >>> hop_length = 512
     >>> oenv = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop_length)
-    >>> tempogram = librosa.feature.tempogram(onset_envelope=oenv, sr=sr,
-    ...                                       hop_length=hop_length)
+    >>> tempogram = librosa.feature.tempogram(
+    ...     onset_envelope=oenv, sr=sr, hop_length=hop_length
+    ... )
     >>> # Compute global onset autocorrelation
     >>> ac_global = librosa.autocorrelate(oenv, max_size=tempogram.shape[0])
     >>> ac_global = librosa.util.normalize(ac_global)
     >>> # Estimate the global tempo for display purposes
-    >>> tempo = librosa.feature.tempo(onset_envelope=oenv, sr=sr,
-    ...                               hop_length=hop_length)[0]
+    >>> tempo = librosa.feature.tempo(
+    ...     onset_envelope=oenv, sr=sr, hop_length=hop_length
+    ... )[0]
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=4, figsize=(10, 10))
     >>> times = librosa.times_like(oenv, sr=sr, hop_length=hop_length)
-    >>> ax[0].plot(times, oenv, label='Onset strength')
+    >>> ax[0].plot(times, oenv, label="Onset strength")
     >>> ax[0].label_outer()
     >>> ax[0].legend(frameon=True)
-    >>> librosa.display.specshow(tempogram, sr=sr, hop_length=hop_length,
-    ...                          x_axis='time', y_axis='tempo', cmap='magma',
-    ...                          ax=ax[1])
-    >>> hl = librosa.display.highlight(ax=ax[1], linewidth=4, color='w', alpha=.75)
-    >>> ax[1].axhline(tempo, path_effects=hl, linewidth=2, color='k', linestyle='--',
-    ...               label='Estimated tempo={:g}'.format(tempo))
-    >>> ax[1].legend(loc='upper right')
-    >>> ax[1].set(title='Tempogram')
-    >>> x = np.linspace(0, tempogram.shape[0] * float(hop_length) / sr,
-    ...                 num=tempogram.shape[0])
-    >>> ax[2].plot(x, np.mean(tempogram, axis=1), label='Mean local autocorrelation')
-    >>> ax[2].plot(x, ac_global, '--', alpha=0.75, label='Global autocorrelation')
-    >>> ax[2].set(xlabel='Lag (seconds)')
+    >>> librosa.display.specshow(
+    ...     tempogram,
+    ...     sr=sr,
+    ...     hop_length=hop_length,
+    ...     x_axis="time",
+    ...     y_axis="tempo",
+    ...     cmap="magma",
+    ...     ax=ax[1],
+    ... )
+    >>> hl = librosa.display.highlight(ax=ax[1], linewidth=4, color="w", alpha=0.75)
+    >>> ax[1].axhline(
+    ...     tempo,
+    ...     path_effects=hl,
+    ...     linewidth=2,
+    ...     color="k",
+    ...     linestyle="--",
+    ...     label="Estimated tempo={:g}".format(tempo),
+    ... )
+    >>> ax[1].legend(loc="upper right")
+    >>> ax[1].set(title="Tempogram")
+    >>> x = np.linspace(
+    ...     0, tempogram.shape[0] * float(hop_length) / sr, num=tempogram.shape[0]
+    ... )
+    >>> ax[2].plot(x, np.mean(tempogram, axis=1), label="Mean local autocorrelation")
+    >>> ax[2].plot(x, ac_global, "--", alpha=0.75, label="Global autocorrelation")
+    >>> ax[2].set(xlabel="Lag (seconds)")
     >>> ax[2].legend(frameon=True)
-    >>> freqs = librosa.tempo_frequencies(tempogram.shape[0], hop_length=hop_length, sr=sr)
-    >>> ax[3].semilogx(freqs[1:], np.mean(tempogram[1:], axis=1),
-    ...               label='Mean local autocorrelation', base=2)
-    >>> ax[3].semilogx(freqs[1:], ac_global[1:], '--', alpha=0.75,
-    ...               label='Global autocorrelation', base=2)
-    >>> ax[3].axvline(tempo, color='black', linestyle='--', alpha=.8,
-    ...               label='Estimated tempo={:g}'.format(tempo))
+    >>> freqs = librosa.tempo_frequencies(
+    ...     tempogram.shape[0], hop_length=hop_length, sr=sr
+    ... )
+    >>> ax[3].semilogx(
+    ...     freqs[1:],
+    ...     np.mean(tempogram[1:], axis=1),
+    ...     label="Mean local autocorrelation",
+    ...     base=2,
+    ... )
+    >>> ax[3].semilogx(
+    ...     freqs[1:],
+    ...     ac_global[1:],
+    ...     "--",
+    ...     alpha=0.75,
+    ...     label="Global autocorrelation",
+    ...     base=2,
+    ... )
+    >>> ax[3].axvline(
+    ...     tempo,
+    ...     color="black",
+    ...     linestyle="--",
+    ...     alpha=0.8,
+    ...     label="Estimated tempo={:g}".format(tempo),
+    ... )
     >>> ax[3].legend(frameon=True)
-    >>> ax[3].set(xlabel='BPM')
+    >>> ax[3].set(xlabel="BPM")
     >>> ax[3].grid(True)
     """
     from ..onset import onset_strength
 
     if win_length < 1:
-        raise ParameterError("win_length must be a positive integer")
+        raise ParameterValueError("win_length must be a positive integer")
 
     ac_window = get_window(window, win_length, fftbins=True)
 
     if onset_envelope is None:
         if y is None:
-            raise ParameterError("Either y or onset_envelope must be provided")
+            raise ParameterValueError("Either y or onset_envelope must be provided")
 
         onset_envelope = onset_strength(y=y, sr=sr, hop_length=hop_length)
 
@@ -171,9 +215,7 @@ def tempogram(
     if center:
         padding = [(0, 0) for _ in onset_envelope.shape]
         padding[-1] = (int(win_length // 2),) * 2
-        onset_envelope = np.pad(
-            onset_envelope, padding, mode="linear_ramp", end_values=[0, 0]
-        )
+        onset_envelope = np.pad(onset_envelope, padding, mode="linear_ramp", end_values=[0, 0])
 
     # Carve onset envelope into frames
     odf_frame = util.frame(onset_envelope, frame_length=win_length, hop_length=1)
@@ -184,13 +226,14 @@ def tempogram(
 
     # explicit broadcast of ac_window
     ac_window = util.expand_to(ac_window, ndim=odf_frame.ndim, axes=-2)
+    # the analysis window is constructed in float64; match the onset envelope
+    ac_window = ac_window.astype(odf_frame.dtype, copy=False)
 
     # Window, autocorrelate, and normalize
-    return util.normalize(
-        autocorrelate(odf_frame * ac_window, axis=-2), norm=norm, axis=-2
-    )
+    return util.normalize(autocorrelate(odf_frame * ac_window, axis=-2), norm=norm, axis=-2)
 
 
+@cache(level=30)
 def fourier_tempogram(
     *,
     y: np.ndarray | None = None,
@@ -247,48 +290,52 @@ def fourier_tempogram(
     librosa.util.normalize
     librosa.stft
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     >>> # Compute local onset autocorrelation
-    >>> y, sr = librosa.loadx('nutcracker')
+    >>> y, sr = librosa.loadx("nutcracker")
     >>> hop_length = 512
     >>> oenv = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop_length)
-    >>> tempogram = librosa.feature.fourier_tempogram(onset_envelope=oenv, sr=sr,
-    ...                                               hop_length=hop_length)
+    >>> tempogram = librosa.feature.fourier_tempogram(
+    ...     onset_envelope=oenv, sr=sr, hop_length=hop_length
+    ... )
     >>> # Compute the auto-correlation tempogram, unnormalized to make comparison easier
-    >>> ac_tempogram = librosa.feature.tempogram(onset_envelope=oenv, sr=sr,
-    ...                                          hop_length=hop_length, norm=None)
+    >>> ac_tempogram = librosa.feature.tempogram(
+    ...     onset_envelope=oenv, sr=sr, hop_length=hop_length, norm=None
+    ... )
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=3, sharex=True)
-    >>> ax[0].plot(librosa.times_like(oenv), oenv, label='Onset strength')
+    >>> ax[0].plot(librosa.times_like(oenv), oenv, label="Onset strength")
     >>> ax[0].legend(frameon=True)
     >>> ax[0].label_outer()
     >>> librosa.display.specshow(np.abs(tempogram), sr=sr, hop_length=hop_length,
     >>>                          x_axis='time', y_axis='fourier_tempo', cmap='magma',
     ...                          ax=ax[1])
-    >>> ax[1].set(title='Fourier tempogram')
+    >>> ax[1].set(title="Fourier tempogram")
     >>> ax[1].label_outer()
     >>> librosa.display.specshow(ac_tempogram, sr=sr, hop_length=hop_length,
     >>>                          x_axis='time', y_axis='tempo', cmap='magma',
     ...                          ax=ax[2])
-    >>> ax[2].set(title='Autocorrelation tempogram')
+    >>> ax[2].set(title="Autocorrelation tempogram")
     """
     from ..onset import onset_strength
 
     if win_length < 1:
-        raise ParameterError("win_length must be a positive integer")
+        raise ParameterValueError("win_length must be a positive integer")
 
     if onset_envelope is None:
         if y is None:
-            raise ParameterError("Either y or onset_envelope must be provided")
+            raise ParameterValueError("Either y or onset_envelope must be provided")
 
         onset_envelope = onset_strength(y=y, sr=sr, hop_length=hop_length)
 
     # Generate the short-time Fourier transform
-    return stft(
-        onset_envelope, n_fft=win_length, hop_length=1, center=center, window=window
-    )
+    return stft(onset_envelope, n_fft=win_length, hop_length=1, center=center, window=window)
 
 
 @cache(level=30)
@@ -305,7 +352,7 @@ def tempo(
     max_tempo: float | None = 320.0,
     aggregate: Callable[..., Any] | None = np.mean,
     prior: scipy.stats.rv_continuous | None = None,
-) -> np.ndarray:
+) -> npt.NDArray[np.float64]:
     """Estimate the tempo (beats per minute)
 
     Parameters
@@ -356,7 +403,7 @@ def tempo(
     Examples
     --------
     >>> # Estimate a static tempo
-    >>> y, sr = librosa.loadx('nutcracker', duration=30)
+    >>> y, sr = librosa.loadx("nutcracker", duration=30)
     >>> onset_env = librosa.onset.onset_strength(y=y, sr=sr)
     >>> tempo = librosa.feature.tempo(onset_envelope=onset_env, sr=sr)
     >>> tempo
@@ -370,16 +417,15 @@ def tempo(
     array([161.499])
 
     >>> # Or a dynamic tempo
-    >>> dtempo = librosa.feature.tempo(onset_envelope=onset_env, sr=sr,
-    ...                                aggregate=None)
+    >>> dtempo = librosa.feature.tempo(onset_envelope=onset_env, sr=sr, aggregate=None)
     >>> dtempo
     array([ 89.103,  89.103,  89.103, ..., 123.047, 123.047, 123.047])
 
     >>> # Dynamic tempo with a proper log-normal prior
     >>> prior_lognorm = scipy.stats.lognorm(loc=np.log(120), scale=120, s=1)
-    >>> dtempo_lognorm = librosa.feature.tempo(onset_envelope=onset_env, sr=sr,
-    ...                                        aggregate=None,
-    ...                                        prior=prior_lognorm)
+    >>> dtempo_lognorm = librosa.feature.tempo(
+    ...     onset_envelope=onset_env, sr=sr, aggregate=None, prior=prior_lognorm
+    ... )
     >>> dtempo_lognorm
     array([ 89.103,  89.103,  89.103, ..., 123.047, 123.047, 123.047])
 
@@ -392,17 +438,34 @@ def tempo(
     >>> # Compute 2-second windowed autocorrelation
     >>> hop_length = 512
     >>> ac = librosa.autocorrelate(onset_env, max_size=2 * sr // hop_length)
-    >>> freqs = librosa.tempo_frequencies(len(ac), sr=sr,
-    ...                                   hop_length=hop_length)
+    >>> freqs = librosa.tempo_frequencies(len(ac), sr=sr, hop_length=hop_length)
     >>> # Plot on a BPM axis.  We skip the first (0-lag) bin.
     >>> fig, ax = plt.subplots()
-    >>> ax.semilogx(freqs[1:], librosa.util.normalize(ac)[1:],
-    ...              label='Onset autocorrelation', base=2)
-    >>> ax.axvline(tempo, 0, 1, alpha=0.75, linestyle='--', color='r',
-    ...             label='Tempo (default prior): {:.2f} BPM'.format(tempo))
-    >>> ax.axvline(utempo, 0, 1, alpha=0.75, linestyle=':', color='g',
-    ...             label='Tempo (uniform prior): {:.2f} BPM'.format(utempo))
-    >>> ax.set(xlabel='Tempo (BPM)', title='Static tempo estimation')
+    >>> ax.semilogx(
+    ...     freqs[1:],
+    ...     librosa.util.normalize(ac)[1:],
+    ...     label="Onset autocorrelation",
+    ...     base=2,
+    ... )
+    >>> ax.axvline(
+    ...     tempo,
+    ...     0,
+    ...     1,
+    ...     alpha=0.75,
+    ...     linestyle="--",
+    ...     color="r",
+    ...     label="Tempo (default prior): {:.2f} BPM".format(tempo),
+    ... )
+    >>> ax.axvline(
+    ...     utempo,
+    ...     0,
+    ...     1,
+    ...     alpha=0.75,
+    ...     linestyle=":",
+    ...     color="g",
+    ...     label="Tempo (uniform prior): {:.2f} BPM".format(utempo),
+    ... )
+    >>> ax.set(xlabel="Tempo (BPM)", title="Static tempo estimation")
     >>> ax.grid(True)
     >>> ax.legend()
     >>> plt.show()
@@ -410,21 +473,33 @@ def tempo(
     Plot dynamic tempo estimates over a tempogram
 
     >>> fig, ax = plt.subplots()
-    >>> tg = librosa.feature.tempogram(onset_envelope=onset_env, sr=sr,
-    ...                                hop_length=hop_length)
-    >>> librosa.display.specshow(tg, x_axis='time', y_axis='tempo', cmap='magma', ax=ax)
-    >>> hl = librosa.display.highlight(ax=ax, alpha=.85, linewidth=3, color='k')
-    >>> ax.plot(librosa.times_like(dtempo), dtempo, linewidth=2,
-    ...         path_effects=hl, label='Tempo estimate (default prior)')
-    >>> ax.plot(librosa.times_like(dtempo_lognorm), dtempo_lognorm, color='C0',
-    ...         linestyle='--', linewidth=2,
-    ...         path_effects=hl, label='Tempo estimate (lognorm prior)')
-    >>> ax.set(title='Dynamic tempo estimation')
+    >>> tg = librosa.feature.tempogram(
+    ...     onset_envelope=onset_env, sr=sr, hop_length=hop_length
+    ... )
+    >>> librosa.display.specshow(tg, x_axis="time", y_axis="tempo", cmap="magma", ax=ax)
+    >>> hl = librosa.display.highlight(ax=ax, alpha=0.85, linewidth=3, color="k")
+    >>> ax.plot(
+    ...     librosa.times_like(dtempo),
+    ...     dtempo,
+    ...     linewidth=2,
+    ...     path_effects=hl,
+    ...     label="Tempo estimate (default prior)",
+    ... )
+    >>> ax.plot(
+    ...     librosa.times_like(dtempo_lognorm),
+    ...     dtempo_lognorm,
+    ...     color="C0",
+    ...     linestyle="--",
+    ...     linewidth=2,
+    ...     path_effects=hl,
+    ...     label="Tempo estimate (lognorm prior)",
+    ... )
+    >>> ax.set(title="Dynamic tempo estimation")
     >>> ax.legend()
     >>> plt.show()
     """
     if start_bpm <= 0:
-        raise ParameterError("start_bpm must be strictly positive")
+        raise ParameterValueError("start_bpm must be strictly positive")
 
     if tg is None:
         win_length = time_to_frames(ac_size, sr=sr, hop_length=hop_length).item()
@@ -443,8 +518,6 @@ def tempo(
     # Eventually, we want this to work for time-varying tempo
     if aggregate is not None:
         tg = aggregate(tg, axis=-1, keepdims=True)
-
-    assert tg is not None
 
     # Get the BPM values for each bin, skipping the 0-lag bin
     bpms = tempo_frequencies(win_length, hop_length=hop_length, sr=sr)
@@ -466,7 +539,7 @@ def tempo(
     # Using log1p here for numerical stability
     best_period = np.argmax(np.log1p(1e6 * tg) + logprior, axis=-2)
 
-    tempo_est: np.ndarray = np.take(bpms, best_period)
+    tempo_est: npt.NDArray[np.float64] = np.take(bpms, best_period)
     return tempo_est
 
 
@@ -589,6 +662,10 @@ def tempogram_ratio(
         A window specification as in `stft`.
     kind : str
         Interpolation mode for measuring tempogram ratios
+
+        .. deprecated:: 1.1.0
+            ``kind='slinear'`` is deprecated and will be removed in version 2.0.0.
+            Use ``kind='linear'`` instead.
     fill_value : float
         The value to fill when extrapolating beyond the observed
         frequency range.
@@ -611,19 +688,22 @@ def tempogram_ratio(
     librosa.f0_harmonics
     librosa.tempo_frequencies
 
+    Notes
+    -----
+    This function caches at level 40.
+
     Examples
     --------
     Compute tempogram ratio features using the default factors
     for a waltz (3/4 time)
 
     >>> import matplotlib.pyplot as plt
-    >>> y, sr = librosa.loadx('sweetwaltz')
+    >>> y, sr = librosa.loadx("sweetwaltz")
     >>> tempogram = librosa.feature.tempogram(y=y, sr=sr)
     >>> tgr = librosa.feature.tempogram_ratio(tg=tempogram, sr=sr)
     >>> fig, ax = plt.subplots(nrows=2, sharex=True)
-    >>> librosa.display.specshow(tempogram, x_axis='time', y_axis='tempo',
-    ...                          ax=ax[0])
-    >>> librosa.display.specshow(tgr, x_axis='time', ax=ax[1])
+    >>> librosa.display.specshow(tempogram, x_axis="time", y_axis="tempo", ax=ax[0])
+    >>> librosa.display.specshow(tgr, x_axis="time", ax=ax[1])
     >>> ax[0].label_outer()
     >>> ax[0].set(title="Tempogram")
     >>> ax[1].set(title="Tempogram ratio")
@@ -659,19 +739,17 @@ def tempogram_ratio(
 
     if factors is None:
         # metric multiples from Prockup'15
-        factors = np.array(
-            [4, 8 / 3, 3, 2, 4 / 3, 3 / 2, 1, 2 / 3, 3 / 4, 1 / 2, 1 / 3, 3 / 8, 1 / 4]
-        )
+        factors = np.array([4, 8 / 3, 3, 2, 4 / 3, 3 / 2, 1, 2 / 3, 3 / 4, 1 / 2, 1 / 3, 3 / 8, 1 / 4])
 
-    tgr = f0_harmonics(
-        tg, freqs=freqs, f0=bpm, harmonics=factors, kind=kind, fill_value=fill_value
-    )
+    tgr = f0_harmonics(tg, freqs=freqs, f0=bpm, harmonics=factors, kind=kind, fill_value=fill_value)
 
     if aggregate is not None:
-        return aggregate(tgr, axis=-1)  # type: ignore
+        return aggregate(tgr, axis=-1)  # type: ignore[no-any-return]
 
     return tgr
 
+
+@cache(level=30)
 def hybrid_tempogram(
     *,
     y: np.ndarray | None = None,
@@ -681,6 +759,8 @@ def hybrid_tempogram(
     win_length: int = 384,
     center: bool = True,
     window: _WindowSpec = "hann",
+    kind: _InterpKind = "linear",
+    fill_value: float | tuple[float, float] | Literal["extrapolate"] = 0.0,
     **kwargs: Any,
 ) -> np.ndarray:
     """Compute a hybrid tempogram.
@@ -710,8 +790,22 @@ def hybrid_tempogram(
     window : str, tuple, number, function, or np.ndarray [shape=(win_length,)]
         A window specification as supported by `scipy.signal.get_window`
         and `librosa.filters.get_window`.
+    kind : str
+        Interpolation mode for aligning autocorrelation lags to Fourier tempo
+        frequencies. See `scipy.interpolate.interp1d`.
+
+        .. deprecated:: 1.1.0
+            ``kind='slinear'`` is deprecated and will be removed in version 2.0.0.
+            Use ``kind='linear'`` instead.
+    fill_value : float, tuple of float, or 'extrapolate'
+        Fill value for out-of-bounds evaluation during interpolation.
     **kwargs : additional keyword arguments
-        Additional keyword arguments passed to `scipy.interpolate.interp1d`
+        Additional keyword arguments passed to `scipy.interpolate.interp1d`.
+
+        .. deprecated:: 1.1.0
+            Passing arbitrary keyword arguments via ``**kwargs`` is deprecated
+            and will be removed in version 2.0.0. Use the explicit ``kind`` and
+            ``fill_value`` parameters instead.
 
     Returns
     -------
@@ -723,52 +817,83 @@ def hybrid_tempogram(
     tempogram
     fourier_tempogram
 
+    Notes
+    -----
+    This function caches at level 30.
+
     Examples
     --------
     Compute local onset autocorrelation
 
-    >>> y, sr = librosa.loadx('nutcracker')
+    >>> y, sr = librosa.loadx("nutcracker")
     >>> hop_length = 512
     >>> oenv = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop_length)
 
     Compute the autocorrelation, Fourier, and hybrid tempograms
 
-    >>> tempogram = librosa.feature.tempogram(onset_envelope=oenv, sr=sr,
-    ...                                       hop_length=hop_length)
-    >>> fourier_tempogram = librosa.feature.fourier_tempogram(onset_envelope=oenv, sr=sr,
-    ...                                                       hop_length=hop_length)
-    >>> hybrid_tempogram = librosa.feature.hybrid_tempogram(onset_envelope=oenv, sr=sr,
-    ...                                                     hop_length=hop_length)
+    >>> tempogram = librosa.feature.tempogram(
+    ...     onset_envelope=oenv, sr=sr, hop_length=hop_length
+    ... )
+    >>> fourier_tempogram = librosa.feature.fourier_tempogram(
+    ...     onset_envelope=oenv, sr=sr, hop_length=hop_length
+    ... )
+    >>> hybrid_tempogram = librosa.feature.hybrid_tempogram(
+    ...     onset_envelope=oenv, sr=sr, hop_length=hop_length
+    ... )
 
     Plot the results
 
     >>> import matplotlib.pyplot as plt
     >>> fig, ax = plt.subplots(nrows=3, sharex=True)
-    >>> librosa.display.specshow(tempogram, x_axis='time', y_axis='tempo',
-    ...                          hop_length=hop_length, ax=ax[0])
-    >>> ax[0].set(title='Autocorrelation Tempogram')
+    >>> librosa.display.specshow(
+    ...     tempogram, x_axis="time", y_axis="tempo", hop_length=hop_length, ax=ax[0]
+    ... )
+    >>> ax[0].set(title="Autocorrelation Tempogram")
     >>> ax[0].label_outer()
-    >>> librosa.display.specshow(np.abs(fourier_tempogram), x_axis='time',
-    ...                          y_axis='fourier_tempo', hop_length=hop_length, ax=ax[1])
-    >>> ax[1].set(title='Fourier Tempogram')
+    >>> librosa.display.specshow(
+    ...     np.abs(fourier_tempogram),
+    ...     x_axis="time",
+    ...     y_axis="fourier_tempo",
+    ...     hop_length=hop_length,
+    ...     ax=ax[1],
+    ... )
+    >>> ax[1].set(title="Fourier Tempogram")
     >>> ax[1].label_outer()
-    >>> img = librosa.display.specshow(hybrid_tempogram, x_axis='time',
-    ...                                y_axis='fourier_tempo', hop_length=hop_length,
-    ...                                ax=ax[2])
-    >>> ax[2].set(title='Hybrid Tempogram')
+    >>> img = librosa.display.specshow(
+    ...     hybrid_tempogram,
+    ...     x_axis="time",
+    ...     y_axis="fourier_tempo",
+    ...     hop_length=hop_length,
+    ...     ax=ax[2],
+    ... )
+    >>> ax[2].set(title="Hybrid Tempogram")
     >>> fig.colorbar(img, ax=ax)
     """
-    interp_kwargs_dict: dict[str, Any] = kwargs if kwargs else {}
+    _warn_interp_kind(kind, stacklevel=3)
+    if kwargs:
+        warnings.warn(
+            "Passing arbitrary keyword arguments to scipy.interpolate.interp1d via "
+            "hybrid_tempogram(**kwargs) is deprecated as of librosa version 1.1.0 and "
+            "will be removed in version 2.0.0. Use the explicit 'kind' and 'fill_value' "
+            "parameters instead.",
+            category=FutureWarning,
+            stacklevel=2,
+        )
+
+    # DEPRECATED: simplify to explicit kind/fill_value kwargs once hybrid_tempogram(**kwargs) is removed in 2.0.0.
+    interp_kwargs_dict: dict[str, Any] = dict(kwargs)
+    interp_kwargs_dict["kind"] = kind
+    interp_kwargs_dict["fill_value"] = fill_value
     interp_kwargs_dict.setdefault("bounds_error", False)
-    interp_kwargs_dict.setdefault("fill_value", 0.0)
     interp_kwargs_dict.setdefault("copy", False)
     interp_kwargs_dict.setdefault("axis", -2)
 
     # Calculate onset envelope once to avoid redundant STFT computations
     if onset_envelope is None:
         if y is None:
-            raise ParameterError("Either y or onset_envelope must be provided")
+            raise ParameterValueError("Either y or onset_envelope must be provided")
         from ..onset import onset_strength
+
         onset_envelope = onset_strength(y=y, sr=sr, hop_length=hop_length)
 
     # 1. Compute Fourier tempogram
@@ -783,9 +908,7 @@ def hybrid_tempogram(
     )
 
     # Get Fourier tempogram frequencies
-    freqs = fourier_tempo_frequencies(
-        sr=sr, hop_length=hop_length, win_length=win_length
-    )
+    freqs = fourier_tempo_frequencies(sr=sr, hop_length=hop_length, win_length=win_length, dtype=tg_f.real.dtype)
 
     # 2. Compute Autocorrelation tempogram
     tg_a = tempogram(
@@ -799,19 +922,14 @@ def hybrid_tempogram(
     )
 
     # Get autocorrelation tempogram frequencies (lags)
-    lags = tempo_frequencies(tg_a.shape[-2], sr=sr, hop_length=hop_length)
+    lags = tempo_frequencies(tg_a.shape[-2], sr=sr, hop_length=hop_length, dtype=tg_a.real.dtype)
 
     # 3. Restrict to finite frequencies (drop 0-lag / infinite BPM)
     tg_a_finite = tg_a[..., 1:, :]
     lags_finite = lags[1:]
 
     # 4. Hybrid Interpolation
-    import scipy.interpolate
-
-    f_interp = scipy.interpolate.interp1d(
-        lags_finite, tg_a_finite, **interp_kwargs_dict
-    )
-    tg_a_resampled = f_interp(freqs)
+    tg_a_resampled = _interp1d(lags_finite, tg_a_finite, freqs, **interp_kwargs_dict)
 
     # 5. Shape Matching - align time frames
     n_frames_min = min(tg_f.shape[-1], tg_a_resampled.shape[-1])
@@ -821,6 +939,7 @@ def hybrid_tempogram(
     hybrid = np.sqrt(np.maximum(0, product))
 
     return np.asarray(hybrid)
+
 
 @cache(level=40)
 def metrogram(
@@ -874,6 +993,10 @@ def metrogram(
         at each point in time. Defaults to ``np.sum``.
     kind : str
         Interpolation method used on the tempo axis.
+
+        .. deprecated:: 1.1.0
+            ``kind='slinear'`` is deprecated and will be removed in version 2.0.0.
+            Use ``kind='linear'`` instead.
     fill_value : float
         The value to fill when extrapolating beyond the observed
         tempo range.
@@ -889,6 +1012,10 @@ def metrogram(
     tempogram
     tempogram_ratio
 
+    Notes
+    -----
+    This function caches at level 40.
+
     Examples
     --------
     >>> import numpy as np
@@ -897,7 +1024,9 @@ def metrogram(
     >>> y, sr = librosa.loadx("sweetwaltz")
     >>> # extend the window, to capture the slower downbeat pulses
     >>> win_length = 384 * 4
-    >>> fourier_tempogram = librosa.feature.fourier_tempogram(y=y, win_length=win_length)
+    >>> fourier_tempogram = librosa.feature.fourier_tempogram(
+    ...     y=y, win_length=win_length
+    ... )
     >>> fourier_freqs = librosa.fourier_tempo_frequencies(win_length=win_length)
     >>> ac_tempogram = librosa.feature.tempogram(y=y, win_length=win_length)
     >>> ac_freqs = librosa.tempo_frequencies(ac_tempogram.shape[-2])
@@ -907,21 +1036,23 @@ def metrogram(
     >>> fundamental_tempogram = librosa.util.interp_broadcast(
     ...     x1=ac_tempogram,
     ...     x1_pos=ac_freqs,
-    ...     x2=fourier_tempogram[..., :-1],  # both tempograms must be of equal length along time
+    ...     x2=fourier_tempogram[
+    ...         ..., :-1
+    ...     ],  # both tempograms must be of equal length along time
     ...     x2_pos=fourier_freqs,
     ...     interp_pos=funt_freqs,
     ... )
-    >>> metrogram = librosa.feature.metrogram(tg=fundamental_tempogram, freqs=funt_freqs)
+    >>> metrogram = librosa.feature.metrogram(
+    ...     tg=fundamental_tempogram, freqs=funt_freqs
+    ... )
     >>> fig, ax = plt.subplots()
     >>> librosa.display.specshow(np.abs(metrogram), x_axis="time", ax=ax)
     >>> ax.set(title="Metrogram")
     """
     if factors is None:
-        factors = np.array([1 / 3, 1 / 4, 1 / 5, 1 / 7])
+        factors = np.asarray([1 / 3, 1 / 4, 1 / 5, 1 / 7], dtype=np.result_type(tg.real.dtype, np.float32))
 
-    tg_interp = interp_harmonics(
-        tg, freqs=freqs, harmonics=factors, kind=kind, fill_value=fill_value, axis=-2
-    )
+    tg_interp = interp_harmonics(tg, freqs=freqs, harmonics=factors, kind=kind, fill_value=fill_value, axis=-2)
 
     product: np.ndarray = tg_interp * np.expand_dims(tg, axis=-3)
 

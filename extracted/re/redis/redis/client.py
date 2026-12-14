@@ -1122,7 +1122,10 @@ class Monitor:
     """
 
     monitor_re = re.compile(r"\[(\d+) (.*?)\] (.*)")
-    command_re = re.compile(r'"(.*?)(?<!\\)"')
+    # Each argument is quoted with its backslashes and quotes escaped, so an
+    # argument ending in a backslash ends in an escaped backslash, not an
+    # escaped quote.
+    command_re = re.compile(r'"([^"\\]*+(?:\\.[^"\\]*+)*+)"')
 
     def __init__(self, connection_pool):
         self.connection_pool = connection_pool
@@ -1273,29 +1276,39 @@ class PubSub:
             pass
 
     def reset(self) -> None:
-        if self.connection:
-            self.connection.disconnect()
-            self.connection.deregister_connect_callback(self.on_connect)
-            if self.push_handler_func is not None:
-                # The handler is set on the parser of a pooled connection: put
-                # the parser's own back, or the next PubSub that gets this
-                # connection has its messages handed to ours
-                parser = self.connection._get_parser()
-                if (
-                    getattr(parser, "pubsub_push_handler_func", None)
-                    is self.push_handler_func
-                ):
-                    parser.set_pubsub_push_handler(parser.handle_pubsub_push_response)
-            self.connection_pool.release(self.connection)
-            self.connection = None
-        self.health_check_response_counter = 0
-        self.channels = {}
-        self.pending_unsubscribe_channels = set()
-        self.shard_channels = {}
-        self.pending_unsubscribe_shard_channels = set()
-        self.patterns = {}
-        self.pending_unsubscribe_patterns = set()
-        self.subscribed_event.clear()
+        # Hold the lock across the teardown, as the async _aclose() does, so a
+        # re-authentication already running on this connection finishes before
+        # it is released, and one that has not started yet sees no connection.
+        with self._lock:
+            if self.connection:
+                # Detach before disconnecting: a reader blocked on this
+                # connection in another thread wakes up as soon as the socket
+                # is closed, and its retry must already see that the pubsub no
+                # longer owns it.
+                connection, self.connection = self.connection, None
+                connection.disconnect()
+                connection.deregister_connect_callback(self.on_connect)
+                if self.push_handler_func is not None:
+                    # The handler is set on the parser of a pooled connection:
+                    # put the parser's own back, or the next PubSub that gets
+                    # this connection has its messages handed to ours
+                    parser = connection._get_parser()
+                    if (
+                        getattr(parser, "pubsub_push_handler_func", None)
+                        is self.push_handler_func
+                    ):
+                        parser.set_pubsub_push_handler(
+                            parser.handle_pubsub_push_response
+                        )
+                self.connection_pool.release(connection)
+            self.health_check_response_counter = 0
+            self.channels = {}
+            self.pending_unsubscribe_channels = set()
+            self.shard_channels = {}
+            self.pending_unsubscribe_shard_channels = set()
+            self.patterns = {}
+            self.pending_unsubscribe_patterns = set()
+            self.subscribed_event.clear()
 
     def close(self) -> None:
         self.reset()
@@ -1343,7 +1356,11 @@ class PubSub:
                 self.connection._parser.set_pubsub_push_handler(self.push_handler_func)
             self._event_dispatcher.dispatch(
                 AfterPubSubConnectionInstantiationEvent(
-                    self.connection, self.connection_pool, ClientType.SYNC, self._lock
+                    self.connection,
+                    self.connection_pool,
+                    ClientType.SYNC,
+                    self._lock,
+                    pubsub=self,
                 )
             )
         connection = self.connection
@@ -1374,10 +1391,10 @@ class PubSub:
     def _reconnect(
         self,
         conn,
-        error: Optional[Exception] = None,
-        failure_count: Optional[int] = None,
-        start_time: Optional[float] = None,
-        command_name: Optional[str] = None,
+        error: BaseException | None = None,
+        failure_count: int | None = None,
+        start_time: float | None = None,
+        command_name: str | None = None,
     ) -> None:
         """
         The supported exceptions are already checked in the
@@ -1385,6 +1402,12 @@ class PubSub:
 
         In this error handler we are trying to reconnect to the server.
         """
+        if conn is not self.connection:
+            # reset() detached conn and released it to the pool while this
+            # reader was blocked on it. Reconnecting it would consume replies
+            # that now belong to another caller, so fail the attempt with the
+            # error that woke the reader.
+            raise error or ConnectionError("PubSub connection was released")
         if error and failure_count <= conn.retry.get_retries():
             if command_name:
                 record_operation_duration(
@@ -1421,6 +1444,13 @@ class PubSub:
         # Track actual retry attempts for error reporting
         actual_retry_attempts = [0]
 
+        def attempt():
+            # reset() can detach and release conn between two attempts, even
+            # from inside the reconnect itself, so check it on every one
+            if conn is not self.connection:
+                raise ConnectionError("PubSub connection was released")
+            return command(*args, **kwargs)
+
         def failure_callback(error, failure_count):
             if is_debug_log_enabled():
                 add_debug_log_for_operation_failure(conn, error, args)
@@ -1429,7 +1459,7 @@ class PubSub:
 
         try:
             response = conn.retry.call_with_retry(
-                lambda: command(*args, **kwargs),
+                attempt,
                 failure_callback,
                 with_failure_count=True,
             )
@@ -2034,10 +2064,13 @@ class Pipeline(Redis):
         self.explicit_transaction = False
 
         # we can safely return the connection to the pool here since we're
-        # sure we're no longer WATCHing anything
+        # sure we're no longer WATCHing anything. Drop self.connection before
+        # releasing it: release() can raise, for example from a listener, and
+        # a pipeline still holding the reference would release the same
+        # connection again, which BlockingConnectionPool cannot detect.
         if self.connection:
-            self.connection_pool.release(self.connection)
-            self.connection = None
+            connection, self.connection = self.connection, None
+            self.connection_pool.release(connection)
 
     def close(self) -> None:
         """Close the pipeline"""

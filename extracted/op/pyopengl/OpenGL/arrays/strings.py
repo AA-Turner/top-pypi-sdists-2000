@@ -1,11 +1,10 @@
 """String-array-handling code for PyOpenGL"""
 
 from OpenGL.raw.GL import _types
-from OpenGL.raw.GL.VERSION import GL_1_1
+from OpenGL.arrays import _arrayconstants
 from OpenGL.arrays import formathandler
 import ctypes
-from OpenGL import _bytes, error
-from OpenGL._configflags import ERROR_ON_COPY
+from OpenGL import _bytes
 
 
 def dataPointer(value, typeCode=None):
@@ -71,18 +70,26 @@ class StringHandler(formathandler.FormatHandler):
 
 
 class UnicodeHandler(StringHandler):
+    """Handler for a ``str`` passed where the driver expects bytes.
+
+    Typical values are names, labels and GLSL source.  ``ERROR_ON_COPY`` does
+    not apply here.  That flag refuses copies of array data, such as
+    per-frame vertex or pixel copies, which slow a program and whose temporary
+    can be freed while the driver still holds the pointer.  Encoding a string
+    usually happens once at setup, the driver reads it before the call
+    returns, and there is no other way to pass a ``str``.  The C dispatch
+    layer encodes strings regardless of the flag, and this handler does the
+    same so both implementations accept the same arguments.  A list or tuple
+    passed as array data is still refused; see ``OpenGL/arrays/lists.py``.
+    """
+
     HANDLED_TYPES = (_bytes.unicode,)
 
     @classmethod
     def from_param(cls, value, typeCode=None):
-        # TODO: raise CopyError if the flag is set!
         converted = _bytes.as_8_bit(value)
         result = StringHandler.from_param(converted)
         if converted is not value:
-            if ERROR_ON_COPY:
-                raise error.CopyError(
-                    """Unicode string passed, cannot copy with ERROR_ON_COPY set, please use 8-bit strings"""
-                )
             result._temporary_array_ = converted
         return result
 
@@ -92,12 +99,12 @@ class UnicodeHandler(StringHandler):
 
 
 BYTE_SIZES = {
-    GL_1_1.GL_DOUBLE: ctypes.sizeof(_types.GLdouble),
-    GL_1_1.GL_FLOAT: ctypes.sizeof(_types.GLfloat),
-    GL_1_1.GL_INT: ctypes.sizeof(_types.GLint),
-    GL_1_1.GL_SHORT: ctypes.sizeof(_types.GLshort),
-    GL_1_1.GL_UNSIGNED_BYTE: ctypes.sizeof(_types.GLubyte),
-    GL_1_1.GL_UNSIGNED_SHORT: ctypes.sizeof(_types.GLshort),
-    GL_1_1.GL_BYTE: ctypes.sizeof(_types.GLbyte),
-    GL_1_1.GL_UNSIGNED_INT: ctypes.sizeof(_types.GLuint),
+    _arrayconstants.GL_DOUBLE: ctypes.sizeof(_types.GLdouble),
+    _arrayconstants.GL_FLOAT: ctypes.sizeof(_types.GLfloat),
+    _arrayconstants.GL_INT: ctypes.sizeof(_types.GLint),
+    _arrayconstants.GL_SHORT: ctypes.sizeof(_types.GLshort),
+    _arrayconstants.GL_UNSIGNED_BYTE: ctypes.sizeof(_types.GLubyte),
+    _arrayconstants.GL_UNSIGNED_SHORT: ctypes.sizeof(_types.GLshort),
+    _arrayconstants.GL_BYTE: ctypes.sizeof(_types.GLbyte),
+    _arrayconstants.GL_UNSIGNED_INT: ctypes.sizeof(_types.GLuint),
 }

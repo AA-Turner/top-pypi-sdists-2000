@@ -14,6 +14,7 @@ import weakref
 from OpenGL.platform import PLATFORM
 import OpenGL
 from OpenGL import _configflags
+from typing import ClassVar
 
 __all__ = (
     'GLUnurbs',
@@ -21,6 +22,7 @@ __all__ = (
     'gluNurbsCallback',
     'gluNurbsCallbackData',
     'gluNurbsCallbackDataEXT',
+    'gluGetNurbsProperty',
     'gluNurbsCurve',
     'gluNurbsSurface',
     'gluPwlCurve',
@@ -38,11 +40,11 @@ class GLUnurbs(glustruct.GLUStruct, _simple.GLUnurbs):
     with the size of data you expect.
     """
     FUNCTION_TYPE = PLATFORM.functionTypeFor(PLATFORM.GLU)
-    CALLBACK_FUNCTION_REGISTRARS = {
+    CALLBACK_FUNCTION_REGISTRARS: ClassVar[dict] = {
         # mapping from "which" to a function that should take 3 parameters,
         # the nurb, the which and the function pointer...
     }
-    CALLBACK_TYPES = {
+    CALLBACK_TYPES: ClassVar[dict] = {
         # mapping from "which" GLU enumeration to a ctypes function type
         _simple.GLU_NURBS_BEGIN: FUNCTION_TYPE(
             None, _simple.GLenum
@@ -84,7 +86,7 @@ class GLUnurbs(glustruct.GLUStruct, _simple.GLUnurbs):
             None, _simple.GLenum,
         ),
     }
-    WRAPPER_METHODS = {
+    WRAPPER_METHODS: ClassVar[dict] = {
         _simple.GLU_NURBS_BEGIN: None,
         _simple.GLU_NURBS_BEGIN_DATA: '_justOOR',
         _simple.GLU_NURBS_VERTEX: '_vec3',
@@ -121,9 +123,9 @@ class GLUnurbs(glustruct.GLUStruct, _simple.GLUnurbs):
     def _tex( self, function ):
         """Texture coordinate callback
 
-        NOTE: there is no way for *us* to tell what size the array is, you will
-        get back a raw data-point, not an array, as you do for all other callback
-        types!!!
+        NOTE: PyOpenGL cannot tell what size the array is, so this callback
+        receives a raw data-pointer.  All other callback types receive an
+        array.
         """
         def oor( *args ):
             if len(args) > 1:
@@ -136,6 +138,12 @@ class GLUnurbs(glustruct.GLUStruct, _simple.GLUnurbs):
 # XXX yes, this is a side-effect...
 _simple.gluNewNurbsRenderer.restype = ctypes.POINTER( GLUnurbs )
 
+# Type the user-data argument as a bare void* so the integer handle returned by
+# noteObject can be passed straight through (ctypes converts int -> void*).  The
+# generated array argtype would instead try to byref the int and raise.
+_simple.gluNurbsCallbackData.argtypes = [ctypes.POINTER( GLUnurbs ), ctypes.c_void_p]
+_simple.gluNurbsCallbackDataEXT.argtypes = [ctypes.POINTER( GLUnurbs ), ctypes.c_void_p]
+
 def _callbackWithType( funcType ):
     """Get gluNurbsCallback function with set last arg-type"""
     result =  platform.copyBaseFunction(
@@ -145,15 +153,19 @@ def _callbackWithType( funcType ):
     assert result.argtypes[-1] == funcType
     return result
 
-for (c,funcType) in GLUnurbs.CALLBACK_TYPES.items():
-    cb = _callbackWithType( funcType )
-    GLUnurbs.CALLBACK_FUNCTION_REGISTRARS[ c ] = cb
-    assert funcType == GLUnurbs.CALLBACK_TYPES[c]
-    assert cb.argtypes[-1] == funcType
-try:
-    del c,cb, funcType
-except NameError as err:
-    pass
+def _registerCallbackTypes():
+    """Register a gluNurbsCallback typed for each callback constant.
+
+    The loop is in a function so its variables do not become module-level
+    names.
+    """
+    for which, funcType in GLUnurbs.CALLBACK_TYPES.items():
+        registrar = _callbackWithType( funcType )
+        GLUnurbs.CALLBACK_FUNCTION_REGISTRARS[ which ] = registrar
+        assert funcType == GLUnurbs.CALLBACK_TYPES[which]
+        assert registrar.argtypes[-1] == funcType
+
+_registerCallbackTypes()
 
 def gluNurbsCallback( nurb, which, CallBackFunc ):
     """Dispatch to the nurb's addCallback operation"""
@@ -173,6 +185,19 @@ def gluNurbsCallbackData( baseFunction, nurb, userData ):
     return baseFunction(
         nurb, nurb.noteObject( userData )
     )
+
+@_lazy( _simple.gluGetNurbsProperty )
+def gluGetNurbsProperty( baseFunction, nurb, property, value=None ):
+    """Retrieve a single float for a nurbs-renderer property
+
+    Allocates the output float automatically when ``value`` is not provided,
+    mirroring gluGetTessProperty.
+    """
+    if value is None:
+        value = _simple.GLfloat( 0.0 )
+        baseFunction( nurb, property, value )
+        return value.value
+    return baseFunction( nurb, property, value )
 
 MAX_ORDER = 8
 def checkOrder( order,knotCount,name ):
@@ -218,7 +243,7 @@ def gluNurbsCurve( baseFunction, nurb, knots, control, type ):
     try:
         length,step = arrays.GLfloatArray.dimensions( control )
     except ValueError as err:
-        raise error.GLUError( """Need a 2-dimensional control array""" )
+        raise error.GLUError( """Need a 2-dimensional control array""" ) from err
     order = knotCount - length
     if _configflags.ERROR_CHECKING:
         checkOrder( order, knotCount, 'order of NURBS curve')
@@ -242,7 +267,7 @@ def gluNurbsSurface( baseFunction, nurb, sKnots, tKnots, control, type ):
     try:
         length,width,step = arrays.GLfloatArray.dimensions( control )
     except ValueError as err:
-        raise error.GLUError( """Need a 3-dimensional control array""" )
+        raise error.GLUError( """Need a 3-dimensional control array""" ) from err
     sOrder = sKnotCount - length
     tOrder = tKnotCount - width
     sStride = width*step
@@ -271,10 +296,10 @@ def gluNurbsSurface( baseFunction, nurb, sKnots, tKnots, control, type ):
 
 @_lazy( _simple.gluPwlCurve )
 def gluPwlCurve( baseFunction, nurb, data, type ):
-    """gluPwlCurve -- piece-wise linear curve within GLU context
+    """gluPwlCurve - piece-wise linear curve within GLU context
 
-    data -- the data-array
-    type -- determines number of elements/data-point
+    data - the data-array
+    type - determines number of elements/data-point
     """
     data = arrays.GLfloatArray.asArray( data )
     if type == _simple.GLU_MAP1_TRIM_2:

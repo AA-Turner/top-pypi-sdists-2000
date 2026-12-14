@@ -1,4 +1,5 @@
 import itertools
+import os
 import re
 import shlex
 
@@ -18,6 +19,53 @@ class ScriptParseError(ValueError):
 # The name must be a valid POSIX identifier: letter/underscore, then
 # letters/digits/underscores.  The value may be anything (including empty).
 _ENV_VAR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.DOTALL)
+
+
+def _protect_windows_backslashes(value: str) -> str:
+    r"""Make POSIX ``shlex`` keep the backslashes of Windows paths.
+
+    ``shlex.split`` in POSIX mode treats a backslash as an escape, so an
+    unquoted ``scripts\run.py`` became ``scriptsrun.py`` and ``\\server``
+    became ``\server``.  On Windows a backslash is a path separator, and
+    CreateProcess only gives it a special meaning before a double quote, so
+    double every run of backslashes that is not followed by a quote (outside
+    single quotes, where shlex already keeps them).  ``\"`` still escapes
+    a quote as before.
+    """
+    out = []
+    quote = None
+    i = 0
+    n = len(value)
+    while i < n:
+        ch = value[i]
+        if ch == "\\" and quote != "'":
+            j = i
+            while j < n and value[j] == "\\":
+                j += 1
+            run = value[i:j]
+            out.append(run if j < n and value[j] == '"' else run * 2)
+            if j < n and value[j] == '"' and (j - i) % 2:
+                # An escaped quote: keep it and stay in the same state.
+                out.append('"')
+                j += 1
+            i = j
+            continue
+        if quote is None and ch in "'\"":
+            quote = ch
+        elif ch == quote:
+            quote = None
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _split_script(value: str) -> list[str]:
+    if os.name == "nt":
+        value = _protect_windows_backslashes(value)
+    try:
+        return shlex.split(value)
+    except ValueError as exc:
+        raise ScriptParseError(str(exc)) from exc
 
 
 def _quote_if_contains(value, pattern):
@@ -89,9 +137,9 @@ class Script:
             return cls._parse_sequence(value)
         if isinstance(value, tomlkit.items.InlineTable):
             cmd_string = _parse_toml_inline_table(value)
-            value = shlex.split(cmd_string)
+            value = _split_script(cmd_string)
         elif isinstance(value, str):
-            value = shlex.split(value)
+            value = _split_script(value)
         else:
             raise ScriptParseError(
                 "Script must be a string, a list of strings, or an inline "
@@ -120,7 +168,7 @@ class Script:
                 raise ScriptParseError(
                     f"Each item in a script sequence must be a string, got {type(item)!r}"
                 )
-            parts = shlex.split(item)
+            parts = _split_script(item)
             if not parts:
                 raise ScriptEmptyError(item)
             scripts.append(cls(parts[0], parts[1:]))

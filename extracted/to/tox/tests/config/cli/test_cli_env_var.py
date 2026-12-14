@@ -154,6 +154,17 @@ def test_env_var_exhaustive_parallel_values(
     assert options.cmd_handlers == core_handlers
 
 
+def test_legacy_help_masks_force_dep(monkeypatch: MonkeyPatch, capsys: CaptureFixture) -> None:
+    monkeypatch.setenv("TOX_FORCE_DEP", "demo @ https://user:sample@example.invalid/demo%20file")
+    with pytest.raises(SystemExit) as context:
+        get_options("le", "-h")
+    assert context.value.code == 0
+    out, err = capsys.readouterr()
+    assert "user:sample" not in out + err
+    assert "https://***********@example.invalid/demo%20file" in out
+    assert "from env var TOX_FORCE_DEP" in out
+
+
 def test_ini_help(monkeypatch: MonkeyPatch, capsys: CaptureFixture) -> None:
     monkeypatch.setenv("TOX_VERBOSE", "5")
     monkeypatch.setenv("TOX_QUIET", "1")
@@ -164,6 +175,14 @@ def test_ini_help(monkeypatch: MonkeyPatch, capsys: CaptureFixture) -> None:
     assert not err
     assert "from env var TOX_VERBOSE" in out
     assert "from env var TOX_QUIET" in out
+
+
+def test_bad_env_var_masks_by_name(monkeypatch: MonkeyPatch, caplog: LogCaptureFixture) -> None:
+    monkeypatch.setenv("TOX_REGISTRY_AUTH", "sample")
+    assert get_env_var("registry_auth", int) is None
+    assert caplog.messages == [
+        "env var TOX_REGISTRY_AUTH='******' cannot be transformed to <class 'int'> because ValueError"
+    ]
 
 
 def test_bad_env_var(
@@ -305,6 +324,25 @@ def test_install_pkg_remote_file_uri(
     err = capsys.readouterr().err
     assert "--installpkg" in err
     assert "non-local file URIs are not supported" in err
+
+
+@pytest.mark.parametrize(
+    ("args", "default"),
+    [
+        pytest.param(("--installpkg", "https://ci:demo@example.invalid/pkg.whl"), "", id="option"),
+        pytest.param((), "https://ci:demo@example.invalid/pkg.whl", id="environment"),
+    ],
+)
+def test_install_pkg_rejects_url(
+    monkeypatch: MonkeyPatch, capsys: CaptureFixture, args: tuple[str, ...], default: str
+) -> None:
+    monkeypatch.setenv("TOX_INSTALL_PKG", default)
+    with pytest.raises(SystemExit) as exc:
+        get_options("r", *args)
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "expected a local path or file: URI" in err
+    assert "ci:demo" not in err
 
 
 def test_install_pkg_option_overrides_remote_default(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:

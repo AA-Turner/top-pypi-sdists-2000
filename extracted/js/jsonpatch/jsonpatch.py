@@ -59,7 +59,7 @@ _JSONPOINTER_FROM_PARTS = JsonPointer.from_parts.__func__
 
 # Will be parsed by setup.py to determine package metadata
 __author__ = 'Stefan Kögl <stefan@skoegl.net>'
-__version__ = '1.48'
+__version__ = '1.49'
 __website__ = 'https://github.com/stefankoegl/python-json-patch'
 __license__ = 'BSD-3-Clause'
 
@@ -870,7 +870,7 @@ def _restore(obj, saved):
 
 _JOURNALED_OPERATIONS = (
     RemoveOperation, AddOperation, ReplaceOperation, MoveOperation,
-    TestOperation, CopyOperation,
+    TestOperation, CopyOperation, AppendOperation,
 )
 
 
@@ -1662,6 +1662,11 @@ def _json_equal(first, second):
             not isinstance(second, (str, bytes)):
         return len(first) == len(second) and all(
             _json_equal(*items) for items in zip(first, second))
+    # Python's NaN is not equal to itself, but json.dumps writes both as NaN
+    # and make_patch treats them as equal; test must match that.
+    if isinstance(first, float) and isinstance(second, float) and \
+            first != first and second != second:
+        return True
     return first == second
 
 

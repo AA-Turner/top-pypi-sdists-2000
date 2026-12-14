@@ -110,6 +110,9 @@ cdef extern from "sqlfront.h":
     int DBNOERR
     int DBRPCRETURN
 
+    ## Option Constants (dbsetopt/dbclropt) ##
+    int DBSETTIME
+
     int CI_ALTERNATE
     int CI_CURSOR
     int CI_REGULAR
@@ -154,6 +157,9 @@ cdef extern from "sqlfront.h":
         SYBTEXT
         SYBVARBINARY
         SYBVARCHAR
+        SYBMSDATE
+        SYBMSTIME
+        SYBMSDATETIME2
         SYBMSDATETIMEOFFSET
 
     ## Primary functions ##
@@ -482,6 +488,48 @@ cdef extern from "sqlfront.h":
     #     SUCCEED always
     RETCODE dbsettime(int)
 
+    # Set a DB-Library option for one connection. With DBSETTIME,
+    # char_param is the query timeout in seconds as a decimal string; values
+    # <= 0 are rejected, use dbclropt() to remove the timeout instead.
+    #
+    #   Parameters:
+    #     dbproc      the connection.
+    #     option      option constant, e.g. DBSETTIME.
+    #     char_param  option argument as a string.
+    #     int_param   unused for DBSETTIME.
+    #
+    #   Returns:
+    #     SUCCEED or FAIL
+    RETCODE dbsetopt(DBPROCESS *, int, const char *, int)
+
+    # Clear a DB-Library option for one connection. Clearing DBSETTIME makes
+    # the connection use the application-wide dbsettime() value again.
+    #
+    #   Parameters:
+    #     dbproc    the connection.
+    #     option    option constant, e.g. DBSETTIME.
+    #     param     option argument; may be NULL for DBSETTIME.
+    #
+    #   Returns:
+    #     SUCCEED or FAIL
+    RETCODE dbclropt(DBPROCESS *, int, const char *)
+
+    # Store an application pointer in a DBPROCESS. pymssql stores a borrowed
+    # pointer to the owning MSSQLConnection so that the error and message
+    # handlers can find it without a global lookup.
+    #
+    #   Parameters:
+    #     dbproc    the connection; must not be NULL.
+    #     ptr       the pointer to store, or NULL to clear it.
+    void dbsetuserdata(DBPROCESS *, BYTE *)
+
+    # Return the pointer stored with dbsetuserdata(), or NULL if none.
+    #
+    #   Parameters:
+    #     dbproc    the connection; must not be NULL (DB-Library reports an
+    #               error through the error handler for NULL).
+    BYTE *dbgetuserdata(DBPROCESS *)
+
     # Send the SQL command to the server and wait for an answer.
     #
     #   Parameters:
@@ -515,6 +563,16 @@ cdef extern from "sqlfront.h":
     #     An integer file descriptor used by the specified DBPROCESS to read
     #     data coming from the server.
     int dbiordesc(DBPROCESS *) nogil
+
+    # Get the TDS packet size negotiated with the server.
+    #
+    #   Parameters:
+    #     dbproc    contains all information needed by db-lib to manage
+    #               communications with the server.
+    #
+    #   Return values:
+    #     The packet size in bytes, including the 8-byte packet header.
+    int dbgetpacket(DBPROCESS *)
 
     # Wait for results of a query from the server.
     #
@@ -776,6 +834,19 @@ cdef extern from "sqlfront.h":
     RETCODE DBSETLENCRYPT(LOGINREC *login, int x)
     RETCODE DBSETLREADONLY(LOGINREC *login, int x)
 
+
+cdef extern from *:
+    """
+    /*
+     * Not defined by older FreeTDS headers. Define it anyway as the library
+     * used at runtime could be newer, if not supported it returns FAIL.
+     */
+    #ifndef DBSETLCHARCONV
+    #  define DBSETCHARCONV 1007
+    #  define DBSETLCHARCONV(x, y) dbsetlbool((x), (y), DBSETCHARCONV)
+    #endif
+    """
+    RETCODE DBSETLCHARCONV(LOGINREC *login, int enable)
 
 cdef extern from "syberror.h":
 

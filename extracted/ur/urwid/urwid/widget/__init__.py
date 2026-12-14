@@ -11,6 +11,7 @@ from .attr_wrap import AttrWrap
 from .bar_graph import BarGraph, BarGraphError, BarGraphMeta, GraphVScale, scale_bar_values
 from .big_text import BigText
 from .box_adapter import BoxAdapter, BoxAdapterError
+from .collapsible import Collapsible, CollapsibleError, CollapsibleTitle
 from .columns import Columns, ColumnsError, ColumnsWarning
 from .constants import (
     RELATIVE_100,
@@ -41,10 +42,13 @@ from .deque_walker import SimpleDequeWalker, SimpleFocusDequeWalker
 from .divider import Divider
 from .drop_down import DropDown
 from .edit import Edit, EditError, IntEdit
+from .file_chooser import FileChooser
+from .filesystem import DirectoryReader, FileEntry, FileKind, PathCompleter
 from .filler import Filler, FillerError, FillerWarning, calculate_top_bottom_filler
 from .filtered_walker import FilteredListWalker
 from .frame import Frame, FrameError
 from .grid_flow import GridFlow, GridFlowError, GridFlowWarning
+from .grouped_walker import GroupedListWalker, RowGroup
 from .line_box import LineBox
 from .list_walker import ListWalker, ListWalkerError, SimpleFocusListWalker, SimpleListWalker
 from .listbox import ListBox, ListBoxError
@@ -57,7 +61,8 @@ from .padding import Padding, PaddingError, PaddingWarning, calculate_left_right
 from .pile import Pile, PileError, PileWarning
 from .popup import PopUpLauncher, PopUpPlacement, PopUpTarget
 from .progress_bar import ProgressBar
-from .scrollable import Scrollable, ScrollableError, ScrollBar
+from .record_walker import RecordListWalker
+from .scrollable import HorizontalScrollBar, Scrollable, ScrollableError, ScrollBar
 from .solid_fill import SolidFill
 from .spinner import Spinner
 from .table import Table, TableColumn, TableError, TableLayout, TableRow
@@ -123,13 +128,20 @@ __all__ = (
     "Button",
     "CheckBox",
     "CheckBoxError",
+    "Collapsible",
+    "CollapsibleError",
+    "CollapsibleTitle",
     "Columns",
     "ColumnsError",
     "ColumnsWarning",
+    "DirectoryReader",
     "Divider",
     "DropDown",
     "Edit",
     "EditError",
+    "FileChooser",
+    "FileEntry",
+    "FileKind",
     "Filler",
     "FillerError",
     "FillerWarning",
@@ -140,6 +152,8 @@ __all__ = (
     "GridFlow",
     "GridFlowError",
     "GridFlowWarning",
+    "GroupedListWalker",
+    "HorizontalScrollBar",
     "IntEdit",
     "LineBox",
     "ListBox",
@@ -162,6 +176,7 @@ __all__ = (
     "PaddingError",
     "PaddingWarning",
     "ParentNode",
+    "PathCompleter",
     "Pile",
     "PileError",
     "PileWarning",
@@ -170,6 +185,8 @@ __all__ = (
     "PopUpTarget",
     "ProgressBar",
     "RadioButton",
+    "RecordListWalker",
+    "RowGroup",
     "ScrollBar",
     "Scrollable",
     "ScrollableError",

@@ -5,6 +5,7 @@ import pytest
 
 import schemathesis
 from schemathesis.config import SchemathesisConfig
+from schemathesis.core.errors import InvalidSchema
 from schemathesis.core.parameters import ParameterLocation
 from schemathesis.engine import Status, events
 from schemathesis.engine.run import PhaseName
@@ -150,6 +151,71 @@ def test_failed_load_is_reported(ctx, source, error, sent):
     ) == (Status.ERROR, error, sent, (), f"Dictionary `parents`: {error}")
 
 
+@pytest.mark.parametrize(
+    ("path_item", "reference", "schema_error_label"),
+    [
+        (
+            {"get": {"responses": {"200": {"$ref": "#/components/responses/Missing"}}}},
+            "#/components/responses/Missing",
+            "GET /api/parents",
+        ),
+        ({"$ref": "#/components/pathItems/Missing"}, "#/components/pathItems/Missing", "/api/parents"),
+    ],
+    ids=["response", "path-item"],
+)
+def test_source_operation_that_does_not_load_is_reported(ctx, path_item, reference, schema_error_label):
+    app = nested.parents_with_children()
+    api = ctx.openapi.serve(app)
+    spec = {**app.spec, "paths": {**app.spec["paths"], "/api/parents": path_item}}
+    children = {**CHILDREN_SOURCE, "parameters": {"path.parentId": "1"}}
+    schema = schemathesis.openapi.from_dict(spec, config=_config(PARENTS, children=children))
+    schema.config.update(base_url=api.base_url)
+    stream = EventStream(schema, phases=[PhaseName.EXAMPLES]).execute()
+    finished = _setup(stream)
+    failed, loaded = finished.payload.dictionaries
+    assert (finished.status, failed.dictionary, failed.operation, failed.requests, failed.entries) == (
+        Status.ERROR,
+        "parents",
+        "GET /api/parents",
+        0,
+        0,
+    )
+    # Other dictionaries still load.
+    assert loaded == DictionaryLoad(dictionary="children", operation=CHILDREN, requests=1, entries=2)
+    # The run reports the same defect under its own label.
+    message = (
+        "Unresolvable reference in the schema\n\n"
+        f"Error details:\n    Reference: {reference}\n    Component does not exist in the schema."
+    )
+    errors = stream.find_all(events.NonFatalError)
+    assert [(event.label, type(event.value), str(event.value)) for event in errors] == [
+        ("Dictionary `parents`", InvalidSchema, message),
+        (schema_error_label, InvalidSchema, message),
+    ]
+    assert [event.value.label for event in errors] == [schema_error_label, schema_error_label]
+    assert isinstance(stream.events[-1], events.EngineFinished)
+
+
+@pytest.mark.parametrize("path_item", [[1, "a"], False, 1, "text"], ids=["list", "boolean", "number", "string"])
+def test_source_operation_under_non_object_path_item_is_reported(ctx, path_item):
+    app = nested.parents_with_children()
+    api = ctx.openapi.serve(app)
+    spec = {**app.spec, "paths": {**app.spec["paths"], "/api/parents": path_item}}
+    schema = schemathesis.openapi.from_dict(spec, config=_config(PARENTS))
+    schema.config.update(base_url=api.base_url)
+    stream = EventStream(schema, phases=[PhaseName.EXAMPLES]).execute()
+    assert _setup(stream).payload.dictionaries == [
+        DictionaryLoad(
+            dictionary="parents",
+            operation="GET /api/parents",
+            requests=0,
+            entries=0,
+            error="`GET /api/parents` is not an operation in the schema",
+        )
+    ]
+    assert isinstance(stream.events[-1], events.EngineFinished)
+
+
 def test_dropped_connection_is_reported(app_runner):
     schema = schemathesis.openapi.from_dict(nested.parents_with_children().spec, config=_config(PARENTS))
     schema.config.update(base_url=f"http://127.0.0.1:{app_runner.run_resetting_server()}")
@@ -158,7 +224,7 @@ def test_dropped_connection_is_reported(app_runner):
     assert (load.error.startswith("`GET /api/parents` request failed: "), load.requests) == (True, 1)
 
 
-# A proxy or login page can answer with HTML instead of the API's JSON.
+# A proxy or login page can respond with HTML instead of the API's JSON.
 @pytest.mark.parametrize(
     ("status", "error"),
     [(200, "`GET /api/parents` returned a response that is not JSON"), (502, "`GET /api/parents` returned 502")],
@@ -489,7 +555,7 @@ def test_graphql_child_entries_remember_parent(ctx):
             "`Query.children` returned errors: Unknown parent `9`",
             1,
         ),
-        # The server answers a query that fails validation with status 400.
+        # The server returns status 400 for a query that fails validation.
         (
             {"from-operation": "Query.parents", "query": "{ parents { name } }", "pointer": "/data"},
             "`Query.parents` returned 400: Cannot query field 'name' on type 'Parent'.",

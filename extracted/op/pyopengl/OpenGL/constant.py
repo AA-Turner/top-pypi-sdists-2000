@@ -6,10 +6,9 @@ from OpenGL import _configflags
 class Constant( object ):
     """OpenGL constant that displays itself as a name rather than a value
 
-    The purpose of this class is to make debugging OpenGL code easier,
-    as you recieve messages that say what value you passed in in a
-    human-readable form, rather than as a bald number that requires
-    lookup and disambiguation in the header file.
+    This class makes OpenGL code easier to debug.  Messages show the
+    value you passed as a readable name, instead of a bare number that
+    you must look up in the header file.
     """
     def __new__( cls, name, value=None ):
         """Initialise the constant with the given name and value"""
@@ -23,8 +22,12 @@ class Constant( object ):
             elif isinstance( value, (bytes,unicode) ) and cls is not StringConstant:
                 return StringConstant( name, as_8_bit(value) )
         if isinstance( value, integer_types ):
-            if value > maxsize: # TODO: I'm guessing this should really by sizeof GLint, not 
-                value = - (value & maxsize)
+            if value > maxsize:
+                # Two's-complement wrap into the platform's signed range so the
+                # value round-trips through ctypes.  e.g. GL_TIMEOUT_IGNORED
+                # 0xFFFFFFFFFFFFFFFF -> -1 (ctypes c_uint64(-1) == 0xFFFF...FFFF).
+                # The old '-(value & maxsize)' produced -0x7FFF...FFFF instead.
+                value = value - 2 * (maxsize + 1)
         base = super(Constant,cls).__new__( cls, value )
         base.name = name
         if _configflags.MODULE_ANNOTATIONS:
@@ -33,7 +36,7 @@ class Constant( object ):
                 base.__module__ = frame.f_back.f_globals['__name__']
         return base
     def __repr__( self ):
-        """Return the name, rather than the bald value"""
+        """Return the name instead of the bare value"""
         return self.name
     def __getnewargs__( self ):
         """Produce the new arguments for recreating the instance"""
@@ -66,13 +69,20 @@ class StringConstant( Constant, bytes ):
         """Return the value as a human-friendly string"""
         return '%s (%s)'%(self.name,super(Constant,self).__str__())
 
-if __name__ == "__main__":
-    x = IntConstant( 'testint', 3 )
-    y = FloatConstant( 'testfloat', 3.0 )
-    z = StringConstant( 'teststr', 'some testing string' )
+def declared( name, value, module ):
+    """Return a constant that reports ``module`` as the module declaring it
 
-    import pickle
-    for val in x,y,z:
-        restored = pickle.loads( pickle.dumps( val ))
-        assert restored == val, (str(restored),str(val))
-        assert restored.name == val.name, (restored.name,val.name)
+    ``Constant`` takes the module from the frame that built it.  That is
+    correct only when each module builds its own constants.  The declaration
+    tables build every constant from one place, so the frame would name the
+    loader for all of them.  This function records the declaring module
+    instead.
+
+    With ``MODULE_ANNOTATIONS`` off (the default), neither this function nor
+    ``Constant`` records a module, and ``module`` is ignored.
+    """
+    constant = Constant( name, value )
+    if _configflags.MODULE_ANNOTATIONS:
+        constant.__module__ = module
+    return constant
+

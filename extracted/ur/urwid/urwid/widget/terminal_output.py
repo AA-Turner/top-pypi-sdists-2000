@@ -30,8 +30,8 @@ class TerminalOutput(Widget):
     Unlike :class:`Terminal`, it runs no child process, so it also works on Windows.
 
     Replies the data asks for, such as a cursor position report, are discarded.
-    A bell, a keyboard LED change and a window title in the data emit the ``"beep"``, ``"leds"`` and ``"title"``
-    signals, as :class:`Terminal` does.
+    A bell, a keyboard LED change, a window title and the progress of a task in the data emit the ``"beep"``,
+    ``"leds"``, ``"title"`` and ``"progress"`` signals, as :class:`Terminal` does.
 
     The emulated terminal takes the size the widget is rendered at, unless a dimension of it is zero.
     The ``"resize"`` signal is emitted with the new ``(columns, rows)`` each time it changes, including at the first
@@ -58,7 +58,7 @@ class TerminalOutput(Widget):
     _selectable = True
     _sizing = frozenset([Sizing.BOX])
 
-    signals: typing.ClassVar[list[str]] = ["beep", "leds", "title", "resize"]
+    signals: typing.ClassVar[list[str]] = ["beep", "leds", "title", "resize", "progress"]
 
     def __init__(
         self,
@@ -67,6 +67,7 @@ class TerminalOutput(Widget):
         lf_to_crlf: bool = True,
         scroll_on_output: bool = True,
         term: TermType = "linux",
+        scrollback: int = _term_state.SCROLLBACK,
     ) -> None:
         """Create the widget with an empty screen.
 
@@ -77,8 +78,11 @@ class TerminalOutput(Widget):
         :param scroll_on_output: move a view scrolled back to the bottom when :meth:`write` is given data.
             When off, the view stays on the lines it shows while new lines scroll into the scrollback below them.
         :param term: the terminal type the data is written for: ``"linux"`` follows the Linux console where it differs
-            from xterm, and ``"xterm-256color"`` follows xterm, as for :class:`Terminal`.
-        :raises ValueError: a dimension of *size* is not positive, or *term* is not one of those terminal types.
+            from xterm, and ``"xterm-256color"`` and ``"conpty"`` follow xterm, as for :class:`Terminal`.
+        :param scrollback: the most lines that scrolled off the top of the main screen kept for :kbd:`Page Up`.
+            ``0`` keeps none.
+        :raises ValueError: a dimension of *size* is not positive, *term* is not one of those terminal types,
+            or *scrollback* is negative.
         """
         columns, rows = size
         if columns <= 0 or rows <= 0:
@@ -92,7 +96,14 @@ class TerminalOutput(Widget):
         self.lf_to_crlf = lf_to_crlf
         #: The modes the data set; the screen resets them, so they are this widget's own.
         self.term_modes = TermModes()
-        self._term = TermCanvas(columns, rows, self, scroll_on_output=scroll_on_output, term_type=term)
+        self._term = TermCanvas(
+            columns,
+            rows,
+            self,
+            scroll_on_output=scroll_on_output,
+            term_type=term,
+            scrollback=scrollback,
+        )
         # the "resize" signal is being emitted, so a render from its handlers does not resize the terminal again
         self._emitting_resize = False
 
@@ -237,3 +248,7 @@ class TerminalOutput(Widget):
     def set_title(self, title: str) -> None:
         """Emit the ``"title"`` signal for a window title in the data."""
         self._emit("title", title)
+
+    def progress(self, state: Literal["normal", "error", "indeterminate", "paused"] | None, percent: int) -> None:
+        """Emit the ``"progress"`` signal for the progress of a task in the data, None removing it."""
+        self._emit("progress", state, percent)

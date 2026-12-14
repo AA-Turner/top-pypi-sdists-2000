@@ -25,6 +25,7 @@ from __future__ import annotations
 from urwid.display._raw_display_base._base import _INPUT_READ_LIMIT as _INPUT_READ_LIMIT
 from urwid.display._raw_display_base._base import _SIGWINCH as _SIGWINCH
 from urwid.display._raw_display_base._base import SupportsFileno, TermModes, TextWriter
+from urwid.display._raw_display_base._base import _OriginRequestState as _OriginRequestState
 from urwid.display._raw_display_base._detection import (
     IS_WINDOWS,
     IS_WSL,
@@ -36,6 +37,10 @@ from urwid.display._raw_display_base._detection import (
 from urwid.display._raw_display_base._detection import _is_linux_console as _is_linux_console
 from urwid.display._raw_display_base._detection import _parse_terminfo_extended_names as _parse_terminfo_extended_names
 from urwid.display._raw_display_base._input import _RESIZE_HOLD_PASSES as _RESIZE_HOLD_PASSES
+from urwid.display._raw_display_base._input import _STATUS_REPLY_KEPT as _STATUS_REPLY_KEPT
+from urwid.display._raw_display_base._input import _STATUS_REPLY_TIMEOUT as _STATUS_REPLY_TIMEOUT
+from urwid.display._raw_display_base._modes import _CURSOR_SHAPE_RESET as _CURSOR_SHAPE_RESET
+from urwid.display._raw_display_base._modes import _PROGRESS_REMOVE as _PROGRESS_REMOVE
 from urwid.display._raw_display_base._screen import Screen
 
 __all__ = (

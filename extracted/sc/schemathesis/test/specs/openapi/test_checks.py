@@ -14,7 +14,7 @@ from schemathesis.config import ChecksConfig, ConfigError, DynamicTokenAuthConfi
 from schemathesis.core.errors import InvalidSchema
 from schemathesis.core.failures import AcceptedNegativeData, Failure, FailureGroup, MalformedJson
 from schemathesis.core.mutations import MutationMetadata, OperatorKind
-from schemathesis.core.parameters import EncodedPath, ParameterLocation
+from schemathesis.core.parameters import LOCATION_TO_CONTAINER, EncodedPath, ParameterLocation
 from schemathesis.core.transforms import deepclone
 from schemathesis.core.transport import Response
 from schemathesis.engine.recorder import ScenarioRecorder
@@ -545,7 +545,7 @@ _BOOLEAN_PARAMETER_LOCATIONS = [ParameterLocation.QUERY, ParameterLocation.HEADE
 
 @pytest.mark.parametrize("location", _BOOLEAN_PARAMETER_LOCATIONS, ids=["query", "header", "cookie"])
 def test_negative_data_rejection_ignores_extras_next_to_boolean_wire_value(ctx, response_factory, location):
-    # Booleans reach the check already spelled as the wire sends them.
+    # Booleans reach the check already as the text the wire sends.
     case = _boolean_parameter_case(ctx, location, "false")
     assert has_only_additional_properties_in_non_body_parameters(case) is True
     assert negative_data_rejection(check_context(), response_factory.requests(), case) is None
@@ -636,7 +636,7 @@ def test_negative_data_rejection_reports_scalar_parameter_behind_reference(ctx, 
 
 
 def test_negative_data_rejection_ignores_extras_next_to_allow_empty_value_string(ctx, response_factory):
-    # "0" is a valid string even under `allowEmptyValue`, which also admits non-string types.
+    # "0" is a valid string even under `allowEmptyValue`, which also allows non-string types.
     operation = ctx.openapi.load_operation(
         "GET /test",
         {
@@ -731,6 +731,139 @@ def test_negative_data_rejection_reports_scalar_query_mutation_beside_array_para
         AcceptedNegativeData, match=r"parameter `limit` in query - violates `type` at /properties/limit"
     ):
         negative_data_rejection(check_context(), response_factory.requests(), case)
+
+
+OBJECT_PARAMETER = {"type": "object", "properties": {"a": {"type": "integer"}}, "required": ["a"]}
+ARRAY_PARAMETER = {"type": "array", "items": {"type": "integer"}}
+
+
+@pytest.mark.parametrize(
+    ("location", "schema", "sent", "reported"),
+    [
+        (ParameterLocation.HEADER, OBJECT_PARAMETER, {}, True),
+        (ParameterLocation.HEADER, ARRAY_PARAMETER, {}, True),
+        (ParameterLocation.COOKIE, OBJECT_PARAMETER, {}, True),
+        (ParameterLocation.COOKIE, ARRAY_PARAMETER, {}, True),
+        (ParameterLocation.HEADER, OBJECT_PARAMETER, {"x-filter": "a,1"}, False),
+        (ParameterLocation.HEADER, ARRAY_PARAMETER, {"x-filter": "1"}, False),
+    ],
+    ids=[
+        "missing-object-header",
+        "missing-array-header",
+        "missing-object-cookie",
+        "missing-array-cookie",
+        "object-header-in-other-case",
+        "array-header-in-other-case",
+    ],
+)
+def test_negative_data_rejection_missing_required_container_parameter(
+    ctx, app_runner, location, schema, sent, reported
+):
+    app = Flask(__name__)
+    app.add_url_rule("/items", "items", lambda: ("", 200))
+    operation = ctx.openapi.load_operation(
+        "GET /items", {"parameters": [ctx.openapi.parameter(location.value, "X-Filter", schema)]}
+    )
+    case = operation.Case(
+        _meta=build_metadata(
+            headers=GenerationMode.NEGATIVE if location == ParameterLocation.HEADER else None,
+            cookies=GenerationMode.NEGATIVE if location == ParameterLocation.COOKIE else None,
+            generation_modes=[GenerationMode.NEGATIVE],
+            parameter_location=location,
+            mutations=(_mutation(OperatorKind.NEGATE_CONSTRAINTS, ("required",), "X-Filter", location),),
+        ),
+        headers=sent if location == ParameterLocation.HEADER else None,
+        cookies=sent if location == ParameterLocation.COOKIE else None,
+    )
+    response = case.call(base_url=app_runner.openapi_url(app, path=""))
+    _assert_rejection(case, response, reported=reported)
+
+
+_REQUIRED_MUTATION = (OperatorKind.NEGATE_CONSTRAINTS, ("required",))
+_CHANGE_TYPE_MUTATION = (OperatorKind.CHANGE_TYPE, ("type",))
+
+
+@pytest.mark.parametrize(
+    ("location", "schema", "sent", "mutation", "reported"),
+    [
+        (ParameterLocation.HEADER, OBJECT_PARAMETER, "", _REQUIRED_MUTATION, True),
+        (ParameterLocation.HEADER, OBJECT_PARAMETER, ",VF1g", _CHANGE_TYPE_MUTATION, True),
+        (ParameterLocation.HEADER, OBJECT_PARAMETER, "a", _CHANGE_TYPE_MUTATION, True),
+        (ParameterLocation.HEADER, {**ARRAY_PARAMETER, "minItems": 1}, "", _REQUIRED_MUTATION, True),
+        (ParameterLocation.HEADER, ARRAY_PARAMETER, "t", _CHANGE_TYPE_MUTATION, True),
+        (ParameterLocation.COOKIE, OBJECT_PARAMETER, "", _REQUIRED_MUTATION, True),
+        (ParameterLocation.COOKIE, OBJECT_PARAMETER, "=VF1g", _CHANGE_TYPE_MUTATION, True),
+        (ParameterLocation.COOKIE, OBJECT_PARAMETER, "VF1g", _CHANGE_TYPE_MUTATION, True),
+        (
+            ParameterLocation.HEADER,
+            {"type": "object", "properties": {"a": {"type": "integer"}}},
+            "foo,bar",
+            _CHANGE_TYPE_MUTATION,
+            False,
+        ),
+        (ParameterLocation.HEADER, ARRAY_PARAMETER, "", _REQUIRED_MUTATION, False),
+        (ParameterLocation.COOKIE, OBJECT_PARAMETER, "a=1", _CHANGE_TYPE_MUTATION, False),
+        (ParameterLocation.HEADER, {"anyOf": [OBJECT_PARAMETER]}, "a,1", _CHANGE_TYPE_MUTATION, False),
+    ],
+    ids=[
+        "empty-object-header",
+        "retyped-object-header",
+        "odd-object-header",
+        "empty-array-header",
+        "retyped-array-header",
+        "empty-object-cookie",
+        "retyped-object-cookie",
+        "unpaired-object-cookie",
+        "extra-property-header",
+        "empty-array-header-without-min-items",
+        "object-cookie",
+        "untyped-object-header",
+    ],
+)
+def test_negative_data_rejection_container_parameter_value(ctx, app_runner, location, schema, sent, mutation, reported):
+    app = Flask(__name__)
+    app.add_url_rule("/items", "items", lambda: ("", 200))
+    operation = ctx.openapi.load_operation(
+        "GET /items", {"parameters": [ctx.openapi.parameter(location.value, "X-Filter", schema)]}
+    )
+    case = operation.Case(
+        _meta=build_metadata(
+            headers=GenerationMode.NEGATIVE if location == ParameterLocation.HEADER else None,
+            cookies=GenerationMode.NEGATIVE if location == ParameterLocation.COOKIE else None,
+            generation_modes=[GenerationMode.NEGATIVE],
+            parameter_location=location,
+            mutations=(_mutation(*mutation, "X-Filter", location),),
+        ),
+        headers={"x-filter": sent} if location == ParameterLocation.HEADER else None,
+        cookies={"X-Filter": sent} if location == ParameterLocation.COOKIE else None,
+    )
+    response = case.call(base_url=app_runner.openapi_url(app, path=""))
+    _assert_rejection(case, response, reported=reported)
+
+
+@pytest.mark.parametrize(
+    ("schema", "value"),
+    [(ARRAY_PARAMETER, ["t", "u"]), (OBJECT_PARAMETER, {"a": "t"})],
+    ids=["array", "object"],
+)
+def test_negative_data_rejection_serialized_container_cookie(ctx, app_runner, schema, value):
+    # Generated cases hold cookie values in their serialized form.
+    app = Flask(__name__)
+    app.add_url_rule("/items", "items", lambda: ("", 200))
+    operation = ctx.openapi.load_operation(
+        "GET /items", {"parameters": [ctx.openapi.parameter("cookie", "X-Filter", schema)]}
+    )
+    case = operation.Case(
+        _meta=build_metadata(
+            cookies=GenerationMode.NEGATIVE,
+            generation_modes=[GenerationMode.NEGATIVE],
+            parameter_location=ParameterLocation.COOKIE,
+            mutations=(_mutation(*_CHANGE_TYPE_MUTATION, "X-Filter", ParameterLocation.COOKIE),),
+        ),
+        cookies=operation.get_parameter_serializer("cookie")({"X-Filter": value}),
+    )
+    response = case.call(base_url=app_runner.openapi_url(app, path=""))
+    _assert_rejection(case, response, reported=True)
 
 
 @pytest.mark.parametrize(
@@ -1072,9 +1205,9 @@ def test_additional_properties_hint_follows_response_attribution(ctx, response_f
     ("status_code", "reported"),
     [
         pytest.param(405, False, id="405-method-not-allowed-passes"),
-        # Uniqueness checks (duplicate email etc.) can answer 409 before the server reads the mutated field.
+        # Uniqueness checks (duplicate email etc.) can return 409 before the server reads the mutated field.
         pytest.param(409, False, id="409-conflict-passes"),
-        # A throttle refuses the request without judging its data.
+        # A throttle refuses the request without checking its data.
         pytest.param(429, False, id="429-too-many-requests-passes"),
         pytest.param(200, True, id="200-still-flagged"),
     ],
@@ -1092,6 +1225,83 @@ def test_negative_data_rejection_passes_for_rejection_status_codes(
         query={"key": 1},
     )
     _assert_rejection(case, response, reported=reported)
+
+
+@pytest.mark.parametrize(
+    ("style", "explode", "member", "reported"),
+    [
+        ("form", True, "false", True),
+        ("form", True, "5", False),
+        ("form", False, "false", True),
+        ("form", False, "5", False),
+        ("deepObject", True, "false", True),
+        ("deepObject", True, "5", False),
+        ("deepObject", True, ["5"], False),
+        ("deepObject", True, ["5", "6"], True),
+        ("form", True, {"x": "1"}, False),
+    ],
+    ids=[
+        "form-exploded-invalid",
+        "form-exploded-reads-as-valid",
+        "form-invalid",
+        "form-reads-as-valid",
+        "deep-object-invalid",
+        "deep-object-reads-as-valid",
+        "deep-object-one-item-reads-as-valid",
+        "deep-object-repeated",
+        "form-exploded-object-not-sent",
+    ],
+)
+def test_negative_data_rejection_on_invalid_member_of_query_object(ctx, style, explode, member, reported):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/items": {
+                "get": {
+                    "parameters": [
+                        {
+                            "name": "filter",
+                            "in": "query",
+                            "style": style,
+                            "explode": explode,
+                            "schema": {
+                                "type": "object",
+                                "properties": {"a": {"type": "integer"}},
+                                "required": ["a"],
+                            },
+                        }
+                    ]
+                }
+            }
+        },
+    )
+
+    # Accepts any query, like a server that does not validate it
+    @app.route("/items")
+    def items():
+        return jsonify({})
+
+    operation = ctx.openapi.load_app_schema(app)["/items"]["GET"]
+    case = operation.Case(
+        _meta=build_metadata(
+            query=GenerationMode.NEGATIVE,
+            generation_modes=[GenerationMode.NEGATIVE],
+            mutations=(
+                Mutation(
+                    path=("filter", "a"),
+                    parameter_location=ParameterLocation.QUERY,
+                    schema_pointer="/properties/filter/properties/a",
+                    channel=MutationChannel.SCHEMA,
+                    operator=OperatorKind.CHANGE_TYPE,
+                    keywords=("type",),
+                    parameter="a",
+                    original_value="integer",
+                    new_value="string",
+                ),
+            ),
+        ),
+        query=operation.get_parameter_serializer("query")({"filter": {"a": member}}),
+    )
+    _assert_rejection(case, case.call(), reported=reported)
 
 
 def test_negative_data_rejection_on_additional_properties(response_factory, sample_schema):
@@ -1113,6 +1323,188 @@ def test_negative_data_rejection_on_additional_properties(response_factory, samp
         )
         is None
     )
+
+
+_QUERY_OBJECT = {
+    "type": "object",
+    "properties": {"a": {"type": "integer"}},
+    "required": ["a"],
+    "additionalProperties": False,
+}
+
+
+_FILTER_WITH_EXTRA = {"filter": {"a": 0, "unknown": "x"}}
+
+
+@pytest.mark.parametrize(
+    ("parameter", "path", "value", "reported"),
+    [
+        (
+            {"in": "query", "style": "form", "explode": True, "schema": _QUERY_OBJECT},
+            ("filter",),
+            _FILTER_WITH_EXTRA,
+            False,
+        ),
+        ({"in": "query", "schema": _QUERY_OBJECT}, ("filter",), _FILTER_WITH_EXTRA, False),
+        (
+            {"in": "query", "style": "form", "explode": False, "schema": _QUERY_OBJECT},
+            ("filter",),
+            _FILTER_WITH_EXTRA,
+            True,
+        ),
+        (
+            {"in": "query", "style": "deepObject", "explode": True, "schema": _QUERY_OBJECT},
+            ("filter",),
+            _FILTER_WITH_EXTRA,
+            True,
+        ),
+        ({"in": "query", "schema": {"$ref": "#/components/schemas/Nested"}}, ("filter",), _FILTER_WITH_EXTRA, True),
+        (
+            {"in": "query", "content": {"application/json": {"schema": _QUERY_OBJECT}}},
+            ("filter",),
+            _FILTER_WITH_EXTRA,
+            True,
+        ),
+        ({"in": "header", "schema": _QUERY_OBJECT}, ("filter",), _FILTER_WITH_EXTRA, True),
+        (
+            {
+                "in": "query",
+                "schema": {**_QUERY_OBJECT, "properties": {"a": {"type": "integer"}, "page": {"type": "object"}}},
+            },
+            ("filter", "page"),
+            {"filter": {"a": 0, "page": {"unknown": "x"}}},
+            True,
+        ),
+    ],
+    ids=[
+        "form-exploded",
+        "form-exploded-by-default",
+        "form-not-exploded",
+        "deep-object",
+        "nested-reference",
+        "json-content",
+        "header",
+        "nested-member",
+    ],
+)
+def test_negative_data_rejection_on_additional_properties_of_object_parameter(ctx, parameter, path, value, reported):
+    app = ctx.openapi.make_flask_app(
+        {"/items": {"get": {"parameters": [{"name": "filter", "required": True, **parameter}]}}},
+        components={
+            "schemas": {
+                "Nested": {
+                    **_QUERY_OBJECT,
+                    "properties": {"a": {"type": "integer"}, "page": {"$ref": "#/components/schemas/Page"}},
+                },
+                "Page": {"type": "object", "properties": {"n": {"type": "integer"}}},
+            }
+        },
+    )
+
+    # Accepts any request, like a server that ignores unknown parameters
+    @app.route("/items")
+    def items():
+        return jsonify({})
+
+    operation = ctx.openapi.load_app_schema(app)["/items"]["GET"]
+    location = ParameterLocation(parameter["in"])
+    container = LOCATION_TO_CONTAINER[location]
+    case = operation.Case(
+        _meta=build_metadata(
+            **{container: GenerationMode.NEGATIVE},
+            generation_modes=[GenerationMode.NEGATIVE],
+            mutations=(
+                _additional_properties_mutation(
+                    location, path, "".join(f"/properties/{name}" for name in path), path[-1]
+                ),
+            ),
+        ),
+        **{container: operation.get_parameter_serializer(location.value)(deepclone(value))},
+    )
+    _assert_rejection(case, case.call(), reported=reported)
+
+
+_FILTER_DROPPED = _mutation(OperatorKind.VALUE_VIOLATOR, ("required",), parameter="filter")
+_FILTER_RETYPED = _mutation(OperatorKind.CHANGE_TYPE, ("type",), parameter="filter")
+_FILTER_MEMBER_DROPPED = Mutation(
+    path=("filter",),
+    parameter_location=ParameterLocation.QUERY,
+    schema_pointer="/properties/filter",
+    channel=MutationChannel.SCHEMA,
+    operator=OperatorKind.NEGATE_CONSTRAINTS,
+    keywords=("required",),
+    parameter="a",
+    original_value=None,
+    new_value=None,
+)
+
+
+@pytest.mark.parametrize(
+    ("style", "explode", "required", "mutation", "query", "reported"),
+    [
+        ("form", True, True, _FILTER_DROPPED, {}, True),
+        ("form", True, True, _FILTER_RETYPED, {"filter": ""}, True),
+        ("form", True, True, _FILTER_MEMBER_DROPPED, {"filter": {"b": "x"}}, True),
+        ("form", True, False, _FILTER_MEMBER_DROPPED, {"filter": {"b": "x"}}, False),
+        ("form", False, True, _FILTER_RETYPED, {"filter": ""}, True),
+        ("form", False, True, _FILTER_MEMBER_DROPPED, {"filter": {"b": "x"}}, True),
+        ("form", False, False, _FILTER_MEMBER_DROPPED, {"filter": {"b": "x"}}, True),
+        ("deepObject", True, True, _FILTER_DROPPED, {}, True),
+        ("deepObject", True, True, _FILTER_MEMBER_DROPPED, {"filter": {"b": "x"}}, True),
+    ],
+    ids=[
+        "form-exploded-dropped",
+        "form-exploded-retyped",
+        "form-exploded-member-dropped",
+        "form-exploded-optional-reads-as-absent",
+        "form-retyped",
+        "form-member-dropped",
+        "form-optional-member-dropped",
+        "deep-object-dropped",
+        "deep-object-member-dropped",
+    ],
+)
+def test_negative_data_rejection_on_query_object_without_required_member(
+    ctx, style, explode, required, mutation, query, reported
+):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/items": {
+                "get": {
+                    "parameters": [
+                        {
+                            "name": "filter",
+                            "in": "query",
+                            "required": required,
+                            "style": style,
+                            "explode": explode,
+                            "schema": {
+                                "type": "object",
+                                "properties": {"a": {"type": "integer"}},
+                                "required": ["a"],
+                            },
+                        }
+                    ]
+                }
+            }
+        },
+    )
+
+    # Accepts any query, like a server that does not validate it
+    @app.route("/items")
+    def items():
+        return jsonify({})
+
+    operation = ctx.openapi.load_app_schema(app)["/items"]["GET"]
+    case = operation.Case(
+        _meta=build_metadata(
+            query=GenerationMode.NEGATIVE,
+            generation_modes=[GenerationMode.NEGATIVE],
+            mutations=(mutation,),
+        ),
+        query=operation.get_parameter_serializer("query")(query),
+    )
+    _assert_rejection(case, case.call(), reported=reported)
 
 
 _QUERY_TYPE_MUTATION = _mutation(OperatorKind.CHANGE_TYPE, ("type",), parameter="key")
@@ -1175,7 +1567,7 @@ def _wire_identical_schema(ctx, header_schema, **kwargs):
 
 
 def test_negative_data_rejection_keeps_checking_when_another_location_sends_an_array(ctx, response_factory):
-    # Repeated keys carry arrays, so what the server read back cannot be compared to the schema.
+    # Repeated keys hold arrays, so what the server read back cannot be compared to the schema.
     schema = _wire_identical_schema(ctx, {"type": "array", "items": {"type": "string"}})
     case = _wire_identical_case(schema, {"X-Other": ["a"]})
     with pytest.raises(AcceptedNegativeData):
@@ -1550,7 +1942,7 @@ def test_negative_data_rejection_blank_numeric_query(ctx, response_factory, decl
     ids=[
         "integer-sent-as-string",
         "blank-optional-before-sent",
-        "boolean-spelling",
+        "boolean-text",
         "valid-integer",
         "unsent-before-sent",
         "repeated",
@@ -1861,57 +2253,57 @@ def test_negative_data_rejection_validates_repeated_query_with_allowed_empty_val
 @pytest.mark.parametrize(
     ("parameter", "value", "query", "reported"),
     [
-        ({"schema": {"type": "string"}}, {"first": [], "second": None}, "title=first&title=second", False),
-        ({"schema": {"type": "string", "maxLength": 3}}, {"long": [], "ok": None}, "title=long&title=ok", False),
-        ({"schema": {"enum": ["ok"]}}, {"bad": [], "worse": None}, "title=bad&title=worse", True),
-        ({"schema": {"enum": ["ok"]}}, {"bad": [], "ok": None}, "title=bad&title=ok", False),
+        ({"schema": {"type": "string"}}, ["first", "second"], "title=first&title=second", False),
+        ({"schema": {"type": "string", "maxLength": 3}}, ["long", "ok"], "title=long&title=ok", False),
+        ({"schema": {"enum": ["ok"]}}, ["bad", "worse"], "title=bad&title=worse", True),
+        ({"schema": {"enum": ["ok"]}}, ["bad", "ok"], "title=bad&title=ok", False),
         (
             {"schema": {"enum": ["asc"]}, "allowEmptyValue": True},
-            ["null", {"key": [], "": None}],
+            ["null", "key", ""],
             "title=null&title=key&title=",
             False,
         ),
-        ({"schema": {"enum": ["asc"]}}, ["null", {"key": [], "": None}], "title=null&title=key&title=", True),
-        ({"schema": {"type": "string"}}, [[{"key": "value"}]], "title=%7B%27key%27%3A+%27value%27%7D", False),
-        ({"schema": {"enum": ["asc"]}}, [[{"key": "value"}]], "title=%7B%27key%27%3A+%27value%27%7D", True),
+        ({"schema": {"enum": ["asc"]}}, ["null", "key", ""], "title=null&title=key&title=", True),
+        ({"schema": {"type": "string"}}, [[{"key": "value"}]], "title=%5B%7B%22key%22%3A+%22value%22%7D%5D", False),
+        ({"schema": {"enum": ["asc"]}}, [[{"key": "value"}]], "title=%5B%7B%22key%22%3A+%22value%22%7D%5D", True),
         (
             {"schema": {"type": "string", "maxLength": 200}, "allowEmptyValue": True},
             [[{"key": "value"}]],
-            "title=%7B%27key%27%3A+%27value%27%7D",
+            "title=%5B%7B%22key%22%3A+%22value%22%7D%5D",
             False,
         ),
         (
             {"schema": {"type": "array", "items": {"enum": ["ok"]}}},
-            {"bad": [], "ok": None},
+            ["bad", "ok"],
             "title=bad&title=ok",
             True,
         ),
         *(
-            ({"schema": {"type": "number", "maximum": 10}}, ["bad", {text: None}], f"title=bad&title={text}", False)
+            ({"schema": {"type": "number", "maximum": 10}}, ["bad", text], f"title=bad&title={text}", False)
             for text in ("nan", "inf", "-Infinity", "1e400")
         ),
         ({"schema": {"type": "boolean"}}, ["abc", "yes"], "title=abc&title=yes", False),
-        ({"schema": {"type": "boolean"}}, ["abc", {"On": None}], "title=abc&title=On", False),
-        ({"schema": {"type": "boolean"}}, ["abc", {"enabled": None}], "title=abc&title=enabled", True),
+        ({"schema": {"type": "boolean"}}, ["abc", "On"], "title=abc&title=On", False),
+        ({"schema": {"type": "boolean"}}, ["abc", "enabled"], "title=abc&title=enabled", True),
     ],
     ids=[
-        "object-keys",
-        "one-key-valid",
-        "all-keys-invalid",
-        "enum-key-valid",
-        "nested-object-sends-allowed-empty-value",
-        "nested-object-all-invalid",
+        "repeated-values",
+        "one-value-valid",
+        "all-values-invalid",
+        "enum-value-valid",
+        "repeated-allowed-empty-value",
+        "repeated-all-invalid",
         "nested-list-sends-object-text",
         "nested-list-object-text-invalid",
         "nested-list-object-text-with-allowed-empty-value",
         "declared-array",
-        "nested-nan",
-        "nested-inf",
-        "nested-negative-infinity",
-        "nested-overflow",
-        "boolean-spelling-element",
-        "nested-boolean-spelling",
-        "nested-unknown-boolean-spelling",
+        "repeated-nan",
+        "repeated-inf",
+        "repeated-negative-infinity",
+        "repeated-overflow",
+        "boolean-text-element",
+        "repeated-boolean-text",
+        "repeated-unknown-boolean-text",
     ],
 )
 def test_negative_data_rejection_validates_scalar_query_by_sent_values(
@@ -1947,7 +2339,7 @@ def test_negative_data_rejection_validates_scalar_query_by_sent_values(
         (False, [], "bogus", "/audio", "http://127.0.0.1/audio?collection=bogus", True),
         (False, [], "", "/other", "http://127.0.0.1/other?collection=", True),
         (False, [], ["bogus", ""], "/audio", "http://127.0.0.1/audio?collection=bogus&collection=", False),
-        (False, [], {"tag": None}, "/audio", "http://127.0.0.1/audio?collection=tag", False),
+        (False, [], ["tag"], "/audio", "http://127.0.0.1/audio?collection=tag", False),
         (False, None, ["bogus", "worse"], "/audio", "http://127.0.0.1/audio?collection=bogus&collection=worse", True),
     ],
     ids=[
@@ -1957,7 +2349,7 @@ def test_negative_data_rejection_validates_scalar_query_by_sent_values(
         "invalid-sibling",
         "other-path",
         "repeated-sibling",
-        "object-sibling",
+        "list-sibling",
         "repeated-invalid-sibling",
     ],
 )
@@ -2005,9 +2397,9 @@ def test_negative_data_rejection_validates_optional_query_omitted_on_the_wire(
 @pytest.mark.parametrize(
     ("authority", "reported"),
     [("0", False), (0, False), ("yes", False), ("enabled", True)],
-    ids=["zero-text", "zero-integer", "yes", "unknown-spelling"],
+    ids=["zero-text", "zero-integer", "yes", "unknown-text"],
 )
-def test_negative_data_rejection_validates_boolean_spelling_beside_another_mutation(
+def test_negative_data_rejection_validates_boolean_text_beside_another_mutation(
     ctx, response_factory, authority, reported
 ):
     operation = ctx.openapi.load_operation(
@@ -2202,9 +2594,9 @@ def test_negative_data_rejection_validates_null_text_for_nullable_query(
 @pytest.mark.parametrize(
     ("value", "reported"),
     [("yes", False), ("0", False), ("True", False), ("enabled", True)],
-    ids=["yes", "zero", "capitalized", "unknown-spelling"],
+    ids=["yes", "zero", "capitalized", "unknown-text"],
 )
-def test_negative_data_rejection_validates_boolean_spelling_in_headers_and_cookies(
+def test_negative_data_rejection_validates_boolean_text_in_headers_and_cookies(
     ctx, response_factory, location, value, reported
 ):
     operation = ctx.openapi.load_operation(
@@ -2331,7 +2723,7 @@ def test_negative_data_rejection_validates_serialized_query_with_typed_values(
         ({"type": "integer"}, False, "\u0665"),
         ({"type": "boolean"}, False, "enabled"),
     ],
-    ids=["text", "omitted-required", "underscore", "whitespace", "non-ascii-digit", "unknown-boolean-spelling"],
+    ids=["text", "omitted-required", "underscore", "whitespace", "non-ascii-digit", "unknown-boolean-text"],
 )
 def test_negative_data_rejection_reports_invalid_serialized_query(
     ctx, response_factory, parameter_schema, required, value
@@ -2738,7 +3130,7 @@ def test_negative_data_rejection_validates_body_sent_as_text(ctx, response_facto
         ({"flag": "true"}, {"X-Mode": "bad"}, False),
         ({"flag": "maybe"}, None, False),
     ],
-    ids=["boolean-spelling", "invalid-header-after-valid-query", "invalid-boolean"],
+    ids=["boolean-text", "invalid-header-after-valid-query", "invalid-boolean"],
 )
 def test_body_negation_becomes_valid_after_serialization_reads_other_locations_as_sent(
     ctx, response_factory, query, headers, expected
@@ -2873,7 +3265,7 @@ def test_negative_data_rejection_accepts_form_fields_valid_as_sent(ctx, media_ty
 
 
 def test_negative_data_rejection_accepts_form_scalars_declared_with_media_type_parameters(ctx):
-    # Generated cases carry the media type without the declared `; charset=utf-8`.
+    # Generated cases have the media type without the declared `; charset=utf-8`.
     operation = _load_form_operation(ctx, f"{URLENCODED}; charset=utf-8")
     case = operation.Case(
         _meta=build_metadata(body=GenerationMode.NEGATIVE, generation_modes=[GenerationMode.NEGATIVE]),
@@ -3271,7 +3663,7 @@ def test_positive_data_acceptance(
 
 
 def test_positive_data_acceptance_passes_for_rate_limiting(response_factory, sample_schema):
-    # A throttle refuses the request without judging its data.
+    # A throttle refuses the request without checking its data.
     case = sample_schema["/test"]["POST"].Case(_meta=build_metadata())
     assert positive_data_acceptance(check_context(), response_factory.requests(status_code=429), case) is None
 
@@ -4736,7 +5128,7 @@ def test_response_schema_conformance_discriminator_whole_file_ref(ctx, tmp_path,
 
 
 def test_response_schema_conformance_discriminator_ignores_nameless_reference(ctx, response_factory):
-    # A reference to an `$id` ending in `/` carries no implicit name, so it adds no known value.
+    # A reference to an `$id` ending in `/` has no implicit name, so it adds no known value.
     operation = ctx.openapi.load_operation(
         "GET /pets",
         {
@@ -5904,8 +6296,8 @@ def test_positive_data_acceptance_configured_dynamic_auth_path(ctx, response_fac
         positive_data_acceptance(check_context(), response, other)
 
 
-def test_positive_data_acceptance_token_url_carries_base_path(ctx, response_factory):
-    # Swagger 2.0 states the token URL with `basePath`, which operation paths do not carry.
+def test_positive_data_acceptance_token_url_includes_base_path(ctx, response_factory):
+    # Swagger 2.0 states the token URL with `basePath`, which operation paths do not include.
     operation = ctx.openapi.load_operation(
         "POST /token",
         version="2.0",
@@ -6117,7 +6509,7 @@ PAGE_SIZE = {"type": "integer", "minimum": 1, "maximum": 100}
         pytest.param(
             ParameterLocation.PATH, {"type": "integer"}, "%2B1", True, False, id="path_string_numeric_serialization"
         ),
-        # Already-encoded path values are judged by the string they carry.
+        # Already-encoded path values are checked by the string they hold.
         pytest.param(
             ParameterLocation.PATH,
             {"type": "string", "minLength": 1},
@@ -6176,6 +6568,13 @@ def test_negative_data_rejection_single_parameter(
             "a,b",
             None,
             id="path-array-invalid-pattern",
+        ),
+        pytest.param(
+            ParameterLocation.HEADER,
+            {"type": "object", "properties": {"a": {"type": "integer", "multipleOf": 0}}},
+            "a,x",
+            OperatorKind.CHANGE_TYPE,
+            id="header-object-zero-multiple-of",
         ),
         pytest.param(
             ParameterLocation.PATH,

@@ -405,6 +405,7 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
         core="`types.py:_is_plain_none`",
         callers=(
             Caller("parser/_field_copies.py"),
+            Caller("parser/_passes/imports.py"),
             Caller("parser/_value_keywords.py"),
         ),
         unrouted=(
@@ -1933,6 +1934,7 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             Caller("parser/_passes/modules.py"),
             Caller("parser/_passes/render_prep.py"),
             Caller("parser/_type_overrides.py"),
+            Caller("parser/_union_constraints.py"),
             Caller("parser/generation.py", "GenerationIndex.inlined_holders_of"),
             Caller("parser/generation.py", "GenerationStore._cache_owners_for_data_type"),
             Caller("parser/generation.py", "_tree_nodes"),
@@ -2053,6 +2055,7 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
         callers=(
             Caller("_builtin_formatter.py"),
             Caller("parser/_type_overrides.py"),
+            Caller("types.py"),
         ),
     ),
     DecisionHome(
@@ -3311,7 +3314,7 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             "`_openapi_objects.py`: `OBJECT_MEMBERS`, `COMPONENT_KINDS`, `COMPONENT_ROLES`, `object_members`, "
             "`held_schemas`"
         ),
-        callers=(Caller("parser/_schema_documents.py"),),
+        callers=(Caller("parser/_schema_documents.py"), Caller("parser/_usage_sides.py", "path_item_schema_roots")),
     ),
     DecisionHome(
         decision=(

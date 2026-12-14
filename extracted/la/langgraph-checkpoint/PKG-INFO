@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: langgraph-checkpoint
-Version: 4.3.2
+Version: 4.4.0
 Summary: Library with base interfaces for LangGraph checkpoint savers.
 Project-URL: Source, https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint
 Project-URL: Twitter, https://x.com/langchain_oss
@@ -8,7 +8,7 @@ Project-URL: Slack, https://www.langchain.com/join-community
 Project-URL: Reddit, https://www.reddit.com/r/LangChain/
 License-Expression: MIT
 License-File: LICENSE
-Requires-Python: >=3.10
+Requires-Python: >=3.11
 Requires-Dist: langchain-core>=0.2.38
 Requires-Dist: ormsgpack>=1.12.0
 Description-Content-Type: text/markdown

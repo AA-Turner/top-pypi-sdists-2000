@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, cast
@@ -21,12 +21,13 @@ from schemathesis.core.jsonschema import (
     STANDARD_FORMATS,
     VALIDATED_FORMATS_BY_DRAFT,
     property_schemas,
+    resolve_bundled_root,
 )
-from schemathesis.core.jsonschema.types import JsonSchema, JsonSchemaObject, JsonValue
+from schemathesis.core.jsonschema.types import JsonSchema, JsonSchemaObject, JsonValue, as_object_schema
 from schemathesis.core.media_types import is_json, is_json_sequence
 from schemathesis.core.mutations import MutationMetadata, OperatorKind
 from schemathesis.core.parameters import ParameterLocation
-from schemathesis.core.transforms import deepclone, to_wire_string
+from schemathesis.core.transforms import deepclone, query_value_as_sent, to_wire_string, to_wire_text
 from schemathesis.generation.hypothesis import uniform_randoms
 from schemathesis.generation.jsonschema.builder import build
 from schemathesis.generation.jsonschema.context import Alphabet, FormatLengths
@@ -46,13 +47,20 @@ from schemathesis.specs.openapi.negative.value_channel import (
     collect_value_targets,
     has_value_targets,
 )
-from schemathesis.specs.openapi.utils import parameter_types, sent_text_is_valid
+from schemathesis.specs.openapi.serialization import expanded_member, sends_members_as_query_parameters
+from schemathesis.specs.openapi.utils import (
+    array_separator,
+    parameter_types,
+    sent_text_is_valid,
+    wire_items_are_valid,
+)
 from schemathesis.transport.serialization import Binary, contains_binary, json_sequence_readings
 
 SYNTAX_FUZZING_PROBABILITY = 0.25
 VALUE_CHANNEL_PROBABILITY = 0.3
 
 if TYPE_CHECKING:
+    from schemathesis.specs.openapi.adapter.parameters import OpenApiParameter
     from schemathesis.specs.openapi.negative.types import Draw, Schema
 
 
@@ -69,7 +77,7 @@ def _random_non_json_bytes() -> st.SearchStrategy[bytes]:
 
 
 def wrap_filter_hook_for_generated_value(hook: Callable) -> Callable:
-    """Adapter so user-supplied filter hooks see plain values when negative-mode wraps them.
+    """Adapter so user-provided filter hooks see plain values when negative-mode wraps them.
 
     The result stays unwrapped: a `GeneratedValue` is always truthy.
     """
@@ -83,7 +91,7 @@ def wrap_filter_hook_for_generated_value(hook: Callable) -> Callable:
 
 
 def wrap_map_hook_for_generated_value(hook: Callable, *, prune_constants: bool = True) -> Callable:
-    """Adapter so user-supplied map hooks see plain values when negative-mode wraps them."""
+    """Adapter so user-provided map hooks see plain values when negative-mode wraps them."""
 
     def wrapper(value: Any) -> Any:
         if not isinstance(value, GeneratedValue):
@@ -97,7 +105,7 @@ def wrap_map_hook_for_generated_value(hook: Callable, *, prune_constants: bool =
 
 
 def wrap_flatmap_hook_for_generated_value(hook: Callable) -> Callable:
-    """Adapter so user-supplied flatmap hooks see plain values when negative-mode wraps them.
+    """Adapter so user-provided flatmap hooks see plain values when negative-mode wraps them.
 
     Each value the hook's strategy draws gets re-wrapped with the original metadata.
     """
@@ -112,7 +120,7 @@ def wrap_flatmap_hook_for_generated_value(hook: Callable) -> Callable:
 
 
 def wrap_before_generate_hook_for_generated_value(hook: Callable) -> Callable:
-    """Adapter so user-supplied `before_generate_*` hooks get a strategy of plain values, not `GeneratedValue` wrappers.
+    """Adapter so user-provided `before_generate_*` hooks get a strategy of plain values, not `GeneratedValue` wrappers.
 
     Each value the hook's strategy yields gets the metadata of the value it last drew from the original strategy.
     """
@@ -252,6 +260,31 @@ def _strip_binary(value: Any) -> Any:
     return value
 
 
+def _sent_array_separator(definition: JsonSchemaObject, location: ParameterLocation) -> str | None:
+    # Exploded label-style arrays join items with `.`, which is never percent-encoded.
+    if definition.get("style") == "label" and definition.get("explode", False):
+        return "."
+    return array_separator(definition, location)
+
+
+def _array_reads_as_valid(
+    item: object, separator: str | None, schema: JsonSchema, is_valid: Callable[[object], bool]
+) -> bool:
+    items = item if isinstance(item, list) else [] if item is None else [item]
+    if separator is None and any(isinstance(element, (dict, list)) for element in items):
+        return False
+    # Joined items go out as text, an object or array among them as JSON.
+    texts = [to_wire_text(element) for element in items]
+    if separator is not None:
+        texts = separator.join(texts).split(separator)
+    return (texts in ([], [""]) and is_valid([])) or wire_items_are_valid(texts, is_valid, schema)
+
+
+def _object_reads_as_valid(item: object, is_valid: Callable[[object], bool]) -> bool:
+    text = "" if item is None else to_wire_text(item)
+    return (text == "" and is_valid({})) or is_valid({"": text})
+
+
 def negative_schema(
     schema: JsonSchema,
     operation_name: str,
@@ -264,10 +297,12 @@ def negative_schema(
     validation_schema: JsonSchema | None = None,
     name_to_uri: dict[str, str] | None = None,
     target_descriptors: tuple[MutationTargetDescriptor, ...] | None = None,
+    parameters: Sequence[OpenApiParameter] = (),
 ) -> st.SearchStrategy:
     """Strategy for `GeneratedValue` instances that do not match `schema`, with mutation metadata.
 
     `validation_schema`, with `prefixItems` intact, only builds the runtime validator; defaults to `schema`.
+    `parameters` tell how the server splits a value sent for an array or object parameter.
     """
     # Draws from the mutated schema are filtered against the original one
     cache_key = CacheKey(operation_name, location, schema, validator_cls, frozenset(custom_formats))
@@ -295,7 +330,7 @@ def negative_schema(
         def filter_values(value: Any, validator: jsonschema_rs.Validator) -> bool:
             return skip_validation_filter or contains_binary(value) or not validator.is_valid(value)
 
-    # Parameters reach the server as text, so a mutated one that spells an accepted value is not negative.
+    # Parameters reach the server as text, so a mutated one whose text is an accepted value is not negative.
     is_sent_as_text = location != ParameterLocation.BODY
     # A JSON sequence body is negative only if every way a server may read it is
     is_sent_as_sequence = location == ParameterLocation.BODY and is_json_sequence(media_type)
@@ -310,18 +345,57 @@ def negative_schema(
             validator_cls,
             frozenset(custom_formats),
         )
-        types_by_parameter = {
-            name: parameter_types(subschema) for name, subschema in property_schemas(container).items()
+        schemas_by_parameter = property_schemas(container)
+        types_by_parameter = {name: parameter_types(subschema) for name, subschema in schemas_by_parameter.items()}
+        separators_by_array_parameter = {
+            parameter.name: _sent_array_separator(parameter.definition, parameter.location)
+            for parameter in parameters
+            if "array" in types_by_parameter.get(parameter.name, [])
+        }
+        exploded_object_parameters = {
+            parameter.name
+            for parameter in parameters
+            if location == ParameterLocation.QUERY and sends_members_as_query_parameters(parameter.definition)
         }
 
     def parameter_reads_as_valid(name: str | int, item: object, validator: jsonschema_rs.Validator) -> bool:
-        if item is not None and not isinstance(item, (str, int, float)):
-            return False
-        return sent_text_is_valid(
-            to_wire_string(item),
-            lambda reading: validator.is_valid({name: reading}),
-            types_by_parameter.get(str(name), []),
-        )
+        key = str(name)
+        types = types_by_parameter.get(key, [])
+        # Without a style that joins items or splits members, the value goes out as the transport writes it.
+        if (
+            location == ParameterLocation.QUERY
+            and separators_by_array_parameter.get(key) is None
+            and "object" not in types
+        ):
+            item = query_value_as_sent(item)
+
+        def is_valid(reading: object) -> bool:
+            return validator.is_valid({name: reading})
+
+        if key in exploded_object_parameters and isinstance(item, dict):
+            # Members go out as separate parameters, a nested object as bracketed keys the server reads apart.
+            return is_valid(
+                {
+                    sent: value
+                    for member, child in item.items()
+                    for sent, value in expanded_member(member, child).items()
+                }
+            )
+        if item is not None and not isinstance(item, (str, int, float, list)):
+            # Only a parameter declared as an array sends an object, as one item written as JSON.
+            return (
+                key in separators_by_array_parameter
+                and resolve_bundled_root(as_object_schema(schemas_by_parameter[key])).get("type") == "array"
+                and _array_reads_as_valid(item, separators_by_array_parameter[key], schemas_by_parameter[key], is_valid)
+            )
+        if not isinstance(item, list) and sent_text_is_valid(to_wire_string(item), is_valid, types):
+            return True
+        # Serialization reshapes a value for a container: `0` for an array goes out as `[0]`, for an object as `{"": 0}`.
+        if key in separators_by_array_parameter and _array_reads_as_valid(
+            item, separators_by_array_parameter[key], schemas_by_parameter[key], is_valid
+        ):
+            return True
+        return "object" in types and _object_reads_as_valid(item, is_valid)
 
     def mutated_parameter_reads_as_valid(
         value: dict[str, Any], metadata: MutationMetadata, validator: jsonschema_rs.Validator
@@ -332,7 +406,7 @@ def negative_schema(
             if mutation.path and mutation.path[0] in value
         )
 
-    # Header names and values answer to the same character rules whoever asks for them.
+    # Header names and values follow the same character rules for every caller.
     alphabet = alphabet_for(location, generation_config)
     if location.is_in_header:
         custom_formats = {name: strategy for name, strategy in custom_formats.items() if name != HEADER_FORMAT}
@@ -408,7 +482,7 @@ def negative_schema(
         def is_visible_to_server(value: JsonValue, mutation: Mutation) -> bool:
             if not is_sent_as_text:
                 return True
-            # Missing required parameters come from the schema channel, which names them.
+            # Missing required parameters come from the schema channel, which lists them.
             if not mutation.path:
                 return False
             # An emptied path parameter leaves a URL of another operation.

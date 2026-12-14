@@ -4,6 +4,7 @@ from importlib.metadata import Distribution
 
 from . import python_aio, python_aio_asyncio
 from .abstract import AbstractContext, AbstractOperation
+from .asyncio_base import wait_completion
 
 __version__ = Distribution.from_name("caio").version
 __author__ = "Dmitry Orlov <me@mosquito.su>"
@@ -22,18 +23,27 @@ except ImportError:
     linux_aio_asyncio = None    # type: ignore
 
 try:
+    from . import windows_iocp, windows_iocp_asyncio
+except ImportError:
+    windows_iocp = None          # type: ignore
+    windows_iocp_asyncio = None  # type: ignore
+
+try:
     from . import thread_aio, thread_aio_asyncio
 except ImportError:
     thread_aio = None           # type: ignore
     thread_aio_asyncio = None   # type: ignore
 
 
-variants = tuple(filter(None, [linux_uring, linux_aio, thread_aio, python_aio]))
+variants = tuple(
+    filter(None, [linux_uring, linux_aio, windows_iocp, thread_aio, python_aio]),
+)
 variants_asyncio = tuple(
     filter(
         None, [
             linux_uring_asyncio,
             linux_aio_asyncio,
+            windows_iocp_asyncio,
             thread_aio_asyncio,
             python_aio_asyncio,
         ],
@@ -51,6 +61,7 @@ def __select_implementation():
     implementations = {
         "uring": (linux_uring, linux_uring_asyncio),
         "linux": (linux_aio, linux_aio_asyncio),
+        "iocp": (windows_iocp, windows_iocp_asyncio),
         "thread": (thread_aio, thread_aio_asyncio),
         "python": (python_aio, python_aio_asyncio),
     }
@@ -113,4 +124,7 @@ __all__ = (
     "thread_aio_asyncio",
     "variants",
     "variants_asyncio",
+    "wait_completion",
+    "windows_iocp",
+    "windows_iocp_asyncio",
 )

@@ -158,10 +158,10 @@ class VirtualEnv(Python, ABC):
         base["executable"] = str(self.base_python.extra["executable"])
         # Console scripts embed the resolved path to the environment's interpreter.
         base["env_dir"] = str(self.env_dir.resolve())
-        # virtualenv applies this only while creating the environment, so a change must recreate it; left out when off,
-        # so environments cached before this key existed with the setting off still match
-        if self.conf["system_site_packages"]:
-            base["system_site_packages"] = True
+        # Older caches omit these settings, so treat a missing key as disabled.
+        for key in ("system_site_packages", "always_copy", "download"):
+            if self.conf[key]:
+                base[key] = True
         if spec := self.conf["virtualenv_spec"]:
             base["virtualenv_spec"] = spec
         else:
@@ -437,6 +437,7 @@ class _VirtualenvDrop:
 # virtualenv releases that dropped the ability to *create* environments for a target Python, with the newest
 # (major, minor) each stopped supporting -- https://virtualenv.pypa.io/en/latest/reference/compatibility.html
 _VIRTUALENV_DROPS: Final[tuple[_VirtualenvDrop, ...]] = (
+    _VirtualenvDrop(newest_unsupported=_PyVersion(major=3, minor=9), dropped_in=Version("21.16.0")),
     _VirtualenvDrop(newest_unsupported=_PyVersion(major=3, minor=8), dropped_in=Version("21.5.0")),
     _VirtualenvDrop(newest_unsupported=_PyVersion(major=3, minor=6), dropped_in=Version("20.22.0")),
 )

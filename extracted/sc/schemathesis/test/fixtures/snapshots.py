@@ -110,6 +110,7 @@ class CliSnapshotConfig:
             (True, self._mask_tmp_dir),
             (True, _mask_config_path),
             (True, _mask_crash_directories),
+            (True, _mask_internal_error_files),
             (True, _mask_fuzz_counters),
             (self.replace_phase_statistic, _mask_phase_errors),
             (self.replace_cycle_metrics, _mask_cycle_metrics),
@@ -175,6 +176,10 @@ def _mask_local_ports(data: str) -> str:
 def _mask_crash_directories(data: str) -> str:
     # Crash subdirectories are named after a hash of the schema location, which includes a random port.
     return re.sub(r"(crashes[/\\])[0-9a-f]{12}\b", r"\1<SCHEMA>", data)
+
+
+def _mask_internal_error_files(data: str) -> str:
+    return re.sub(r"(errors[/\\])\d{8}T\d{6}Z\.md", r"\1<TIMESTAMP>.md", data)
 
 
 def _mask_config_path(data: str) -> str:
@@ -411,7 +416,7 @@ def _is_transient(line: str) -> bool:
 
 
 def _is_phase_header(line: str) -> bool:
-    # A finished phase can carry the same clock icon as the live progress lines.
+    # A finished phase can have the same clock icon as the live progress lines.
     return re.search(r" \(in \d+\.\d{2}s\)$", line.rstrip()) is not None
 
 
@@ -535,7 +540,7 @@ def normalize_connection_errors(data: str) -> str:
         .replace("WinError 10061", "Error NUM")
         .replace("WinError 10054", "Error NUM")
         .replace("Cannot connect to proxy.", "Unable to connect to proxy")
-        # gRPC on Windows names a connection closed by the server differently.
+        # gRPC on Windows describes a connection closed by the server differently.
         .replace("End of TCP stream", "Socket closed")
         # gRPC before 1.86 appends the certificate check state to a failed TLS handshake.
         .replace(": Invalid certificate verification context: OK", ": OK")

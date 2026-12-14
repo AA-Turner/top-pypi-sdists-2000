@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- encoding: utf-8 -*-
 """Deprecation utilities"""
 
 import inspect
@@ -16,13 +15,7 @@ class Deprecated:
 
 
 def rename_kw(
-    *,
-    old_name: str,
-    old_value: Any,
-    new_name: str,
-    new_value: Any,
-    version_deprecated: str,
-    version_removed: str
+    *, old_name: str, old_value: Any, new_name: str, new_value: Any, version_deprecated: str, version_removed: str
 ) -> Any:
     """Handle renamed arguments.
 
@@ -58,14 +51,37 @@ def rename_kw(
         dep_func = stack[1]
 
         warnings.warn(
-            "{:s}() keyword argument '{:s}' has been "
-            "renamed to '{:s}' in version {:}."
+            f"{dep_func[3]:s}() keyword argument '{old_name:s}' has been "
+            f"renamed to '{new_name:s}' in version {version_deprecated}."
             "\n\tThis alias will be removed in version "
-            "{:}.".format(
-                dep_func[3], old_name, new_name, version_deprecated, version_removed
-            ),
+            f"{version_removed}.",
             category=FutureWarning,
             stacklevel=3,
         )
 
         return old_value
+
+
+def _warn_spmatrix(x: Any, *, stacklevel: int = 3) -> None:
+    """Emit a FutureWarning if ``x`` is a legacy ``scipy.sparse.spmatrix``."""
+    import scipy.sparse
+
+    if isinstance(x, scipy.sparse.spmatrix):
+        warnings.warn(
+            "Support for scipy.sparse.spmatrix inputs is deprecated as of librosa version 1.1.0 "
+            "and will be removed in version 2.0.0. Convert to a scipy.sparse array "
+            "(e.g., scipy.sparse.csc_array or scipy.sparse.csr_array) instead.",
+            category=FutureWarning,
+            stacklevel=stacklevel,
+        )
+
+
+def _warn_interp_kind(kind: Any, *, stacklevel: int = 3) -> None:
+    """Emit a FutureWarning if ``kind`` is a deprecated interpolation mode."""
+    if kind == "slinear":
+        warnings.warn(
+            "Interpolation mode kind='slinear' is deprecated as of librosa version 1.1.0 "
+            "and will be removed in version 2.0.0. Use kind='linear' instead.",
+            category=FutureWarning,
+            stacklevel=stacklevel,
+        )

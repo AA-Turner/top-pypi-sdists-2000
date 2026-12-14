@@ -161,7 +161,7 @@ class Slowdown:
     def apply(self, app: Flask, store: UserStore) -> None:
         seconds = self.seconds
 
-        # Every API request, including the router's own 404 and 405 answers; capability probes stay fast.
+        # Every API request, including the router's own 404 and 405 responses; capability probes stay fast.
         @app.before_request
         def delay_request() -> None:
             if request.path != "/openapi.json" and HEADER_NAME not in request.headers:
@@ -170,7 +170,7 @@ class Slowdown:
 
 @dataclass(slots=True)
 class FailAfterRequests:
-    # Server answers 500 once it served `count` API requests, so a failure limit ends the run after known work.
+    # Server returns 500 once it served `count` API requests, so a failure limit ends the run after known work.
     count: int
     priority: int = 0
 
@@ -442,6 +442,25 @@ class WrongLinkTypeMismatch:
         spec["paths"]["/users"]["post"]["responses"]["201"]["links"]["DeleteUser"]["parameters"]["userId"] = (
             "$response.body#/name"
         )
+
+
+@dataclass(slots=True)
+class WrongBodyLinkParserAttributed:
+    # The only link feeds the integer `id` into the string `name` body field; server returns 422 blaming `name`.
+    priority: int = 1
+    merge_body: bool = True
+
+    def apply(self, app: Flask, store: UserStore) -> None:
+        store.config.wrong_body_link_type_mismatch = True
+        store.config.merge_body = self.merge_body
+        post_links = app.config["schema"]["paths"]["/users"]["post"]["responses"]["201"]["links"]
+        post_links.clear()
+        post_links["UpdateUser"] = {
+            "operationId": "updateUser",
+            "parameters": {"userId": "$response.body#/id"},
+            "requestBody": {"name": "$response.body#/id"},
+            "x-schemathesis": {"merge_body": self.merge_body},
+        }
 
 
 @dataclass(slots=True)

@@ -44,9 +44,10 @@ if AsArrayTypedSizeChecked is None:
     class AsArrayOfType(converters.PyConverter):
         """Given arrayName and typeName coerce arrayName to array of type typeName
 
-        TODO: It should be possible to drop this if ERROR_ON_COPY,
-        as array inputs always have to be the final objects in that
-        case.
+        Installed under ``ERROR_ON_COPY`` as well.  The type passed to the
+        driver comes from another argument, and this converter is the only
+        check of the array against it.  Where they differ, ``asArray``
+        refuses the copy.
         """
 
         argNames = ('arrayName', 'typeName')
@@ -61,6 +62,14 @@ if AsArrayTypedSizeChecked is None:
 
         def __call__(self, arg, wrappedOperation, args):
             """Get the arg as an array of the appropriate type"""
+            # An integer here is a byte offset into the bound buffer, not a
+            # value to upload.  This converter serves `glDrawElements` and the
+            # pixel calls, whose data argument GL reads as an offset whenever
+            # a buffer object is bound.  See
+            # `OpenGL.arrays.arraydatatype.buffer_offset`.
+            offset = arraydatatype.buffer_offset(arg)
+            if offset is not None:
+                return offset
             type = args[self.typeIndex]
             arrayType = arraydatatype.GL_CONSTANT_TO_ARRAY_TYPE[type]
             return arrayType.asArray(arg)
@@ -68,9 +77,9 @@ if AsArrayTypedSizeChecked is None:
     class AsArrayTyped(converters.PyConverter):
         """Given arrayName and arrayType, convert arrayName to array of type
 
-        TODO: It should be possible to drop this if ERROR_ON_COPY,
-        as array inputs always have to be the final objects in that
-        case.
+        Installed under ``ERROR_ON_COPY`` as well, for the same reason as
+        :class:`AsArrayOfType`.  The wrapper sets the element type, not the
+        caller.
         """
 
         argNames = ('arrayName', 'arrayType')
@@ -101,17 +110,19 @@ if AsArrayTypedSizeChecked is None:
 else:
     returnPointer = returnPyArgumentIndex(0)
 
-if not _configflags.ERROR_ON_COPY:
 
-    def asArrayType(typ, size=None):
-        """Create PyConverter to get first argument as array of type"""
-        return converters.CallFuncPyConverter(typ.asArray)
+def asArrayType(typ, size=None):
+    """Create PyConverter to get first argument as array of type
 
-else:
-
-    def asArrayType(typ, size=None):
-        """No converter required"""
-        return None
+    Installed regardless of ``ERROR_ON_COPY``.  It is used where the wrapper
+    sets the element type, not the caller.  ``glVertexPointerb`` passes GL_INT
+    whatever array it receives, and a parameter declared as a bare pointer has
+    no array class for ctypes to use.  Nothing later compares the array with
+    the type passed to the driver.  Without this converter, the driver could
+    receive an array of one element width while told another.  Under the flag,
+    ``asArray`` refuses the copy.
+    """
+    return converters.CallFuncPyConverter(typ.asArray)
 
 
 if not _configflags.ARRAY_SIZE_CHECKING:
@@ -150,6 +161,85 @@ else:
             return asArraySize
 
 
+class AsArrayTypedCountChecked(converters.PyConverter):
+    """Convert to ``arrayType``, refusing fewer than ``count * multiplier`` elements
+
+    For inputs where another argument gives the number of items the driver
+    reads.  ``glViewportArrayv(first, count, v)`` reads four floats for each
+    of ``count`` viewports, so a shorter array makes the driver read past its
+    end.  A longer array is accepted.  ``None`` is refused unless the count is
+    zero, because the driver would read from a null pointer.
+    """
+
+    argNames = ('arrayType', 'countName', 'multiplier')
+    indexLookups = (('countIndex', 'countName', 'pyArgIndex'),)
+
+    def __init__(self, arrayType, countName, multiplier=1):
+        self.arrayType = arrayType
+        self.countName = countName
+        self.multiplier = multiplier
+        self.elementBytes = ctypes.sizeof(arrayType.baseType)
+
+    def __call__(self, incoming, function, arguments):
+        handler = self.arrayType.getHandler(incoming)
+        result = handler.asArray(incoming, self.arrayType.typeConstant)
+        expected = self.elementBytes * self.multiplier * arguments[self.countIndex]
+        if result is None:
+            if expected > 0:
+                raise ValueError(
+                    'Expected at least %r byte array, got None' % (expected,),
+                    incoming,
+                )
+            return result
+        counter = getattr(handler, 'arrayByteCount', None)
+        # A bare number converts to a ctypes scalar (an array of one), which
+        # its handler cannot measure.
+        byteSize = counter(result) if counter is not None else ctypes.sizeof(result)
+        if byteSize < expected:
+            raise ValueError(
+                """Expected at least %r byte array, got %r byte array"""
+                % (expected, byteSize),
+                incoming,
+            )
+        return result
+
+
+class StringArrayCountChecked(converters.PyConverter):
+    """Pass a ``GLchar *const *`` argument, refusing fewer strings than ``countName`` says
+
+    The driver reads ``count`` pointers from the array.  Fewer strings make it
+    read past the array's end.  ``None`` is a null pointer, refused unless the
+    count is zero.  A pointer array the caller built is passed unchanged,
+    because its length is unknown here.
+    :func:`OpenGL._string_array.as_bytes_list` decides what counts as a
+    string, and the argument type converts the value passed.
+    """
+
+    argNames = ('countName',)
+    indexLookups = (('countIndex', 'countName', 'pyArgIndex'),)
+
+    def __init__(self, countName):
+        self.countName = countName
+
+    def __call__(self, incoming, function, arguments):
+        from OpenGL._string_array import as_bytes_list
+
+        expected = arguments[self.countIndex]
+        if incoming is None:
+            if expected > 0:
+                raise ValueError(
+                    'Expected at least %r strings, got None' % (expected,), incoming
+                )
+            return incoming
+        strings = as_bytes_list(incoming)
+        if strings is not None and len(strings) < expected:
+            raise ValueError(
+                'Expected at least %r strings, got %r' % (expected, len(strings)),
+                incoming,
+            )
+        return incoming
+
+
 if not _configflags.ERROR_ON_COPY:
 
     def asVoidArray():
@@ -168,8 +258,8 @@ else:
 class storePointerType(object):
     """Store named pointer value in context indexed by constant
 
-    pointerName -- named pointer argument
-    constant -- constant used to index in the context storage
+    pointerName - named pointer argument
+    constant - constant used to index in the context storage
 
     Note: OpenGL.STORE_POINTERS can be set with ERROR_ON_COPY
     to ignore this storage operation.

@@ -226,12 +226,12 @@ def _format_value(value: object) -> str:
     if isinstance(value, str):
         return f"'{value}'"
     if isinstance(value, (datetime.date, datetime.time)):
-        # TOML spells a zero UTC offset as `Z`
+        # TOML writes a zero UTC offset as `Z`
         text = value.isoformat()
         if text.endswith("+00:00"):
             return text.removesuffix("+00:00") + "Z"
         return text
-    # TOML spelling for non-string values, e.g. `true` rather than `True`.
+    # TOML text form for non-string values, e.g. `true` rather than `True`.
     return json.dumps(value, default=str)
 
 
@@ -301,6 +301,15 @@ def _format_min_properties_error(error: ValidationError) -> str:
     return error.message  # pragma: no cover
 
 
+def invalid_workers_message(value: object) -> str:
+    return (
+        f"Invalid value for 'workers': {_format_value(value)}\n\n"
+        f"Expected either:\n"
+        f"  - A positive integer (e.g., workers = 4)\n"
+        f'  - The string "auto" for automatic detection (workers = "auto")'
+    )
+
+
 def _format_anyof_error(error: ValidationError, replaced: dict[InstancePath, object]) -> str:
     if list(error.schema_path) == ["$defs", "OperationConfig", "anyOf"]:
         section = path_to_section_name(error.instance_path)
@@ -309,12 +318,7 @@ def _format_anyof_error(error: ValidationError, replaced: dict[InstancePath, obj
             "Please specify at least one include or exclude filter property (e.g., include-path, exclude-tag, etc.)."
         )
     elif list(error.schema_path) == ["properties", "workers", "anyOf"]:
-        return (
-            f"Invalid value for 'workers': {_format_value(_original_instance(error, replaced))}\n\n"
-            f"Expected either:\n"
-            f"  - A positive integer (e.g., workers = 4)\n"
-            f'  - The string "auto" for automatic detection (workers = "auto")'
-        )
+        return invalid_workers_message(_original_instance(error, replaced))
     assert isinstance(error.kind, ValidationErrorKind.AnyOf)
     assert error.kind.context is not None
     return _format_no_matching_branch(error, error.kind.context, replaced)
@@ -336,6 +340,8 @@ def _format_no_matching_branch(
         branch_type = branch.get("type")
         if isinstance(branch_type, str):
             branch_phrases = [_TYPE_PHRASES[branch_type]]
+        elif isinstance(branch_type, list):
+            branch_phrases = [_TYPE_PHRASES[name] for name in branch_type]
         else:
             values = branch["enum"] if "enum" in branch else [branch["const"]]
             assert isinstance(values, list)

@@ -1,3 +1,4 @@
+from .formatting import ChromaFifthsFormatter as ChromaFifthsFormatter
 from .formatting import ChromaFJSFormatter as ChromaFJSFormatter
 from .formatting import ChromaFormatter as ChromaFormatter
 from .formatting import ChromaSvaraFormatter as ChromaSvaraFormatter
@@ -9,7 +10,6 @@ from .formatting import TimeFormatter as TimeFormatter
 from .formatting import TonnetzFormatter as TonnetzFormatter
 from .formatting import Transformf0 as Transformf0
 from .formatting import _same_axes as _same_axes
-from .formatting import cmap as cmap
 from .formatting import colorbar_db as colorbar_db
 from .formatting import colorbar_phase as colorbar_phase
 from .formatting import infer_cmap as infer_cmap
@@ -31,4 +31,5 @@ from .signal import _AdaptiveWaveplotHandler as _AdaptiveWaveplotHandler
 from .signal import _WaveplotDecoy as _WaveplotDecoy
 from .signal import wavebars as wavebars
 from .signal import wavef0 as wavef0
+from .signal import waveloop as waveloop
 from .signal import waveshow as waveshow

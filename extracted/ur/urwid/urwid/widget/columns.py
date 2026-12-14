@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import math
-import sys
 import typing
 import warnings
 from typing import Literal
@@ -15,14 +13,16 @@ from urwid.command_map import Command
 from urwid.split_repr import remove_defaults
 from urwid.util import is_mouse_press
 
-from .constants import Align, MouseButton, Sizing, WHSettings
+from .constants import Align, MouseButton, Sizing, WHSettings, _is_valid_amount
 from .container import (
     _SELECT_COMMANDS,
     SelectNavigationListContentsMixin,
     _apply_focus_request,
     _ContainerElementSizingFlag,
     _focus_request_scope,
+    _FocusListContainer,
     _invalidate_on_focus_change,
+    _share_by_weight,
     _UnfocusedFocusAttrMixin,
     _WeakCallback,
 )
@@ -85,7 +85,7 @@ class ColumnsWarning(WidgetWarning):
 
 
 class Columns(
-    Widget,
+    _FocusListContainer,
     SelectNavigationListContentsMixin[
         tuple[
             AbstractFlowWidget | AbstractFixedWidget,
@@ -330,8 +330,9 @@ class Columns(
 
         Widgets not in a tuple are the same as (``'weight'``, ``1``, *widget*)
 
-        If the Columns widget is treated as a box widget then all children
-        are treated as box widgets, and *box_columns* is ignored.
+        If the Columns widget is treated as a box widget then every child that supports box sizing is rendered
+        at the full height, and *box_columns* is ignored.
+        A flow-only child is rendered at the rows it needs, and the rows below it are left blank.
 
         If the Columns widget is treated as a flow widget then the rows
         are calculated as the largest rows() returned from all columns
@@ -439,16 +440,6 @@ class Columns(
         # connected last, so that filling the contents during construction sends no signal
         self._contents.set_focus_moved_callback(_WeakCallback(self, type(self)._emit, "focus changed"))
 
-    def _repr_words(self) -> list[str]:
-        """Return the base repr words followed by the number of items in the contents."""
-        if len(self.contents) > 1:
-            contents_string = f"({len(self.contents)} items)"
-        elif self.contents:
-            contents_string = "(1 item)"
-        else:
-            contents_string = "()"
-        return [*super()._repr_words(), contents_string]
-
     def _repr_attrs(self) -> dict[str, typing.Any]:
         """Return the constructor arguments that differ from their defaults, for the repr.
 
@@ -498,10 +489,6 @@ class Columns(
         yield "unfocused_focus_attr_func", self._unfocused_focus_attr_func, None
         yield "shrink_pack", self.shrink_pack, False
 
-    def __len__(self) -> int:
-        """Return the number of columns."""
-        return len(self._contents)
-
     def _contents_modified(self) -> None:
         """Invalidate this widget whenever the contents has been changed."""
         # the widths of the last layout are kept by position, which a change of the contents moves
@@ -542,14 +529,13 @@ class Columns(
                 if any(
                     (
                         t not in {WHSettings.PACK, WHSettings.GIVEN, WHSettings.WEIGHT},
-                        (n is not None and (not isinstance(n, (int, float)) or n < 0 or not math.isfinite(n))),
+                        n is not None and not _is_valid_amount(n),
                         t == WHSettings.GIVEN and not isinstance(n, int),
                         not isinstance(b, bool),
                     )
                 ):
                     invalid_items.append(item)
-        # OverflowError: math.isfinite() of an int too large for a float
-        except (TypeError, ValueError, OverflowError) as exc:
+        except (TypeError, ValueError) as exc:
             raise ColumnsError(f"added content invalid {exc}").with_traceback(exc.__traceback__) from exc
 
         if invalid_items:
@@ -660,19 +646,23 @@ class Columns(
             *width_amount* as a weight value.
 
         :param width_type: ``'pack'``, ``'given'`` or ``'weight'``
-        :param width_amount: ``None`` for ``'pack'``, a number of screen columns
-            for ``'given'`` or a weight value (number) for ``'weight'``
+        :param width_amount: ``None`` for ``'pack'``, a number of screen columns (an int of at least 0) for ``'given'``,
+            or a weight (a finite number of at least 0) for ``'weight'``
         :param box_widget: set to `True` if this widget is to be treated as a box
             widget when the Columns widget itself is treated as a flow widget.
-        :raises ColumnsError: *width_type* and *width_amount* are not a valid combination.
+        :raises ColumnsError: *width_type* and *width_amount* are not a valid combination,
+            or *box_widget* is not a bool.
         """
-        if width_type == WHSettings.PACK:
-            return (WHSettings.PACK, None, box_widget)
-        if width_type == WHSettings.GIVEN and isinstance(width_amount, int):
-            return (WHSettings.GIVEN, width_amount, box_widget)
-        if width_type == WHSettings.WEIGHT and width_amount is not None:
-            return (WHSettings.WEIGHT, width_amount, box_widget)
-        raise ColumnsError(f"invalid combination: width_type={width_type!r}, width_amount={width_amount!r}")
+        if isinstance(box_widget, bool):
+            if width_type == WHSettings.PACK:
+                return (WHSettings.PACK, None, box_widget)
+            if width_type == WHSettings.GIVEN and _is_valid_amount(width_amount) and isinstance(width_amount, int):
+                return (WHSettings.GIVEN, width_amount, box_widget)
+            if width_type == WHSettings.WEIGHT and _is_valid_amount(width_amount):
+                return (WHSettings.WEIGHT, width_amount, box_widget)
+        raise ColumnsError(
+            f"invalid combination: width_type={width_type!r}, width_amount={width_amount!r}, box_widget={box_widget!r}",
+        )
 
     def _invalidate(self) -> None:
         """Drop the cached column widths and the cached canvases."""
@@ -739,40 +729,25 @@ class Columns(
 
     @property
     def focus(self) -> AbstractWidget | None:
-        """The child widget in focus or None when Columns is empty."""
+        """The child widget in focus or None when Columns is empty.
+
+        Setting it to a child widget or its position focuses that child.
+
+        :raises ValueError: on assignment, the widget is not in the contents.
+        :raises IndexError: on assignment, the position is past the contents.
+        """
         if not self.contents:
             return None
         return self.contents[self.focus_position][0]
 
-    @property
-    def focus_position(self) -> int:
-        """Return the index of the child widget in focus.
+    @focus.setter
+    def focus(self, item: AbstractWidget | int) -> None:
+        """Focus *item*, a child widget or its position.
 
-        Raises :exc:`IndexError` if read when Columns is empty, or when set to an invalid index.
-
-        :raises IndexError: the Columns is empty.
+        :raises ValueError: *item* is a widget that is not in the contents.
+        :raises IndexError: *item* is a position past the contents.
         """
-        if (focus := self.contents.focus) is not None:
-            return focus
-
-        raise IndexError("No focus_position, Columns is empty")
-
-    @focus_position.setter
-    def focus_position(self, position: int) -> None:
-        """
-        Set the widget in focus.
-
-        :param position: index of child widget to be made focus
-        :raises IndexError: *position* is not an index of a child widget.
-        """
-        try:
-            if position < 0 or position >= len(self.contents):
-                raise IndexError(f"No Columns child widget at position {position}")
-        except TypeError as exc:
-            raise IndexError(f"No Columns child widget at position {position}").with_traceback(
-                exc.__traceback__
-            ) from exc
-        self.contents.focus = position
+        self._set_focus(item)
 
     def column_widths(self, size: tuple[int] | tuple[int, int], focus: bool = False) -> list[int]:
         """
@@ -903,22 +878,12 @@ class Columns(
                 _shrink_by_slack(widths, kept, -shared)
                 shared = 0
 
-        grow = shared + sum(widths[i] for _weight, i in weighted)
-        if weighted and (max_weight := max(weight for weight, _i in weighted)) > sys.float_info.max / (
-            len(weighted) * max(grow, 1)
-        ):
-            # grow * wtotal could overflow a float: scale weights to at most 1, keeping their ratios
-            weighted = [(weight / max_weight, i) for weight, i in weighted]
-
-        wtotal = sum(weight for weight, _i in weighted)
-        if shared and wtotal:
+        if shared:
             # divide up the remaining space between weighted cols
-            for weight, i in sorted(weighted):
-                width = max(int(grow * weight / wtotal + 0.5), floor if weight else min_width)
-
+            grow = shared + sum(widths[i] for _weight, i in weighted)
+            minimums = {i: floor if weight else min_width for weight, i in weighted}
+            for i, width in _share_by_weight(grow, weighted, minimums=minimums, by_weight=True).items():
                 widths[i] = width
-                grow -= width
-                wtotal -= weight
 
         self._cache_maxcol = maxcol
         self._cache_column_widths = widths
@@ -1188,8 +1153,11 @@ class Columns(
     def get_cursor_coords(self, size: tuple[()] | tuple[int] | tuple[int, int]) -> tuple[int, int] | None:
         """Return the cursor coordinates from the focus widget.
 
+        :returns: ``None`` when there is no column or the focus widget shows no cursor.
         :raises ColumnsError: *size* is ``()`` and the children cannot be sized as a fixed widget.
         """
+        if not self.contents:
+            return None
         w, _ = self.contents[self.focus_position]
 
         if not w.selectable():
@@ -1339,8 +1307,11 @@ class Columns(
     ) -> Literal["left", "right", Align.LEFT, Align.RIGHT] | int | None:
         """Return the pref col from the column in focus.
 
+        :returns: ``None`` when there is no column or the column in focus has no preferred column.
         :raises ColumnsError: *size* is ``()`` and the children cannot be sized as a fixed widget.
         """
+        if not self.contents:
+            return None
         widths, _, size_args = self.get_column_sizes(size, focus=True)
 
         w, _ = self.contents[self.focus_position]

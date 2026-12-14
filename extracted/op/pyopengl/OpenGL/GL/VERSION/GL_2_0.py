@@ -1,3 +1,7 @@
+# mypy: ignore-errors
+# The names in this module arrive from the declaration tables at import
+# time, so a checker reading this file sees calls to things it cannot
+# find.  The typed surface is the .pyi stub beside the package.
 '''OpenGL extension VERSION.GL_2_0
 
 This module customises the behaviour of the 
@@ -11,8 +15,8 @@ from OpenGL import platform, constant, arrays
 from OpenGL import extensions, wrapper
 import ctypes
 from OpenGL.raw.GL import _types, _glgets
-from OpenGL.raw.GL.VERSION.GL_2_0 import *
-from OpenGL.raw.GL.VERSION.GL_2_0 import _EXTENSION_NAME
+from OpenGL._declarations import define as _define
+_EXTENSION_NAME = _define(globals(), 'OpenGL.raw.GL.VERSION.GL_2_0')
 
 def glInitGl20VERSION():
     '''Return boolean indicating whether this extension is available'''
@@ -20,191 +24,26 @@ def glInitGl20VERSION():
     return extensions.hasGLExtension( _EXTENSION_NAME )
 
 # INPUT glDrawBuffers.bufs size not checked against n
-glDrawBuffers=wrapper.wrapper(glDrawBuffers).setInputArraySize(
-    'bufs', None
-)
-glGetActiveAttrib=wrapper.wrapper(glGetActiveAttrib).setOutput(
-    'length',size=(1,),orPassIn=True
-).setOutput(
-    'name',size=lambda x:(x,),pnameArg='bufSize',orPassIn=True
-).setOutput(
-    'size',size=(1,),orPassIn=True
-).setOutput(
-    'type',size=(1,),orPassIn=True
-)
-glGetActiveUniform=wrapper.wrapper(glGetActiveUniform).setOutput(
-    'length',size=(1,),orPassIn=True
-).setOutput(
-    'name',size=lambda x:(x,),pnameArg='bufSize',orPassIn=True
-).setOutput(
-    'size',size=(1,),orPassIn=True
-).setOutput(
-    'type',size=(1,),orPassIn=True
-)
 # glGetAttachedShaders.obj is OUTPUT without known output size
 # INPUT glGetAttachedShaders.shaders size not checked against maxCount
-glGetAttachedShaders=wrapper.wrapper(glGetAttachedShaders).setOutput(
-    'count',size=(1,),orPassIn=True
-).setInputArraySize(
-    'shaders', None
-)
-glGetProgramiv=wrapper.wrapper(glGetProgramiv).setOutput(
-    'params',size=_glgets._glget_size_mapping,pnameArg='pname',orPassIn=True
-)
-glGetProgramInfoLog=wrapper.wrapper(glGetProgramInfoLog).setOutput(
-    'infoLog',size=lambda x:(x,),pnameArg='bufSize',orPassIn=True
-).setOutput(
-    'length',size=(1,),orPassIn=True
-)
-glGetShaderiv=wrapper.wrapper(glGetShaderiv).setOutput(
-    'params',size=_glgets._glget_size_mapping,pnameArg='pname',orPassIn=True
-)
-glGetShaderInfoLog=wrapper.wrapper(glGetShaderInfoLog).setOutput(
-    'infoLog',size=lambda x:(x,),pnameArg='bufSize',orPassIn=True
-).setOutput(
-    'length',size=(1,),orPassIn=True
-)
-glGetShaderSource=wrapper.wrapper(glGetShaderSource).setOutput(
-    'length',size=(1,),orPassIn=True
-).setOutput(
-    'source',size=lambda x:(x,),pnameArg='bufSize',orPassIn=True
-)
 # glGetUniformfv.params is OUTPUT without known output size
 # glGetUniformiv.params is OUTPUT without known output size
-glGetVertexAttribdv=wrapper.wrapper(glGetVertexAttribdv).setOutput(
-    'params',size=(4,),orPassIn=True
-)
-glGetVertexAttribfv=wrapper.wrapper(glGetVertexAttribfv).setOutput(
-    'params',size=(4,),orPassIn=True
-)
-glGetVertexAttribiv=wrapper.wrapper(glGetVertexAttribiv).setOutput(
-    'params',size=(4,),orPassIn=True
-)
-glGetVertexAttribPointerv=wrapper.wrapper(glGetVertexAttribPointerv).setOutput(
-    'pointer',size=(1,),orPassIn=True
-)
 # INPUT glShaderSource.length size not checked against count
 # INPUT glShaderSource.string size not checked against count
-glShaderSource=wrapper.wrapper(glShaderSource).setInputArraySize(
-    'length', None
-).setInputArraySize(
-    'string', None
-)
 # INPUT glUniform1fv.value size not checked against count
-glUniform1fv=wrapper.wrapper(glUniform1fv).setInputArraySize(
-    'value', None
-)
 # INPUT glUniform2fv.value size not checked against count*2
-glUniform2fv=wrapper.wrapper(glUniform2fv).setInputArraySize(
-    'value', None
-)
 # INPUT glUniform3fv.value size not checked against count*3
-glUniform3fv=wrapper.wrapper(glUniform3fv).setInputArraySize(
-    'value', None
-)
 # INPUT glUniform4fv.value size not checked against count*4
-glUniform4fv=wrapper.wrapper(glUniform4fv).setInputArraySize(
-    'value', None
-)
 # INPUT glUniform1iv.value size not checked against count
-glUniform1iv=wrapper.wrapper(glUniform1iv).setInputArraySize(
-    'value', None
-)
 # INPUT glUniform2iv.value size not checked against count*2
-glUniform2iv=wrapper.wrapper(glUniform2iv).setInputArraySize(
-    'value', None
-)
 # INPUT glUniform3iv.value size not checked against count*3
-glUniform3iv=wrapper.wrapper(glUniform3iv).setInputArraySize(
-    'value', None
-)
 # INPUT glUniform4iv.value size not checked against count*4
-glUniform4iv=wrapper.wrapper(glUniform4iv).setInputArraySize(
-    'value', None
-)
 # INPUT glUniformMatrix2fv.value size not checked against count*4
-glUniformMatrix2fv=wrapper.wrapper(glUniformMatrix2fv).setInputArraySize(
-    'value', None
-)
 # INPUT glUniformMatrix3fv.value size not checked against count*9
-glUniformMatrix3fv=wrapper.wrapper(glUniformMatrix3fv).setInputArraySize(
-    'value', None
-)
 # INPUT glUniformMatrix4fv.value size not checked against count*16
-glUniformMatrix4fv=wrapper.wrapper(glUniformMatrix4fv).setInputArraySize(
-    'value', None
-)
-glVertexAttrib1dv=wrapper.wrapper(glVertexAttrib1dv).setInputArraySize(
-    'v', 1
-)
-glVertexAttrib1fv=wrapper.wrapper(glVertexAttrib1fv).setInputArraySize(
-    'v', 1
-)
-glVertexAttrib1sv=wrapper.wrapper(glVertexAttrib1sv).setInputArraySize(
-    'v', 1
-)
-glVertexAttrib2dv=wrapper.wrapper(glVertexAttrib2dv).setInputArraySize(
-    'v', 2
-)
-glVertexAttrib2fv=wrapper.wrapper(glVertexAttrib2fv).setInputArraySize(
-    'v', 2
-)
-glVertexAttrib2sv=wrapper.wrapper(glVertexAttrib2sv).setInputArraySize(
-    'v', 2
-)
-glVertexAttrib3dv=wrapper.wrapper(glVertexAttrib3dv).setInputArraySize(
-    'v', 3
-)
-glVertexAttrib3fv=wrapper.wrapper(glVertexAttrib3fv).setInputArraySize(
-    'v', 3
-)
-glVertexAttrib3sv=wrapper.wrapper(glVertexAttrib3sv).setInputArraySize(
-    'v', 3
-)
-glVertexAttrib4Nbv=wrapper.wrapper(glVertexAttrib4Nbv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4Niv=wrapper.wrapper(glVertexAttrib4Niv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4Nsv=wrapper.wrapper(glVertexAttrib4Nsv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4Nubv=wrapper.wrapper(glVertexAttrib4Nubv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4Nuiv=wrapper.wrapper(glVertexAttrib4Nuiv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4Nusv=wrapper.wrapper(glVertexAttrib4Nusv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4bv=wrapper.wrapper(glVertexAttrib4bv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4dv=wrapper.wrapper(glVertexAttrib4dv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4fv=wrapper.wrapper(glVertexAttrib4fv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4iv=wrapper.wrapper(glVertexAttrib4iv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4sv=wrapper.wrapper(glVertexAttrib4sv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4ubv=wrapper.wrapper(glVertexAttrib4ubv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4uiv=wrapper.wrapper(glVertexAttrib4uiv).setInputArraySize(
-    'v', 4
-)
-glVertexAttrib4usv=wrapper.wrapper(glVertexAttrib4usv).setInputArraySize(
-    'v', 4
-)
 ### END AUTOGENERATED SECTION
 import OpenGL
+from OpenGL._scalar import as_int
 from OpenGL import _configflags
 from OpenGL._bytes import bytes, _NULL_8_BYTE, as_8_bit
 from OpenGL.raw.GL.ARB.shader_objects import (
@@ -223,7 +62,7 @@ from OpenGL.lazywrapper import lazy as _lazy
 from OpenGL.raw.GL import _errors
 
 from OpenGL import converters, error, contextdata
-from OpenGL.arrays.arraydatatype import ArrayDatatype, GLenumArray
+from OpenGL.arrays.arraydatatype import ArrayDatatype, GLenumArray, buffer_offset
 
 GL_INFO_LOG_LENGTH = constant.Constant('GL_INFO_LOG_LENGTH', 0x8B84)
 
@@ -237,7 +76,7 @@ glShaderSource = platform.createExtensionFunction(
         ctypes.POINTER(ctypes.c_char_p),
         arrays.GLintArray,
     ),
-    doc='glShaderSource( GLhandle(shaderObj),[bytes(string),...]) -> None',
+    doc='glShaderSource(shader, string) -> None',
     argNames=(
         'shaderObj',
         'count',
@@ -339,7 +178,7 @@ def glGetShaderInfoLog(baseOperation, obj):
 
     returns string which is '' if no message
     """
-    length = int(glGetShaderiv(obj, GL_INFO_LOG_LENGTH))
+    length = as_int(glGetShaderiv(obj, GL_INFO_LOG_LENGTH))
     if length > 0:
         log = ctypes.create_string_buffer(length)
         baseOperation(obj, length, None, log)
@@ -353,7 +192,7 @@ def glGetProgramInfoLog(baseOperation, obj):
 
     returns string which is '' if no message
     """
-    length = int(glGetProgramiv(obj, GL_INFO_LOG_LENGTH))
+    length = as_int(glGetProgramiv(obj, GL_INFO_LOG_LENGTH))
     if length > 0:
         log = ctypes.create_string_buffer(length)
         baseOperation(obj, length, None, log)
@@ -364,7 +203,7 @@ def glGetProgramInfoLog(baseOperation, obj):
 @_lazy(glGetAttachedShaders)
 def glGetAttachedShaders(baseOperation, obj):
     """Retrieve the attached objects as an array of GLhandle instances"""
-    length = glGetProgramiv(obj, GL_ATTACHED_SHADERS)
+    length = as_int(glGetProgramiv(obj, GL_ATTACHED_SHADERS))
     if length > 0:
         storage = arrays.GLuintArray.zeros((length,))
         baseOperation(obj, length, None, storage)
@@ -378,7 +217,7 @@ def glGetShaderSource(baseOperation, obj):
 
     returns string which is '' if no source code
     """
-    length = int(glGetShaderiv(obj, GL_SHADER_SOURCE_LENGTH))
+    length = as_int(glGetShaderiv(obj, GL_SHADER_SOURCE_LENGTH))
     if length > 0:
         source = ctypes.create_string_buffer(length)
         baseOperation(obj, length, None, source)
@@ -405,7 +244,7 @@ def glGetActiveAttrib(baseOperation, program, index, bufSize=None, *args):
     returns (bytes) name, (int)size, (enum)type
     """
     if bufSize is None:
-        bufSize = int(glGetProgramiv(program, GL_ACTIVE_ATTRIBUTE_MAX_LENGTH))
+        bufSize = as_int(glGetProgramiv(program, GL_ACTIVE_ATTRIBUTE_MAX_LENGTH))
     if bufSize <= 0:
         raise RuntimeError('Active attribute length reported', bufsize)
     name, size, type = baseOperation(program, index, bufSize, *args)[1:]
@@ -436,9 +275,9 @@ def glGetActiveUniform(baseOperation, program, index, bufSize=None, *args):
 
     returns (bytes) name, (int)size, (enum)type
     """
-    max_index = int(glGetProgramiv(program, GL_ACTIVE_UNIFORMS))
+    max_index = as_int(glGetProgramiv(program, GL_ACTIVE_UNIFORMS))
     if bufSize is None:
-        bufSize = int(glGetProgramiv(program, GL_ACTIVE_UNIFORM_MAX_LENGTH))
+        bufSize = as_int(glGetProgramiv(program, GL_ACTIVE_UNIFORM_MAX_LENGTH))
     if index < max_index and index >= 0:
         length, name, size, type = baseOperation(program, index, bufSize, *args)
         if hasattr(name, 'tobytes'):
@@ -447,6 +286,9 @@ def glGetActiveUniform(baseOperation, program, index, bufSize=None, *args):
             name = name.tostring().rstrip(b'\000')
         elif hasattr(name, 'value'):
             name = name.value
+        elif isinstance(name, ctypes.Array):
+            # no-numpy backend: name is a raw GLchar ctypes array
+            name = bytes(name).rstrip(b'\000')
         return name, size, type
     raise IndexError(
         'Index %s out of range 0 to %i'
@@ -510,6 +352,12 @@ def glVertexAttribPointer(
     in the contextdata structure in order to prevent null-
     reference errors in the renderer.
     """
+    offset = buffer_offset(pointer)
+    if offset is not None:
+        # A byte offset into the bound buffer, which is not data and has
+        # nothing to keep alive: the GL copies the number, and the buffer
+        # object it indexes belongs to the GL already.
+        return baseOperation(index, size, type, normalized, stride, offset)
     array = ArrayDatatype.asArray(pointer, type)
     key = ('vertex-attrib', index)
     contextdata.setValue(key, array)

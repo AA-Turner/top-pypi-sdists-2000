@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: ultralytics
-Version: 8.4.236
+Version: 8.4.239
 Summary: Ultralytics YOLO 🚀 for SOTA object detection, instance segmentation, semantic segmentation, depth estimation, classification, pose estimation, oriented object detection, and multi-object tracking.
 Author-email: Glenn Jocher <glenn.jocher@ultralytics.com>, Jing Qiu <jing.qiu@ultralytics.com>
 Maintainer-email: Ultralytics <hello@ultralytics.com>
@@ -76,6 +76,12 @@ Provides-Extra: export-tensorflow
 Requires-Dist: numpy<2.0.0; python_version < "3.13" and extra == "export-tensorflow"
 Requires-Dist: tensorflow<=2.19.0,>=2.0.0; python_version < "3.13" and extra == "export-tensorflow"
 Requires-Dist: tensorflow>2.19.0; python_version >= "3.13" and extra == "export-tensorflow"
+Requires-Dist: tf_keras<=2.19.0; (python_version >= "3.10" and python_version < "3.13") and extra == "export-tensorflow"
+Requires-Dist: tf_keras>2.19.0; python_version >= "3.13" and extra == "export-tensorflow"
+Requires-Dist: onnx2tf<1.29.0,>=1.26.3; python_version >= "3.10" and extra == "export-tensorflow"
+Requires-Dist: sng4onnx>=1.0.1; python_version >= "3.10" and extra == "export-tensorflow"
+Requires-Dist: onnx_graphsurgeon>=0.3.26; python_version >= "3.10" and extra == "export-tensorflow"
+Requires-Dist: ai-edge-litert>=1.2.0; python_version >= "3.10" and extra == "export-tensorflow"
 Requires-Dist: ydf<0.13.0; (platform_machine != "aarch64" and python_version <= "3.12") and extra == "export-tensorflow"
 Requires-Dist: googleapis-common-protos<1.74.0; python_version <= "3.12" and extra == "export-tensorflow"
 Requires-Dist: tensorstore>=0.1.63; (platform_machine == "aarch64" and python_version >= "3.9") and extra == "export-tensorflow"
@@ -95,10 +101,7 @@ Requires-Dist: numpy<2; python_version < "3.13" and extra == "export-deepx"
 Provides-Extra: export-xilinx
 Requires-Dist: amd-quark<0.14.0,>=0.13.0; (platform_system == "Linux" and python_version >= "3.11" and python_version < "3.14") and extra == "export-xilinx"
 Provides-Extra: export-litert
-Requires-Dist: litert-torch>=0.10.0; (((platform_system == "Linux" and platform_machine == "x86_64") or platform_system == "Darwin") and python_version >= "3.10") and extra == "export-litert"
-Requires-Dist: ai-edge-litert>=2.3.0; (((platform_system == "Linux" and platform_machine == "x86_64") or platform_system == "Darwin") and python_version >= "3.10") and extra == "export-litert"
-Requires-Dist: ai-edge-quantizer>=0.10.0; (((platform_system == "Linux" and platform_machine == "x86_64") or platform_system == "Darwin") and python_version >= "3.10") and extra == "export-litert"
-Requires-Dist: typer<0.29.0; (((platform_system == "Linux" and platform_machine == "x86_64") or platform_system == "Darwin") and python_version >= "3.14") and extra == "export-litert"
+Requires-Dist: litert-torch>=0.11.0; (((platform_system == "Linux" and platform_machine == "x86_64") or platform_system == "Darwin") and python_version >= "3.10") and extra == "export-litert"
 Provides-Extra: export
 Requires-Dist: ultralytics[export-base]; extra == "export"
 Requires-Dist: ultralytics[export-openvino]; extra == "export"

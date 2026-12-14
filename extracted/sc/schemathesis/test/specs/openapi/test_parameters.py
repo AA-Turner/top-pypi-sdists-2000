@@ -45,7 +45,7 @@ def test_headers(ctx, version, type_):
 @pytest.mark.parametrize("type_", ["string", "integer", "array", "object", "boolean", "number"])
 def test_cookies(ctx, type_):
     parameter = _parameter("3.0.2", "token", "cookie", type_)
-    # Exploded array/object cookies serialize to no value: one cookie name cannot carry repeated values.
+    # Exploded array/object cookies serialize to no value: one cookie name cannot hold repeated values.
     if type_ in ("array", "object"):
         parameter["explode"] = False
     operation = ctx.openapi.load_operation("GET /users", {"parameters": [parameter]})
@@ -812,8 +812,12 @@ def test_empty_parameter_content(ctx, version, location):
             {"schema": 5},
             "Can not generate data for query parameter `a`! Its schema should be an object or boolean, got 5",
         ),
+        (
+            {"content": {"application/json": {"schema": None}}},
+            "Can not generate data for query parameter `a`! Its schema should be an object or boolean, got None",
+        ),
     ],
-    ids=["media-type", "schema"],
+    ids=["media-type", "schema", "media-type-schema"],
 )
 def test_non_object_parameter_schema(ctx, parameter, message):
     operation = ctx.openapi.load_operation(
@@ -1039,7 +1043,7 @@ def test_request_body_with_boolean_true_schema(ctx, cli, snapshot_cli):
 
 
 def test_optimized_schema_untouched_under_draft_2020_12(ctx):
-    # A 3.1 array schema reaches generation as written; respelling it in Draft 4 vocabulary would fail
+    # A 3.1 array schema reaches generation as written; rewriting it in Draft 4 vocabulary would fail
     # 2020-12 canonicalization and silently disable the canonical engine for it.
     array_schema = {
         "type": "array",
@@ -1126,25 +1130,68 @@ paths:
     assert {key for keys in received for key in keys} == {"on"}
 
 
-def test_non_string_parameter_name(ctx):
-    # Specs converted from YAML 1.1 carry `name: on` as the JSON boolean `true`; the name reaches
+@pytest.mark.parametrize(
+    ("version", "location", "container"),
+    [
+        ("3.0.2", "query", "query"),
+        ("3.0.2", "header", "headers"),
+        ("3.0.2", "cookie", "cookies"),
+        ("2.0", "header", "headers"),
+    ],
+    ids=["query", "header", "cookie", "swagger-2.0-header"],
+)
+def test_non_string_parameter_name(ctx, version, location, container):
+    # Specs converted from YAML 1.1 have `name: on` as the JSON boolean `true`; the name reaches
     # the wire as text either way.
-    operation = ctx.openapi.load_operation(
-        "GET /foo",
-        {
-            "parameters": [ctx.openapi.parameter("query", True, {"type": "string"})],
-        },
-    )
+    if version == "2.0":
+        parameter = {"name": True, "in": location, "required": True, "type": "string"}
+    else:
+        parameter = ctx.openapi.parameter(location, True, {"type": "string"})
+    operation = ctx.openapi.load_operation("GET /foo", {"parameters": [parameter]}, version=version)
 
     @run_given(case=operation.as_strategy(), max_examples=1)
     def test(case):
-        assert set(case.query) == {"true"}
+        assert "true" in getattr(case, container)
+
+
+@pytest.mark.parametrize(
+    ("version", "name", "location", "container", "written"),
+    [
+        ("3.0.2", True, "header", "headers", "true"),
+        ("3.0.2", [], "header", "headers", "[]"),
+        ("2.0", True, "header", "headers", "true"),
+        ("2.0", [], "query", "query", "[]"),
+    ],
+    ids=["header-true", "header-list", "swagger-2.0-header-true", "swagger-2.0-query-list"],
+)
+def test_non_string_parameter_name_with_array_value(ctx, version, name, location, container, written):
+    items = {"type": "integer", "enum": [1]}
+    if version == "2.0":
+        parameter = {
+            "name": name,
+            "in": location,
+            "required": True,
+            "type": "array",
+            "items": items,
+            "minItems": 2,
+            "maxItems": 2,
+            "collectionFormat": "pipes",
+        }
+    else:
+        parameter = ctx.openapi.parameter(
+            location, name, {"type": "array", "items": items, "minItems": 2, "maxItems": 2}
+        )
+    operation = ctx.openapi.load_operation("GET /foo", {"parameters": [parameter]}, version=version)
+
+    @run_given(case=operation.as_strategy(), max_examples=1)
+    def test(case):
+        assert getattr(case, container)[written] in ("1,1", "1|1")
 
 
 @pytest.mark.parametrize("location", ["query", "body"])
 @pytest.mark.parametrize("mode", list(GenerationMode), ids=[mode.value for mode in GenerationMode])
 def test_non_string_property_name(ctx, location, mode):
-    # Specs loaded with a YAML 1.1 parser carry a property named `on` as the boolean key `True`.
+    # Specs loaded with a YAML 1.1 parser have a property named `on` as the boolean key `True`.
     object_schema = {
         "type": "object",
         "properties": {True: {"type": "string", "enum": ["ALPHA"]}, 200: {"type": "string", "enum": ["BETA"]}},
@@ -1195,7 +1242,7 @@ paths:
 
 
 def test_non_string_path_parameter_name_recovered_from_template(ctx):
-    # The template is the only place the original name survives, and its schema must still drive the value.
+    # The template is the only place the original name survives, and its schema must still define the value.
     operation = ctx.openapi.load_operation(
         "GET /foo/{on}",
         {
@@ -1453,7 +1500,7 @@ def test_swagger_parameter_allow_empty_value(ctx, location, allow_empty_value):
     assert is_valid is (allow_empty_value is True)
 
 
-# An empty array serializes to nothing, so generation raises `minItems`; the contract still admits it.
+# An empty array serializes to nothing, so generation raises `minItems`; the contract still allows it.
 def test_validate_ignores_serialization_bounds(ctx):
     operation = ctx.openapi.load_operation(
         "GET /items",
@@ -1466,7 +1513,7 @@ def test_validate_ignores_serialization_bounds(ctx):
     assert tags.is_valid([])
 
 
-# An empty array or string drops a parameter from the query string unless the document admits nothing else.
+# An empty array or string drops a parameter from the query string unless the document allows nothing else.
 @pytest.mark.parametrize(
     ("parameter", "empty"),
     [
@@ -1641,3 +1688,22 @@ def test_swagger_body_parameters_share_converted_schemas_across_other_bundled_pa
     first, second = (operation.body[0] for operation in operations if operation.method == "post")
 
     assert first.optimized_schema is second.optimized_schema
+
+
+@pytest.mark.parametrize(
+    ("version", "definition"),
+    [
+        ("2.0", {"parameters": [{"name": "body", "in": "body", "required": True, "schema": None}]}),
+        ("3.0.2", {"requestBody": {"required": True, "content": {"application/json": {"schema": None}}}}),
+    ],
+    ids=["swagger-body-parameter", "openapi-request-body"],
+)
+def test_null_body_schema_generates_bodies(ctx, version, definition):
+    operation = ctx.openapi.load_operation("PUT /x", definition, version=version)
+    bodies = []
+
+    @run_given(case=operation.as_strategy(), max_examples=1)
+    def test(case):
+        bodies.append(case.body)
+
+    assert len(bodies) == 1

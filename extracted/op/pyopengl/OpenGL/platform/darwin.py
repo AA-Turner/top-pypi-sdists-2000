@@ -10,8 +10,8 @@ About the  CGL API, (from [1]):
 CGL or Core OpenGL is the lowest accessible interface API for OpenGL. 
 It knows nothing about windowing systems but can be used directly to 
 find both renderer information and as a full screen or off screen 
-interface. It is accessible from both Cocoa and Carbon and is what both 
-NSGL and AGL are built on. A complete Pbuffer interface is also provided. 
+interface. It is accessible from Cocoa and is what NSGL is built on. A complete
+Pbuffer interface is also provided. 
 Functionality is provided in via the OpenGL framework and applications 
 can include the OpenGL.h header to access CGL's functionality. Developers
 can see an example of using CGL with Carbon in the Carbon CGL code sample.
@@ -38,7 +38,7 @@ class DarwinPlatform( baseplatform.BasePlatform ):
                 mode=ctypes.RTLD_GLOBAL 
             ) 
         except OSError as err:
-            raise ImportError("Unable to load OpenGL library", *err.args)
+            raise ImportError("Unable to load OpenGL library", *err.args) from err
     @baseplatform.lazy_property
     def GLU(self): return self.GL
     @baseplatform.lazy_property
@@ -62,6 +62,47 @@ class DarwinPlatform( baseplatform.BasePlatform ):
         CGLGetCurrentContext = self.CGL.CGLGetCurrentContext
         CGLGetCurrentContext.restype = ctypes.c_void_p
         return CGLGetCurrentContext
+
+    @baseplatform.lazy_property
+    def SetCurrentContext( self ):
+        CGLSetCurrentContext = self.CGL.CGLSetCurrentContext
+        CGLSetCurrentContext.argtypes = [ ctypes.c_void_p ]
+        CGLSetCurrentContext.restype = ctypes.c_int
+        return CGLSetCurrentContext
+
+    def releaseCurrentContext( self ):
+        """Release this thread's current context; True if one was released
+
+        Cocoa's ``NSOpenGLContext`` is built on CGL, so this releases a context
+        created through either API.  See
+        :meth:`OpenGL.platform.baseplatform.BasePlatform.releaseCurrentContext`
+        for why a program using two GL binding APIs needs this.
+
+        The result is checked with ``CGLGetCurrentContext`` after the release.
+        A caller uses True to decide that another binding API can make its
+        context current on the thread.
+        """
+        if not self.GetCurrentContext():
+            return False
+        self.SetCurrentContext( None )
+        return not self.GetCurrentContext()
+
+    def getExtensionProcedure( self, name ):
+        """The address of an entry point, or None if the framework lacks it
+
+        CGL has no get-proc-address call.  The OpenGL framework exports every
+        entry point it implements as an ordinary symbol, as
+        EXTENSIONS_USE_BASE_FUNCTIONS records.  The address is therefore looked
+        up through the dynamic loader.  Callers that need an address get one
+        the same way on every platform.
+        """
+        if not isinstance( name, str ):
+            name = name.decode( 'ascii' )
+        try:
+            pointer = getattr( self.GL, name )
+        except AttributeError:
+            return None
+        return ctypes.cast( pointer, ctypes.c_void_p ).value
 
     def getGLUTFontPointer( self, constant ):
         """Platform specific function to retrieve a GLUT font pointer

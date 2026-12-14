@@ -1,5 +1,11 @@
-from .asyncio_base import AsyncioContextBase
-from .linux_uring import SQPOLL_ALLOWED, Context, Operation
+import asyncio
+import errno
+import os
+from functools import partial
+
+from .abstract import CloseError
+from .asyncio_base import AsyncioContextBase, FilePath, wait_completion
+from .linux_uring import FTRUNCATE_SUPPORTED, SQPOLL_ALLOWED, Context, Operation
 
 
 class AsyncioContext(AsyncioContextBase):
@@ -7,13 +13,12 @@ class AsyncioContext(AsyncioContextBase):
     CONTEXT_CLASS = Context
 
     def _create_context(self, max_requests, **kwargs):
-        # SQPOLL_ALLOWED reflects a real kernel/capability probe done once
-        # at import time (see linux_uring.c) - default to it rather than
-        # to sqpoll=False, but let an explicit caller kwarg win either way.
+        # Use the probe result unless the caller supplied a value.
         kwargs.setdefault("sqpoll", SQPOLL_ALLOWED)
         context = super()._create_context(max_requests, **kwargs)
         self.loop.add_reader(context.fileno, self._on_read_event)
         self._flush_scheduled = False
+        self._flush_handle = None
         return context
 
     def _on_done(self, future, result):
@@ -22,18 +27,190 @@ class AsyncioContext(AsyncioContextBase):
         future.set_result(True)
 
     def _destroy_context(self):
-        self.loop.remove_reader(self.context.fileno)
+        fd = self.context.fileno
+        self.context.close()
+        self.loop.remove_reader(fd)
+        if self._flush_handle is not None:
+            self._flush_handle.cancel()
+            self._flush_handle = None
+        self._flush_scheduled = False
+
+    async def submit(self, op):
+        if self._closed:
+            raise RuntimeError("context is closed")
+        if not isinstance(op, Operation):
+            return await super().submit(op)
+        if op.is_filesystem:
+            return await self._submit_filesystem(op)
+        async with self.semaphore:
+            future = self.loop.create_future()
+            self._start_filesystem(op, future)
+            self._on_submitted()
+            try:
+                await future
+            except asyncio.CancelledError:
+                # Keep the slot until the original request completes.
+                if not op.completed:
+                    done = self.loop.create_future()
+                    op.set_callback(partial(self._on_done, done))
+                    try:
+                        self.context.cancel(op)
+                    except OverflowError:
+                        self.context.flush()
+                    await wait_completion(done)
+                raise
+            return op.get_value()
+
+    def _start_filesystem(self, op, future):
+        op.set_callback(partial(self._on_done, future))
+        self._submit_op(op, future)
+
+    def _flush_filesystem(self):
+        try:
+            self._on_submitted()
+        except (OSError, SystemError, RuntimeError):
+            # A published SQE must still settle. flush retries only pending
+            # SQEs, never re-submits the operation (especially CLOSE).
+            self.context.flush()
+
+    def _start_open_cleanup(self, opened, cleanup, future):
+        cleanup.set_callback(partial(self._on_done, future))
+        try:
+            self._submit_op(cleanup, future)
+        except (OSError, OverflowError):
+            if not cleanup.submitted:
+                self.context.flush()
+                self._submit_op(cleanup, future)
+        # Transfer only after acceptance, without a Python int allocation.
+        opened._take_fd_ownership()
+
+    async def _submit_filesystem(self, op):
+        """Before admission cancellation has no effect, except for close.
+
+        After submission all filesystem operations settle before cancellation
+        propagates. Side effects may have happened; cancellation is not rollback.
+        A successful cancelled open is closed through io_uring before returning.
+        Close also settles admission so cancellation cannot leave ownership
+        ambiguous once close_file's coroutine has started. CQE errors take
+        precedence over cancellation and are never silently retried.
+        """
+        cancelled = await self._acquire_file_slot(closing=op.closes_file)
+        future = None
+        active_op = op
+        try:
+            future = self.loop.create_future()
+            self._start_filesystem(op, future)
+            self._flush_filesystem()
+            completion_cancel = await wait_completion(future)
+            cancelled = cancelled or completion_cancel
+            if cancelled is not None and op.opens_file and op.error == 0:
+                cleanup = Operation.close(op.result)
+                future = self.loop.create_future()
+                active_op = cleanup
+                self._start_open_cleanup(op, cleanup, future)
+                self._flush_filesystem()
+                await wait_completion(future)
+                cleanup.get_value()
+                raise cancelled
+            value = op.get_value()
+            if cancelled is not None:
+                raise cancelled
+            return value
+        except BaseException as error:
+            if not active_op.closes_file:
+                raise
+            fd_closed = active_op.fd_closed
+            if isinstance(error, asyncio.CancelledError) and fd_closed is True:
+                raise
+            raise CloseError(error, fd_closed=fd_closed) from error
+        finally:
+            if future is not None and not future.done() and active_op.submitted:
+                # A fatal flush failure cannot retire a published SQE. Keep
+                # admission and the context alive until its real CQE arrives.
+                future.add_done_callback(self._release_file_slot)
+            else:
+                self._release_file_slot()
+
+    async def open(
+        self, path: FilePath,
+        flags: int, mode: int = 0o666,
+    ) -> int:
+        """Return a non-inheritable fd owned by the caller; cancelled opens cannot leak it."""
+        return await self.submit(Operation.openat(path, flags, mode))
+
+    async def close_file(self, fd: int) -> None:
+        """Close exactly once, settling completion before propagating cancellation.
+
+        A task cancelled before this coroutine first runs has not requested a
+        close. Owners doing cleanup should shield a started cleanup task.
+        Failures raise CloseError. To learn the descriptor's disposition even
+        when that exception cannot be allocated, submit Operation.close(fd)
+        and read its fd_closed attribute afterwards: retain the descriptor
+        only for False; True confirms release and None requires discarding it.
+        """
+        await self.submit(Operation.close(fd))
+
+    async def stat(
+        self, path_or_fd: FilePath | int,
+        *, follow_symlinks: bool = True,
+    ) -> os.stat_result:
+        if isinstance(path_or_fd, int):
+            if path_or_fd < 0:
+                raise OSError(errno.EBADF, os.strerror(errno.EBADF))
+            if not follow_symlinks:
+                raise ValueError("stat: cannot use fd and follow_symlinks together")
+            op = Operation.statx(b"", dir_fd=path_or_fd, flags=0x1000)  # AT_EMPTY_PATH
+        else:
+            flags = 0 if follow_symlinks else 0x100  # AT_SYMLINK_NOFOLLOW
+            op = Operation.statx(path_or_fd, flags=flags)
+        return await self.submit(op)
+
+    async def truncate(self, fd: int, length: int = 0) -> None:
+        """Use the executor if the kernel does not confirm FTRUNCATE support."""
+        if FTRUNCATE_SUPPORTED:
+            await self.submit(Operation.ftruncate(fd, length))
+            return
+
+        await self._acquire_file_slot()
+        try:
+            future = self.loop.run_in_executor(None, os.ftruncate, fd, length)
+            cancelled = await wait_completion(future)
+            if cancelled is not None:
+                raise cancelled
+        finally:
+            self._release_file_slot()
+
+    async def mkdir(
+        self, path: FilePath, mode: int = 0o777,
+    ) -> None:
+        await self.submit(Operation.mkdirat(path, mode))
+
+    async def unlink(self, path: FilePath) -> None:
+        await self.submit(Operation.unlinkat(path))
+
+    async def rmdir(self, path: FilePath) -> None:
+        await self.submit(Operation.unlinkat(path, flags=0x200))  # AT_REMOVEDIR
+
+    async def rename(
+        self, src: FilePath,
+        dst: FilePath,
+    ) -> None:
+        await self.submit(Operation.renameat(src, dst))
+
+    async def link(
+        self, src: FilePath,
+        dst: FilePath,
+    ) -> None:
+        await self.submit(Operation.linkat(src, dst))
+
+    async def symlink(
+        self, src: FilePath,
+        dst: FilePath,
+    ) -> None:
+        await self.submit(Operation.symlinkat(src, dst))
 
     def _on_submitted(self):
-        # Non-SQPOLL flush() completes page-cache ops inline (drain_cq fires
-        # futures before `await future` even suspends); SQPOLL just wakes
-        # the kernel thread if it's asleep - and only when it's actually
-        # gone idle, so eager per-op flush() is already close to syscall-
-        # free there. Batching doesn't reduce a cost that's mostly already
-        # gone - measured no meaningful difference either way - so ignore
-        # deferred whenever the kernel actually negotiated SQPOLL (not
-        # just what was requested - EPERM/EINVAL can silently fall back to
-        # a plain ring, see linux_uring.c's flag_table_sqpoll).
+        # Check the active mode. The kernel can reject SQPOLL.
         if not self.deferred or self.context.sqpoll:
             self.context.flush()
             return
@@ -46,11 +223,13 @@ class AsyncioContext(AsyncioContextBase):
         # unbatched op.
         if not self._flush_scheduled:
             self._flush_scheduled = True
-            self.loop.call_soon(self._deferred_flush)
+            self._flush_handle = self.loop.call_soon(self._deferred_flush)
 
     def _deferred_flush(self):
         self._flush_scheduled = False
-        self.context.flush()
+        self._flush_handle = None
+        if not self._closed:
+            self.context.flush()
 
     def _on_read_event(self):
         """Handle completions signalled via the eventfd."""

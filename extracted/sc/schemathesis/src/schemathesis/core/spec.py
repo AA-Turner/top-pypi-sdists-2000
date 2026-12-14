@@ -71,7 +71,7 @@ class Scheduler(Protocol):
 
 
 class AuthFlowSteps(Protocol):
-    """Operations a sign-up and login flow calls, and where the login response carries the token."""
+    """Operations a sign-up and login flow calls, and where the login response contains the token."""
 
     @property
     def register_operation(self) -> str: ...  # pragma: no cover
@@ -95,7 +95,7 @@ class AuthFlow(Protocol):
     @property
     def spec(self) -> AuthFlowSteps: ...  # pragma: no cover
 
-    def is_supplied(self) -> bool: ...  # pragma: no cover
+    def is_provided(self) -> bool: ...  # pragma: no cover
 
     # `schemathesis.toml` lines that authenticate through this flow.
     def config_lines(self) -> list[str]: ...  # pragma: no cover
@@ -196,6 +196,8 @@ class ApiSchema(SchemaMetadata, Protocol):
         operations_by_label: dict[str, APIOperation],
         excluded_labels: set[str],
     ) -> list[tuple[APIOperation, dict[str, Any]]]: ...  # pragma: no cover
+
+    def label_link_values(self, case: Case, overrides: dict[str, Any]) -> None: ...  # pragma: no cover
 
     def compute_fuzz_operation_weights(self, operations: list[APIOperation]) -> dict[str, int]: ...  # pragma: no cover
 

@@ -1,3 +1,7 @@
+# mypy: ignore-errors
+# The names in this module arrive from the declaration tables at import
+# time, so a checker reading this file sees calls to things it cannot
+# find.  The typed surface is the .pyi stub beside the package.
 from ctypes import *
 from ctypes import _SimpleCData, _check_size
 from OpenGL import extensions
@@ -8,25 +12,37 @@ c_void = None
 
 class _WGLQuerier( extensions.ExtensionQuerier ):
     prefix = b'WGL_'
-    assumed_version = [1,0]
+    assumed_version = (1,0)
     version_prefix = b'WGL_VERSION_WGL_'
     def pullVersion( self ):
         # only one version...
         return [1,0]
     def pullExtensions( self ):
+        """The extensions the current device context reports, as bytes
+
+        Every querier is registered process-wide, so this one is asked on
+        machines that have no WGL at all -- and the platform there has no
+        ``wglGetCurrentDC`` to look up.  That is the AttributeError below, and
+        it has to be reached: the lookup belongs inside the ``try``, or the
+        first ``WGL_`` specifier anywhere raises out of an import.
+        """
         from OpenGL.platform import PLATFORM
-        wglGetCurrentDC = PLATFORM.OpenGL.wglGetCurrentDC
-        wglGetCurrentDC.restyle = HDC
         try:
+            wglGetCurrentDC = PLATFORM.OpenGL.wglGetCurrentDC
+            # Without this the handle comes back through the default c_int and
+            # loses its top half on a 64-bit build.
+            wglGetCurrentDC.restype = HDC
             dc = wglGetCurrentDC()
             proc_address = PLATFORM.getExtensionProcedure(b'wglGetExtensionsStringARB')
             wglGetExtensionStringARB = PLATFORM.functionTypeFor( PLATFORM.WGL )(
                 c_char_p,
                 HDC,
             )( proc_address )
-        except TypeError as err:
+        except TypeError:
+            # No address for the entry point, so there is no way to ask.
             return None
-        except AttributeError as err:
+        except AttributeError:
+            # Not a WGL platform.
             return []
         else:
             return wglGetExtensionStringARB(dc).split()
@@ -90,6 +106,14 @@ HDC = HANDLE 	# /home/mcfletch/pylive/OpenGL-ctypes/src/wgl.h:63
 PROC = CFUNCTYPE(INT_PTR) 	# /home/mcfletch/pylive/OpenGL-ctypes/src/wgl.h:65
 HPBUFFERARB = HANDLE
 HPBUFFEREXT = HANDLE
+# The handles the NV extensions pass around: a GPU (WGL_NV_gpu_affinity), and
+# the video input/output devices (WGL_NV_video_capture, WGL_NV_present_video,
+# WGL_NV_video_output).  Each is DECLARE_HANDLE in the registry.
+HGPUNV = HANDLE
+HPGPUNV = HANDLE
+HVIDEOINPUTDEVICENV = HANDLE
+HVIDEOOUTPUTDEVICENV = HANDLE
+HPVIDEODEV = HANDLE
 
 class struct__POINTFLOAT(Structure):
     __slots__ = [
@@ -214,8 +238,26 @@ PRECT = POINTER(struct_tagRECT) 	# /home/mcfletch/pylive/OpenGL-ctypes/src/wgl.h
 NPRECT = POINTER(struct_tagRECT) 	# /home/mcfletch/pylive/OpenGL-ctypes/src/wgl.h:202
 LPRECT = POINTER(struct_tagRECT) 	# /home/mcfletch/pylive/OpenGL-ctypes/src/wgl.h:202
 
+class struct__GPU_DEVICE(Structure):
+    """One GPU as wglEnumGpuDevicesNV describes it
+
+    The name lengths are the registry's: 32 for the device, 128 for its
+    description.
+    """
+    _fields_ = (
+        ('cb', DWORD),
+        ('DeviceName', CHAR * 32),
+        ('DeviceString', CHAR * 128),
+        ('Flags', DWORD),
+        ('rcVirtualScreen', RECT),
+    )
+
+_GPU_DEVICE = struct__GPU_DEVICE
+GPU_DEVICE = struct__GPU_DEVICE
+PGPU_DEVICE = POINTER(struct__GPU_DEVICE)
+
 class PIXELFORMATDESCRIPTOR(Structure):
-    _fields_ = [
+    _fields_ = (
         ('nSize',WORD),
         ('nVersion',WORD),
         ('dwFlags',DWORD),
@@ -242,7 +284,7 @@ class PIXELFORMATDESCRIPTOR(Structure):
         ('dwLayerMask',DWORD),
         ('dwVisibleMask',DWORD),
         ('dwDamageMask',DWORD),
-    ]
+    )
 
 # TODO: This is *not* a working definition, calling any function with this will segfault
 HENHMETAFILE = _opaque_pointer_cls( 'HENHMETAFILE' )

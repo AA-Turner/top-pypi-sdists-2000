@@ -108,6 +108,7 @@ class CoverageScenario(StrEnum):
     MALFORMED_CONTENT_TYPE = "malformed_content_type"
     UNSUPPORTED_CONTENT_TYPE = "unsupported_content_type"
     MALFORMED_ACCEPT = "malformed_accept"
+    UNSATISFIABLE_ACCEPT = "unsatisfiable_accept"
 
 
 MEDIA_TYPE_PROBES = frozenset(
@@ -115,6 +116,7 @@ MEDIA_TYPE_PROBES = frozenset(
         CoverageScenario.MALFORMED_CONTENT_TYPE,
         CoverageScenario.UNSUPPORTED_CONTENT_TYPE,
         CoverageScenario.MALFORMED_ACCEPT,
+        CoverageScenario.UNSATISFIABLE_ACCEPT,
     }
 )
 # Requests malformed on purpose: only a server error in response to them is a finding.
@@ -244,6 +246,8 @@ class CaseMetadata:
     constants_draws: tuple[ConstantDraw, ...] = ()
     # Pre-serialization containers: coverage stringifies query/path values, but revalidation checks the typed form.
     raw_containers: dict[ParameterLocation, Any] = field(default_factory=dict)
+    # Locations that break the schema only through values a stateful link provided.
+    link_violations: frozenset[ParameterLocation] = frozenset()
 
     # Dirty tracking for revalidation
     _dirty: set[ParameterLocation] = field(default_factory=set, init=False)
@@ -268,6 +272,11 @@ class CaseMetadata:
     def is_negative_at(self, location: ParameterLocation) -> bool:
         component = self.components.get(location)
         return component is not None and component.mode.is_negative
+
+    def is_negative_only_through_links(self) -> bool:
+        """Whether every schema violation comes from values a stateful link provided."""
+        negative = {location for location, info in self.components.items() if info.mode.is_negative}
+        return bool(negative) and negative <= self.link_violations
 
     def mark_dirty(self, location: ParameterLocation) -> None:
         self._dirty.add(location)

@@ -8,7 +8,7 @@ import jsonschema_rs
 import pytest
 import requests
 from _pytest.main import ExitCode
-from flask import jsonify
+from flask import jsonify, request
 from hypothesis import HealthCheck, Phase, assume, given, settings
 from hypothesis import strategies as st
 from hypothesis.errors import NoSuchExample
@@ -89,7 +89,7 @@ def from_schema(schema):
     return build(schema, draft=CANONICALIZE_DRAFT_BY_VALIDATOR[jsonschema_rs.Draft4Validator], formats={})
 
 
-def admits_a_value(schema):
+def accepts_a_value(schema):
     return (
         jsonschema_rs.canonicalize(
             schema, draft=CANONICALIZE_DRAFT_BY_VALIDATOR[jsonschema_rs.Draft4Validator]
@@ -159,7 +159,7 @@ def test_top_level_strategy(data, location, schema):
         (change_type, {"type": "string"}, ParameterLocation.QUERY, True),
         # Binary strings accept any bytes
         (change_type, {"type": "string", "format": "binary"}, ParameterLocation.BODY, True),
-        # Every value can spell a string
+        # Every value can be written as a string
         (negate_constraints, {"anyOf": [{}, {"type": "integer"}]}, ParameterLocation.BODY, True),
     ],
 )
@@ -245,7 +245,7 @@ def test_successful_mutations(data, mutation, schema):
     assert metadata is not None
     validate_schema(schema)
     new_instance = data.draw(from_schema(schema))
-    # An undeclared key can spell the removed property again; negative generation filters such values out.
+    # An undeclared key can repeat the removed property name; negative generation filters such values out.
     if mutation is remove_required_property and isinstance(new_instance, dict):
         assume(metadata.mutations[0].parameter not in new_instance)
     assert not validator.is_valid(new_instance)
@@ -382,7 +382,7 @@ PLAIN_TYPES = {name: {"type": name} for name in ("string", "integer", "number", 
             {
                 **{name: PLAIN_TYPES[name] for name in PLAIN_TYPES if name != "integer"},
                 "number": {"type": "number", **NOT_WHOLE},
-                "array": {"type": "array", "minItems": 1, "items": {"not": {"enum": [None, [], {}]}}},
+                "array": {"type": "array", "minItems": 2, "items": {"not": {"enum": [None, [], {}]}}},
             },
         ),
         (
@@ -587,7 +587,7 @@ ROOT_TARGET_ONLY = (MutationTargetDescriptor(walk=()),)
             },
         ),
     ],
-    ids=["header", "barred-min-properties", "non-empty-object"],
+    ids=["header", "negated-min-properties", "non-empty-object"],
 )
 def test_mutated_parameter_container_schema(location, keywords, expected):
     @run_given(
@@ -738,7 +738,7 @@ def test_no_unsatisfiable_schemas(data):
             target_descriptors=compute_mutation_targets(schema),
         )
     )
-    assert admits_a_value(mutated_schema)
+    assert accepts_a_value(mutated_schema)
 
 
 @given(data=st.data())
@@ -1096,7 +1096,7 @@ def _wire_readings(value):
     ],
 )
 def test_negative_parameter_value_is_invalid_as_sent(ctx, version, location, parameter_schema, allow_empty_value):
-    # A string that spells a value a sibling branch accepts is that value once it reaches the server.
+    # A string whose text is a value a sibling branch accepts is that value once it reaches the server.
     parameter = ctx.openapi.parameter(location.value, "value", parameter_schema)
     if allow_empty_value:
         parameter["allowEmptyValue"] = True
@@ -1107,7 +1107,7 @@ def test_negative_parameter_value_is_invalid_as_sent(ctx, version, location, par
         operation.schema.adapter.jsonschema_validator_cls,
     )
 
-    # Strings that spell an accepted value are a small slice of the negative space.
+    # Strings whose text is an accepted value are a small slice of the negative space.
     @run_given(case=operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=100, derandomize=True)
     def test(case):
         container = case.get_container(location) or {}
@@ -1139,7 +1139,7 @@ def test_negative_parameter_behind_reference_is_invalid_as_sent(ctx, location, p
         {
             "parameters": [ctx.openapi.parameter(location, "value", parameter_schema)],
         },
-        # `pattern` applies once a mutation turns the integer into a string, so most such strings spell an integer.
+        # `pattern` applies once a mutation turns the integer into a string, so most such strings read as an integer.
         components={
             "schemas": {
                 "Limit": {"$ref": "#/components/schemas/Integer"},
@@ -1162,6 +1162,171 @@ def test_negative_parameter_behind_reference_is_invalid_as_sent(ctx, location, p
             valid_as_sent.append(value)
 
     assert valid_as_sent == []
+
+
+INTEGER_ARRAY = {"type": "array", "items": {"type": "integer"}, "maxItems": 3}
+BOOLEAN_ARRAY = {"type": "array", "items": {"type": "boolean"}, "maxItems": 3}
+STRING_ARRAY = {"type": "array", "items": {"type": "string"}, "maxItems": 3}
+
+
+def _array_wire_readings(value, separator, item_validator, prefix):
+    text = "" if value is None else _wire_readings(value)[0].removeprefix(prefix)
+    parts = text.split(separator) if separator else [text]
+    items = [
+        next((reading for reading in _wire_readings(part) if item_validator.is_valid(reading)), part) for part in parts
+    ]
+    return [items, []] if text == "" else [items]
+
+
+@pytest.mark.hypothesis_nested
+@pytest.mark.parametrize(
+    ("location", "extra", "parameter_schema", "separator"),
+    [
+        ("path", {}, INTEGER_ARRAY, ","),
+        ("path", {"style": "label", "explode": True}, INTEGER_ARRAY, "."),
+        ("query", {}, INTEGER_ARRAY, None),
+        ("query", {"explode": False}, INTEGER_ARRAY, ","),
+        ("query", {"style": "pipeDelimited", "explode": False}, INTEGER_ARRAY, "|"),
+        ("query", {"style": "spaceDelimited", "explode": False}, BOOLEAN_ARRAY, " "),
+        ("query", {"style": "pipeDelimited", "explode": False}, STRING_ARRAY, "|"),
+        ("header", {}, INTEGER_ARRAY, ","),
+    ],
+    ids=[
+        "path-simple",
+        "path-label-exploded",
+        "query-form-exploded",
+        "query-form",
+        "query-pipe-delimited",
+        "query-space-delimited",
+        "query-pipe-delimited-strings",
+        "header",
+    ],
+)
+def test_negative_array_parameter_is_invalid_as_sent(ctx, location, extra, parameter_schema, separator):
+    # Servers split the sent text into items: `0` for an integer array path parameter is `/items/0`, read as `[0]`.
+    parameter = {**ctx.openapi.parameter(location, "value", parameter_schema), **extra}
+    path = "/items/{value}" if location == "path" else "/items"
+    operation = ctx.openapi.load_operation(f"GET {path}", {"parameters": [parameter]})
+    validator = make_validator(parameter_schema, operation.schema.adapter.jsonschema_validator_cls)
+    item_validator = make_validator(parameter_schema["items"], operation.schema.adapter.jsonschema_validator_cls)
+    prefix = "." if extra.get("style") == "label" else ""
+    valid_as_sent = []
+
+    @run_given(case=operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=100, derandomize=True)
+    def test(case):
+        mutations = case.meta.phase.data.mutations
+        if not any(mutation.schema_pointer.startswith("/properties/value") for mutation in mutations):
+            return
+        value = (case.get_container(ParameterLocation(location)) or {}).get("value", [])
+        if not isinstance(value, (dict, list)) and any(
+            validator.is_valid(reading) for reading in _array_wire_readings(value, separator, item_validator, prefix)
+        ):
+            valid_as_sent.append(value)
+
+    assert valid_as_sent == []
+
+
+@pytest.mark.hypothesis_nested
+@pytest.mark.parametrize(
+    ("extra", "prefix"),
+    [({"style": "label", "explode": False}, "."), ({"style": "matrix", "explode": True}, ";value=")],
+    ids=["label", "matrix-exploded"],
+)
+def test_negative_array_path_parameter_keeps_decimal_items(ctx, extra, prefix):
+    # Only exploded label style splits items on `.`; elsewhere `0.0` stays one non-integer item.
+    parameter = {**ctx.openapi.parameter("path", "value", INTEGER_ARRAY), **extra}
+    operation = ctx.openapi.load_operation("GET /items/{value}", {"parameters": [parameter]})
+    decimals = []
+
+    @run_given(case=operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=100, derandomize=True)
+    def test(case):
+        item = str(case.path_parameters.get("value", "")).removeprefix(prefix)
+        if re.fullmatch(r"-?\d+\.\d+", item):
+            decimals.append(item)
+
+    assert decimals != []
+
+
+INTEGER_MEMBER_OBJECT = {"type": "object", "properties": {"a": {"type": "integer"}}}
+
+
+def _object_members_as_sent(container, extra):
+    if extra.get("style") == "deepObject":
+        return {key[len("value[") : -1]: item for key, item in container.items() if key.startswith("value[")}
+    parts = unquote(str(container.get("value", ""))).split(",")
+    return dict(zip(parts[::2], parts[1::2], strict=True)) if len(parts) % 2 == 0 else {}
+
+
+@pytest.mark.hypothesis_nested
+@pytest.mark.parametrize(
+    ("location", "extra"),
+    [
+        ("query", {"explode": False}),
+        ("query", {"style": "deepObject", "explode": True}),
+        ("path", {}),
+        ("header", {}),
+    ],
+    ids=["query-form", "query-deep-object", "path-simple", "header"],
+)
+def test_negative_object_parameter_is_invalid_as_sent(ctx, location, extra):
+    # A non-object goes out under an empty key: `5` for a path object is `/items/,5`, read as `{"": "5"}`.
+    parameter = {**ctx.openapi.parameter(location, "value", INTEGER_MEMBER_OBJECT), **extra}
+    path = "/items/{value}" if location == "path" else "/items"
+    operation = ctx.openapi.load_operation(f"GET {path}", {"parameters": [parameter]})
+    validator = make_validator(INTEGER_MEMBER_OBJECT, operation.schema.adapter.jsonschema_validator_cls)
+    valid_as_sent = []
+
+    @run_given(case=operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=100, derandomize=True)
+    def test(case):
+        mutations = case.meta.phase.data.mutations
+        if not any(mutation.schema_pointer.startswith("/properties/value") for mutation in mutations):
+            return
+        members = _object_members_as_sent(case.get_container(ParameterLocation(location)) or {}, extra)
+        if list(members) == [""] and not isinstance(members[""], (dict, list)) and validator.is_valid(members):
+            valid_as_sent.append(members)
+
+    assert valid_as_sent == []
+
+
+def _array_as_received(arguments):
+    return [arguments.getlist("value")]
+
+
+def _object_as_received(arguments):
+    members = arguments.to_dict()
+    return [{**members, "a": reading} for reading in _wire_readings(members["a"])] if "a" in members else [members]
+
+
+@pytest.mark.hypothesis_nested
+@pytest.mark.parametrize(
+    ("parameter_schema", "read"),
+    [
+        ({"type": "array", "items": {"type": "string"}, "maxItems": 3}, _array_as_received),
+        (INTEGER_MEMBER_OBJECT, _object_as_received),
+    ],
+    ids=["array", "object"],
+)
+def test_negative_exploded_query_is_invalid_as_received(ctx, parameter_schema, read):
+    app = ctx.openapi.make_flask_app(
+        {"/items": {"get": {"parameters": [ctx.openapi.parameter("query", "value", parameter_schema)]}}}
+    )
+    received = []
+
+    @app.route("/items")
+    def items():
+        received.append(read(request.args))
+        return jsonify({})
+
+    operation = schemathesis.openapi.from_wsgi("/openapi.json", app)["/items"]["GET"]
+    validator = make_validator(parameter_schema, operation.schema.adapter.jsonschema_validator_cls)
+
+    @run_given(case=operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=100, derandomize=True)
+    def test(case):
+        if any(mutation.schema_pointer.startswith("/properties/value") for mutation in case.meta.phase.data.mutations):
+            case.call()
+
+    assert received
+    assert [readings for readings in received if any(validator.is_valid(reading) for reading in readings)] == []
 
 
 @pytest.mark.hypothesis_nested
@@ -1290,6 +1455,41 @@ def test_negating_multiple_query_params(ctx):
             assert "key2" in query, case.query
 
 
+@pytest.mark.hypothesis_nested
+def test_negative_query_undeclared_parameter_reaches_the_server(ctx):
+    operation = ctx.openapi.load_operation(
+        "GET /items",
+        {
+            "parameters": [
+                {
+                    "name": "filter",
+                    "in": "query",
+                    "required": True,
+                    "style": "form",
+                    "explode": True,
+                    "schema": {
+                        "type": "object",
+                        "properties": {"a": {"type": "integer"}},
+                        "required": ["a"],
+                        "additionalProperties": False,
+                    },
+                }
+            ]
+        },
+    )
+
+    def is_valid_on_the_wire(case):
+        request = requests.PreparedRequest()
+        request.prepare(**case.as_transport_kwargs(base_url="http://127.0.0.1"))
+        return re.fullmatch(r"a=-?\d+", urlparse(request.url).query) is not None
+
+    # An undeclared property drawn with an empty value takes a few hundred cases to appear.
+    with pytest.raises(NoSuchExample):
+        find_first(
+            operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), is_valid_on_the_wire, max_examples=1000
+        )
+
+
 @given(data=st.data())
 @settings(deadline=None, suppress_health_check=SUPPRESSED_HEALTH_CHECKS, max_examples=MAX_EXAMPLES)
 def test_negative_query_respects_allow_extra_parameter_toggle(data):
@@ -1336,7 +1536,7 @@ def test_negative_body_respects_allow_extra_parameter_toggle(ctx):
     )
     schema.config.generation.update(allow_extra_parameters=False)
 
-    # Roughly one negative body in five carries an extra property; enough draws to surface it reliably.
+    # Roughly one negative body in five has an extra property; enough draws to surface it reliably.
     @run_given(case=schema["/items"]["POST"].as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=50)
     def test(case):
         if isinstance(case.body, dict):
@@ -1355,7 +1555,7 @@ def test_negative_body_respects_allow_extra_parameter_toggle(ctx):
 def test_prevent_unsatisfiable_schema(schema, new_type, expected):
     schema = deepclone(schema)
     prevent_unsatisfiable_schema(schema, new_type)
-    assert admits_a_value(schema)
+    assert accepts_a_value(schema)
     assert schema == expected
 
 
@@ -2083,7 +2283,7 @@ NEGATABLE_SCHEMAS = [
 
 @pytest.mark.parametrize(("schema", "expected"), NEGATABLE_SCHEMAS, ids=str)
 def test_can_negate(schema, expected):
-    # Repeated calls give the same answer.
+    # Repeated calls give the same result.
     assert [can_negate(schema), can_negate(schema)] == [expected, expected]
 
 
@@ -2196,7 +2396,7 @@ def test_plain_string_path_parameter_does_not_exhaust_generation(ctx):
 
 @pytest.mark.parametrize("subschema", [True, False], ids=["true", "false"])
 def test_boolean_header_schema(ctx, subschema):
-    # Open API 3.1 lets a header be written as a boolean, which claims every value or none. The second
+    # Open API 3.1 lets a header be written as a boolean, which matches every value or none. The second
     # header is what makes the whole set negatable, so the boolean one is reached at all.
     operation = ctx.openapi.load_operation(
         "GET /items",
@@ -2277,6 +2477,7 @@ def test_unnegatable_path_falls_back_to_positive(ctx):
         pytest.param({"anyOf": [{"type": "integer"}, {}]}, "3.1.0", id="empty-branch"),
         pytest.param({"anyOf": [{"type": "integer"}, True]}, "3.1.0", id="true-branch"),
         pytest.param({"properties": {"x": {"minLength": 1}}}, "3.0.2", id="untyped-object-min-length-one-property"),
+        pytest.param({"type": "string", "nullable": False}, "3.0.2", id="not-nullable"),
     ],
 )
 def test_path_schema_leaves_nothing_to_negate(ctx, path_schema, version):
@@ -2383,7 +2584,7 @@ def test_required_string_header_is_negated_by_omission(ctx, header_schema):
     assert set(cases) == {(GenerationMode.NEGATIVE, False)}
 
 
-def test_negative_body_stays_invalid_when_a_sibling_carries_a_format(ctx):
+def test_negative_body_stays_invalid_when_a_sibling_has_a_format(ctx):
     # A body the schema accepts must never ship as a negative case; the leak needs a few hundred draws to surface.
     schema = ctx.openapi.load_schema(
         {
