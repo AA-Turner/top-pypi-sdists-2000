@@ -26,6 +26,7 @@ from typing import (
     Generic,
     List,
     Literal,
+    NamedTuple,
     Optional,
     ParamSpec,
     Tuple,
@@ -46,6 +47,7 @@ from ._context import (
     DBOSContextSetAuth,
     DuplicationPolicy,
     EnterDBOSStepCtx,
+    EnterDBOSStepRetry,
     EnterDBOSWorkflow,
     SetEnqueueOptions,
     SetShardKey,
@@ -78,6 +80,7 @@ from ._error import (
     DBOSStepTimeoutError,
     DBOSStreamNondeterminismError,
     DBOSStreamTimeoutError,
+    DBOSUnserializableStepError,
     DBOSWorkflowCancelledError,
     DBOSWorkflowConflictIDError,
     DBOSWorkflowFunctionNotFoundError,
@@ -96,9 +99,12 @@ from ._registrations import (
     get_dbos_class_name,
     get_dbos_func_name,
     get_func_info,
+    get_object_identity,
     get_or_create_func_info,
+    object_class,
     set_dbos_func_name,
     set_func_info,
+    workflow_serialization_type,
 )
 from ._roles import check_required_roles
 from ._serialization import (
@@ -476,6 +482,9 @@ class WorkflowHandleAsyncPolling(Generic[R]):
         return stat
 
 
+DEFAULT_MAX_RETRY_INTERVAL_SECONDS: float = 3600  # 1 Hour
+
+
 class StepOptions(TypedDict, total=False):
     """
     Configuration options for steps.
@@ -499,6 +508,10 @@ class StepOptions(TypedDict, total=False):
             Multiplier applied to `interval_seconds` after
             each failed attempt (e.g. 2.0 = exponential backoff).
 
+        max_interval_seconds:
+            Upper bound (in seconds) on the delay between retry attempts.
+            Defaults to 3600 (one hour).
+
         should_retry:
             Optional predicate called with a raised exception to decide
             whether the step should be retried. If it returns False (or
@@ -515,6 +528,11 @@ class StepOptions(TypedDict, total=False):
             runs for longer than this many seconds. Only supported for async
             steps. Each retry attempt gets a fresh timeout. Inert outside a
             workflow, where the step runs as a normal function call.
+
+        durable_retries:
+            If True, retry the step durably: each attempt and each backoff
+            sleep is checkpointed as its own step, so a recovered workflow
+            resumes from its last attempt instead of restarting the retries.
     """
 
     name: Optional[str]
@@ -522,9 +540,11 @@ class StepOptions(TypedDict, total=False):
     interval_seconds: float
     max_attempts: int
     backoff_rate: float
+    max_interval_seconds: float
     should_retry: Optional[Callable[[BaseException], Union[bool, Awaitable[bool]]]]
     preemptible: bool
     timeout_seconds: Optional[float]
+    durable_retries: bool
 
 
 DEFAULT_STEP_OPTIONS: StepOptions = {
@@ -533,9 +553,11 @@ DEFAULT_STEP_OPTIONS: StepOptions = {
     "interval_seconds": 1.0,
     "max_attempts": 3,
     "backoff_rate": 2.0,
+    "max_interval_seconds": DEFAULT_MAX_RETRY_INTERVAL_SECONDS,
     "should_retry": None,
     "preemptible": False,
     "timeout_seconds": None,
+    "durable_retries": False,
 }
 
 
@@ -573,6 +595,8 @@ def _assemble_workflow_status(
     enqueue_options: Optional[EnqueueOptionsInternal],
     serialization_type: Optional[WorkflowSerializationFormat],
     child_workflow_id: Optional[str] = None,
+    object_name: Optional[str] = None,
+    object_id: Optional[str] = None,
 ) -> WorkflowStatusInternal:
     """Build (without persisting) the status row for a new workflow."""
     # If launching child, capture ID before to_thread dispatch, so a concurrent end_workflow() on shutdown can't blank the id read here.
@@ -593,8 +617,8 @@ def _assemble_workflow_status(
             "shutdown) while the workflow was being recorded."
         )
 
-    # If we have a class name, the first arg is the instance and do not serialize
-    if class_name is not None and class_name != "":
+    # With a class name or a durable object, the first arg is the instance: do not serialize it
+    if (class_name is not None and class_name != "") or object_name is not None:
         inputs = {"args": inputs["args"][1:], "kwargs": inputs["kwargs"]}
 
     sertype: WorkflowSerializationFormat | None = serialization_type
@@ -628,6 +652,8 @@ def _assemble_workflow_status(
         "name": wf_name,
         "class_name": class_name,
         "config_name": config_name,
+        "object_name": object_name,
+        "object_id": object_id,
         "app_id": ctx.app_id,
         "app_version": (
             enqueue_options["app_version"]
@@ -716,6 +742,8 @@ def _init_workflow(
     workflow_id_reuse_policy: Optional[WorkflowIDReusePolicy] = None,
     parent_owner_xid: Optional[str] = None,
     parent_shard_key: Optional[str] = None,
+    object_name: Optional[str] = None,
+    object_id: Optional[str] = None,
 ) -> tuple[WorkflowStatusInternal, bool, Optional[str]]:
     """Persist this workflow's initial status row, and for a child its parent's step, in one transaction.
 
@@ -737,6 +765,8 @@ def _init_workflow(
         enqueue_options=enqueue_options,
         serialization_type=serialization_type,
         child_workflow_id=child_workflow_id,
+        object_name=object_name,
+        object_id=object_id,
     )
     wfid = status["workflow_uuid"]
     started_at_epoch_ms = (
@@ -846,9 +876,7 @@ def prepare_enqueued_workflow(
             "<NONE>",
             f"{func.__name__} is not a registered workflow function",
         )
-    serialization_type = fi.serialization_type
-    if serialization_type is None:
-        serialization_type = WorkflowSerializationFormat.DEFAULT
+    serialization_type = workflow_serialization_type(fi, object_class(fi, args))
 
     func = cast("Workflow[P, R]", func.__orig_func)  # type: ignore
 
@@ -863,6 +891,7 @@ def prepare_enqueued_workflow(
         is_debounced=False,
         application_name=None,
     )
+    object_name, object_id = get_object_identity(fi, args)
     return _assemble_workflow_status(
         dbos,
         DBOSContext(),  # fresh context: no parent, auth, or attributes
@@ -870,6 +899,8 @@ def prepare_enqueued_workflow(
         wf_name=get_dbos_func_name(func),
         class_name=get_dbos_class_name(fi, func, args),
         config_name=get_config_name(fi, func, args),
+        object_name=object_name,
+        object_id=object_id,
         queue=queue_name,
         workflow_timeout_ms=None,
         workflow_deadline_epoch_ms=None,
@@ -1039,9 +1070,40 @@ class ActiveWorkflowEntry:
         self._released = False
 
     def release(self) -> None:
-        if not self._released:
-            self._released = True
-            self._active._remove(self._key, self._bucket)
+        self._active._remove(self)
+
+
+class _ReleaseOnExit(AbstractContextManager[None, Literal[False]]):
+    """Releases the entries it registered on any exit, including an async cancellation."""
+
+    def __init__(self, active: "ActiveWorkflowById") -> None:
+        self._active = active
+        self._lock = threading.Lock()
+        self._closed = False
+        self._entries: List[ActiveWorkflowEntry] = []
+
+    def add(self, key: str) -> ActiveWorkflowEntry:
+        entry = self._active.add(key)
+        with self._lock:
+            if not self._closed:
+                self._entries.append(entry)
+                return entry
+        # Exited already: a cancelled async call's worker thread got here late.
+        entry.release()
+        return entry
+
+    def __exit__(
+        self,
+        exc_type: Optional[Type[BaseException]],
+        exc_value: Optional[BaseException],
+        traceback: Optional[TracebackType],
+    ) -> Literal[False]:
+        with self._lock:
+            self._closed = True
+            entries, self._entries = self._entries, []
+        for entry in entries:
+            entry.release()
+        return False
 
 
 class ActiveWorkflowById:
@@ -1056,6 +1118,8 @@ class ActiveWorkflowById:
         self._lock = threading.Lock()
         # One queue bucket (queue_name, queue_partition_key) per running execution of the ID.
         self._m: dict[str, List[QueueBucket]] = {}
+        # Called with an ID once its last execution here ends.
+        self.on_idle: Optional[Callable[[str], None]] = None
 
     def add(
         self,
@@ -1070,13 +1134,25 @@ class ActiveWorkflowById:
             self._m.setdefault(key, []).append(bucket)
         return ActiveWorkflowEntry(self, key, bucket)
 
-    def _remove(self, key: str, bucket: QueueBucket) -> None:
-        # The entry's own bucket: a resumed workflow's executions can sit in different queues.
+    def _remove(self, entry: ActiveWorkflowEntry) -> None:
+        key = entry._key
         with self._lock:
+            # Checked under the lock, so releases racing on two threads remove the bucket once.
+            if entry._released:
+                return
+            entry._released = True
+            # The entry's own bucket: a resumed workflow's executions can sit in different queues.
             buckets = self._m[key]
-            buckets.remove(bucket)
-            if not buckets:
+            buckets.remove(entry._bucket)
+            idle = not buckets
+            if idle:
                 del self._m[key]
+        if idle and self.on_idle is not None:
+            self.on_idle(key)
+
+    def is_active(self, key: str) -> bool:
+        with self._lock:
+            return key in self._m
 
     def activeList(self) -> List[str]:
         with self._lock:
@@ -1304,6 +1380,78 @@ async def _execute_workflow_async(
                 entry.release()
 
 
+class _ObjectTarget(NamedTuple):
+    """The durable object a dequeued workflow runs on, built only where it runs."""
+
+    object_cls: Any
+    object_name: str
+    object_id: str
+
+
+def _rebuild_object(
+    dbos: "DBOS", status: WorkflowStatusInternal, target: _ObjectTarget, owner_xid: str
+) -> Any:
+    # Counted in this worker's queue load while it builds, as it will be once it runs.
+    entry = dbos._active_workflows_set.add(
+        status["workflow_uuid"],
+        status.get("queue_name"),
+        status.get("queue_partition_key"),
+    )
+    try:
+        return target.object_cls.ref(target.object_id)
+    except Exception as init_error:
+        # A failing __init__ fails the workflow, rather than leaving it PENDING and holding its partition.
+        dbos.logger.error(
+            f"Workflow {status['workflow_uuid']}: could not rebuild durable object "
+            f"'{target.object_name}' ('{target.object_id}'): {init_error}"
+        )
+        error_str = _serialize_exception_for_persistence(
+            init_error, status["serialization"], dbos._serializer
+        )
+        dbos._sys_db.update_workflow_outcome(
+            status["workflow_uuid"],
+            WorkflowStatusString.ERROR.value,
+            error=error_str,
+            owner_xid=owner_xid,
+        )
+        raise
+    finally:
+        entry.release()
+
+
+def _execute_dequeued_wthread(
+    dbos: "DBOS",
+    status: WorkflowStatusInternal,
+    func: "Callable[P, R]",
+    ctx: DBOSContext,
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+    otel_ctx: "Optional[OtelContext]",
+    object_target: Optional[_ObjectTarget],
+) -> R:
+    # On the thread that runs the workflow, outside its context, as for a ref built by a direct caller.
+    if object_target is not None:
+        assert ctx.owner_xid is not None
+        args = (_rebuild_object(dbos, status, object_target, ctx.owner_xid),) + args
+    return _execute_workflow_wthread(dbos, status, func, ctx, args, kwargs, otel_ctx)
+
+
+async def _execute_dequeued_async(
+    dbos: "DBOS",
+    status: WorkflowStatusInternal,
+    func: "Callable[P, Coroutine[Any, Any, R]]",
+    ctx: DBOSContext,
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+    object_target: Optional[_ObjectTarget],
+) -> R:
+    # On the event loop that runs the workflow, so clients __init__ creates belong to it.
+    if object_target is not None:
+        assert ctx.owner_xid is not None
+        args = (_rebuild_object(dbos, status, object_target, ctx.owner_xid),) + args
+    return await _execute_workflow_async(dbos, status, func, ctx, args, kwargs)
+
+
 def execute_dequeued_workflow(
     dbos: "DBOS", status: WorkflowStatusInternal, owner_xid: str
 ) -> "WorkflowHandle[Any]":
@@ -1404,9 +1552,21 @@ def execute_dequeued_workflow(
     recovered_roles_str = status.get("authenticated_roles")
     recovered_roles = json.loads(recovered_roles_str) if recovered_roles_str else None
 
+    object_target: Optional[_ObjectTarget] = None
     with DBOSContextSetAuth(recovered_user, recovered_roles):
+        # A durable object method runs on the object its row names, rebuilt from the object's ID
+        if status["object_name"] is not None:
+            object_name = status["object_name"]
+            object_cls = dbos._registry.durable_object_map.get(object_name)
+            if object_cls is None or status["object_id"] is None:
+                raise DBOSWorkflowFunctionNotFoundError(
+                    workflow_id,
+                    f"durable object '{object_name}' is not registered",
+                )
+            # Built where the workflow runs, never here: __init__ is user code and would stall this queue's dispatch.
+            object_target = _ObjectTarget(object_cls, object_name, status["object_id"])
         # If this function belongs to a configured class, add that class instance as its first argument
-        if status["config_name"] is not None:
+        elif status["config_name"] is not None:
             config_name = status["config_name"]
             class_name = status["class_name"]
             iname = f"{class_name}/{config_name}"
@@ -1453,8 +1613,8 @@ def execute_dequeued_workflow(
             ctx = DBOSContext.create_start_workflow_child(get_local_dbos_context())
             ctx.owner_xid = owner_xid
             # The row is authoritative: a workflow enqueued under another serializer must replay under it.
-            serialization_type = (
-                fi.serialization_type or WorkflowSerializationFormat.DEFAULT
+            serialization_type = workflow_serialization_type(
+                fi, object_target.object_cls if object_target is not None else None
             )
             if status["serialization"] == DBOSPortableJSON.name():
                 serialization_type = WorkflowSerializationFormat.PORTABLE
@@ -1466,8 +1626,14 @@ def execute_dequeued_workflow(
 
                 async def start_workflow_task() -> None:
                     task = asyncio.create_task(
-                        _execute_workflow_async(
-                            dbos, status, func, ctx, inputs["args"], inputs["kwargs"]
+                        _execute_dequeued_async(
+                            dbos,
+                            status,
+                            func,
+                            ctx,
+                            inputs["args"],
+                            inputs["kwargs"],
+                            object_target,
                         )
                     )
                     # The loop keeps only weak references to tasks, and the dequeue path keeps no handle (#710).
@@ -1483,7 +1649,7 @@ def execute_dequeued_workflow(
             else:
                 # Onto the thread pool
                 future = dbos._executor.submit(
-                    cast(Callable[..., Any], _execute_workflow_wthread),
+                    cast(Callable[..., Any], _execute_dequeued_wthread),
                     dbos,
                     status,
                     func,
@@ -1491,6 +1657,7 @@ def execute_dequeued_workflow(
                     inputs["args"],
                     inputs["kwargs"],
                     _capture_otel_context(),
+                    object_target,
                 )
                 return WorkflowHandleFuture(
                     workflow_id, future, dbos, shard_key=ctx.shard_key
@@ -1519,9 +1686,7 @@ def start_workflow(
             "<NONE>",
             f"{func.__name__} is not a registered workflow function",
         )
-    serialization_type = fi.serialization_type
-    if serialization_type is None:
-        serialization_type = WorkflowSerializationFormat.DEFAULT
+    serialization_type = workflow_serialization_type(fi, object_class(fi, args))
 
     func = cast("Workflow[P, R]", func.__orig_func)  # type: ignore
 
@@ -1541,6 +1706,7 @@ def start_workflow(
     enqueue_options = _enqueue_options_internal(new_wf_ctx.start_options)
     new_child_workflow_id = new_wf_ctx.id_assigned_for_next_workflow
 
+    object_name, object_id = get_object_identity(fi, args)
     child_start_time = int(time.time() * 1000)
     if new_wf_ctx.has_parent():
         recorded_result = dbos._sys_db.check_operation_execution(
@@ -1569,6 +1735,8 @@ def start_workflow(
         wf_name=get_dbos_func_name(func),
         class_name=get_dbos_class_name(fi, func, args),
         config_name=get_config_name(fi, func, args),
+        object_name=object_name,
+        object_id=object_id,
         queue=queue_name,
         workflow_timeout_ms=workflow_timeout_ms,
         workflow_deadline_epoch_ms=workflow_deadline_epoch_ms,
@@ -1637,9 +1805,7 @@ async def start_workflow_async(
             "<NONE>",
             f"{func.__name__} is not a registered workflow function",
         )
-    serialization_type = fi.serialization_type
-    if serialization_type is None:
-        serialization_type = WorkflowSerializationFormat.DEFAULT
+    serialization_type = workflow_serialization_type(fi, object_class(fi, args))
 
     func = cast("Workflow[P, R]", func.__orig_func)  # type: ignore
 
@@ -1658,6 +1824,7 @@ async def start_workflow_async(
     enqueue_options = _enqueue_options_internal(new_wf_ctx.start_options)
     new_child_workflow_id = new_wf_ctx.id_assigned_for_next_workflow
 
+    object_name, object_id = get_object_identity(fi, args)
     child_start_time = int(time.time() * 1000)
     if new_wf_ctx.has_parent():
         recorded_result = await asyncio.to_thread(
@@ -1688,6 +1855,8 @@ async def start_workflow_async(
         wf_name=get_dbos_func_name(func),
         class_name=get_dbos_class_name(fi, func, args),
         config_name=get_config_name(fi, func, args),
+        object_name=object_name,
+        object_id=object_id,
         queue=queue_name,
         workflow_timeout_ms=workflow_timeout_ms,
         workflow_deadline_epoch_ms=workflow_deadline_epoch_ms,
@@ -1806,12 +1975,6 @@ def _build_enqueue_with_options(
         and new_wf_ctx.authenticated_roles is not None
     ):
         resolved["authenticated_roles"] = new_wf_ctx.authenticated_roles
-    if (
-        resolved.get("queue_partition_key") is not None
-        and resolved.get("deduplication_id") is not None
-    ):
-        raise DBOSException("Deduplication is not supported for partitioned queues")
-
     _, status = build_enqueue_status(resolved, dbos._serializer, args, kwargs)
 
     if status["application_name"] is None:
@@ -2128,6 +2291,7 @@ def workflow_wrapper(
                         shard_key=r["child_shard_key"] or newwfctx.shard_key,
                     )
 
+            object_name, object_id = get_object_identity(fi, args)
             status, should_execute, _ = _init_workflow(
                 dbos,
                 newwfctx,
@@ -2135,11 +2299,15 @@ def workflow_wrapper(
                 wf_name=get_dbos_func_name(func),
                 class_name=get_dbos_class_name(fi, func, args),
                 config_name=get_config_name(fi, func, args),
+                object_name=object_name,
+                object_id=object_id,
                 queue=None,
                 workflow_timeout_ms=workflow_timeout_ms,
                 workflow_deadline_epoch_ms=workflow_deadline_epoch_ms,
                 enqueue_options=None,
-                serialization_type=fi.serialization_type,
+                serialization_type=workflow_serialization_type(
+                    fi, object_class(fi, args)
+                ),
                 child_workflow_id=child_wfid,
                 child_start_time_ms=child_start_time,
                 workflow_id_reuse_policy=reuse_policy,
@@ -2150,9 +2318,7 @@ def workflow_wrapper(
             child_shard_key = status["shard_key"]
             # The body writes events, streams, and messages in this format; without it a directly
             # invoked workflow would write them under the default while its own row says otherwise.
-            serialization_type = fi.serialization_type
-            if serialization_type is None:
-                serialization_type = WorkflowSerializationFormat.DEFAULT
+            serialization_type = workflow_serialization_type(fi, object_class(fi, args))
             # The row is authoritative: a workflow enqueued under another serializer must replay under it.
             if status["serialization"] == DBOSPortableJSON.name():
                 serialization_type = WorkflowSerializationFormat.PORTABLE
@@ -2174,8 +2340,12 @@ def workflow_wrapper(
                 dbos, status["workflow_uuid"], shard_key=status["shard_key"]
             )
 
+        active = _ReleaseOnExit(dbos._active_workflows_set)
+
         def get_wf_invoke() -> Callable[[Callable[[], R]], R]:
-            return _get_wf_invoke_func(dbos, init_status["status"])
+            status = init_status["status"]
+            entry = active.add(status["workflow_uuid"])
+            return _get_wf_invoke_func(dbos, status, entry.release)
 
         def record_get_result(func: Callable[[], R]) -> R:
             """
@@ -2243,6 +2413,7 @@ def workflow_wrapper(
         outcome = (
             wfOutcome.wrap(get_wf_invoke, dbos=dbos)
             .intercept(check_and_init, dbos=dbos)
+            .also(active)
             .also(DBOSAssumeRole(rr))
             .also(EnterDBOSWorkflow(attributes, newwfctx))
             # Outside EnterDBOSWorkflow so the span starts under the carrier; inside record_get_result (caller's trace).
@@ -2458,6 +2629,275 @@ async def _supervise_step(
             step_task.exception()
 
 
+def _retry_delay(
+    interval_seconds: float,
+    backoff_rate: float,
+    max_interval_seconds: float,
+    attempt: int,
+) -> float:
+    try:
+        delay = interval_seconds * (backoff_rate**attempt)
+    except OverflowError:
+        # backoff_rate**attempt passed the largest float, long after the
+        # delay reached the cap.
+        delay = max_interval_seconds if interval_seconds > 0 else 0.0
+    return min(delay, max_interval_seconds)
+
+
+def durable_retry_reserved_ids(durable_retries: bool, max_attempts: int) -> int:
+    """Step IDs a step reserves past its own: an attempt and a backoff sleep per retry."""
+    return 2 * (max_attempts - 1) if durable_retries and max_attempts > 1 else 0
+
+
+class _RetriedAttempt(NamedTuple):
+    """A failed attempt that was retried, and when its backoff sleep ends."""
+
+    error: Exception
+    sleep_end_time: float
+
+
+class _AttemptRetried(Exception):
+    """Raised to leave a retried attempt's step context, so its span ends as failed."""
+
+    def __init__(self, retried: _RetriedAttempt) -> None:
+        super().__init__(str(retried.error))
+        self.retried = retried
+
+
+def _invoke_step_durable_retries(
+    dbos: "DBOS",
+    step_ctx: DBOSContext,
+    step_partial: Callable[[], Union[R, Coroutine[Any, Any, R]]],
+    *,
+    is_async: bool,
+    step_name: str,
+    attributes: TracedAttributes,
+    max_attempts: int,
+    interval_seconds: float,
+    backoff_rate: float,
+    max_interval_seconds: float,
+    should_retry: Optional[Callable[[BaseException], Union[bool, Awaitable[bool]]]],
+) -> R | Coroutine[Any, Any, R]:
+    """Run a step whose attempts and backoff sleeps are each checkpointed at their own
+    step ID, attempt i at base + 2i and the sleep after it at base + 2i + 1."""
+    base = step_ctx.function_id
+    sys_db = dbos._sys_db
+
+    def attempt_label(attempt: int) -> str:
+        return f"attempt {attempt + 1} of {max_attempts}"
+
+    def replay(ctx: DBOSContext, attempt: int) -> Union[NoResult, R, _RetriedAttempt]:
+        recorded = sys_db.check_operation_execution(
+            ctx.workflow_id, ctx.function_id, step_name
+        )
+        if recorded is None:
+            dbos.logger.debug(f"Running step, id: {ctx.function_id}, name: {step_name}")
+            return NoResult()
+        dbos.logger.debug(f"Replaying step, id: {ctx.function_id}, name: {step_name}")
+        if recorded["error"] is None:
+            if recorded["output"] is None:
+                raise Exception("Output and error are both None")
+            return cast(
+                R,
+                deserialize_value(
+                    recorded["output"], recorded["serialization"], dbos._serializer
+                ),
+            )
+        try:
+            error = deserialize_exception(
+                recorded["error"], recorded["serialization"], dbos._serializer
+            )
+        except Exception as cause:
+            raise DBOSUnserializableStepError(
+                step_name,
+                ctx.function_id,
+                f"{attempt_label(attempt)} has a recorded exception that can no "
+                f"longer be deserialized ({type(cause).__qualname__}: {cause}). "
+                f"Was its exception class renamed, moved, or changed?",
+            ) from cause
+        # A recorded backoff sleep is what marks the failed attempt as retried.
+        sleep = (
+            None
+            if attempt == max_attempts - 1
+            else sys_db.check_operation_execution(
+                ctx.workflow_id, ctx.function_id + 1, "DBOS.sleep"
+            )
+        )
+        if sleep is None:
+            raise error
+        assert sleep["output"] is not None, "no recorded end time"
+        end_time = deserialize_value(
+            sleep["output"], sleep["serialization"], dbos._serializer
+        )
+        return _RetriedAttempt(error, cast(float, end_time))
+
+    def new_result(ctx: DBOSContext, start_ms: int) -> OperationResultInternal:
+        return {
+            "workflow_uuid": ctx.workflow_id,
+            "function_id": ctx.function_id,
+            "function_name": step_name,
+            "output": None,
+            "error": None,
+            "serialization": None,
+            "started_at_epoch_ms": start_ms,
+            "child_workflow_id": None,
+        }
+
+    def record_success(ctx: DBOSContext, start_ms: int, output: Any) -> None:
+        result = new_result(ctx, start_ms)
+        result["output"], result["serialization"] = serialize_value(
+            output, None, dbos._serializer
+        )
+        sys_db.record_operation_result(result)
+
+    def settle_failure(
+        ctx: DBOSContext,
+        start_ms: int,
+        attempt: int,
+        error: Exception,
+        retryable: bool,
+        errors: list[Exception],
+    ) -> _RetriedAttempt:
+        """Checkpoint a failed live attempt, then raise or return the retry to sleep on."""
+        final: Optional[Exception] = None
+        if not retryable:
+            final = error
+        elif attempt == max_attempts - 1:
+            final = DBOSMaxStepRetriesExceeded(
+                step_name, max_attempts, [*errors, error]
+            )
+        result = new_result(ctx, start_ms)
+        try:
+            # Read it back too: recovery must be able to decode what is recorded.
+            serialized, serialization = serialize_exception(
+                final if final is not None else error, None, dbos._serializer
+            )
+            deserialize_exception(serialized, serialization, dbos._serializer)
+        except Exception as cause:
+            final = DBOSUnserializableStepError(
+                step_name,
+                ctx.function_id,
+                f"{attempt_label(attempt)} raised {type(error).__qualname__}: {error}, "
+                f"which cannot be checkpointed ({type(cause).__qualname__}: {cause}). "
+                f"Durable retries record every attempt's exception, so it must "
+                f"survive serialization; raise a serializable exception to retry durably.",
+            )
+            final.__cause__ = error
+            try:
+                serialized, serialization = serialize_exception(
+                    final, None, dbos._serializer
+                )
+            except Exception:
+                raise final
+        result["error"], result["serialization"] = serialized, serialization
+        if final is not None:
+            sys_db.record_operation_result(result)
+            raise final
+        delay = _retry_delay(
+            interval_seconds, backoff_rate, max_interval_seconds, attempt
+        )
+        dbos.logger.warning(
+            f"Step being durably retried (attempt {attempt + 1} of {max_attempts})",
+            exc_info=error,
+        )
+        span = ctx.get_current_dbos_span()
+        if span:
+            span.add_event(
+                f"Step attempt {attempt} failed",
+                {"error": str(error), "retryIntervalSeconds": delay},
+            )
+        end_time = sys_db.record_step_retry(result, ctx.function_id + 1, delay)
+        return _RetriedAttempt(error, end_time)
+
+    def run_sync() -> R:
+        errors: list[Exception] = []
+        for attempt in range(max_attempts):
+            attempt_ctx = step_ctx.step_ctx_at(base + 2 * attempt)
+            try:
+                with (
+                    EnterDBOSStepCtx(attributes, attempt_ctx) as ctx,
+                    EnterDBOSStepRetry(attempt, max_attempts),
+                ):
+                    replayed = replay(ctx, attempt)
+                    if isinstance(replayed, _RetriedAttempt):
+                        retried = replayed
+                    elif not isinstance(replayed, NoResult):
+                        return replayed
+                    else:
+                        start_ms = int(time.time() * 1000)
+                        try:
+                            output = cast(R, step_partial())
+                        except DBOSWorkflowCancelledError:
+                            raise
+                        except Exception as error:
+                            retryable = should_retry is None or bool(
+                                should_retry(error)
+                            )
+                            retried = settle_failure(
+                                ctx, start_ms, attempt, error, retryable, errors
+                            )
+                        else:
+                            record_success(ctx, start_ms, output)
+                            return output
+                    raise _AttemptRetried(retried)
+            except _AttemptRetried as failed:
+                retried = failed.retried
+            errors.append(retried.error)
+            time.sleep(max(0.0, retried.sleep_end_time - time.time()))
+        raise AssertionError("the last attempt returns or raises")
+
+    async def run_async() -> R:
+        await dbos._configure_asyncio_thread_pool()
+        errors: list[Exception] = []
+        for attempt in range(max_attempts):
+            attempt_ctx = step_ctx.step_ctx_at(base + 2 * attempt)
+            try:
+                with (
+                    EnterDBOSStepCtx(attributes, attempt_ctx) as ctx,
+                    EnterDBOSStepRetry(attempt, max_attempts),
+                ):
+                    replayed = await asyncio.to_thread(replay, ctx, attempt)
+                    if isinstance(replayed, _RetriedAttempt):
+                        retried = replayed
+                    elif not isinstance(replayed, NoResult):
+                        return replayed
+                    else:
+                        start_ms = int(time.time() * 1000)
+                        try:
+                            output = await cast(Coroutine[Any, Any, R], step_partial())
+                        except DBOSWorkflowCancelledError:
+                            raise
+                        except Exception as error:
+                            retryable = True
+                            if should_retry is not None:
+                                verdict = should_retry(error)
+                                if inspect.isawaitable(verdict):
+                                    verdict = await verdict
+                                retryable = bool(verdict)
+                            retried = await asyncio.to_thread(
+                                settle_failure,
+                                ctx,
+                                start_ms,
+                                attempt,
+                                error,
+                                retryable,
+                                errors,
+                            )
+                        else:
+                            await asyncio.to_thread(
+                                record_success, ctx, start_ms, output
+                            )
+                            return output
+                    raise _AttemptRetried(retried)
+            except _AttemptRetried as failed:
+                retried = failed.retried
+            errors.append(retried.error)
+            await asyncio.sleep(max(0.0, retried.sleep_end_time - time.time()))
+        raise AssertionError("the last attempt returns or raises")
+
+    return run_async() if is_async else run_sync()
+
+
 def invoke_step(
     dbos: "DBOS",
     step_ctx: DBOSContext,
@@ -2470,12 +2910,24 @@ def invoke_step(
     interval_seconds: float,
     max_attempts: int,
     backoff_rate: float,
+    max_interval_seconds: float = DEFAULT_MAX_RETRY_INTERVAL_SECONDS,
     should_retry: Optional[
         Callable[[BaseException], Union[bool, Awaitable[bool]]]
     ] = None,
     preemptible: bool = False,
     timeout_seconds: Optional[float] = None,
+    durable_retries: bool = False,
 ) -> R | Coroutine[Any, Any, R]:
+    if durable_retries and not retries_allowed:
+        raise DBOSException(
+            f"Step {step_name} sets durable_retries without retries_allowed. "
+            f"Durable retries require retries_allowed=True."
+        )
+    if durable_retries and max_attempts < 1:
+        raise DBOSException(
+            f"Step {step_name} has max_attempts={max_attempts}. "
+            f"Durable retries need at least one attempt."
+        )
     if (
         should_retry is not None
         and inspect.iscoroutinefunction(should_retry)
@@ -2510,7 +2962,6 @@ def invoke_step(
 
     step_start_time = int(time.time() * 1000)
     attempts = max_attempts if retries_allowed else 1
-    max_retry_interval_seconds: float = 3600  # 1 Hour
 
     def on_exception(attempt: int, error: BaseException) -> float:
         dbos.logger.warning(
@@ -2527,13 +2978,9 @@ def invoke_step(
                     "retryIntervalSeconds": interval_seconds,
                 },
             )
-        try:
-            delay = interval_seconds * (backoff_rate**attempt)
-        except OverflowError:
-            # backoff_rate**attempt passed the largest float, long after the
-            # delay reached the cap.
-            delay = max_retry_interval_seconds if interval_seconds > 0 else 0.0
-        return min(delay, max_retry_interval_seconds)
+        return _retry_delay(
+            interval_seconds, backoff_rate, max_interval_seconds, attempt
+        )
 
     def record_step_result(func: Callable[[], R]) -> R:
         ctx = assert_current_dbos_context()
@@ -2619,6 +3066,20 @@ def invoke_step(
         )
     else:
         step_partial = functools.partial(func, *args, **kwargs)
+    if durable_retries:
+        return _invoke_step_durable_retries(
+            dbos,
+            step_ctx,
+            step_partial,
+            is_async=inspect.iscoroutinefunction(func),
+            step_name=step_name,
+            attributes=attributes,
+            max_attempts=max_attempts,
+            interval_seconds=interval_seconds,
+            backoff_rate=backoff_rate,
+            max_interval_seconds=max_interval_seconds,
+            should_retry=should_retry,
+        )
     # The supervisor sits inside the retry layer, so each attempt gets a fresh
     # deadline and retry sleeps are not charged against it.
     stepOutcome = Outcome[R].make(step_partial)
@@ -2661,9 +3122,11 @@ def run_step(
             interval_seconds=options["interval_seconds"],
             max_attempts=options["max_attempts"],
             backoff_rate=options["backoff_rate"],
+            max_interval_seconds=options["max_interval_seconds"],
             should_retry=options["should_retry"],
             preemptible=options["preemptible"],
             timeout_seconds=options["timeout_seconds"],
+            durable_retries=options["durable_retries"],
         )
         if inspect.iscoroutinefunction(func):
             return dbos._background_event_loop.submit_coroutine(
@@ -2709,9 +3172,11 @@ async def run_step_async(
                 interval_seconds=options["interval_seconds"],
                 max_attempts=options["max_attempts"],
                 backoff_rate=options["backoff_rate"],
+                max_interval_seconds=options["max_interval_seconds"],
                 should_retry=options["should_retry"],
                 preemptible=options["preemptible"],
                 timeout_seconds=options["timeout_seconds"],
+                durable_retries=options["durable_retries"],
             )
 
         if inspect.iscoroutinefunction(func):
@@ -2739,13 +3204,25 @@ def decorate_step(
     interval_seconds: float,
     max_attempts: int,
     backoff_rate: float,
+    max_interval_seconds: float = DEFAULT_MAX_RETRY_INTERVAL_SECONDS,
     should_retry: Optional[
         Callable[[BaseException], Union[bool, Awaitable[bool]]]
     ] = None,
     preemptible: bool = False,
     timeout_seconds: Optional[float] = None,
+    durable_retries: bool = False,
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
     def decorator(func: Callable[P, R]) -> Callable[P, R]:
+        if durable_retries and not retries_allowed:
+            raise DBOSException(
+                f"Step {name or func.__qualname__} sets durable_retries without retries_allowed. "
+                f"Durable retries require retries_allowed=True."
+            )
+        if durable_retries and max_attempts < 1:
+            raise DBOSException(
+                f"Step {name or func.__qualname__} has max_attempts={max_attempts}. "
+                f"Durable retries need at least one attempt."
+            )
         if preemptible and not inspect.iscoroutinefunction(func):
             raise DBOSException(
                 f"Step {name or func.__qualname__} is sync but preemptible=True. "
@@ -2764,6 +3241,7 @@ def decorate_step(
                 )
 
         step_name = name if name is not None else func.__qualname__
+        reserved_ids = durable_retry_reserved_ids(durable_retries, max_attempts)
 
         fi = get_or_create_func_info(func)
 
@@ -2781,7 +3259,7 @@ def decorate_step(
                 with DBOSAssumeRole(rr):
                     return invoke_step(
                         dbosreg.dbos,
-                        ctx.snapshot_step_ctx(),
+                        ctx.snapshot_step_ctx(reserve_ids=reserved_ids),
                         func,
                         args,
                         kwargs,
@@ -2790,9 +3268,11 @@ def decorate_step(
                         interval_seconds=interval_seconds,
                         max_attempts=max_attempts,
                         backoff_rate=backoff_rate,
+                        max_interval_seconds=max_interval_seconds,
                         should_retry=should_retry,
                         preemptible=preemptible,
                         timeout_seconds=timeout_seconds,
+                        durable_retries=durable_retries,
                     )
             else:
                 return func(*args, **kwargs)
@@ -3449,12 +3929,18 @@ async def read_stream_async(
         while True:
             # One step per delivered value, reserved before the read so it spans the wait.
             step_ctx = recorder.begin()
-            await asyncio.to_thread(recorder.check_cancelled)
+            # Without a step to record, the recorder has nothing to check, so skip its thread hops.
+            if step_ctx is not None:
+                await asyncio.to_thread(recorder.check_cancelled)
             # The timeout is per value: the clock restarts every time one is delivered.
             deadline = (
                 time.time() + timeout_seconds if timeout_seconds is not None else None
             )
-            recorded = await asyncio.to_thread(recorder.replay, step_ctx)
+            recorded = (
+                _no_recorded_value
+                if step_ctx is None
+                else await asyncio.to_thread(recorder.replay, step_ctx)
+            )
             if recorded is not _no_recorded_value:
                 # Settled from history, so the step is no longer in flight.
                 recorder.end()
@@ -3508,24 +3994,25 @@ async def read_stream_async(
                         )
                         raise error
                     wait_for = min(remaining, polling_interval)
-                await asyncio.to_thread(recorder.check_cancelled)
+                if step_ctx is not None:
+                    await asyncio.to_thread(recorder.check_cancelled)
                 await event.wait_async(timeout=wait_for)
-            # Deserialized only when delivered, off the event loop as a custom serializer may block.
+            # Deserialized only when delivered.
             value = (
                 _no_stream_value
                 if row is None
-                else await asyncio.to_thread(
-                    deserialize_value, row[0], row[1], sys_db.serializer
-                )
+                else deserialize_value(row[0], row[1], sys_db.serializer)
             )
             if value is _no_stream_value or is_stream_closed_sentinel(value):
                 # The end is recorded too, so a replay stops exactly where this read did.
-                await asyncio.to_thread(
-                    recorder.record, step_ctx, _dbos_stream_closed_sentinel
-                )
+                if step_ctx is not None:
+                    await asyncio.to_thread(
+                        recorder.record, step_ctx, _dbos_stream_closed_sentinel
+                    )
                 return
             # Recorded before the yield, so a crash after the workflow acts on the value still replays it.
-            await asyncio.to_thread(recorder.record, step_ctx, value)
+            if step_ctx is not None:
+                await asyncio.to_thread(recorder.record, step_ctx, value)
             yield value
             offset += 1
     finally:

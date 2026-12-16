@@ -57,6 +57,26 @@ class WSGITest(TestCase):
     def test_report_metrics_1(self):
         self.validate_metrics("counter", "A counter", 2)
 
+    def test_filtered_openmetrics_preserves_unit(self):
+        counter = Counter('response_size', 'Response size', unit='bytes', registry=self.registry)
+        counter.inc(7)
+        self.environ['HTTP_ACCEPT'] = 'application/openmetrics-text; version=1.0.0'
+        self.environ['QUERY_STRING'] = 'name[]=response_size_bytes_total'
+
+        output = make_wsgi_app(self.registry)(self.environ, self.capture)
+
+        self.assertEqual(self.captured_status, '200 OK')
+        self.assertEqual(
+            output,
+            [
+                b'# HELP response_size_bytes Response size\n'
+                b'# TYPE response_size_bytes counter\n'
+                b'# UNIT response_size_bytes bytes\n'
+                b'response_size_bytes_total 7.0\n'
+                b'# EOF\n'
+            ],
+        )
+
     def test_report_metrics_2(self):
         self.validate_metrics("counter", "Another counter", 3)
 
@@ -112,3 +132,19 @@ class WSGITest(TestCase):
         outputs = app(gzip_environ, self.capture)
         # Assert outputs are not compressed.
         self.assert_outputs(outputs, metric_name, help_text, increments, compressed=False)
+
+    def test_gzip_quality(self):
+        self.increment_metrics("counter", "A counter", 2)
+        app = make_wsgi_app(self.registry)
+        for encoding, compressed in [
+            ("gzip;q=0", False),
+            ("gzip;q=0.0", False),
+            ("br, GZip; Q=0", False),
+            ("gzip;q=0.5", True),
+            ("gzip;q=bogus", False),
+        ]:
+            with self.subTest(encoding=encoding):
+                environ = dict(self.environ)
+                environ['HTTP_ACCEPT_ENCODING'] = encoding
+                outputs = app(environ, self.capture)
+                self.assert_outputs(outputs, "counter", "A counter", 2, compressed)

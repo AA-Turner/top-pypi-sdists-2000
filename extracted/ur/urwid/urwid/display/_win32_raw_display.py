@@ -32,6 +32,7 @@ import selectors
 import signal
 import sys
 import threading
+import time
 import typing
 from ctypes import byref
 from ctypes.wintypes import DWORD
@@ -551,18 +552,18 @@ class Screen(_raw_display_base.Screen):
             return
         # A window resized while the screen was stopped sent no event: report it before the next draw.
         window = self._console_window_size()
+        status_reply = False
         if window is not None and self._last_cols_rows not in {None, window}:
-            # It goes before the input read with it, unless input from before the stop is still waiting.
-            fd = self._input_fileno()
-            self._resize_before_input = not (
-                self._unsent_input
-                or self._held_surrogate
-                or self._partial_codes
-                or (fd is not None and select.select((fd,), (), (), 0)[0])
-            )
-            self._sigwinch_handler()
-            # an unreported resize of an earlier run is not a second one
-            self._resize_after_input = False
+            # Keys typed before the start can still wait in the console input buffer, which the reader has not read.
+            # The reader writes a status reply after them, and the resize goes where the reply is.
+            # The rest of a sequence already read is from before the stop, and keeps the resize after the input.
+            status_reply = not self._partial_codes
+            self._resize_at_status_reply = status_reply
+            if status_reply:
+                self._status_requests.append(time.monotonic())
+            # An unreported resize of an earlier run is this resize, not a second one after the input.
+            self._resized = not status_reply
+            self._wake_input_loop()
         # Console events are only translated for the input socket owned by this screen. signum is
         # left at its default (_raw_display_base._SIGWINCH): this class runs on Windows only,
         # which has no real SIGWINCH to report here anyway.
@@ -573,6 +574,7 @@ class Screen(_raw_display_base.Screen):
             start_window_size=window,
             unsent=self._unsent_input,
             high_surrogate=self._held_surrogate,
+            status_reply=status_reply,
         )
         self._unsent_input = b""
         self._held_surrogate = ""
@@ -599,7 +601,7 @@ class Screen(_raw_display_base.Screen):
         A read stops once `_INPUT_READ_LIMIT` bytes are in, exceeding it by less than one chunk.
         The rest stays in the input socket for the next pass.
         `_hold_resize` is set when a resize can have input typed before it still waiting:
-        the resize was not pending when the read started, or input is still readable after it.
+        no notified resize was pending when the read started, or input is still readable after it.
 
         :raises InputClosedError: the input socket has been closed.
         """
@@ -654,7 +656,10 @@ class Screen(_raw_display_base.Screen):
         """Return the terminal dimensions (num columns, num rows)."""
         x, y = self._last_cols_rows = self._read_cols_rows()
         self.maxrow = y
+        self._resize_unhandled = False
         return x, y
+
+    _own_get_cols_rows = get_cols_rows
 
     def _read_cols_rows(self) -> tuple[int, int]:
         """Return the size :meth:`get_cols_rows` returns, without recording it as the size the application read."""
@@ -677,6 +682,7 @@ class ReadInputThread(threading.Thread):
         start_window_size: tuple[int, int] | None = None,
         unsent: bytes = b"",
         high_surrogate: str = "",
+        status_reply: bool = False,
     ) -> None:
         """Forward console input to *input_socket*, with a resize of the console window in its place among the keys.
 
@@ -691,6 +697,8 @@ class ReadInputThread(threading.Thread):
             when it is None, the thread reads it when it starts.
         :param unsent: input an earlier reader could not send, sent before any new one.
         :param high_surrogate: the first half of a UTF-16 pair an earlier reader read last, joined with the next key.
+        :param status_reply: write a reply to a status request (``CSI 0 n``) once the console input waiting
+            at the start is sent, so the screen knows which input came before the start.
         """
         #: The input taken from the console and not sent yet: what is left when the thread ends,
         #: for the next reader to send first.
@@ -702,6 +710,7 @@ class ReadInputThread(threading.Thread):
         self._resize = resize
         self._window_size = window_size
         self._start_window_size = start_window_size
+        self._status_reply = status_reply
         self.logger = logging.getLogger(__name__).getChild(self.__class__.__name__)
         super().__init__()
 
@@ -754,7 +763,49 @@ class ReadInputThread(threading.Thread):
             if text:
                 send_input(text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").encode("utf-8"))
 
+        def send_records(count: int) -> None:
+            """Send the keys and resizes of the first *count* records read, in their order."""
+            nonlocal window
+            chars: list[str] = []
+            for inp in input_records[:count]:
+                if inp.EventType == key_event:
+                    if inp.Event.KeyEvent.bKeyDown:
+                        chars.append(inp.Event.KeyEvent.uChar.UnicodeChar)
+                elif inp.EventType == resize_event:
+                    # The keys typed before the resize are sent first, so the input loop sees them before it.
+                    send_text(chars)
+                    chars = []
+                    # The size this resize reports, so the poll below catches a later change of the window alone.
+                    if (current_window := window_size()) is not None:
+                        window = current_window
+                    send_resize(current_window)
+                else:
+                    pass  # TODO: handle mouse events
+            send_text(chars)
+
         flush()
+        if self._status_reply:
+            # The records waiting now were made before the start; those read later come after the reply.
+            left: int | None = None
+            available = DWORD(0)
+            while not self.should_exit:
+                # A read asks for no more records than wait now, so it never blocks on records another reader took.
+                if not _win32.GetNumberOfConsoleInputEvents(hIn, byref(available)):
+                    self.logger.warning("Counting the console input failed, the input waiting may follow the resize")
+                    break
+                if left is None:
+                    left = available.value
+                count = min(left, available.value, MAX)
+                if not count:
+                    break
+                if not _win32.ReadConsoleInputW(hIn, input_records, count, byref(read)):
+                    self.logger.warning("Reading console input failed, no further input is received")
+                    return
+                send_records(read.value)
+                left -= read.value
+            if not self.should_exit:
+                # a reply left unsent at the stop would reach a later run, after its request was given up on
+                send_input(b"\x1b[0n")
         while not self.should_exit:
             # The timeout keeps should_exit and the window size checked while no input arrives.
             wait_result = _win32.WaitForSingleObject(hIn, _INPUT_POLL_MS)
@@ -765,23 +816,7 @@ class ReadInputThread(threading.Thread):
                 ):
                     self.logger.warning("Reading console input failed, no further input is received")
                     return
-
-                chars: list[str] = []
-                for inp in input_records[: read.value]:
-                    if inp.EventType == key_event:
-                        if inp.Event.KeyEvent.bKeyDown:
-                            chars.append(inp.Event.KeyEvent.uChar.UnicodeChar)
-                    elif inp.EventType == resize_event:
-                        # The keys typed before the resize are sent first, so the input loop sees them before it.
-                        send_text(chars)
-                        chars = []
-                        # The size this resize reports, so the poll below catches a later change of the window alone.
-                        if (current_window := window_size()) is not None:
-                            window = current_window
-                        send_resize(current_window)
-                    else:
-                        pass  # TODO: handle mouse events
-                send_text(chars)
+                send_records(read.value)
 
             # A size that cannot be read is no change: only a size read from the console replaces the last one.
             # A change seen only here has no place among the keys, so it is reported after all of them.

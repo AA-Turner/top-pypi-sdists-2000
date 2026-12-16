@@ -5,13 +5,19 @@
 
 use super::*;
 
-use nemo_relay::api::llm::LlmRequest;
-use nemo_relay::api::llm::llm_request_intercepts;
-use nemo_relay::api::runtime::NemoRelayContextState;
-use nemo_relay::api::runtime::global_context;
-use nemo_relay::plugin::{DiagnosticLevel, UnsupportedBehavior, test_close_plugin_host};
-use nemo_relay::plugin::{Plugin, PluginRegistrationContext, rollback_registrations};
+use nemo_relay_runtime::api::llm::LlmRequest;
+use nemo_relay_runtime::api::llm::llm_request_intercepts;
+use nemo_relay_runtime::api::runtime::NemoRelayContextState;
+use nemo_relay_runtime::api::runtime::global_context;
 use serde_json::json;
+use {
+    crate::test_support::plugin_host::test_close_plugin_host,
+    nemo_relay_plugin_host::DiagnosticLevel, nemo_relay_plugin_host::UnsupportedBehavior,
+};
+use {
+    nemo_relay_plugin_host::HostPluginRegistrationContext, nemo_relay_plugin_host::Plugin,
+    nemo_relay_plugin_host::rollback_registrations,
+};
 fn reset_global() {
     test_close_plugin_host().expect("test plugin host must close");
     let _ = deregister_adaptive_component();
@@ -86,7 +92,7 @@ async fn register_adaptive_component_is_idempotent_and_deregisters_cleanly() {
 
     register_adaptive_component().unwrap();
     register_adaptive_component().unwrap();
-    assert!(lookup_plugin(ADAPTIVE_PLUGIN_KIND).is_some());
+    assert!(nemo_relay_plugin_host::lookup_plugin(ADAPTIVE_PLUGIN_KIND).is_some());
 
     assert!(deregister_adaptive_component());
     assert!(!deregister_adaptive_component());
@@ -245,28 +251,51 @@ fn validate_backend_config_fields_only_flags_known_backend_extras() {
 }
 
 #[test]
-fn response_cache_backend_validation_uses_the_default_backend_kind() {
-    let config = json!({
-        "version": 1,
-        "response_cache": {
-            "backend": {
-                "config": {
-                    "max_byte": 1024
-                }
-            }
-        },
-        "policy": {
-            "unknown_field": "warn"
-        }
-    });
+fn response_cache_section_reports_the_plugin_that_replaced_it() {
+    // A former response_cache section must fail loudly, not silently disable
+    // a cache the operator enabled; its settings now configure the plugin.
+    // No unknown-field policy hides it, and its obsolete nested keys are not
+    // reported again.
+    for unknown_field in ["ignore", "error"] {
+        let config = json!({
+            "version": 1,
+            "response_cache": {"namespace": "team", "ttl_seconds": 60, "skip_keys": ["x"]},
+            "policy": {"unknown_field": unknown_field}
+        });
 
-    let diagnostics = validate_adaptive_plugin_config(config.as_object().unwrap());
-    assert!(diagnostics.iter().any(|diagnostic| {
-        diagnostic.code == "adaptive.unknown_field"
-            && diagnostic.component.as_deref() == Some("response_cache.backend.in_memory")
-            && diagnostic.field.as_deref() == Some("max_byte")
-            && diagnostic.level == DiagnosticLevel::Warning
-    }));
+        let plugin = validate_adaptive_plugin_config(config.as_object().unwrap());
+        let (_, document) = AdaptiveRuntime::validate_document(config).unwrap();
+        for diagnostics in [plugin, document.diagnostics] {
+            let moved: Vec<_> = diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.code == "adaptive.response_cache_moved")
+                .collect();
+            assert_eq!(moved.len(), 1, "{unknown_field}: {diagnostics:?}");
+            assert_eq!(moved[0].level, DiagnosticLevel::Error);
+            assert_eq!(moved[0].field.as_deref(), Some("response_cache"));
+            assert!(moved[0].message.contains(RESPONSE_CACHE_PLUGIN_ID));
+            assert!(
+                !diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "adaptive.unknown_field"),
+                "{unknown_field}: the moved section must not also report unknown fields: \
+                 {diagnostics:?}"
+            );
+        }
+    }
+
+    let without: serde_json::Value = json!({"version": 1});
+    assert!(
+        validate_adaptive_plugin_config(without.as_object().unwrap())
+            .iter()
+            .all(|diagnostic| diagnostic.code != "adaptive.response_cache_moved")
+    );
+    let (_, document) = AdaptiveRuntime::validate_document(without).unwrap();
+    assert!(
+        document.diagnostics.is_empty(),
+        "{:?}",
+        document.diagnostics
+    );
 }
 
 #[test]
@@ -278,45 +307,44 @@ fn adaptive_to_plugin_error_maps_all_non_redis_variants() {
 fn assert_adaptive_config_and_lookup_errors() {
     assert!(matches!(
         adaptive_to_plugin_error(AdaptiveError::InvalidConfig("bad".into())),
-        nemo_relay::plugin::PluginError::InvalidConfig(message) if message == "bad"
+        nemo_relay_plugin_host::PluginError::InvalidConfig(message) if message == "bad"
     ));
     assert!(matches!(
         adaptive_to_plugin_error(AdaptiveError::NotFound("missing".into())),
-        nemo_relay::plugin::PluginError::NotFound(message) if message == "missing"
+        nemo_relay_plugin_host::PluginError::NotFound(message) if message == "missing"
     ));
     assert!(matches!(
         adaptive_to_plugin_error(AdaptiveError::Storage("store".into())),
-        nemo_relay::plugin::PluginError::Internal(message) if message == "store"
+        nemo_relay_plugin_host::PluginError::Internal(message) if message == "store"
     ));
 }
 
 fn assert_adaptive_internal_and_serialization_errors() {
     assert!(matches!(
         adaptive_to_plugin_error(AdaptiveError::Internal("internal".into())),
-        nemo_relay::plugin::PluginError::Internal(message) if message == "internal"
+        nemo_relay_plugin_host::PluginError::Internal(message) if message == "internal"
     ));
     assert!(matches!(
         adaptive_to_plugin_error(AdaptiveError::RegistrationFailed("register".into())),
-        nemo_relay::plugin::PluginError::RegistrationFailed(message) if message == "register"
+        nemo_relay_plugin_host::PluginError::RegistrationFailed(message) if message == "register"
     ));
     assert!(matches!(
         adaptive_to_plugin_error(AdaptiveError::ChannelClosed("closed".into())),
-        nemo_relay::plugin::PluginError::Internal(message) if message == "closed"
+        nemo_relay_plugin_host::PluginError::Internal(message) if message == "closed"
     ));
     let serde_error = serde_json::from_str::<serde_json::Value>("{").unwrap_err();
     assert!(matches!(
         adaptive_to_plugin_error(AdaptiveError::Serialization(serde_error)),
-        nemo_relay::plugin::PluginError::Serialization(_)
+        nemo_relay_plugin_host::PluginError::Serialization(_)
     ));
 }
 
-#[cfg(feature = "redis-backend")]
 #[test]
 fn adaptive_to_plugin_error_maps_redis_variant() {
     let redis_error = redis::Client::open("redis://bad host").unwrap_err();
     assert!(matches!(
         adaptive_to_plugin_error(AdaptiveError::Redis(redis_error)),
-        nemo_relay::plugin::PluginError::Internal(message) if message.contains("Redis URL")
+        nemo_relay_plugin_host::PluginError::Internal(message) if message.contains("Redis URL")
     ));
 }
 
@@ -353,9 +381,6 @@ fn validate_adaptive_plugin_config_reports_component_specific_unknown_fields() {
         "tool_parallelism": {
             "mode": "observe_only"
         },
-        "response_cache": {
-            "skip_keys": ["params"]
-        },
         "policy": {
             "unknown_field": "warn"
         }
@@ -372,47 +397,6 @@ fn validate_adaptive_plugin_config_reports_component_specific_unknown_fields() {
             && diag.component.as_deref() == Some("adaptive_hints")
             && diag.field.as_deref() == Some("extra")
     }));
-    assert!(diagnostics.iter().any(|diag| {
-        diag.code == "adaptive.unknown_field"
-            && diag.component.as_deref() == Some("response_cache")
-            && diag.field.as_deref() == Some("skip_keys")
-    }));
-}
-
-#[test]
-fn response_cache_tool_policy_validation_checks_nested_classes_and_overrides() {
-    let config = json!({
-        "version": 1,
-        "response_cache": {
-            "tools": {
-                "default": {"unexpected_default": true},
-                "classes": {
-                    "read_only": {"unexpected_class": true}
-                },
-                "overrides": {
-                    "docs_lookup": {"unexpected_override": true}
-                }
-            }
-        },
-        "policy": {"unknown_field": "warn"}
-    });
-
-    let diagnostics = validate_adaptive_plugin_config(config.as_object().unwrap());
-    for (component, field) in [
-        ("response_cache.tools.default", "unexpected_default"),
-        ("response_cache.tools.classes.read_only", "unexpected_class"),
-        (
-            "response_cache.tools.overrides.docs_lookup",
-            "unexpected_override",
-        ),
-    ] {
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic.code == "adaptive.unknown_field"
-                && diagnostic.component.as_deref() == Some(component)
-                && diagnostic.field.as_deref() == Some(field)
-                && diagnostic.level == DiagnosticLevel::Warning
-        }));
-    }
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -427,7 +411,7 @@ async fn adaptive_plugin_registers_runtime_and_rolls_back_registration() {
             "inject_header": true
         }
     });
-    let mut ctx = PluginRegistrationContext::with_namespace("adaptive.test.");
+    let mut ctx = HostPluginRegistrationContext::with_namespace("adaptive.test.");
 
     plugin
         .register(config.as_object().unwrap(), &mut ctx)
@@ -448,4 +432,53 @@ async fn adaptive_plugin_registers_runtime_and_rolls_back_registration() {
     let mut registrations = ctx.into_registrations();
     assert_eq!(registrations.len(), 1);
     rollback_registrations(&mut registrations);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn operational_diagnostics_follow_plugin_registration_and_teardown() {
+    use nemo_relay_diagnostics::{DiagnosticQuery, Diagnostics, DiagnosticsSettings};
+
+    let _guard = crate::TEST_GLOBAL_CONTEXT_MUTEX.lock().await;
+    reset_global();
+    let diagnostics = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut ctx = HostPluginRegistrationContext::with_diagnostics(&diagnostics);
+    let config =
+        json!({"state": {"backend": {"kind": "in_memory"}}, "acg": {"provider": "anthropic"}});
+    AdaptivePlugin
+        .register(config.as_object().unwrap(), &mut ctx)
+        .await
+        .unwrap();
+    let components = || {
+        diagnostics
+            .snapshot(&DiagnosticQuery::default())
+            .unwrap()
+            .to_snapshot()
+            .unwrap()
+            .components
+    };
+    let component = || {
+        components()
+            .into_iter()
+            .find(|row| row.identity.key == "adaptive.acg")
+            .unwrap()
+    };
+    // The nested feature registration has finished, and the host still owns its evidence.
+    assert!(
+        components()
+            .iter()
+            .any(|row| row.identity.key == "plugin.activation" && row.closed_at.is_some())
+    );
+    let active = component();
+    assert!(active.closed_at.is_none());
+    rollback_registrations(&mut ctx.into_registrations());
+    let closed = component();
+    assert_eq!(active.identity, closed.identity);
+    assert!(closed.closed_at.is_some());
 }

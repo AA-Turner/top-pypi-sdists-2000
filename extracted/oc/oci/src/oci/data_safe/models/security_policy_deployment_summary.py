@@ -78,6 +78,8 @@ class SecurityPolicyDeploymentSummary(object):
 
         :param target_type:
             The value to assign to the target_type property of this SecurityPolicyDeploymentSummary.
+            Allowed values for this property are: "TARGET_DATABASE", "TARGET_DATABASE_GROUP", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type target_type: str
 
         :param time_deployed:
@@ -304,6 +306,9 @@ class SecurityPolicyDeploymentSummary(object):
         Gets the target_type of this SecurityPolicyDeploymentSummary.
         Indicates whether the security policy deployment is for a target database or a target database group.
 
+        Allowed values for this property are: "TARGET_DATABASE", "TARGET_DATABASE_GROUP", 'UNKNOWN_ENUM_VALUE'.
+        Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
+
 
         :return: The target_type of this SecurityPolicyDeploymentSummary.
         :rtype: str
@@ -320,6 +325,9 @@ class SecurityPolicyDeploymentSummary(object):
         :param target_type: The target_type of this SecurityPolicyDeploymentSummary.
         :type: str
         """
+        allowed_values = ["TARGET_DATABASE", "TARGET_DATABASE_GROUP"]
+        if not value_allowed_none_or_none_sentinel(target_type, allowed_values):
+            target_type = 'UNKNOWN_ENUM_VALUE'
         self._target_type = target_type
 
     @property
@@ -396,8 +404,7 @@ class SecurityPolicyDeploymentSummary(object):
         :type: list[str]
         """
         allowed_values = ["UNIFIED_AUDIT_POLICY"]
-        if override_policy_conditions:
-            override_policy_conditions[:] = ['UNKNOWN_ENUM_VALUE' if not value_allowed_none_or_none_sentinel(x, allowed_values) else x for x in override_policy_conditions]
+        override_policy_conditions = (override_policy_conditions if override_policy_conditions is None or override_policy_conditions is NONE_SENTINEL else [(enum_value_0 if value_allowed_none_or_none_sentinel(enum_value_0, allowed_values) else 'UNKNOWN_ENUM_VALUE') for enum_value_0 in override_policy_conditions])
         self._override_policy_conditions = override_policy_conditions
 
     @property

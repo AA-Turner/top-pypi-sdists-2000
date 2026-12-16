@@ -291,6 +291,7 @@ class _ScreenBase(BaseScreen, RealTerminal):
         "_origin_requests_lost",
         "_origin_requests_sent",
         "_pal_escape",
+        "_partial_alarm",
         "_partial_codes",
         "_partial_read_time",
         "_progress",
@@ -299,12 +300,12 @@ class _ScreenBase(BaseScreen, RealTerminal):
         "_rendition",
         "_reported_cell_size",
         "_reported_cols_rows",
-        "_resize_after_input",
         "_resize_at_status_reply",
-        "_resize_before_input",
         "_resize_held_passes",
+        "_resize_held_since",
         "_resize_pipe_rd",
         "_resize_pipe_wr",
+        "_resize_unhandled",
         "_resized",
         "_rows_used",
         "_screen_buf_canvas",
@@ -461,6 +462,9 @@ class _ScreenBase(BaseScreen, RealTerminal):
         # time.monotonic() of the read that left a sequence cut short:
         # get_input() decodes it as it is once no more of it arrived for complete_wait after that read
         self._partial_read_time = 0.0
+        # the codes the event loop's alarm decodes, and time.monotonic() of the read that brought them:
+        # a pass that gets only them back read no new input, and their wait counts from that read
+        self._partial_alarm: tuple[tuple[int, ...], float] | None = None
         self.modes = TermModes(
             bracketed_paste=bracketed_paste_mode,
             focus_reporting=focus_reporting,
@@ -542,15 +546,11 @@ class _ScreenBase(BaseScreen, RealTerminal):
         # so a palette change redraws only the rows it changes
         self._drawn_rows: list[list[tuple[str, Literal["0", "U"] | None, bytes]]] = []
         self._screen_buf_canvas: Canvas | None = None
+        # the screen was told of a resize it has not reported yet: the one flag other threads and signal handlers write
         self._resized = False
-        # the pending resize was made while the screen was stopped, with no input from before the stop still waiting,
-        # so it comes before all input read with it
-        self._resize_before_input = False
         # the pending resize was made while the screen was stopped, and goes where the reply to the last status request
         # is in the input: input before the reply was sent before the start
         self._resize_at_status_reply = False
-        # the screen was told of a resize again while one made while it was stopped waited, so it goes after the input
-        self._resize_after_input = False
         # the times the screen's own status requests were sent, oldest first, until their replies come
         self._status_requests: list[float] = []
         # the event loop and the alarm that wakes the input loop when the wait for the status reply ends
@@ -565,6 +565,11 @@ class _ScreenBase(BaseScreen, RealTerminal):
         # the size get_cols_rows() last returned, which the application lays out at
         self._last_cols_rows: tuple[int, int] | None = None
         self._resize_held_passes = 0
+        # when a plain resize started waiting behind codes kept for a later pass, or None while none waits so
+        self._resize_held_since: float | None = None
+        # the input returned last ended with a "window resize", and the application has neither read the size
+        # nor drawn a frame since, so it reads the size for its next frame without another one
+        self._resize_unhandled = False
         self.maxrow: int | None = None
         # the last _start() finished, so a stop moves the cursor below the frames to maxrow
         self._start_complete = False
@@ -638,9 +643,8 @@ class _ScreenBase(BaseScreen, RealTerminal):
         An application that made the screen with ``install_signal_handlers=False`` calls it from its own ``SIGWINCH``
         handler.
         """
-        if self._resized and (self._resize_before_input or self._resize_at_status_reply):
-            # the waiting resize has its own place in the input, which is not where this one goes
-            self._resize_after_input = True
+        # One store of a constant: parse_input() reads the flag once and clears it only when it read it set,
+        # so a notification is reported in that pass or left for the next one.
         self._resized = True
         self._wake_input_loop()
 

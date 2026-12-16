@@ -5,8 +5,12 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Awaitable, Callable, Sequence
-from typing import Any, cast
+from functools import partial
+from inspect import Parameter, isroutine, signature, unwrap
+from types import SimpleNamespace, UnionType
+from typing import Any, Union, cast, get_args, get_origin, get_type_hints
 
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
@@ -16,12 +20,16 @@ from langgraph.prebuilt.tool_node import ToolCallRequest, ToolInvocationError
 from langgraph.types import Command
 
 import nemo_relay
+from nemo_relay._native import _ToolInterruption
 from nemo_relay.integrations.langchain._tool_codec import LangChainToolResultCodec
 from nemo_relay.typed import Codec
 from nemo_relay.utils import run_sync
 
 _DEFAULT_HANDLE_TOOL_ERRORS = object()
 _TOOL_CALL_ERROR_TEMPLATE = "Error: {error}\n Please fix your mistakes."
+
+if sys.version_info >= (3, 14):
+    from annotationlib import Format
 
 
 def _handle_tool_error(error: Exception, policy: object) -> str:
@@ -45,8 +53,55 @@ def _handle_tool_error(error: Exception, policy: object) -> str:
     if isinstance(policy, str):
         return policy
     if callable(policy):
+        _validate_callable_error(policy, error)
         return cast(Callable[[Exception], str], policy)(error)
     raise ValueError(f"unexpected handle_tool_errors value: {policy}")
+
+
+def _error_parameter_annotation(policy: Any, parameter: Parameter) -> Any:
+    hint_source = policy
+    while isinstance(hint_source, partial):
+        hint_source = hint_source.func
+    if not isroutine(hint_source):
+        hint_source = hint_source.__call__
+    owner = getattr(hint_source, "__self__", None)
+    localns = {}
+    if owner is not None:
+        owner_type = owner if isinstance(owner, type) else type(owner)
+        for cls in reversed(owner_type.__mro__):
+            localns.update(vars(cls))
+    # Resolve only the error parameter in the defining function's globals.
+    # Return types and other parameters may only exist under TYPE_CHECKING.
+    annotation = get_type_hints(
+        SimpleNamespace(__annotations__={parameter.name: parameter.annotation}),
+        globalns=getattr(unwrap(hint_source), "__globals__", {}),
+        localns=localns,
+    )[parameter.name]
+    return annotation
+
+
+def _validate_callable_error(policy: Any, error: Exception) -> None:
+    # ToolNode's wrapper-error path does not filter callable policies by type.
+    try:
+        if sys.version_info >= (3, 14):
+            policy_signature = signature(policy, annotation_format=Format.FORWARDREF)
+        else:
+            policy_signature = signature(policy)
+        parameters = list(policy_signature.parameters.values())
+    except (TypeError, ValueError):
+        # Some untyped callables, including str, have no inspectable signature.
+        parameters = []
+    if parameters:
+        # signature() already removes the receiver from bound methods.
+        parameter = parameters[0]
+        annotation = Exception
+        if parameter.annotation is not Parameter.empty:
+            annotation = _error_parameter_annotation(policy, parameter)
+        handled_types = get_args(annotation) if get_origin(annotation) in {Union, UnionType} else (annotation,)
+        if not all(isinstance(kind, type) and issubclass(kind, Exception) for kind in handled_types):
+            raise ValueError("Error handler annotations must be Exception types or a union of Exception types")
+        if not isinstance(error, handled_types):
+            raise error
 
 
 def _tool_details(request: ToolCallRequest) -> tuple[nemo_relay.ScopeHandle, str, dict[str, Any], str | None]:
@@ -76,6 +131,7 @@ def wrap_tool_call(
     args_codec = cast(Codec[dict[str, Any]], nemo_relay.typed.JsonPassthrough())
     result_codec = cast(Codec[ToolMessage | Command[Any]], LangChainToolResultCodec(tool_call_id))
     graph_bubble: GraphBubbleUp | None = None
+    interruption = _ToolInterruption((GraphBubbleUp,))
 
     def _call(args: dict[str, Any]) -> nemo_relay.ToolExecutionResult[ToolMessage | Command[Any]]:
         nonlocal graph_bubble
@@ -88,7 +144,7 @@ def wrap_tool_call(
 
     try:
         outcome = run_sync(
-            nemo_relay.typed.tool_execute(
+            nemo_relay.typed._tool_execute(
                 name=tool_name,
                 args=tool_args,
                 func=_call,
@@ -96,6 +152,7 @@ def wrap_tool_call(
                 result_codec=result_codec,
                 handle=parent,
                 tool_call_id=tool_call_id,
+                interruption=interruption,
             )
         )
     except Exception:
@@ -124,6 +181,7 @@ async def awrap_tool_call(
     args_codec = cast(Codec[dict[str, Any]], nemo_relay.typed.JsonPassthrough())
     result_codec = cast(Codec[ToolMessage | Command[Any]], LangChainToolResultCodec(tool_call_id))
     graph_bubble: GraphBubbleUp | None = None
+    interruption = _ToolInterruption((GraphBubbleUp,))
 
     async def _call(args: dict[str, Any]) -> nemo_relay.ToolExecutionResult[ToolMessage | Command[Any]]:
         nonlocal graph_bubble
@@ -135,7 +193,7 @@ async def awrap_tool_call(
         return nemo_relay.ToolExecutionResult(result)
 
     try:
-        outcome = await nemo_relay.typed.tool_execute(
+        outcome = await nemo_relay.typed._tool_execute(
             name=tool_name,
             args=tool_args,
             func=_call,
@@ -143,6 +201,7 @@ async def awrap_tool_call(
             result_codec=result_codec,
             handle=parent,
             tool_call_id=tool_call_id,
+            interruption=interruption,
         )
     except Exception:
         if graph_bubble is not None:

@@ -100,8 +100,11 @@ fn safe_future_into_py_settles_rust_panics() {
             let future = pyo3_async_runtimes::tokio::get_runtime()
                 .block_on(pyo3_async_runtimes::tokio::scope(locals, async move {
                     Python::attach(|py| {
-                        safe_future_into_py(py, async move { panic!("expected test panic") })
-                            .map(Bound::unbind)
+                        safe_future_into_py::<_, ()>(
+                            py,
+                            async move { panic!("expected test panic") },
+                        )
+                        .map(Bound::unbind)
                     })
                 }))
                 .unwrap();
@@ -176,6 +179,85 @@ fn safe_future_into_py_skips_completion_on_closed_loop() {
     });
 }
 
+/// Forking a plain selected stack must not capture another task's active event.
+#[test]
+fn fork_scope_stack_selects_plain_stack_without_ambient_event() {
+    use nemo_relay_runtime::api::runtime::scope_stack::{
+        scope_stack_snapshot, with_active_event_uuid,
+    };
+
+    let _python = crate::test_support::init_python_test();
+    let selected = create_scope_stack();
+    let ambient = create_scope_stack();
+    let expected = scope_stack_snapshot(&selected.inner).unwrap();
+    let selected_parent = expected.scopes.last().unwrap().scope_id;
+    let ambient_event = Uuid::now_v7();
+    let copied = pyo3_async_runtimes::tokio::get_runtime().block_on(TASK_SCOPE_STACK.scope(
+        ambient.inner.clone(),
+        with_active_event_uuid(ambient_event, async {
+            let copied = fork_scope_stack(Some(&selected)).unwrap();
+            assert!(Arc::ptr_eq(&current_scope_stack_handle(), &ambient.inner));
+            assert_eq!(
+                capture_propagation_context_handle().unwrap().parent_uuid,
+                ambient_event
+            );
+            copied
+        }),
+    ));
+    assert_eq!(scope_stack_snapshot(&copied.inner).unwrap(), expected);
+    copied.execution_context.as_ref().unwrap().run_sync(|| {
+        assert_eq!(
+            capture_propagation_context_handle().unwrap().parent_uuid,
+            selected_parent
+        );
+    });
+}
+
+/// A captured selected stack retains its own event and exact trace headers.
+#[test]
+fn fork_scope_stack_selects_captured_stack_event_and_trace() {
+    use nemo_relay_runtime::api::runtime::scope_stack::{
+        W3cTraceContext, scope_stack_snapshot, with_active_event_trace_context,
+        with_active_event_uuid,
+    };
+
+    let _python = crate::test_support::init_python_test();
+    let selected = create_scope_stack();
+    let ambient = create_scope_stack();
+    let expected = scope_stack_snapshot(&selected.inner).unwrap();
+    let selected_event = Uuid::now_v7();
+    let ambient_event = Uuid::now_v7();
+    let traceparent = "00-11111111111111111111111111111111-2222222222222222-01";
+    let tracestate = "vendor=selected";
+    let trace_context = W3cTraceContext::new(traceparent, Some(tracestate.to_owned())).unwrap();
+    let runtime = pyo3_async_runtimes::tokio::get_runtime();
+    let selected = runtime.block_on(TASK_SCOPE_STACK.scope(
+        selected.inner,
+        with_active_event_trace_context(selected_event, Some(trace_context), async {
+            fork_scope_stack(None).unwrap()
+        }),
+    ));
+    let copied = runtime.block_on(TASK_SCOPE_STACK.scope(
+        ambient.inner.clone(),
+        with_active_event_uuid(ambient_event, async {
+            let copied = fork_scope_stack(Some(&selected)).unwrap();
+            assert!(Arc::ptr_eq(&current_scope_stack_handle(), &ambient.inner));
+            assert_eq!(
+                capture_propagation_context_handle().unwrap().parent_uuid,
+                ambient_event
+            );
+            copied
+        }),
+    ));
+    assert_eq!(scope_stack_snapshot(&copied.inner).unwrap(), expected);
+    copied.execution_context.as_ref().unwrap().run_sync(|| {
+        let propagation = capture_propagation_context_handle().unwrap();
+        assert_eq!(propagation.parent_uuid, selected_event);
+        assert_eq!(propagation.traceparent.as_deref(), Some(traceparent));
+        assert_eq!(propagation.tracestate.as_deref(), Some(tracestate));
+    });
+}
+
 /// Verify Python scope bindings and manual tool and LLM lifecycles.
 #[test]
 fn py_api_helpers_and_scope_lifecycle_round_trip() {
@@ -187,14 +269,14 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
         assert!(module.getattr("llm_call_end").is_ok());
 
         let stack = create_scope_stack();
-        set_thread_scope_stack(&stack);
-        sync_thread_scope_stack(&stack);
+        set_thread_scope_stack(&stack, None);
+        sync_thread_scope_stack(&stack, None);
         assert!(py_scope_stack_active());
 
         let thread_binding = capture_thread_scope_stack();
         assert_eq!(thread_binding.__repr__(), "<_ThreadScopeStackBinding>");
         let replacement = create_scope_stack();
-        set_thread_scope_stack(&replacement);
+        set_thread_scope_stack(&replacement, None);
         restore_thread_scope_stack(&thread_binding);
         assert!(py_scope_stack_active());
 
@@ -212,7 +294,7 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
             capture_propagation_context_with_root(Some(&propagation_root.to_string())).unwrap();
         assert_eq!(rooted_context.inner.root_uuid, Some(propagation_root));
         let propagated_stack = create_scope_stack_from_propagation(&rooted_context).unwrap();
-        set_thread_scope_stack(&propagated_stack);
+        set_thread_scope_stack(&propagated_stack, None);
         restore_thread_scope_stack(&thread_binding);
         assert!(capture_propagation_context_with_root(Some("not-a-uuid")).is_err());
 
@@ -227,7 +309,7 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
             PyScopeType::Tool,
             Some(handle.clone()),
             Some(PyScopeAttributes {
-                inner: nemo_relay::api::scope::ScopeAttributes::PARALLEL,
+                inner: nemo_relay_runtime::api::scope::ScopeAttributes::PARALLEL,
             }),
             Some(&data),
             Some(&metadata),
@@ -255,7 +337,7 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
             &py_dict(py, json!({"arg": 1})),
             Some(child.clone()),
             Some(PyToolAttributes {
-                inner: nemo_relay::api::tool::ToolAttributes::REMOTE,
+                inner: nemo_relay_runtime::api::tool::ToolAttributes::REMOTE,
             }),
             Some(&py_dict(py, json!({"tool_data": true}))),
             Some(&py_dict(py, json!({"tool_meta": true}))),
@@ -268,7 +350,7 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
             &tool,
             crate::py_types::PyToolExecutionResult::from_inner(
                 py,
-                nemo_relay::api::tool::ToolExecutionResult::new(json!({"result": 2})),
+                nemo_relay_runtime::api::tool::ToolExecutionResult::new(json!({"result": 2})),
             )
             .unwrap(),
             Some(&py_dict(py, json!({"done": true}))),
@@ -278,7 +360,7 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
         .unwrap();
 
         let llm_request = PyLLMRequest {
-            inner: nemo_relay::api::llm::LlmRequest {
+            inner: nemo_relay_runtime::api::llm::LlmRequest {
                 headers: serde_json::Map::new(),
                 content: json!({"messages": [], "model": "demo"}),
             },
@@ -289,8 +371,8 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
             llm_request,
             Some(child.clone()),
             Some(PyLLMAttributes {
-                inner: nemo_relay::api::llm::LlmAttributes::STATEFUL
-                    | nemo_relay::api::llm::LlmAttributes::STREAMING,
+                inner: nemo_relay_runtime::api::llm::LlmAttributes::STATEFUL
+                    | nemo_relay_runtime::api::llm::LlmAttributes::STREAMING,
             }),
             Some(&py_dict(py, json!({"llm_data": true}))),
             Some(&py_dict(py, json!({"llm_meta": true}))),
@@ -552,7 +634,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             .unwrap();
 
         let stack = create_scope_stack();
-        set_thread_scope_stack(&stack);
+        set_thread_scope_stack(&stack, None);
         let root = get_handle().unwrap();
         let child = push_scope(
             py,
@@ -708,7 +790,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
                 .contains("requires an async caller")
             );
             let llm_request = PyLLMRequest {
-                inner: nemo_relay::api::llm::LlmRequest {
+                inner: nemo_relay_runtime::api::llm::LlmRequest {
                     headers: serde_json::Map::new(),
                     content: json!({"messages": [{"role": "user", "content": "hello"}], "model": "demo-model"}),
                 },
@@ -730,7 +812,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
                 llm_conditional_execution(
                     py,
                     PyLLMRequest {
-                        inner: nemo_relay::api::llm::LlmRequest {
+                        inner: nemo_relay_runtime::api::llm::LlmRequest {
                             headers: serde_json::Map::new(),
                             content: json!({"messages": [], "model": "blocked"}),
                         },
@@ -768,7 +850,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
                                 helpers.getattr("tool_exec").unwrap(),
                                 child.clone(),
                                 PyToolAttributes {
-                                    inner: nemo_relay::api::tool::ToolAttributes::REMOTE,
+                                    inner: nemo_relay_runtime::api::tool::ToolAttributes::REMOTE,
                                 },
                             ))
                             .unwrap(),),
@@ -802,7 +884,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
                                 helpers.getattr("llm_exec").unwrap(),
                                 child.clone(),
                                 PyLLMAttributes {
-                                    inner: nemo_relay::api::llm::LlmAttributes::STATEFUL,
+                                    inner: nemo_relay_runtime::api::llm::LlmAttributes::STATEFUL,
                                 },
                                 codec,
                                 response_codec,
@@ -834,7 +916,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
                                 helpers.getattr("finalizer").unwrap(),
                                 child.clone(),
                                 PyLLMAttributes {
-                                    inner: nemo_relay::api::llm::LlmAttributes::STREAMING,
+                                    inner: nemo_relay_runtime::api::llm::LlmAttributes::STREAMING,
                                 },
                                 stream_codec,
                                 stream_response_codec,
@@ -1146,7 +1228,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
 #[test]
 fn flow_error_to_py_err_and_forward_stream_to_channel_cover_private_helpers() {
     let _python = crate::test_support::init_python_test();
-    let err = flow_error_to_py_err(nemo_relay::error::FlowError::Internal("boom".into()));
+    let err = flow_error_to_py_err(nemo_relay_types::error::FlowError::Internal("boom".into()));
     assert!(err.to_string().contains("boom"));
 
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -1159,7 +1241,7 @@ fn flow_error_to_py_err_and_forward_stream_to_channel_cover_private_helpers() {
         let (_cancel, cancel_rx) = tokio::sync::watch::channel(false);
         let (closed, _closed_rx) = tokio::sync::watch::channel(None);
 
-        forward_stream_to_channel(stream, tx, cancel_rx, closed).await;
+        forward_stream_to_channel(stream, tx, cancel_rx, closed, Default::default()).await;
 
         assert_eq!(rx.recv().await.unwrap().unwrap(), json!({"chunk": 1}));
         assert_eq!(rx.recv().await.unwrap().unwrap(), json!({"chunk": 2}));
@@ -1174,7 +1256,7 @@ fn synchronous_middleware_bridge_avoids_tokio_runtime_reentry() {
         .build()
         .unwrap();
     let result = runtime.block_on(async {
-        block_on_sync_middleware(async { Ok::<_, nemo_relay::error::FlowError>(7) })
+        block_on_sync_middleware(async { Ok::<_, nemo_relay_types::error::FlowError>(7) })
     });
     assert_eq!(result.unwrap(), 7);
 }
@@ -1294,7 +1376,7 @@ async def run_stream(api, request, func, collector, finalizer, response_codec):
 "#,
         );
         let request = PyLLMRequest {
-            inner: nemo_relay::api::llm::LlmRequest {
+            inner: nemo_relay_runtime::api::llm::LlmRequest {
                 headers: serde_json::Map::new(),
                 content: json!({"messages": [{"role": "user", "content": "hello"}], "model": "demo-model"}),
             },

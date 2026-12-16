@@ -1,6 +1,6 @@
-Metadata-Version: 2.1
+Metadata-Version: 2.4
 Name: diskcache
-Version: 5.6.3
+Version: 5.6.4
 Summary: Disk Cache -- Disk and file backed persistent cache.
 Home-page: http://www.grantjenks.com/docs/diskcache/
 Author: Grant Jenks
@@ -24,6 +24,16 @@ Classifier: Programming Language :: Python :: 3.9
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Requires-Python: >=3
 License-File: LICENSE
+Dynamic: author
+Dynamic: author-email
+Dynamic: classifier
+Dynamic: description
+Dynamic: home-page
+Dynamic: license
+Dynamic: license-file
+Dynamic: project-url
+Dynamic: requires-python
+Dynamic: summary
 
 DiskCache: Disk Backed Cache
 ============================

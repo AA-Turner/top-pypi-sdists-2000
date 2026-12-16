@@ -56,6 +56,9 @@ class _InputScreen(_ModesScreen):
 
     __slots__ = ()
 
+    # the platform screen's get_cols_rows(), whose reads clear _resize_unhandled
+    _own_get_cols_rows: typing.ClassVar[Callable[..., tuple[int, int]] | None] = None
+
     @typing.overload
     def get_input(self, raw_keys: Literal[False]) -> _DecodedInput: ...
 
@@ -123,6 +126,9 @@ class _InputScreen(_ModesScreen):
             # A pending resize is left to the parse after the read, which knows whether input came before it.
             self._partial_codes = []
             keys, _consumed = self._decode_codes(partial, wait_for_more=False)
+            if keys:
+                # these keys come before the input parse_input() returns now
+                self._resize_unhandled = keys[-1] == "window resize"
             raw = partial
             partial = []
             wait = 0.0
@@ -139,7 +145,13 @@ class _InputScreen(_ModesScreen):
         read_new = len(codes) > len(partial)
         # a sequence cut short, with no more of it by its deadline, is decoded as it is
         expired = bool(partial) and not read_new and time.monotonic() >= partial_deadline
-        new_keys, new_raw = self.parse_input(None, None, codes, wait_for_more=not expired)
+        new_keys, new_raw = self._parse_input(
+            None,
+            None,
+            codes,
+            wait_for_more=not expired,
+            kept_codes_decoded_later=True,
+        )
         keys = [*keys, *new_keys]
         raw = [*raw, *new_raw]
 
@@ -153,7 +165,13 @@ class _InputScreen(_ModesScreen):
                 self._wait_for_input_ready(wait)
                 new_codes = self.get_available_raw_input()
                 read_new = read_new or bool(new_codes)
-                new_keys, new_raw = self.parse_input(None, None, new_codes)
+                new_keys, new_raw = self._parse_input(
+                    None,
+                    None,
+                    new_codes,
+                    wait_for_more=True,
+                    kept_codes_decoded_later=True,
+                )
                 raw += new_raw
                 if new_keys and new_keys != ["window resize"]:
                     if "window resize" in new_keys:
@@ -313,26 +331,66 @@ class _InputScreen(_ModesScreen):
         A terminal resize is reported as ``"window resize"`` after the input typed before it.
         When the last read of this screen's own input can have left such input waiting,
         the resize is held for a later call and the input loop is woken to read it.
+        When a sequence cut short, such as an Esc, is kept and *event_loop* is given,
+        the resize is held for the call that decodes it, on more input or on the alarm at its deadline.
 
         A resize made while the screen was stopped has its own place:
 
         - where the reply to the status request of the start is, when the start sent one;
           it is held until the reply is read, and goes before the input once the reply is overdue;
-        - otherwise before all the input read with it, unless input from before the stop was still waiting.
+        - otherwise after the input read with it, as a plain resize goes.
 
         A resize the screen is told of while such a resize waits is reported again, after the input read with it.
+
+        A resize first in the codes is dropped when the input returned last ended with one,
+        and the application has neither read the size nor drawn a frame since:
+        it reads the size for its next frame either way.
+        A screen whose ``get_cols_rows()`` is replaced, as by a subclass, gets every resize.
 
         Where a pending resize goes::
 
             no resize pending ............................................ the keys as decoded
             waits for the status reply, none read yet, not overdue ........ held; an alarm ends the wait
             input typed before it can still wait, passes left ............. held; the input loop is woken
+            a sequence kept for a later call, passes left ................. held until it is decoded
             made while stopped, the start sent a status request ........... at the reply, or first when overdue
-            made while stopped, no request ................................ first
             otherwise ..................................................... last
             and a second resize told of while it waited ................... again, last
+            first, after a resize the application has not read or drawn ... dropped
 
         `codes` is a list of keycodes: the integer values of the input bytes, or curses key codes.
+        """
+        output_codes, raw_codes = self._parse_input(
+            event_loop,
+            callback,
+            codes,
+            wait_for_more=wait_for_more,
+            # the alarm's pass gives its keys only to a callback
+            kept_codes_decoded_later=event_loop is not None and callback is not None,
+        )
+        if callback is not None:
+            callback(output_codes, raw_codes)
+            return None
+        return output_codes, raw_codes
+
+    def _parse_input(
+        self,
+        event_loop: EventLoop | None,
+        callback: Callable[[_DecodedInput, list[int]], typing.Any] | None,
+        codes: list[int],
+        *,
+        wait_for_more: bool,
+        kept_codes_decoded_later: bool,
+    ) -> tuple[_DecodedInput, list[int]]:
+        """Decode *codes* and place a pending resize among them, as :meth:`parse_input` describes.
+
+        :param event_loop: the loop that gets the alarm of the codes kept, or None.
+        :param callback: what that alarm's pass gives its keys to.
+        :param codes: the keycodes to decode.
+        :param wait_for_more: keep a sequence cut short for more input instead of decoding it as it is.
+        :param kept_codes_decoded_later: a later pass decodes the codes kept, on more input or at their deadline,
+            so a plain resize waits for that pass and goes after them.
+        :returns: the decoded keys with the resize placed, and the raw codes they were decoded from.
         """
         logger = self.logger.getChild("parse_input")
 
@@ -341,6 +399,13 @@ class _InputScreen(_ModesScreen):
         if self._input_timeout is not None and event_loop is not None:
             event_loop.remove_alarm(self._input_timeout)
             self._input_timeout = None
+        kept_before, self._partial_alarm = self._partial_alarm, None
+        # A pass that read no new input, such as one a resize woke, gets back only the codes the alarm was for:
+        # their wait counts from the read that brought them.
+        read_time = kept_before[1] if kept_before is not None and kept_before[0] == tuple(codes) else None
+        if read_time is not None and time.monotonic() - read_time >= self.complete_wait:
+            # their wait is over: they are decoded as they are, ahead of any input read after them
+            wait_for_more = False
 
         output_codes, consumed = self._decode_codes(codes, wait_for_more=wait_for_more)
         raw_codes = codes[:consumed]
@@ -354,41 +419,54 @@ class _InputScreen(_ModesScreen):
                 self.parse_input(event_loop, callback, partial_codes, wait_for_more=False)
 
             if event_loop is not None:
-                self._input_timeout = event_loop.alarm(self.complete_wait, _parse_incomplete_input)
+                now = time.monotonic()
+                if read_time is None:
+                    read_time = now
+                self._partial_alarm = (tuple(partial_codes), read_time)
+                left = read_time + self.complete_wait - now
+                self._input_timeout = event_loop.alarm(max(0.0, left), _parse_incomplete_input)
 
         # formats the whole input burst, so it is skipped unless the record is emitted
         if logger.isEnabledFor(logging.DEBUG):
             logger.debug(f"Decoded codes: {output_codes!r}, raw codes: {raw_codes!r}")
 
-        # read once: a resize recorded between two reads would skip the hold below
-        resized = self._resized
-        before_input = self._resize_before_input
+        # read once: a notification after this read stays set for the next pass
+        notified = self._resized
+        # written only in this thread: a resize made while the screen was stopped, placed at the start's status reply
         at_reply = self._resize_at_status_reply
         reply_at = self._take_status_replies(output_codes)
         waiting = bool(self._status_requests) and (
             time.monotonic() - self._status_requests[-1] <= _STATUS_REPLY_TIMEOUT
         )
-        if resized and at_reply and reply_at is None and waiting:
+        held_since = self._resize_held_since
+        can_wait_for_kept_codes = (
+            bool(partial_codes)
+            and kept_codes_decoded_later
+            and self._resize_held_passes < _RESIZE_HOLD_PASSES
+            # new input that leaves a sequence kept gives it a full complete_wait again, so the hold has its own
+            and (held_since is None or time.monotonic() - held_since < self.complete_wait)
+        )
+        if at_reply and reply_at is None and waiting:
             # Input the terminal sent before the start can still come: report the resize where the reply is.
             if event_loop is not None and self._status_reply_alarm is None:
                 left = _STATUS_REPLY_TIMEOUT - (time.monotonic() - self._status_requests[-1])
                 self._status_reply_alarm = (event_loop, event_loop.alarm(max(0.0, left), self._on_status_reply_alarm))
-        elif (
-            resized
-            and self._hold_resize
-            and not (before_input or at_reply)
-            and self._resize_held_passes < _RESIZE_HOLD_PASSES
-        ):
+        elif notified and self._hold_resize and not at_reply and self._resize_held_passes < _RESIZE_HOLD_PASSES:
             # Input typed before the resize can still wait: report the resize after it, in a pass this wake-up starts.
             self._resize_held_passes += 1
             self._wake_input_loop()
-        elif resized:
+        elif notified and can_wait_for_kept_codes and not at_reply:
+            # The kept codes were typed before the resize: the pass that decodes them reports the resize after them.
+            self._resize_held_passes += 1
+            if self._resize_held_since is None:
+                self._resize_held_since = time.monotonic()
+            logger.debug('Holding "window resize" until the codes kept are decoded')
+        elif notified or at_reply:
             self._resize_held_passes = 0
-            self._resized = False
-            self._resize_before_input = self._resize_at_status_reply = False
-            # read after the clears: a resize the screen is told of from here on is a plain one for the next pass
-            after_input = self._resize_after_input
-            self._resize_after_input = False
+            self._resize_held_since = None
+            if notified:
+                self._resized = False
+            self._resize_at_status_reply = False
             self._cancel_status_reply_alarm()
             # The system's size is the newer one now: a terminal without mode 2048, such as one a multiplexer session
             # was attached to, reports its size this way only.
@@ -401,21 +479,24 @@ class _InputScreen(_ModesScreen):
                 position = reply_at or 0
                 if "window resize" not in output_codes[: position + 1]:
                     output_codes.insert(position, "window resize")
-            elif before_input:
-                # A report from the terminal can already be first. A report after the keys gives a second resize.
-                if output_codes[:1] != ["window resize"]:
-                    output_codes.insert(0, "window resize")
-            elif output_codes[-1:] != ["window resize"]:
-                output_codes.append("window resize")
-            if after_input and output_codes[-1:] != ["window resize"]:
+            # a resize told of while one made while stopped waited goes after the input, as a plain one does
+            if notified and output_codes[-1:] != ["window resize"]:
                 output_codes.append("window resize")
             logger.debug('Added "window resize" to the codes')
 
-        if callback is not None:
-            callback(output_codes, raw_codes)
-            return None
-
-        # For get_input
+        size_read = self.get_cols_rows
+        if (
+            self._resize_unhandled
+            and output_codes[:1] == ["window resize"]
+            # only the reads of this screen's own get_cols_rows() are known to clear the flag
+            and type(self)._own_get_cols_rows is not None
+            and getattr(size_read, "__func__", None) is type(self)._own_get_cols_rows
+            and getattr(size_read, "__self__", None) is self
+        ):
+            del output_codes[0]
+            logger.debug('Dropped a "window resize" that follows one the application has not handled')
+        if output_codes:
+            self._resize_unhandled = output_codes[-1] == "window resize"
         return output_codes, raw_codes
 
     def _take_status_replies(self, codes: _DecodedInput) -> int | None:
@@ -426,6 +507,7 @@ class _InputScreen(_ModesScreen):
         puts the resize only earlier.
         A request is given up on once it waited longer than :data:`_STATUS_REPLY_KEPT`,
         so a status report after that is the application's own and stays.
+        An Esc typed right before a reply decodes with it as ``"meta status ok"``: the Esc stays, the reply is taken.
 
         :returns: the place in *codes* where the first reply was, or None when none is among them.
         """
@@ -436,13 +518,18 @@ class _InputScreen(_ModesScreen):
         first_reply_at = None
         index = 0
         while self._status_requests and index < len(codes):
-            if codes[index] == "status ok":
-                del codes[index]
-                self._status_requests.pop(0)
-                if first_reply_at is None:
-                    first_reply_at = index
-            else:
-                index += 1
+            match codes[index]:
+                case "status ok":
+                    del codes[index]
+                case "meta status ok":
+                    codes[index] = "esc"
+                    index += 1
+                case _:
+                    index += 1
+                    continue
+            self._status_requests.pop(0)
+            if first_reply_at is None:
+                first_reply_at = index
         return first_reply_at
 
     def _cancel_status_reply_alarm(self) -> None:

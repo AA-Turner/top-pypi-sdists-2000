@@ -158,16 +158,15 @@ def mask_func(pattern):
         return lambda i, j: ((i * j) % 2 + (i * j) % 3) % 2 == 0
     if pattern == 7:  # 111
         return lambda i, j: ((i * j) % 3 + (i + j) % 2) % 2 == 0
-    raise TypeError("Bad mask pattern: " + pattern)  # pragma: no cover
+    raise ValueError(f"Bad mask pattern: {pattern!r}")
 
 
 def mode_sizes_for_version(version):
     if version < 10:
         return MODE_SIZE_SMALL
-    elif version < 27:
+    if version < 27:
         return MODE_SIZE_MEDIUM
-    else:
-        return MODE_SIZE_LARGE
+    return MODE_SIZE_LARGE
 
 
 def length_in_bits(mode, version):
@@ -257,9 +256,7 @@ def _lost_point_level2(modules, modules_count):
                 # reduce 33.3% of runtime via next().
                 # None: raise nothing if there is no next item.
                 next(modules_range_iter, None)
-            elif top_right != this_row[col]:
-                continue
-            elif top_right != next_row[col]:
+            elif top_right != this_row[col] or top_right != next_row[col]:
                 continue
             else:
                 lost_point += 3
@@ -288,18 +285,22 @@ def _lost_point_level3(modules, modules_count):
                 and this_row[col + 6]
                 and not this_row[col + 9]
                 and (
-                    this_row[col + 0]
-                    and this_row[col + 2]
-                    and this_row[col + 3]
-                    and not this_row[col + 7]
-                    and not this_row[col + 8]
-                    and not this_row[col + 10]
-                    or not this_row[col + 0]
-                    and not this_row[col + 2]
-                    and not this_row[col + 3]
-                    and this_row[col + 7]
-                    and this_row[col + 8]
-                    and this_row[col + 10]
+                    (
+                        this_row[col + 0]
+                        and this_row[col + 2]
+                        and this_row[col + 3]
+                        and not this_row[col + 7]
+                        and not this_row[col + 8]
+                        and not this_row[col + 10]
+                    )
+                    or (
+                        not this_row[col + 0]
+                        and not this_row[col + 2]
+                        and not this_row[col + 3]
+                        and this_row[col + 7]
+                        and this_row[col + 8]
+                        and this_row[col + 10]
+                    )
                 )
             ):
                 lost_point += 40
@@ -322,18 +323,22 @@ def _lost_point_level3(modules, modules_count):
                 and modules[row + 6][col]
                 and not modules[row + 9][col]
                 and (
-                    modules[row + 0][col]
-                    and modules[row + 2][col]
-                    and modules[row + 3][col]
-                    and not modules[row + 7][col]
-                    and not modules[row + 8][col]
-                    and not modules[row + 10][col]
-                    or not modules[row + 0][col]
-                    and not modules[row + 2][col]
-                    and not modules[row + 3][col]
-                    and modules[row + 7][col]
-                    and modules[row + 8][col]
-                    and modules[row + 10][col]
+                    (
+                        modules[row + 0][col]
+                        and modules[row + 2][col]
+                        and modules[row + 3][col]
+                        and not modules[row + 7][col]
+                        and not modules[row + 8][col]
+                        and not modules[row + 10][col]
+                    )
+                    or (
+                        not modules[row + 0][col]
+                        and not modules[row + 2][col]
+                        and not modules[row + 3][col]
+                        and modules[row + 7][col]
+                        and modules[row + 8][col]
+                        and modules[row + 10][col]
+                    )
                 )
             ):
                 lost_point += 40
@@ -451,11 +456,22 @@ class QRData:
             for i in range(0, len(self.data), 2):
                 chars = self.data[i : i + 2]
                 if len(chars) > 1:
-                    buffer.put(
-                        ALPHA_NUM.find(chars[0]) * 45 + ALPHA_NUM.find(chars[1]), 11
-                    )
+                    a = ALPHA_NUM.find(chars[0])
+                    b = ALPHA_NUM.find(chars[1])
+                    if a < 0 or b < 0:
+                        raise ValueError(
+                            f"Character {chars!r} is not in the alphanumeric "
+                            f"table; cannot encode in MODE_ALPHA_NUM"
+                        )
+                    buffer.put(a * 45 + b, 11)
                 else:
-                    buffer.put(ALPHA_NUM.find(chars), 6)
+                    a = ALPHA_NUM.find(chars)
+                    if a < 0:
+                        raise ValueError(
+                            f"Character {chars!r} is not in the alphanumeric "
+                            f"table; cannot encode in MODE_ALPHA_NUM"
+                        )
+                    buffer.put(a, 6)
         else:
             # Iterating a bytestring in Python 3 returns an integer,
             # no need to ord().
@@ -559,8 +575,7 @@ def create_data(version, error_correction, data_list):
     bit_limit = sum(block.data_count * 8 for block in rs_blocks)
     if len(buffer) > bit_limit:
         raise exceptions.DataOverflowError(
-            "Code length overflow. Data size (%s) > size available (%s)"
-            % (len(buffer), bit_limit)
+            f"Code length overflow. Data size ({len(buffer)}) > size available ({bit_limit})"
         )
 
     # Terminate the bits (add up to four 0s).

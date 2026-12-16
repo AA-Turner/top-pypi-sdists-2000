@@ -9,7 +9,7 @@ import threading
 import warnings
 import weakref
 from collections.abc import Awaitable, Callable, Coroutine
-from concurrent.futures import Executor, Future, InvalidStateError, ThreadPoolExecutor
+from concurrent.futures import Executor, Future, ThreadPoolExecutor
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -23,7 +23,7 @@ from typing import (
 )
 
 from .current_thread_executor import CurrentThreadExecutor
-from .local import Local, _rehome, _Storage
+from .local import Local, _rehome, _Storage, _ThreadCriticalStorage
 
 if TYPE_CHECKING:
     # This is not available to import at runtime
@@ -34,16 +34,43 @@ _P = ParamSpec("_P")
 _R = TypeVar("_R")
 
 
-def _restore_context(context: contextvars.Context) -> None:
+def get_current_task() -> asyncio.Task[Any] | None:
+    """Return the current task, including across a sync_to_async call.
+
+    In synchronous code, return the task calling the innermost active
+    sync_to_async wrapper, or None outside such a call. In an event loop,
+    return asyncio.current_task(), including None in callbacks.
+    """
+    try:
+        return asyncio.current_task()
+    except RuntimeError:
+        task: asyncio.Task[Any] | None = getattr(
+            SyncToAsync.threadlocal, "current_task", None
+        )
+        return task
+
+
+def _restore_context(
+    context: contextvars.Context, finished_thread: int | None = None
+) -> None:
     # Check for changes in contextvars, and set them to the current
     # context for downstream consumers
     for cvar in context:
         cvalue = context.get(cvar)
-        # asgiref is deliberately moving this context onto the current thread,
-        # so re-home any Local storage to it. This keeps Local data visible
-        # across async_to_sync / sync_to_async boundaries while leaving data
-        # merely inherited by an unrelated thread isolated (see asgiref.local).
-        if isinstance(cvalue, _Storage):
+        if isinstance(cvalue, _ThreadCriticalStorage):
+            # Thread-critical Local storage stays owned by the thread that
+            # created it. It is carried through other threads' contexts so
+            # that it is there when a call comes back to its own thread, but
+            # nothing can read it once that thread is finished: drop it then,
+            # rather than leave it behind in the current context.
+            if cvalue.thread_id == finished_thread:
+                continue
+        elif isinstance(cvalue, _Storage):
+            # asgiref is deliberately moving this context onto the current
+            # thread, so re-home any Local storage to it. This keeps Local data
+            # visible across async_to_sync / sync_to_async boundaries while
+            # leaving data merely inherited by an unrelated thread isolated
+            # (see asgiref.local).
             cvalue = _rehome(cvalue)
         try:
             if cvar.get() is not cvalue:
@@ -189,23 +216,14 @@ class ThreadSensitiveContext:
             # The caller owns the executor, so it is not shut down here.
             return
         if executor:
-            # The executor's worker thread may itself be waiting for this
-            # event loop, so a blocking shutdown() here would deadlock it.
-            # Join in a dedicated thread, not the loop's default executor:
-            # work queued there may itself be needed to unpark the worker,
-            # and joins occupying its slots would starve it.
-            future: "Future[None]" = Future()
-
-            def join() -> None:
-                executor.shutdown()
-                try:
-                    future.set_result(None)
-                except InvalidStateError:
-                    # The await below was cancelled while we were joining.
-                    pass
-
-            threading.Thread(target=join, daemon=True).start()
-            await asyncio.wrap_future(future)
+            # Allow the executor's work to finish without blocking the
+            # event loop: its worker thread may itself be waiting for the
+            # loop, so a blocking shutdown() here would deadlock. The executor
+            # has a single worker running calls in order, so once a final
+            # no-op is done, so is everything submitted before it.
+            done = executor.submit(lambda: None)
+            executor.shutdown(wait=False)
+            await asyncio.wrap_future(done)
 
 
 class AsyncToSync(Generic[_P, _R]):
@@ -304,6 +322,11 @@ class AsyncToSync(Generic[_P, _R]):
         # an asyncio.CancelledError to.
         task_context = getattr(SyncToAsync.threadlocal, "task_context", None)
 
+        # The thread a new event loop runs in, if one is made, and whether
+        # that thread is used for this call only.
+        loop_thread: int | None = None
+        loop_thread_is_single_use = False
+
         # Use call_soon_threadsafe to schedule a synchronous callback on the
         # main event loop's thread if it's there, otherwise make a new loop
         # in this thread.
@@ -322,6 +345,8 @@ class AsyncToSync(Generic[_P, _R]):
             )
 
             async def new_loop_wrap() -> None:
+                nonlocal loop_thread
+                loop_thread = threading.get_ident()
                 loop = asyncio.get_running_loop()
                 self.loop_thread_executors[loop] = current_executor
                 try:
@@ -361,6 +386,7 @@ class AsyncToSync(Generic[_P, _R]):
                 else:
                     # Make our own event loop - in a new thread - and run inside that.
                     loop_executor = ThreadPoolExecutor(max_workers=1)
+                    loop_thread_is_single_use = True
 
                 loop_future = loop_executor.submit(asyncio.run, new_loop_wrap())
                 # Run the CurrentThreadExecutor until the future is done.
@@ -368,7 +394,10 @@ class AsyncToSync(Generic[_P, _R]):
                 # Wait for future and/or allow for exception propagation
                 loop_future.result()
         finally:
-            _restore_context(context[0])
+            _restore_context(
+                context[0],
+                finished_thread=loop_thread if loop_thread_is_single_use else None,
+            )
             # Restore old current thread executor state
             self.executors.current = old_executor
 
@@ -415,13 +444,17 @@ class AsyncToSync(Generic[_P, _R]):
             else:
                 result = await awaitable
         except BaseException as e:
+            # Set context[0] before completing call_result. The calling thread
+            # is blocked waiting on call_result, and when woken reads
+            # context[0] to pick up context changes made by the awaitable.
+            context[0] = contextvars.copy_context()
             call_result.set_exception(e)
         else:
+            context[0] = contextvars.copy_context()
             call_result.set_result(result)
         finally:
             if current_task is not None and task_context is not None:
                 task_context.remove(current_task)
-            context[0] = contextvars.copy_context()
 
 
 class SyncToAsync(Generic[_P, _R]):
@@ -502,6 +535,7 @@ class SyncToAsync(Generic[_P, _R]):
     async def __call__(self, *args: _P.args, **kwargs: _P.kwargs) -> _R:
         __traceback_hide__ = True  # noqa: F841
         loop = asyncio.get_running_loop()
+        calling_task = asyncio.current_task()
 
         # Work out what thread to run the code in
         if self._thread_sensitive:
@@ -556,8 +590,16 @@ class SyncToAsync(Generic[_P, _R]):
         # there (see _restore_context), and finally calls ``child``.
         def func(child: Callable[[], _R]) -> _R:
             def run_child() -> _R:
-                _restore_context(context)
-                return child()
+                # Capture identity at the bridge, not in a ContextVar that a
+                # child task could inherit from its parent. Restore it after
+                # nested bridges and do not retain tasks on idle workers.
+                previous_task = getattr(self.threadlocal, "current_task", None)
+                self.threadlocal.current_task = calling_task
+                try:
+                    _restore_context(context)
+                    return child()
+                finally:
+                    self.threadlocal.current_task = previous_task
 
             return context.run(run_child)
 
@@ -596,7 +638,12 @@ class SyncToAsync(Generic[_P, _R]):
                 exec_coro.cancel()
             ret = await exec_coro
         finally:
-            if self.context is None:
+            # Only copy the thread's context back once the thread has finished.
+            # After a cancellation it may still be running, and its context
+            # holds state that is only valid there, such as the
+            # CurrentThreadExecutor of an in-progress async_to_sync call.
+            thread_finished = exec_coro.done() and not exec_coro.cancelled()
+            if self.context is None and thread_finished:
                 _restore_context(context)
             self.deadlock_context.set(False)
 

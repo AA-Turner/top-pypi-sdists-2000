@@ -36,6 +36,8 @@ class RedisClusterSummary(object):
 
         :param lifecycle_state:
             The value to assign to the lifecycle_state property of this RedisClusterSummary.
+            Allowed values for this property are: "CREATING", "UPDATING", "ACTIVE", "DELETING", "DELETED", "FAILED", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type lifecycle_state: str
 
         :param lifecycle_details:
@@ -58,6 +60,10 @@ class RedisClusterSummary(object):
             The value to assign to the primary_endpoint_ip_address property of this RedisClusterSummary.
         :type primary_endpoint_ip_address: str
 
+        :param primary_endpoint_ipv6_address:
+            The value to assign to the primary_endpoint_ipv6_address property of this RedisClusterSummary.
+        :type primary_endpoint_ipv6_address: str
+
         :param replicas_fqdn:
             The value to assign to the replicas_fqdn property of this RedisClusterSummary.
         :type replicas_fqdn: str
@@ -65,6 +71,10 @@ class RedisClusterSummary(object):
         :param replicas_endpoint_ip_address:
             The value to assign to the replicas_endpoint_ip_address property of this RedisClusterSummary.
         :type replicas_endpoint_ip_address: str
+
+        :param replicas_endpoint_ipv6_address:
+            The value to assign to the replicas_endpoint_ipv6_address property of this RedisClusterSummary.
+        :type replicas_endpoint_ipv6_address: str
 
         :param discovery_fqdn:
             The value to assign to the discovery_fqdn property of this RedisClusterSummary.
@@ -74,8 +84,14 @@ class RedisClusterSummary(object):
             The value to assign to the discovery_endpoint_ip_address property of this RedisClusterSummary.
         :type discovery_endpoint_ip_address: str
 
+        :param discovery_endpoint_ipv6_address:
+            The value to assign to the discovery_endpoint_ipv6_address property of this RedisClusterSummary.
+        :type discovery_endpoint_ipv6_address: str
+
         :param software_version:
             The value to assign to the software_version property of this RedisClusterSummary.
+            Allowed values for this property are: "V7_0_5", "REDIS_7_0", "VALKEY_7_2", "VALKEY_8_1", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type software_version: str
 
         :param subnet_id:
@@ -96,6 +112,8 @@ class RedisClusterSummary(object):
 
         :param cluster_mode:
             The value to assign to the cluster_mode property of this RedisClusterSummary.
+            Allowed values for this property are: "SHARDED", "NONSHARDED", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type cluster_mode: str
 
         :param shard_count:
@@ -116,6 +134,8 @@ class RedisClusterSummary(object):
 
         :param cluster_role:
             The value to assign to the cluster_role property of this RedisClusterSummary.
+            Allowed values for this property are: "PRIMARY", "SECONDARY", "STANDALONE", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type cluster_role: str
 
         :param primary_cluster_id:
@@ -145,10 +165,13 @@ class RedisClusterSummary(object):
             'node_memory_in_gbs': 'float',
             'primary_fqdn': 'str',
             'primary_endpoint_ip_address': 'str',
+            'primary_endpoint_ipv6_address': 'str',
             'replicas_fqdn': 'str',
             'replicas_endpoint_ip_address': 'str',
+            'replicas_endpoint_ipv6_address': 'str',
             'discovery_fqdn': 'str',
             'discovery_endpoint_ip_address': 'str',
+            'discovery_endpoint_ipv6_address': 'str',
             'software_version': 'str',
             'subnet_id': 'str',
             'time_created': 'datetime',
@@ -175,10 +198,13 @@ class RedisClusterSummary(object):
             'node_memory_in_gbs': 'nodeMemoryInGBs',
             'primary_fqdn': 'primaryFqdn',
             'primary_endpoint_ip_address': 'primaryEndpointIpAddress',
+            'primary_endpoint_ipv6_address': 'primaryEndpointIpv6Address',
             'replicas_fqdn': 'replicasFqdn',
             'replicas_endpoint_ip_address': 'replicasEndpointIpAddress',
+            'replicas_endpoint_ipv6_address': 'replicasEndpointIpv6Address',
             'discovery_fqdn': 'discoveryFqdn',
             'discovery_endpoint_ip_address': 'discoveryEndpointIpAddress',
+            'discovery_endpoint_ipv6_address': 'discoveryEndpointIpv6Address',
             'software_version': 'softwareVersion',
             'subnet_id': 'subnetId',
             'time_created': 'timeCreated',
@@ -204,10 +230,13 @@ class RedisClusterSummary(object):
         self._node_memory_in_gbs = None
         self._primary_fqdn = None
         self._primary_endpoint_ip_address = None
+        self._primary_endpoint_ipv6_address = None
         self._replicas_fqdn = None
         self._replicas_endpoint_ip_address = None
+        self._replicas_endpoint_ipv6_address = None
         self._discovery_fqdn = None
         self._discovery_endpoint_ip_address = None
+        self._discovery_endpoint_ipv6_address = None
         self._software_version = None
         self._subnet_id = None
         self._time_created = None
@@ -310,6 +339,9 @@ class RedisClusterSummary(object):
         Gets the lifecycle_state of this RedisClusterSummary.
         The current state of the cluster.
 
+        Allowed values for this property are: "CREATING", "UPDATING", "ACTIVE", "DELETING", "DELETED", "FAILED", 'UNKNOWN_ENUM_VALUE'.
+        Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
+
 
         :return: The lifecycle_state of this RedisClusterSummary.
         :rtype: str
@@ -326,6 +358,9 @@ class RedisClusterSummary(object):
         :param lifecycle_state: The lifecycle_state of this RedisClusterSummary.
         :type: str
         """
+        allowed_values = ["CREATING", "UPDATING", "ACTIVE", "DELETING", "DELETED", "FAILED"]
+        if not value_allowed_none_or_none_sentinel(lifecycle_state, allowed_values):
+            lifecycle_state = 'UNKNOWN_ENUM_VALUE'
         self._lifecycle_state = lifecycle_state
 
     @property
@@ -449,6 +484,30 @@ class RedisClusterSummary(object):
         self._primary_endpoint_ip_address = primary_endpoint_ip_address
 
     @property
+    def primary_endpoint_ipv6_address(self):
+        """
+        Gets the primary_endpoint_ipv6_address of this RedisClusterSummary.
+        The private IPv6 address of the API endpoint for the cluster's primary node.
+
+
+        :return: The primary_endpoint_ipv6_address of this RedisClusterSummary.
+        :rtype: str
+        """
+        return self._primary_endpoint_ipv6_address
+
+    @primary_endpoint_ipv6_address.setter
+    def primary_endpoint_ipv6_address(self, primary_endpoint_ipv6_address):
+        """
+        Sets the primary_endpoint_ipv6_address of this RedisClusterSummary.
+        The private IPv6 address of the API endpoint for the cluster's primary node.
+
+
+        :param primary_endpoint_ipv6_address: The primary_endpoint_ipv6_address of this RedisClusterSummary.
+        :type: str
+        """
+        self._primary_endpoint_ipv6_address = primary_endpoint_ipv6_address
+
+    @property
     def replicas_fqdn(self):
         """
         **[Required]** Gets the replicas_fqdn of this RedisClusterSummary.
@@ -495,6 +554,30 @@ class RedisClusterSummary(object):
         :type: str
         """
         self._replicas_endpoint_ip_address = replicas_endpoint_ip_address
+
+    @property
+    def replicas_endpoint_ipv6_address(self):
+        """
+        Gets the replicas_endpoint_ipv6_address of this RedisClusterSummary.
+        The private IPv6 address of the API endpoint for the cluster's replica nodes.
+
+
+        :return: The replicas_endpoint_ipv6_address of this RedisClusterSummary.
+        :rtype: str
+        """
+        return self._replicas_endpoint_ipv6_address
+
+    @replicas_endpoint_ipv6_address.setter
+    def replicas_endpoint_ipv6_address(self, replicas_endpoint_ipv6_address):
+        """
+        Sets the replicas_endpoint_ipv6_address of this RedisClusterSummary.
+        The private IPv6 address of the API endpoint for the cluster's replica nodes.
+
+
+        :param replicas_endpoint_ipv6_address: The replicas_endpoint_ipv6_address of this RedisClusterSummary.
+        :type: str
+        """
+        self._replicas_endpoint_ipv6_address = replicas_endpoint_ipv6_address
 
     @property
     def discovery_fqdn(self):
@@ -545,10 +628,37 @@ class RedisClusterSummary(object):
         self._discovery_endpoint_ip_address = discovery_endpoint_ip_address
 
     @property
+    def discovery_endpoint_ipv6_address(self):
+        """
+        Gets the discovery_endpoint_ipv6_address of this RedisClusterSummary.
+        The private IPv6 address of the API endpoint for sharded cluster discovery.
+
+
+        :return: The discovery_endpoint_ipv6_address of this RedisClusterSummary.
+        :rtype: str
+        """
+        return self._discovery_endpoint_ipv6_address
+
+    @discovery_endpoint_ipv6_address.setter
+    def discovery_endpoint_ipv6_address(self, discovery_endpoint_ipv6_address):
+        """
+        Sets the discovery_endpoint_ipv6_address of this RedisClusterSummary.
+        The private IPv6 address of the API endpoint for sharded cluster discovery.
+
+
+        :param discovery_endpoint_ipv6_address: The discovery_endpoint_ipv6_address of this RedisClusterSummary.
+        :type: str
+        """
+        self._discovery_endpoint_ipv6_address = discovery_endpoint_ipv6_address
+
+    @property
     def software_version(self):
         """
         **[Required]** Gets the software_version of this RedisClusterSummary.
         The OCI Cache engine version that the cluster is running.
+
+        Allowed values for this property are: "V7_0_5", "REDIS_7_0", "VALKEY_7_2", "VALKEY_8_1", 'UNKNOWN_ENUM_VALUE'.
+        Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
 
 
         :return: The software_version of this RedisClusterSummary.
@@ -566,6 +676,9 @@ class RedisClusterSummary(object):
         :param software_version: The software_version of this RedisClusterSummary.
         :type: str
         """
+        allowed_values = ["V7_0_5", "REDIS_7_0", "VALKEY_7_2", "VALKEY_8_1"]
+        if not value_allowed_none_or_none_sentinel(software_version, allowed_values):
+            software_version = 'UNKNOWN_ENUM_VALUE'
         self._software_version = software_version
 
     @property
@@ -682,6 +795,9 @@ class RedisClusterSummary(object):
         Gets the cluster_mode of this RedisClusterSummary.
         Specifies whether the cluster is sharded or non-sharded.
 
+        Allowed values for this property are: "SHARDED", "NONSHARDED", 'UNKNOWN_ENUM_VALUE'.
+        Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
+
 
         :return: The cluster_mode of this RedisClusterSummary.
         :rtype: str
@@ -698,6 +814,9 @@ class RedisClusterSummary(object):
         :param cluster_mode: The cluster_mode of this RedisClusterSummary.
         :type: str
         """
+        allowed_values = ["SHARDED", "NONSHARDED"]
+        if not value_allowed_none_or_none_sentinel(cluster_mode, allowed_values):
+            cluster_mode = 'UNKNOWN_ENUM_VALUE'
         self._cluster_mode = cluster_mode
 
     @property
@@ -822,6 +941,9 @@ class RedisClusterSummary(object):
         Gets the cluster_role of this RedisClusterSummary.
         The current role of the cluster.
 
+        Allowed values for this property are: "PRIMARY", "SECONDARY", "STANDALONE", 'UNKNOWN_ENUM_VALUE'.
+        Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
+
 
         :return: The cluster_role of this RedisClusterSummary.
         :rtype: str
@@ -838,6 +960,9 @@ class RedisClusterSummary(object):
         :param cluster_role: The cluster_role of this RedisClusterSummary.
         :type: str
         """
+        allowed_values = ["PRIMARY", "SECONDARY", "STANDALONE"]
+        if not value_allowed_none_or_none_sentinel(cluster_role, allowed_values):
+            cluster_role = 'UNKNOWN_ENUM_VALUE'
         self._cluster_role = cluster_role
 
     @property

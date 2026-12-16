@@ -961,8 +961,6 @@ def test_inverse_exact_many_optional_parts_in_alternatives(matcher):
     assert matcher('abcdefghij', pattern)
 
 
-START = r'^(?s:(?!(?:(?<=[/])|(?<=^))(?:\.{1,2})(?:$|[/]))'
-
 # The lengths of text that groups match are only kept for inverse groups, other groups translate the same without them
 UNTRACKED = [
     ('@(foo|bar)*.txt', r'(?!(?<=^)\.)(?:foo|bar)(?!(?<=^)\.).*?\.txt', r'(?!(?<=^)\.)(foo|bar)(?!(?<=^)\.).*?\.txt'),
@@ -979,15 +977,10 @@ UNTRACKED = [
 def test_groups_without_inverse_groups_translate_the_same(pattern, regex, capture_regex):
     """Groups that are not in an inverse group do not change because lengths are tracked for inverse groups."""
 
-    def start_for(pattern):
-        """A group that must match something and cannot start on a dot has no need to check for `.` and `..`."""
-
-        return '^(?s:' if pattern.startswith(('@(', '+(')) else START
-
     flags = fnmatch.EXTMATCH | fnmatch.FORCEUNIX
-    start = start_for(pattern)
-    assert fnmatch.translate(pattern, flags=flags)[0][0] == start + regex + ')$'
-    assert fnmatch.translate(pattern, flags=flags | fnmatch.CAPTURE)[0][0] == start + capture_regex + ')$'
+    start = '^(?s:'
+    assert fnmatch.translate(pattern, flags=flags)[0][0] == start + regex + ')\\Z'
+    assert fnmatch.translate(pattern, flags=flags | fnmatch.CAPTURE)[0][0] == start + capture_regex + ')\\Z'
 
 
 @pytest.mark.parametrize(
@@ -1161,3 +1154,154 @@ def test_inverse_in_group_glob(tmp_path, as_bytes, pattern, files, expected):
         expected = [e.encode() for e in expected]
 
     assert sorted(glob.glob(pattern, root_dir=root_dir, flags=glob.EXTGLOB)) == expected
+
+
+def nested_inverse(depth):
+    """Build inverse groups that each hold two more, which grows faster than chained ones."""
+
+    pattern = 'x'
+    for _ in range(depth):
+        pattern = f'!(a*{pattern}{pattern})'
+    return pattern
+
+
+SIZE_LIMIT_PATTERNS = [
+    # Chained, the text that follows each group is copied into it
+    '!(a*)' * 30,
+    '!(a|b*)' * 30,
+    # Chained inside groups, where the text that follows the enclosing group is copied in later
+    '?(!(a*))' * 30,
+    '*(!(a*))' * 30,
+    '+(!(a*))' * 30,
+    'x'.join(['@(!(a*)|b)'] * 30),
+    # Inside the patterns of other inverse groups
+    nested_inverse(6),
+    nested_inverse(10),
+]
+
+
+@pytest.mark.parametrize('flags', [0, fnmatch.CAPTURE])
+@pytest.mark.parametrize('pattern', SIZE_LIMIT_PATTERNS)
+def test_inverse_size_limit(pattern, flags):
+    """Inverse groups that would grow without bound are refused before they are built."""
+
+    with pytest.raises(_wcparse.PatternLimitException, match='Inverse groups are too complex'):
+        fnmatch.translate(pattern, flags=fnmatch.EXTMATCH | flags)
+
+
+@pytest.mark.parametrize('pattern', SIZE_LIMIT_PATTERNS)
+def test_inverse_size_limit_api(pattern):
+    """The limit applies wherever a pattern is translated, and to bytes."""
+
+    flags = fnmatch.EXTMATCH
+    with pytest.raises(_wcparse.PatternLimitException):
+        fnmatch.fnmatch('x', pattern, flags=flags)
+    with pytest.raises(_wcparse.PatternLimitException):
+        fnmatch.compile(pattern.encode(), flags=flags)
+    with pytest.raises(_wcparse.PatternLimitException):
+        glob.globmatch('x/y', pattern, flags=glob.EXTGLOB)
+    with pytest.raises(_wcparse.PatternLimitException):
+        list(glob.iglob(pattern, flags=glob.EXTGLOB))
+
+
+def test_inverse_size_limit_not_cached():
+    """A pattern that is refused is refused every time."""
+
+    pattern = '!(a*)' * 30
+    for _ in range(2):
+        with pytest.raises(_wcparse.PatternLimitException):
+            fnmatch.fnmatch('x', pattern, flags=fnmatch.EXTMATCH)
+
+
+def test_inverse_chain_growth():
+    """Chained inverse groups at the root only copy what follows them twice, so each group about doubles the size."""
+
+    sizes = [len(fnmatch.translate('!(a*)' * n, flags=fnmatch.EXTMATCH)[0][0]) for n in (6, 7, 8, 9, 10)]
+    for smaller, larger in itertools.pairwise(sizes):
+        assert larger < smaller * 2.5, sizes
+
+
+def test_inverse_in_group_keeps_lookahead():
+    """Inside a loop, what follows an inverse group is not what follows an empty match, so it is still checked."""
+
+    flags = fnmatch.EXTMATCH | fnmatch.FORCEUNIX
+    pattern = '+([ab]!(a*|x?|a[ab]))'
+    # Each iteration is judged as though it were the last one, as described in the reference model above
+    assert not fnmatch.fnmatch('aa', pattern, flags=flags)
+    assert fnmatch.fnmatch('ab', pattern, flags=flags)
+    assert fnmatch.fnmatch('ax', pattern, flags=flags)
+
+
+def test_inverse_size_limit_threshold(monkeypatch):
+    """Patterns are only refused once what they are built from passes the limit."""
+
+    monkeypatch.setattr(_wcparse, 'MAX_INVERSE_SIZE', 1000)
+    assert fnmatch.fnmatch('b', '!(a*)' * 2, flags=fnmatch.EXTMATCH)
+    with pytest.raises(_wcparse.PatternLimitException):
+        fnmatch.translate('!(a*)' * 8, flags=fnmatch.EXTMATCH)
+
+
+@pytest.mark.parametrize(
+    ('pattern', 'flags', 'matches', 'excludes'),
+    [
+        ('!(a*)!(b*)!(c*)!(d*).py', 0, ['a.py', 'x.py', 'xb.py'], ['x.txt']),
+        ('!(a*)!(b*)x', 0, ['x', 'bx', 'cx'], ['ay']),
+        ('src/!(a*)/!(b*)/!(c*)/*.py', glob.GLOBSTAR, ['src/x/y/z/f.py'], ['src/a/y/z/f.py', 'src/x/b/z/f.py']),
+        ('?(!(a*))?(!(b*))x', 0, ['x', 'bx', 'cx'], ['ay']),
+        (nested_inverse(3), 0, ['b'], []),
+    ]
+)
+def test_inverse_size_limit_practical_patterns(pattern, flags, matches, excludes):
+    """Patterns anyone would write are far from the limit."""
+
+    for name in matches:
+        assert glob.globmatch(name, pattern, flags=glob.EXTGLOB | glob.FORCEUNIX | flags), (pattern, name)
+    for name in excludes:
+        assert not glob.globmatch(name, pattern, flags=glob.EXTGLOB | glob.FORCEUNIX | flags), (pattern, name)
+
+
+def test_inverse_size_limit_path_segments():
+    """What follows an inverse group stops at the end of its path segment, so many segments are not chained."""
+
+    pattern = '/'.join(['!(a*)b'] * 200)
+    assert glob.globmatch('/'.join(['xb'] * 200), pattern, flags=glob.EXTGLOB | glob.FORCEUNIX)
+    assert not glob.globmatch('/'.join(['xb'] * 199 + ['ab']), pattern, flags=glob.EXTGLOB | glob.FORCEUNIX)
+
+
+@pytest.mark.parametrize('capture', [0, glob.CAPTURE])
+@pytest.mark.parametrize(
+    ('pattern', 'name', 'expected'),
+    [
+        (r'a!(\\)*', 'a\\b', True),
+        (r'a!(\\)*', 'a\\', True),
+        (r'a!(\\)*', 'ab', True),
+        (r'a!(\\)', 'a\\', False),
+        (r'a!(\\)', 'a\\b', True),
+        (r'!(\\)!(\\)', '\\a', True),
+        (r'a!(\\|b)?', 'a\\', True),
+        (r'*@(\\)*@(\\)b', 'a\\\\b', True)
+    ]
+)
+def test_inverse_backslash_is_a_character_on_unix(pattern, name, expected, capture):
+    """A backslash is only a path separator on Windows, otherwise it is like any other character."""
+
+    assert glob.globmatch(name, pattern, flags=glob.EXTGLOB | glob.FORCEUNIX | capture) is expected
+    assert fnmatch.fnmatch(name, pattern, flags=fnmatch.EXTMATCH | fnmatch.FORCEUNIX | capture) is expected
+
+    # The same pattern and name with an ordinary character
+    pattern, name = pattern.replace(r'\\', '%'), name.replace('\\', '%')
+    assert glob.globmatch(name, pattern, flags=glob.EXTGLOB | glob.FORCEUNIX | capture) is expected
+
+
+@pytest.mark.parametrize('capture', [0, fnmatch.CAPTURE])
+@pytest.mark.parametrize(
+    ('slash', 'system'),
+    [('/', fnmatch.FORCEUNIX), (r'\/', fnmatch.FORCEUNIX), ('/', fnmatch.FORCEWIN), (r'\\', fnmatch.FORCEWIN)]
+)
+def test_inverse_slash_is_a_character_in_fnmatch(slash, system, capture):
+    """`fnmatch` has no path separators, so a slash is like any other character."""
+
+    flags = fnmatch.EXTMATCH | system | capture
+    assert fnmatch.fnmatch('a/b', f'a!({slash})*', flags=flags)
+    assert fnmatch.fnmatch('a/', f'a!({slash})*', flags=flags)
+    assert not fnmatch.fnmatch('a/', f'a!({slash})', flags=flags)

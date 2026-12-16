@@ -24,7 +24,9 @@ use super::{
     FORCE_ANNOTATED_RESPONSE_TOOL_CALLS_SERIALIZATION_ERROR,
     FORCE_ANNOTATED_RESPONSE_USAGE_SERIALIZATION_ERROR,
 };
-use nemo_relay::codec::response::FinishReason;
+use crate::convert::{depythonize, invalid_argument_to_py_err};
+use nemo_relay_types::codec::content::ContentSelection;
+use nemo_relay_types::codec::response::FinishReason;
 
 /// A resolved request codec available while an LLM request sanitizer runs.
 #[pyclass(name = "LlmSanitizeRequestCodec")]
@@ -39,7 +41,7 @@ impl PyLlmSanitizeRequestCodec {
         self.inner
             .decode(&request.inner)
             .map(|inner| PyAnnotatedLLMRequest { inner })
-            .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Merge a normalized request back into its provider representation.
@@ -51,7 +53,7 @@ impl PyLlmSanitizeRequestCodec {
         self.inner
             .encode(&annotated.inner, &original.inner)
             .map(|inner| PyLLMRequest { inner })
-            .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 }
 
@@ -69,7 +71,7 @@ impl PyLlmSanitizeResponseCodec {
         self.inner
             .decode_response(&response)
             .map(|inner| PyAnnotatedLLMResponse { inner })
-            .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 }
 
@@ -118,15 +120,32 @@ fn optional_json_setter(
     if value.is_none() {
         *target = None;
     } else {
-        *target = Some(pythonize::depythonize(value).map_err(|e| {
-            pyo3::exceptions::PyValueError::new_err(format!("invalid {field}: {e}"))
-        })?);
+        *target = Some(depythonize(value, |e| format!("invalid {field}: {e}"))?);
     }
     Ok(())
 }
 
 #[pymethods]
 impl PyAnnotatedLLMRequest {
+    /// Snapshot exactly the final supplied message, or None for empty history.
+    fn last_message(&self) -> PyResult<Option<super::content::PyMessageView>> {
+        super::content::PyMessageView::select_request(&self.inner, ContentSelection::LastMessage)
+    }
+
+    /// Snapshot a history item by Python index, including negative indices.
+    fn message(&self, index: isize) -> PyResult<super::content::PyMessageView> {
+        super::content::PyMessageView::select_request(
+            &self.inner,
+            ContentSelection::Message(index as i64),
+        )?
+        .ok_or_else(|| pyo3::exceptions::PyIndexError::new_err("message index out of range"))
+    }
+
+    /// Snapshot top-level instructions without falling back to history.
+    fn instructions_view(&self) -> PyResult<Option<super::content::PyMessageView>> {
+        super::content::PyMessageView::select_request(&self.inner, ContentSelection::Instructions)
+    }
+
     /// Create a new AnnotatedLLMRequest.
     ///
     /// Args:
@@ -154,55 +173,39 @@ impl PyAnnotatedLLMRequest {
         api_specific: Option<&Bound<'_, PyAny>>,
         extra: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
-        let msgs: Vec<Message> = pythonize::depythonize(messages).map_err(|e| {
-            pyo3::exceptions::PyValueError::new_err(format!(
+        let msgs: Vec<Message> = depythonize(messages, |e| {
+            format!(
                 "invalid messages: each dict must include a 'role' key (user/system/assistant/tool): {e}"
-            ))
+            )
         })?;
         let gen_params: Option<GenerationParams> = match params {
-            Some(p) if !p.is_none() => Some(pythonize::depythonize(p).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid params: {e}"))
-            })?),
+            Some(p) if !p.is_none() => Some(depythonize(p, |e| format!("invalid params: {e}"))?),
             _ => None,
         };
         let request_instructions: Option<MessageContent> = match instructions {
-            Some(value) if !value.is_none() => {
-                Some(pythonize::depythonize(value).map_err(|e| {
-                    pyo3::exceptions::PyValueError::new_err(format!(
-                        "invalid instructions: expected a string or content-part list: {e}"
-                    ))
-                })?)
-            }
-            _ => None,
-        };
-        let tool_defs: Option<Vec<ToolDefinition>> = match tools {
-            Some(t) if !t.is_none() => Some(pythonize::depythonize(t).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid tools: {e}"))
+            Some(value) if !value.is_none() => Some(depythonize(value, |e| {
+                format!("invalid instructions: expected a string or content-part list: {e}")
             })?),
             _ => None,
         };
+        let tool_defs: Option<Vec<ToolDefinition>> = match tools {
+            Some(t) if !t.is_none() => Some(depythonize(t, |e| format!("invalid tools: {e}"))?),
+            _ => None,
+        };
         let tc: Option<ToolChoice> = match tool_choice {
-            Some(tc_val) if !tc_val.is_none() => {
-                Some(pythonize::depythonize(tc_val).map_err(|e| {
-                    pyo3::exceptions::PyValueError::new_err(format!("invalid tool_choice: {e}"))
-                })?)
-            }
+            Some(tc_val) if !tc_val.is_none() => Some(depythonize(tc_val, |e| {
+                format!("invalid tool_choice: {e}")
+            })?),
             _ => None,
         };
         let provider_fields: Option<ApiSpecificRequest> = match api_specific {
-            Some(value) if !value.is_none() => {
-                Some(pythonize::depythonize(value).map_err(|e| {
-                    pyo3::exceptions::PyValueError::new_err(format!(
-                        "invalid api_specific: expected a tagged request object: {e}"
-                    ))
-                })?)
-            }
+            Some(value) if !value.is_none() => Some(depythonize(value, |e| {
+                format!("invalid api_specific: expected a tagged request object: {e}")
+            })?),
             _ => None,
         };
         let extra_map: serde_json::Map<String, serde_json::Value> = match extra {
-            Some(e) if !e.is_none() => pythonize::depythonize(e).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid extra: {e}"))
-            })?,
+            Some(e) if !e.is_none() => depythonize(e, |e| format!("invalid extra: {e}"))?,
             _ => serde_json::Map::new(),
         };
         Ok(Self {
@@ -245,10 +248,10 @@ impl PyAnnotatedLLMRequest {
 
     #[setter]
     pub(crate) fn set_messages(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.inner.messages = pythonize::depythonize(value).map_err(|e| {
-            pyo3::exceptions::PyValueError::new_err(format!(
+        self.inner.messages = depythonize(value, |e| {
+            format!(
                 "invalid messages: each dict must include a 'role' key (user/system/assistant/tool): {e}"
-            ))
+            )
         })?;
         Ok(())
     }
@@ -274,10 +277,8 @@ impl PyAnnotatedLLMRequest {
         if value.is_none() {
             self.inner.instructions = None;
         } else {
-            self.inner.instructions = Some(pythonize::depythonize(value).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!(
-                    "invalid instructions: expected a string or content-part list: {e}"
-                ))
+            self.inner.instructions = Some(depythonize(value, |e| {
+                format!("invalid instructions: expected a string or content-part list: {e}")
             })?);
         }
         Ok(())
@@ -314,9 +315,7 @@ impl PyAnnotatedLLMRequest {
         if value.is_none() {
             self.inner.params = None;
         } else {
-            self.inner.params = Some(pythonize::depythonize(value).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid params: {e}"))
-            })?);
+            self.inner.params = Some(depythonize(value, |e| format!("invalid params: {e}"))?);
         }
         Ok(())
     }
@@ -342,9 +341,7 @@ impl PyAnnotatedLLMRequest {
         if value.is_none() {
             self.inner.tools = None;
         } else {
-            self.inner.tools = Some(pythonize::depythonize(value).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid tools: {e}"))
-            })?);
+            self.inner.tools = Some(depythonize(value, |e| format!("invalid tools: {e}"))?);
         }
         Ok(())
     }
@@ -370,9 +367,8 @@ impl PyAnnotatedLLMRequest {
         if value.is_none() {
             self.inner.tool_choice = None;
         } else {
-            self.inner.tool_choice = Some(pythonize::depythonize(value).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid tool_choice: {e}"))
-            })?);
+            self.inner.tool_choice =
+                Some(depythonize(value, |e| format!("invalid tool_choice: {e}"))?);
         }
         Ok(())
     }
@@ -528,8 +524,8 @@ impl PyAnnotatedLLMRequest {
         if value.is_none() {
             self.inner.api_specific = None;
         } else {
-            self.inner.api_specific = Some(pythonize::depythonize(value).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid api_specific: {e}"))
+            self.inner.api_specific = Some(depythonize(value, |e| {
+                format!("invalid api_specific: {e}")
             })?);
         }
         Ok(())
@@ -543,19 +539,20 @@ impl PyAnnotatedLLMRequest {
 
     #[setter]
     pub(crate) fn set_extra(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.inner.extra = pythonize::depythonize(value)
-            .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("invalid extra: {e}")))?;
+        self.inner.extra = depythonize(value, |e| format!("invalid extra: {e}"))?;
         Ok(())
     }
 
-    /// Extract the text content of the first system message, if any.
+    /// Join text/refusals from instructions or the first system/developer item.
     pub(crate) fn system_prompt(&self) -> Option<String> {
-        self.inner.system_prompt().map(|s| s.to_string())
+        self.inner.system_prompt().map(std::borrow::Cow::into_owned)
     }
 
-    /// Get the text content of the last user message, if any.
+    /// Join text/refusals from the last user item, without skipping textless items.
     pub(crate) fn last_user_message(&self) -> Option<String> {
-        self.inner.last_user_message().map(|s| s.to_string())
+        self.inner
+            .last_user_message()
+            .map(std::borrow::Cow::into_owned)
     }
 
     /// Check if any assistant message contains tool calls.
@@ -650,6 +647,11 @@ fn optional_finish_reason(value: Option<&Bound<'_, PyAny>>) -> PyResult<Option<F
 
 #[pymethods]
 impl PyAnnotatedLLMResponse {
+    /// Snapshot current message and separate tool calls, including textless output.
+    fn output(&self) -> super::content::PyMessageView {
+        super::content::PyMessageView::response(&self.inner)
+    }
+
     #[new]
     #[pyo3(signature = (
         id = None,
@@ -659,7 +661,8 @@ impl PyAnnotatedLLMResponse {
         finish_reason = None,
         usage = None,
         api_specific = None,
-        extra = None
+        extra = None,
+        reasoning_parts = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
@@ -671,6 +674,7 @@ impl PyAnnotatedLLMResponse {
         usage: Option<&Bound<'_, PyAny>>,
         api_specific: Option<&Bound<'_, PyAny>>,
         extra: Option<&Bound<'_, PyAny>>,
+        reasoning_parts: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
         Ok(Self {
             inner: AnnotatedLLMResponse {
@@ -680,6 +684,8 @@ impl PyAnnotatedLLMResponse {
                 tool_calls: optional_py_json(tool_calls, "tool_calls")?,
                 finish_reason: optional_finish_reason(finish_reason)?,
                 usage: optional_py_json(usage, "usage")?,
+                reasoning_parts: optional_py_json(reasoning_parts, "reasoning_parts")?
+                    .unwrap_or_default(),
                 optimization_summary: None,
                 api_specific: optional_py_json(api_specific, "api_specific")?,
                 extra: optional_py_json(extra, "extra")?.unwrap_or_default(),
@@ -711,6 +717,12 @@ impl PyAnnotatedLLMResponse {
             }
             None => Ok(py.None()),
         }
+    }
+
+    /// Ordered provider-disclosed reasoning and summaries.
+    #[getter]
+    pub(crate) fn reasoning_parts(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        json_to_py(py, &serde_json::json!(self.inner.reasoning_parts))
     }
 
     #[getter]
@@ -797,9 +809,9 @@ impl PyAnnotatedLLMResponse {
         json_to_py(py, &serde_json::Value::Object(self.inner.extra.clone()))
     }
 
-    /// Extract the text content of the response message.
+    /// Join output text/refusals with newlines, excluding tool payloads.
     pub(crate) fn response_text(&self) -> Option<String> {
-        self.inner.response_text().map(|s| s.to_string())
+        self.inner.response_text().map(std::borrow::Cow::into_owned)
     }
 
     /// Check if the response contains any tool calls.
@@ -842,8 +854,10 @@ impl PyOpenAIChatCodec {
     #[new]
     pub(crate) fn new() -> Self {
         Self {
-            inner_codec: Arc::new(nemo_relay::codec::openai_chat::OpenAIChatCodec),
-            inner_response_codec: Arc::new(nemo_relay::codec::openai_chat::OpenAIChatCodec),
+            inner_codec: Arc::new(nemo_relay_codecs::openai_chat::OpenAIChatCodec),
+            inner_response_codec: nemo_relay_runtime::codec::response_codec(
+                nemo_relay_codecs::resolve::ProviderSurface::OpenAIChat,
+            ),
         }
     }
 
@@ -852,7 +866,7 @@ impl PyOpenAIChatCodec {
         self.inner_codec
             .decode(&request.inner)
             .map(|r| PyAnnotatedLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Merge structured changes back into the opaque request.
@@ -864,7 +878,7 @@ impl PyOpenAIChatCodec {
         self.inner_codec
             .encode(&annotated.inner, &original.inner)
             .map(|r| PyLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Parse a raw JSON response into a structured ``AnnotatedLLMResponse``.
@@ -876,7 +890,7 @@ impl PyOpenAIChatCodec {
         self.inner_response_codec
             .decode_response(&json)
             .map(|r| PyAnnotatedLLMResponse { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     pub(crate) fn __repr__(&self) -> &'static str {
@@ -907,9 +921,9 @@ impl PyOpenAIResponsesCodec {
     #[new]
     pub(crate) fn new() -> Self {
         Self {
-            inner_codec: Arc::new(nemo_relay::codec::openai_responses::OpenAIResponsesCodec),
-            inner_response_codec: Arc::new(
-                nemo_relay::codec::openai_responses::OpenAIResponsesCodec,
+            inner_codec: Arc::new(nemo_relay_codecs::openai_responses::OpenAIResponsesCodec),
+            inner_response_codec: nemo_relay_runtime::codec::response_codec(
+                nemo_relay_codecs::resolve::ProviderSurface::OpenAIResponses,
             ),
         }
     }
@@ -919,7 +933,7 @@ impl PyOpenAIResponsesCodec {
         self.inner_codec
             .decode(&request.inner)
             .map(|r| PyAnnotatedLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Merge structured changes back into the opaque request.
@@ -931,7 +945,7 @@ impl PyOpenAIResponsesCodec {
         self.inner_codec
             .encode(&annotated.inner, &original.inner)
             .map(|r| PyLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Parse a raw JSON response into a structured ``AnnotatedLLMResponse``.
@@ -943,7 +957,7 @@ impl PyOpenAIResponsesCodec {
         self.inner_response_codec
             .decode_response(&json)
             .map(|r| PyAnnotatedLLMResponse { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     pub(crate) fn __repr__(&self) -> &'static str {
@@ -974,8 +988,10 @@ impl PyAnthropicMessagesCodec {
     #[new]
     pub(crate) fn new() -> Self {
         Self {
-            inner_codec: Arc::new(nemo_relay::codec::anthropic::AnthropicMessagesCodec),
-            inner_response_codec: Arc::new(nemo_relay::codec::anthropic::AnthropicMessagesCodec),
+            inner_codec: Arc::new(nemo_relay_codecs::anthropic::AnthropicMessagesCodec),
+            inner_response_codec: nemo_relay_runtime::codec::response_codec(
+                nemo_relay_codecs::resolve::ProviderSurface::AnthropicMessages,
+            ),
         }
     }
 
@@ -984,7 +1000,7 @@ impl PyAnthropicMessagesCodec {
         self.inner_codec
             .decode(&request.inner)
             .map(|r| PyAnnotatedLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Merge structured changes back into the opaque request.
@@ -996,7 +1012,7 @@ impl PyAnthropicMessagesCodec {
         self.inner_codec
             .encode(&annotated.inner, &original.inner)
             .map(|r| PyLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Parse a raw JSON response into a structured ``AnnotatedLLMResponse``.
@@ -1008,7 +1024,7 @@ impl PyAnthropicMessagesCodec {
         self.inner_response_codec
             .decode_response(&json)
             .map(|r| PyAnnotatedLLMResponse { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     pub(crate) fn __repr__(&self) -> &'static str {
@@ -1039,8 +1055,10 @@ impl PyOCIGenAIChatCodec {
     #[new]
     pub(crate) fn new() -> Self {
         Self {
-            inner_codec: Arc::new(nemo_relay::codec::oci_genai::OCIGenAIChatCodec),
-            inner_response_codec: Arc::new(nemo_relay::codec::oci_genai::OCIGenAIChatCodec),
+            inner_codec: Arc::new(nemo_relay_codecs::oci_genai::OCIGenAIChatCodec),
+            inner_response_codec: nemo_relay_runtime::codec::response_codec(
+                nemo_relay_codecs::resolve::ProviderSurface::OCIGenAI,
+            ),
         }
     }
 
@@ -1049,7 +1067,7 @@ impl PyOCIGenAIChatCodec {
         self.inner_codec
             .decode(&request.inner)
             .map(|r| PyAnnotatedLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Merge structured changes back into the opaque request.
@@ -1061,7 +1079,7 @@ impl PyOCIGenAIChatCodec {
         self.inner_codec
             .encode(&annotated.inner, &original.inner)
             .map(|r| PyLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Parse a raw JSON response into a structured ``AnnotatedLLMResponse``.
@@ -1073,7 +1091,7 @@ impl PyOCIGenAIChatCodec {
         self.inner_response_codec
             .decode_response(&json)
             .map(|r| PyAnnotatedLLMResponse { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     pub(crate) fn __repr__(&self) -> &'static str {
@@ -1105,10 +1123,10 @@ impl PyGeminiGenerateContentCodec {
     pub(crate) fn new() -> Self {
         Self {
             inner_codec: Arc::new(
-                nemo_relay::codec::gemini_generate_content::GeminiGenerateContentCodec,
+                nemo_relay_codecs::gemini_generate_content::GeminiGenerateContentCodec,
             ),
-            inner_response_codec: Arc::new(
-                nemo_relay::codec::gemini_generate_content::GeminiGenerateContentCodec,
+            inner_response_codec: nemo_relay_runtime::codec::response_codec(
+                nemo_relay_codecs::resolve::ProviderSurface::GeminiGenerateContent,
             ),
         }
     }
@@ -1118,7 +1136,7 @@ impl PyGeminiGenerateContentCodec {
         self.inner_codec
             .decode(&request.inner)
             .map(|r| PyAnnotatedLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Merge structured changes back into the opaque request.
@@ -1130,7 +1148,7 @@ impl PyGeminiGenerateContentCodec {
         self.inner_codec
             .encode(&annotated.inner, &original.inner)
             .map(|r| PyLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Parse a raw JSON response into a structured ``AnnotatedLLMResponse``.
@@ -1142,7 +1160,7 @@ impl PyGeminiGenerateContentCodec {
         self.inner_response_codec
             .decode_response(&json)
             .map(|r| PyAnnotatedLLMResponse { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     pub(crate) fn __repr__(&self) -> &'static str {

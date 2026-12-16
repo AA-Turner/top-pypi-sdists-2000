@@ -1,4 +1,5 @@
 import io
+import sys
 from unittest import mock
 
 import pytest
@@ -7,6 +8,7 @@ import qrcode
 import qrcode.util
 from qrcode.exceptions import DataOverflowError
 from qrcode.image.base import BaseImage
+from qrcode.image.pure import PyPNGImage
 from qrcode.tests.consts import UNICODE_TEXT
 from qrcode.util import MODE_8BIT_BYTE, MODE_ALPHA_NUM, MODE_NUMBER, QRData
 
@@ -23,9 +25,48 @@ def test_large():
     qr.make(fit=False)
 
 
+def test_glog_zero_data_with_leading_zeros():
+    """Regression test for issue #330: glog(0) ValueError with zero-heavy data."""
+    qr = qrcode.QRCode(
+        version=6,
+        error_correction=qrcode.constants.ERROR_CORRECT_L,
+        box_size=10,
+        border=4,
+        mask_pattern=0,
+    )
+    qr.add_data("http://test.com/abc" + "000" * 90)
+    qr.make()
+
+
+def test_glog_zero_binary_data_at_capacity():
+    """Regression test for issue #423: glog(0) with binary null bytes at capacity limit."""
+    from qrcode.util import MODE_8BIT_BYTE, QRData
+
+    # Version 5 + Q = 60 bytes capacity, data padded with trailing null bytes
+    data = (
+        b"\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x16"
+        b"Hello from kakaworld!!" + b"\x00" * 26
+    )
+    assert len(data) == 60
+    qr = qrcode.QRCode(version=5, error_correction=qrcode.constants.ERROR_CORRECT_Q)
+    qr.add_data(QRData(data, mode=MODE_8BIT_BYTE))
+    qr.make(fit=False)
+
+
 def test_invalid_version():
     with pytest.raises(ValueError):
         qrcode.QRCode(version=42)
+
+
+def test_change_version_after_make():
+    qr = qrcode.QRCode(version=1, mask_pattern=0)
+    qr.add_data("hello")
+    qr.make()
+    qr.version = 2
+
+    expected = qrcode.QRCode(version=2, mask_pattern=0)
+    expected.add_data("hello")
+    assert qr.get_matrix() == expected.get_matrix()
 
 
 def test_invalid_border():
@@ -106,6 +147,20 @@ def test_make_image_with_wrong_pattern():
         qrcode.QRCode(mask_pattern=42)
 
 
+def test_best_mask_pattern_includes_format_info():
+    """Mask evaluation should use the complete symbol per ISO 18004 §7.8.3.1."""
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_H)
+    qr.add_data("hello")
+    qr.best_fit()
+    qr.data_cache = qrcode.util.create_data(
+        qr.version, qr.error_correction, qr.data_list
+    )
+    # The old code zeroed out format info, version info, and the dark module
+    # during mask evaluation, which violated the spec and selected mask 5 for
+    # this input. With the complete symbol evaluated, the correct mask is 6.
+    assert qr.best_mask_pattern() == 6
+
+
 def test_mask_pattern_setter():
     qr = qrcode.QRCode()
 
@@ -121,16 +176,17 @@ def test_mask_pattern_setter():
 
 def test_qrcode_bad_factory():
     with pytest.raises(TypeError):
-        qrcode.QRCode(image_factory="not_BaseImage")  # type: ignore
+        qrcode.QRCode(image_factory="not_BaseImage")
 
     with pytest.raises(AssertionError):
-        qrcode.QRCode(image_factory=dict)  # type: ignore
+        qrcode.QRCode(image_factory=dict)
 
 
 def test_qrcode_factory():
     class MockFactory(BaseImage):
         drawrect = mock.Mock()
         new_image = mock.Mock()
+        save = mock.Mock()
 
     qr = qrcode.QRCode(image_factory=MockFactory)
     qr.add_data(UNICODE_TEXT)
@@ -223,11 +279,67 @@ def test_print_ascii():
     assert printed[: len(expected)] == expected
 
 
+@pytest.mark.parametrize(
+    ("border", "tty", "invert"),
+    [
+        (0, False, False),
+        (4, False, False),
+        (4, False, True),
+        (4, True, False),
+    ],
+)
+def test_get_ascii_matches_print_ascii(border, tty, invert):
+    qr = qrcode.QRCode(border=border)
+    qr.add_data("Some data")
+
+    output = io.StringIO()
+    output.isatty = lambda: True
+    qr.print_ascii(out=output, tty=tty, invert=invert)
+
+    ascii_qr = qr.get_ascii(tty=tty, invert=invert)
+
+    assert isinstance(ascii_qr, str)
+    assert ascii_qr
+    assert ascii_qr == output.getvalue()
+
+
+def test_get_ascii_tty_returns_terminal_escape_codes():
+    qr = qrcode.QRCode(border=0)
+    qr.add_data("Some data")
+
+    ascii_qr = qr.get_ascii(tty=True)
+
+    assert ascii_qr.startswith("\x1b[48;5;232m\x1b[38;5;255m")
+    assert ascii_qr.endswith("\x1b[0m\n")
+
+
+def test_get_ascii_is_stable_across_repeated_calls():
+    qr = qrcode.QRCode()
+    qr.add_data("Some data")
+
+    first_output = qr.get_ascii()
+
+    assert qr.get_ascii() == first_output
+
+
+@pytest.mark.parametrize("border", [0, 4])
+def test_get_ascii_dimensions(border):
+    qr = qrcode.QRCode(border=border)
+    qr.add_data("Some data")
+
+    lines = qr.get_ascii().splitlines()
+    output_width = qr.modules_count + border * 2
+
+    assert len(lines) == (output_width + 1) // 2
+    assert all(len(line) == output_width for line in lines)
+
+
 def test_print_tty_stdout():
     qr = qrcode.QRCode()
     with mock.patch("sys.stdout") as fake_stdout:
         fake_stdout.isatty.return_value = None
-        pytest.raises(OSError, qr.print_tty)
+        with pytest.raises(OSError, match="Not a tty"):
+            qr.print_tty()
         assert fake_stdout.isatty.called
 
 
@@ -259,6 +371,32 @@ def test_get_matrix_border():
     assert matrix == qr.modules
 
 
+def test_get_matrix_border_rows_not_aliased():
+    # With border > 1, each border row must be a distinct list object so that
+    # mutating one row does not corrupt the others.
+    qr = qrcode.QRCode(border=4)
+    qr.add_data("1")
+    matrix = qr.get_matrix()
+    border = qr.border
+    top_rows = matrix[:border]
+    bottom_rows = matrix[-border:]
+    # Every pair of top border rows must be distinct objects.
+    for i in range(border):
+        for j in range(i + 1, border):
+            assert top_rows[i] is not top_rows[j], (
+                f"Top border rows {i} and {j} are the same object (aliased)"
+            )
+    # Every pair of bottom border rows must be distinct objects.
+    for i in range(border):
+        for j in range(i + 1, border):
+            assert bottom_rows[i] is not bottom_rows[j], (
+                f"Bottom border rows {i} and {j} are the same object (aliased)"
+            )
+    # All border rows must contain only False values.
+    for row in top_rows + bottom_rows:
+        assert row == [False] * len(row)
+
+
 def test_negative_size_at_construction():
     with pytest.raises(ValueError):
         qrcode.QRCode(box_size=-1)
@@ -269,3 +407,23 @@ def test_negative_size_at_usage():
     qr.box_size = -1
     with pytest.raises(ValueError):
         qr.make_image()
+
+
+def test_make_image_falls_back_to_pypng_when_pil_missing(monkeypatch):
+    """Regression test for issue #379: fallback to PyPNGImage when PIL is missing."""
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.delitem(sys.modules, "qrcode.image.pil", raising=False)
+    monkeypatch.setattr("qrcode.image.pure.PngWriter", mock.MagicMock())
+
+    img = qrcode.make("test")
+    assert isinstance(img, PyPNGImage)
+
+
+def test_make_image_missing_pil_and_pypng_raises_helpful_error(monkeypatch):
+    """Regression test for issue #379: clear error without PIL or pypng."""
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.delitem(sys.modules, "qrcode.image.pil", raising=False)
+    monkeypatch.setattr("qrcode.image.pure.PngWriter", None)
+
+    with pytest.raises(ImportError, match="PyPNG library not installed"):
+        qrcode.make("test")

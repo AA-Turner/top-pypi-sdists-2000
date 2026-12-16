@@ -9,11 +9,12 @@ import sys
 import threading
 import time
 import weakref
-from collections import Counter, deque
-from collections.abc import Callable, Iterable, Iterator, KeysView, Mapping
+from collections import Counter, defaultdict, deque
+from collections.abc import Callable, Iterable, Iterator, KeysView, Mapping, Set
 from concurrent.futures import ThreadPoolExecutor
-from types import ModuleType
+from types import MappingProxyType, ModuleType, SimpleNamespace
 from typing import Any, TypeVar, cast
+from unittest.mock import ANY, Mock
 
 import pytest
 
@@ -161,6 +162,24 @@ def test_multidict_proxy_subclass_init_is_called(
     assert p == md
 
 
+class KeysOnlyMapping:
+    """The mapping protocol as dict() reads it: keys() and __getitem__()."""
+
+    def __init__(self, data: dict[str, str]) -> None:
+        self._data = data
+
+    def keys(self) -> list[str]:
+        return list(self._data)
+
+    def __getitem__(self, key: str) -> str:
+        return self._data[key]
+
+
+class IterableKeysOnlyMapping(KeysOnlyMapping):
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._data)
+
+
 class BaseMultiDictTest:
     def test_instantiate__empty(self, cls: type[MutableMultiMapping[str]]) -> None:
         d = cls()
@@ -188,6 +207,56 @@ class BaseMultiDictTest:
         assert list(d.keys()) == ["key"]
         assert list(d.values()) == ["value1"]
         assert list(d.items()) == [("key", "value1")]
+
+    @pytest.mark.parametrize("mapping_cls", (KeysOnlyMapping, IterableKeysOnlyMapping))
+    def test_instantiate__from_mapping_without_items(
+        self,
+        cls: type[MultiDict[str]],
+        mapping_cls: type[KeysOnlyMapping],
+    ) -> None:
+        d = cls(mapping_cls({"ab": "AB", "cd": "CD"}))
+
+        assert list(d.items()) == [("ab", "AB"), ("cd", "CD")]
+
+    def test_instantiate__from_mapping_keys_tuple(
+        self,
+        cls: type[MultiDict[str]],
+    ) -> None:
+        class KeysTupleMapping(KeysOnlyMapping):
+            def keys(self) -> tuple[str, ...]:  # type: ignore[override]
+                return tuple(self._data)
+
+        d = cls(KeysTupleMapping({"a": "A", "b": "B"}))
+
+        assert list(d.items()) == [("a", "A"), ("b", "B")]
+
+    def test_instantiate__from_mapping_items_tuple(
+        self,
+        cls: type[MultiDict[str]],
+    ) -> None:
+        class ItemsTupleMapping(KeysOnlyMapping):
+            def items(self) -> tuple[tuple[str, str], ...]:
+                return tuple(self._data.items())
+
+        d = cls(ItemsTupleMapping({"a": "A", "b": "B"}))
+
+        assert list(d.items()) == [("a", "A"), ("b", "B")]
+
+    @pytest.mark.parametrize("exc", (KeyError, TypeError, AttributeError))
+    def test_instantiate__from_mapping_getitem_raises(
+        self,
+        cls: type[MultiDict[str]],
+        exc: type[Exception],
+    ) -> None:
+        class RaisingMapping(IterableKeysOnlyMapping):
+            def __getitem__(self, key: str) -> str:
+                raise exc(key)
+
+        arg = RaisingMapping({"ab": "AB", "cd": "CD"})
+        assert list(arg) == ["ab", "cd"]
+
+        with pytest.raises(exc, match="ab"):
+            cls(arg)
 
     def test_instantiate__with_kwargs(
         self,
@@ -483,6 +552,49 @@ class BaseMultiDictTest:
 
         assert d.keys() != "other"  # type: ignore[comparison-overlap]
 
+    @pytest.mark.parametrize(
+        "other",
+        (["key"], ("key",), {"key": "value1"}),
+        ids=("list", "tuple", "dict"),
+    )
+    def test_keys_not_equal_to_non_set(
+        self, cls: type[MultiDict[str]], other: object
+    ) -> None:
+        d = cls([("key", "value1")])
+
+        assert not d.keys() == other
+        assert d.keys() != other
+
+    @pytest.mark.parametrize(
+        "other",
+        ([("key", "value1")], (("key", "value1"),)),
+        ids=("list", "tuple"),
+    )
+    def test_items_not_equal_to_non_set(
+        self, cls: type[MultiDict[str]], other: object
+    ) -> None:
+        d = cls([("key", "value1")])
+
+        assert not d.items() == other
+        assert d.items() != other
+
+    @pytest.mark.parametrize(
+        "op",
+        (operator.lt, operator.le, operator.gt, operator.ge),
+        ids=("lt", "le", "gt", "ge"),
+    )
+    def test_view_order_with_non_set(
+        self, cls: type[MultiDict[str]], op: Callable[[object, object], object]
+    ) -> None:
+        d = cls([("key", "value1")])
+
+        with pytest.raises(TypeError):
+            op(d.keys(), ["key"])
+        with pytest.raises(TypeError):
+            op(["key"], d.keys())
+        with pytest.raises(TypeError):
+            op(d.items(), [("key", "value1")])
+
     def test_eq(self, cls: type[MultiDict[str]]) -> None:
         d = cls([("key", "value1")])
 
@@ -546,6 +658,96 @@ class BaseMultiDictTest:
         with pytest.raises(ZeroDivisionError):
             d1 == d2
 
+    @pytest.mark.parametrize(
+        "other",
+        [
+            pytest.param(Mock(), id="mock"),
+            pytest.param(SimpleNamespace(keys=[]), id="keys-attribute"),
+            pytest.param(SimpleNamespace(keys=lambda: ["a"]), id="keys-method"),
+            pytest.param([("a", 1)], id="list"),
+        ],
+    )
+    def test_eq_not_a_mapping(
+        self, cls: type[MultiDict[int]] | type[CIMultiDict[int]], other: object
+    ) -> None:
+        d = cls(a=1)
+
+        assert d != other
+        assert other != d
+        assert not d == other
+
+    def test_eq_unregistered_duck_mapping(
+        self, cls: type[MultiDict[int]] | type[CIMultiDict[int]]
+    ) -> None:
+        class Duck:
+            def keys(self) -> list[str]:
+                return ["a"]
+
+            def __getitem__(self, key: str) -> int:
+                return 1
+
+            def __len__(self) -> int:
+                return 1
+
+        duck = Duck()
+        assert (duck.keys(), duck["a"], len(duck)) == (["a"], 1, 1)
+
+        d = cls(a=1)
+        assert d != duck
+        assert not d == duck
+
+    def test_eq_reflected(
+        self, cls: type[MultiDict[int]] | type[CIMultiDict[int]]
+    ) -> None:
+        d = cls(a=1)
+
+        assert d == ANY
+        assert ANY == d
+        assert not d != ANY
+
+    def test_eq_mapping_uses_get(
+        self, cls: type[MultiDict[int]] | type[CIMultiDict[int]]
+    ) -> None:
+        class GetMapping(Mapping[str, int]):
+            def __getitem__(self, key: str) -> int:
+                return 2
+
+            def __iter__(self) -> Iterator[str]:
+                yield "a"
+
+            def __len__(self) -> int:
+                return 1
+
+            def get(  # type: ignore[override]
+                self, key: str, default: object = None
+            ) -> object:
+                return {"a": 1}.get(key, default)
+
+        other = GetMapping()
+        assert (other["a"], list(other)) == (2, ["a"])
+
+        assert cls(a=1) == other
+        assert cls(b=1) != other
+
+    def test_eq_defaultdict_not_mutated(
+        self, cls: type[MultiDict[int]] | type[CIMultiDict[int]]
+    ) -> None:
+        other = defaultdict(int, b=0)
+
+        assert cls(a=0) != other
+        assert other == {"b": 0}
+
+    def test_eq_mapping_check_error(
+        self, cls: type[MultiDict[int]] | type[CIMultiDict[int]]
+    ) -> None:
+        class BadClass:
+            @property  # type: ignore[misc]
+            def __class__(self) -> type:
+                raise RuntimeError("boom")
+
+        with pytest.raises(RuntimeError, match="boom"):
+            cls(a=1) == BadClass()
+
     def test_ne(self, cls: type[MultiDict[str]]) -> None:
         d = cls([("key", "value1")])
 
@@ -560,6 +762,34 @@ class BaseMultiDictTest:
         d = cls([("key", "value1")])
 
         assert {"key"} == {"key", "key2"} & d.keys()
+
+    def test_items_rand_answers_with_other_items(
+        self, cls: type[MultiDict[int]]
+    ) -> None:
+        d = cls([("key", 1)])
+        pair = ("key", True)
+
+        (item,) = [pair] & d.items()
+        assert item is pair
+
+    def test_items_rand_stops_at_the_first_equal_value(
+        self, cls: type[MultiDict[int]]
+    ) -> None:
+        calls = 0
+
+        class CountingEq(int):
+            __hash__ = int.__hash__
+
+            def __eq__(self, other: object) -> bool:
+                nonlocal calls
+                calls += 1
+                return int(self) == other
+
+        d = cls([("key", 1), ("key", 1)])
+        pair = ("key", CountingEq(1))
+
+        assert [pair] & d.items() == {pair}
+        assert calls == 1
 
     def test_bitwise_and_not_implemented(self, cls: type[MultiDict[str]]) -> None:
         d = cls([("key", "value1")])
@@ -1560,6 +1790,22 @@ def test_items_rand_reentrant_equality(
     assert needle.observed == ["first", "second"]
 
 
+def test_keys_rsub_one_shot_iterator(
+    any_multidict_class: type[MultiDict[str]],
+) -> None:
+    md = any_multidict_class([("key", "a"), ("c", "b")])
+
+    assert iter(["key", "c", "z", 1]) - md.keys() == {"z", 1}
+
+
+def test_items_ror_one_shot_iterator(
+    case_insensitive_multidict_class: type[CIMultiDict[str]],
+) -> None:
+    md = case_insensitive_multidict_class([("b", "x")])
+
+    assert iter([("B", "x")]) | md.items() == {("B", "x")}
+
+
 def test_items_or_reentrant_equality(any_multidict_class: type[MultiDict[str]]) -> None:
     md = any_multidict_class([("key", "first"), ("key", "second")])
     needle = _ReentrantEq(md, "key", "second")
@@ -1597,6 +1843,269 @@ def test_items_isdisjoint_reentrant_equality(
 
     assert md.items().isdisjoint([("key", needle)]) is False
     assert needle.observed == ["first", "second"]
+
+
+def test_items_identical_value(any_multidict_class: type[MultiDict[float]]) -> None:
+    nan = float("nan")
+    md = any_multidict_class([("key", nan)])
+    pair = ("key", nan)
+
+    assert pair in md.items()
+    assert not md.items().isdisjoint([pair])
+    assert md.items() & [pair] == {pair}
+    assert [pair] & md.items() == {pair}
+    assert md.items() | [pair] == {pair}
+    assert [pair] - md.items() == set()
+    assert nan in md.values()
+    assert md == any_multidict_class([("key", nan)])
+    assert md == {"key": nan}
+
+
+class _Recorded:
+    """Equal to everything or to nothing; logs whose __eq__() ran."""
+
+    def __init__(self, log: list[str], name: str, same_hash: bool) -> None:
+        self.log = log
+        self.name = name
+        self.same_hash = same_hash
+
+    def __eq__(self, other: object) -> bool:
+        self.log.append(self.name)
+        return self.name == "probe"
+
+    def __hash__(self) -> int:
+        return 1 if self.same_hash else id(self)
+
+
+_ITEMS_OPS: dict[str, Callable[[Any, list[tuple[str, _Recorded]]], object]] = {
+    "contains": lambda view, other: other[0] in view,
+    "isdisjoint": lambda view, other: view.isdisjoint(other),
+    "and": lambda view, other: view & other,
+    "rand": lambda view, other: other & view,
+    "or": lambda view, other: view | other,
+    "ror": lambda view, other: other | view,
+    "sub": lambda view, other: view - other,
+    "rsub": lambda view, other: other - view,
+    "xor": lambda view, other: view ^ other,
+    "rxor": lambda view, other: other ^ view,
+}
+
+
+# CPython's dict.items() answers, with whose __eq__() ran first; PyPy's
+# dict views answer some of these differently.
+@pytest.mark.parametrize(
+    ("op", "same_hash", "first", "expected"),
+    (
+        ("contains", True, "stored", False),
+        ("isdisjoint", True, "stored", True),
+        ("and", True, "stored", []),
+        ("rand", True, "stored", []),
+        ("or", True, "stored", ["probe", "stored"]),
+        ("ror", True, "probe", ["probe"]),
+        ("sub", True, "stored", ["stored"]),
+        ("rsub", True, "probe", []),
+        ("xor", True, "stored", ["probe", "stored"]),
+        ("rxor", True, "probe", []),
+        ("contains", False, "stored", False),
+        ("isdisjoint", False, "stored", True),
+        ("and", False, "stored", []),
+        ("rand", False, "stored", []),
+        ("or", False, None, ["probe", "stored"]),
+        ("ror", False, None, ["probe", "stored"]),
+        ("sub", False, None, ["stored"]),
+        ("rsub", False, None, ["probe"]),
+        ("xor", False, None, ["probe", "stored"]),
+        ("rxor", False, None, ["probe", "stored"]),
+    ),
+)
+def test_items_compare_like_dict(
+    any_multidict_class: type[MultiDict[_Recorded]],
+    op: str,
+    same_hash: bool,
+    first: str | None,
+    expected: object,
+) -> None:
+    log: list[str] = []
+    stored = _Recorded(log, "stored", same_hash)
+    probe = _Recorded(log, "probe", same_hash)
+    ret = _ITEMS_OPS[op](any_multidict_class(key=stored).items(), [("key", probe)])
+    if isinstance(ret, set):
+        ret = sorted(value.name for _, value in ret)
+
+    assert ret == expected
+    assert log[:1] == ([first] if first else [])
+
+
+def test_items_set_ops_with_one_lookup_for_two_pairs(
+    case_insensitive_multidict_class: type[CIMultiDict[int]],
+) -> None:
+    md = case_insensitive_multidict_class([("K", 1), ("k", 1)])
+    both = {("K", 1), ("k", 1)}
+
+    assert md.items() - [] == both
+    assert md.items() - [("k", 1)] == set()
+    assert md.items() ^ [("k", 1)] == set()
+    assert [("K", 1), ("k", 1)] - md.items() == set()
+    assert [("K", 1), ("k", 1)] | md.items() == both
+    assert [("k", 1)] ^ md.items() == set()
+    assert md.items() ^ md.items() == set()
+
+
+class _UnequalToB:
+    """Equal to anything but `b`'s comparisons, all with one hash."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def __eq__(self, other: object) -> bool:
+        return self.name != "b"
+
+    def __hash__(self) -> int:
+        return 1
+
+
+def test_items_sub_drops_every_pair_under_a_matched_lookup(
+    any_multidict_class: type[MultiDict[_UnequalToB]],
+) -> None:
+    a, b, p = _UnequalToB("a"), _UnequalToB("b"), _UnequalToB("p")
+    md = any_multidict_class([("k", a), ("k", b)])
+
+    assert md.items() - [("k", p)] == set()
+
+
+class _KeyErrorEq:
+    def __eq__(self, other: object) -> bool:
+        raise KeyError("from __eq__")
+
+    def __hash__(self) -> int:
+        return 1
+
+
+@pytest.mark.parametrize("reflected", (False, True), ids=("view", "other"))
+@pytest.mark.parametrize(
+    "op", (operator.or_, operator.sub, operator.xor), ids=("or", "sub", "xor")
+)
+def test_items_set_ops_raise_a_key_error_from_eq(
+    any_multidict_class: type[MultiDict[_KeyErrorEq]],
+    op: Callable[[object, object], object],
+    reflected: bool,
+) -> None:
+    view = any_multidict_class([("k", _KeyErrorEq())]).items()
+    other = [("k", _KeyErrorEq())]
+
+    with pytest.raises(KeyError, match="from __eq__"):
+        op(other, view) if reflected else op(view, other)
+
+
+class _NoHashStr(str):
+    __hash__ = None  # type: ignore[assignment]
+
+
+def test_items_set_ops_with_an_unhashable_key(
+    case_insensitive_multidict_class: type[CIMultiDict[int]],
+) -> None:
+    md = case_insensitive_multidict_class([(_NoHashStr("a"), 1)])
+
+    assert md.items() | [] == {("a", 1)}
+    assert md.items() - [] == {("a", 1)}
+    assert [] | md.items() == {("a", 1)}
+
+
+class _GrowingHash:
+    """Adds a pair to the multidict the first time it is hashed."""
+
+    def __init__(self, md: MultiDict[object]) -> None:
+        self.md = md
+
+    def __hash__(self) -> int:
+        self.md.add("grown", "value")
+        return 1
+
+
+@pytest.mark.parametrize("reflected", (False, True), ids=("or", "ror"))
+def test_items_set_ops_with_a_hash_that_mutates(
+    any_multidict_class: type[MultiDict[object]], reflected: bool
+) -> None:
+    md = any_multidict_class()
+    md.add("key", _GrowingHash(md))
+    operands: list[object] = [md.items(), []]
+
+    with pytest.raises(RuntimeError):
+        operator.or_(*(operands[::-1] if reflected else operands))
+
+
+class _NonTransitiveEq:
+    """`a == b` and `c == b`, but no other pair is equal."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def __eq__(self, other: object) -> bool:
+        assert isinstance(other, _NonTransitiveEq)
+        return (self.name, other.name) in {("a", "b"), ("c", "b")}
+
+    def __hash__(self) -> int:
+        return 1
+
+
+def test_items_union_keeps_the_left_operand_order(
+    case_insensitive_multidict_class: type[CIMultiDict[_NonTransitiveEq]],
+) -> None:
+    left = [(k, _NonTransitiveEq(v)) for k, v in (("K", "a"), ("k", "b"), ("k", "c"))]
+    assert len(set(left)) == 3
+
+    assert len(left | case_insensitive_multidict_class().items()) == 3
+    assert len(case_insensitive_multidict_class(left).items() | []) == 3
+
+
+class _MutatingEq:
+    """Grows the multidict's table, then drops the key, on the first comparison.
+
+    A chain walk still suspended at that point resumes on an index table
+    whose entries were reindexed and removed.
+    """
+
+    def __init__(self, md: MultiDict[str], match: str | None) -> None:
+        self.md = md
+        self.match = match
+        self.observed: list[object] = []
+
+    def __eq__(self, other: object) -> bool:
+        if not self.observed:
+            for _ in range(64):
+                self.md.add("key", "pad")
+            del self.md["key"]
+        self.observed.append(other)
+        return other == self.match
+
+    def __hash__(self) -> int:
+        return 0
+
+
+@pytest.mark.parametrize(
+    ("op", "missed", "matched"),
+    (
+        (lambda md, n: ("key", n) in md.items(), False, True),
+        (lambda md, n: md.items().isdisjoint([("key", n)]), True, False),
+        (lambda md, n: md.items() & {("key", n)}, set(), {("key", "second")}),
+        (lambda md, n: len([("key", n)] & md.items()), 0, 1),
+    ),
+    ids=("contains", "isdisjoint", "and", "rand"),
+)
+@pytest.mark.parametrize("match", (None, "second"))
+def test_items_compare_with_a_mutating_equality(
+    any_multidict_class: type[MultiDict[str]],
+    op: Callable[[MultiDict[str], _MutatingEq], object],
+    missed: object,
+    matched: object,
+    match: str | None,
+) -> None:
+    md = any_multidict_class([("key", "first"), ("key", "second")])
+    needle = _MutatingEq(md, match)
+
+    assert op(md, needle) == (missed if match is None else matched)
+    assert needle.observed == ["first", "second"]
+    assert "key" not in md
 
 
 def test_create_multidict_from_existing_multidict_new_pairs() -> None:
@@ -1831,6 +2340,33 @@ def test_items_contains_length_not_truncated(
             return 2**32 + 2
 
     assert HugeLen() not in md.items()  # type: ignore[operator]
+
+
+def test_items_contains_any_two_item_sequence(
+    any_multidict_class: type[MultiDict[str]],
+) -> None:
+    md = any_multidict_class([("a", "b")])
+
+    assert "ab" in md.items()  # type: ignore[operator]
+    assert "ba" not in md.items()  # type: ignore[operator]
+    assert "abc" not in md.items()  # type: ignore[operator]
+
+
+class _DictSubclass(dict[int, str]):
+    pass
+
+
+def test_items_contains_reads_other_objects_by_subscript(
+    any_multidict_class: type[MultiDict[str]],
+) -> None:
+    md = any_multidict_class([("a", "b")])
+    pair = {0: "a", 1: "b"}
+
+    assert pair not in md.items()  # type: ignore[operator]
+    assert _DictSubclass(pair) not in md.items()  # type: ignore[operator]
+    assert MappingProxyType(pair) in md.items()  # type: ignore[operator]
+    with pytest.raises(TypeError, match="not subscriptable"):
+        {"a", "b"} in md.items()  # type: ignore[operator]
 
 
 @pytest.mark.c_extension
@@ -3169,6 +3705,77 @@ def test_drain_retired_defers_busy_table_thread_safety() -> None:
 # default backend.
 import multidict._multidict_py as _pure  # noqa: E402
 
+
+def _pop_all_items(md: _pure.MultiDict[str]) -> None:
+    while md:
+        md.popitem()
+
+
+@pytest.mark.parametrize(
+    ("op", "expected"),
+    (
+        (lambda md, p: p in md.items(), True),
+        (lambda md, p: md.items().isdisjoint([p]), False),
+        (lambda md, p: [p] & md.items(), {("key", "value")}),
+    ),
+    ids=("contains", "isdisjoint", "rand"),
+)
+@pytest.mark.parametrize(
+    "drop",
+    (lambda md: md.popall("key", None), _pop_all_items),
+    ids=("popall", "popitem"),
+)
+@pytest.mark.parametrize("cls", (_pure.MultiDict, _pure.CIMultiDict))
+def test_pure_python_items_walk_a_table_mutated_under_it(
+    cls: type[_pure.MultiDict[str]],
+    drop: Callable[[_pure.MultiDict[str]], object],
+    op: Callable[[_pure.MultiDict[str], tuple[str, str]], object],
+    expected: object,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A __del__() run by a garbage collection mid-walk can do what this does.
+
+    Growing the table makes a new one, and the drop then clears or truncates
+    its entries; the walk answers from the old table, which stays as it was.
+    """
+    md = cls([("key", "value")])
+    values = _pure._HtKeys.values
+
+    def mutated_first(keys: _pure._HtKeys[str], hash_: int, identity: str) -> list[str]:
+        for i in range(64):
+            md.add(f"pad{i}", "pad")
+        assert md._keys is not keys
+        drop(md)
+        return values(keys, hash_, identity)
+
+    monkeypatch.setattr(_pure._HtKeys, "values", mutated_first)
+
+    assert op(md, ("key", "value")) == expected
+    assert "key" not in md
+
+
+@pytest.mark.parametrize("cls", (_pure.MultiDict, _pure.CIMultiDict))
+def test_pure_python_items_and_with_the_table_replaced_mid_walk(
+    cls: type[_pure.MultiDict[str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The walk goes on over the table it started on, so it reads that one's flag."""
+    md = cls([("key", "first"), ("key", "second")])
+    iter_hash = _pure._HtKeys.iter_hash
+
+    def replacing(
+        keys: _pure._HtKeys[str], hash_: int
+    ) -> Iterator[tuple[int, int, _pure._Entry[str]]]:
+        for found in iter_hash(keys, hash_):
+            md.clear()
+            md.add("key", "second")
+            yield found
+
+    monkeypatch.setattr(_pure._HtKeys, "iter_hash", replacing)
+
+    assert md.items() & {("key", "second")} == {("key", "second")}
+
+
 # Pure Python bytecode is not atomic even under the GIL (the GIL can be
 # released between any two bytecodes), so several multidict operations have
 # a pre-existing, unlocked race that predates this file's free-threading
@@ -3757,7 +4364,8 @@ def test_non_typeerror_exceptions_are_not_swallowed() -> None:
         def __len__(self) -> int:
             raise MemoryError("boom")
 
-    # view richcompare probes len(other)
+    # view richcompare probes len(other) when other is a set
+    Set.register(BadLen)
     with pytest.raises(MemoryError):
         md.keys() <= BadLen()  # type: ignore[operator]  # noqa: B015
 
@@ -4244,3 +4852,131 @@ def test_pure_python_identity_exactness() -> None:
     sub_lower = SubclassLower("AbC")
     assert type(ci._identity(sub_lower)) is str
     assert ci._identity(sub_lower) == "abc"
+
+
+class _RetargetOnAcquire:
+    """A multidict's lock that points a proxy at another target whenever
+    it is acquired, as a concurrent proxy.__init__() could."""
+
+    def __init__(self, proxy: _pure.MultiDictProxy[int], target: object) -> None:
+        self._lock = threading.RLock()
+        self._proxy = proxy
+        self._target = target
+        self.acquired = 0
+
+    def acquire(self) -> bool:
+        self._lock.acquire()
+        self.acquired += 1
+        self._proxy.__init__(self._target)  # type: ignore[misc]
+        return True
+
+    def release(self, *exc: object) -> None:
+        self._lock.release()
+
+    __enter__ = acquire
+    __exit__ = release
+
+
+def _init(d: _pure.MultiDict[int], p: _pure.MultiDictProxy[int]) -> object:
+    d.__init__(p)  # type: ignore[misc]
+    return list(d.items())
+
+
+def _update(d: _pure.MultiDict[int], p: _pure.MultiDictProxy[int]) -> object:
+    d.update(p)
+    return list(d.items())
+
+
+def _extend(d: _pure.MultiDict[int], p: _pure.MultiDictProxy[int]) -> object:
+    d.extend(p)
+    return list(d.items())
+
+
+def _merge(d: _pure.MultiDict[int], p: _pure.MultiDictProxy[int]) -> object:
+    d.merge(p)
+    return list(d.items())
+
+
+@pytest.mark.parametrize(
+    ("op", "start", "expected", "always_locked"),
+    [
+        (_init, {}, [("a", 1)], True),
+        (lambda d, p: list(type(d)(p).items()), {}, [("a", 1)], True),
+        (_update, {}, [("a", 1)], True),
+        (_extend, {}, [("a", 1)], True),
+        (_merge, {}, [("a", 1)], True),
+        (operator.eq, {"a": 1}, True, False),
+        (lambda d, p: d.keys() & p, {"a": 1, "b": 2}, {"a"}, False),
+        (lambda d, p: d.keys().isdisjoint(p), {"c": 3}, True, False),
+    ],
+    ids=["init", "ctor", "update", "extend", "merge", "eq", "keys_and", "isdisjoint"],
+)
+@pytest.mark.parametrize("ci", [False, True], ids=["cs", "ci"])
+def test_pure_python_proxy_arg_read_once(
+    monkeypatch: pytest.MonkeyPatch,
+    op: Callable[[_pure.MultiDict[int], _pure.MultiDictProxy[int]], object],
+    start: dict[str, int],
+    expected: object,
+    always_locked: bool,
+    ci: bool,
+) -> None:
+    """A proxy argument's target is read once, before locking it, so a
+    concurrent proxy.__init__() can neither make the body read a multidict
+    whose lock it does not hold nor make it take that lock out of order."""
+    cls = _pure.CIMultiDict if ci else _pure.MultiDict
+    proxy_cls = _pure.CIMultiDictProxy if ci else _pure.MultiDictProxy
+    x = cls(a=1)
+    y = cls(c=3)
+    proxy = proxy_cls(x)
+    lock = _RetargetOnAcquire(proxy, y)
+    monkeypatch.setattr(x, "_lock", lock)
+    y_lock = _RetargetOnAcquire(proxy, y)
+    monkeypatch.setattr(y, "_lock", y_lock)
+
+    assert op(cls(start), proxy) == expected
+    assert bool(lock.acquired) is (always_locked or _pure._FREE_THREADED)
+    assert not y_lock.acquired
+
+
+@pytest.mark.parametrize(
+    "op",
+    [operator.and_, operator.or_, operator.sub, operator.xor, KeysView.isdisjoint],
+    ids=["and", "or", "sub", "xor", "isdisjoint"],
+)
+def test_keys_view_op_with_proxy_iterates_like_the_proxy(
+    any_multidict_class: type[MultiDict[int]],
+    any_multidict_proxy_class: type[MultiDictProxy[int]],
+    op: Callable[[KeysView[str], Iterable[str]], object],
+) -> None:
+    class HiddenIter(any_multidict_class):  # type: ignore[valid-type,misc]
+        def __iter__(self) -> Iterator[str]:
+            return iter(())
+
+    target = HiddenIter(a=1)
+    proxy = any_multidict_proxy_class(target)
+    keys = any_multidict_class(a=1, b=2).keys()
+    assert list(target) == []
+    assert list(proxy) == ["a"]
+    assert op(keys, proxy) == op(keys, ["a"])
+
+
+def test_pure_python_eq_proxy_dispatches_to_target() -> None:
+    class AlwaysEqual(_pure.MultiDict[int]):
+        def __eq__(self, other: object) -> bool:
+            return True
+
+    assert _pure.MultiDict(a=1) == _pure.MultiDictProxy(AlwaysEqual(b=2))
+
+
+def test_pure_python_keys_view_op_holds_proxy_target_lock() -> None:
+    held = []
+
+    class CustomKeys(_pure.MultiDict[int]):
+        def keys(self) -> Iterator[str]:  # type: ignore[override]
+            keys = super().keys()
+            held.append(self._lock._is_owned())  # type: ignore[attr-defined]
+            yield from keys
+
+    proxy = _pure.MultiDictProxy(CustomKeys(a=1))
+    assert _pure.MultiDict(a=1, b=2).keys() & proxy == {"a"}
+    assert held == [_pure._FREE_THREADED]

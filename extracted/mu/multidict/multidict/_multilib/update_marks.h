@@ -41,9 +41,17 @@ extern "C" {
    is recorded with its value, referenced to keep the address from being
    reused meanwhile, and md_post_update() removes only the entries that
    still hold it. The key is no guide: reading a CIMultiDict's key swaps
-   the stored str for its istr. */
+   the stored str for its istr.
+
+   `slot` is where the entry was found. md_post_update() takes it as is
+   while it still holds `index`, which a new table need not keep, so a new
+   table has update_marks_refresh_slots() find them all in one sweep:
+   probing for each entry from its chain's start instead costs as many
+   steps as the key has entries before it, quadratic over a key's
+   duplicates. */
 typedef struct _doomed_entry {
     Py_ssize_t index;
+    size_t slot;
     PyObject* value;
 } doomed_entry_t;
 
@@ -55,6 +63,7 @@ typedef struct _update_marks {
     Py_ssize_t doomed_capacity;
     Py_ssize_t reserve;  // room the first add makes; see md_reserve_batch()
     uint32_t layout_gen;
+    uint32_t slots_gen;  // the layout_gen the doomed slots are in
 } update_marks_t;
 
 static Py_ssize_t
@@ -76,6 +85,7 @@ update_marks_init(update_marks_t* marks, MultiDictObject* md, Py_ssize_t size)
     marks->doomed_capacity = 0;
     marks->reserve = size;
     marks->layout_gen = md->layout_gen;
+    marks->slots_gen = md->layout_gen;
     assert(md->batches < UINT16_MAX);
     md->batches++;
 }
@@ -122,9 +132,11 @@ _update_marks_grow_doomed(update_marks_t* marks)
     return 0;
 }
 
-/* Dooms `entry`, at `index`; a no-op if the batch already has. */
+/* Dooms `entry`, at `index` and found in `slot`; a no-op if the batch
+   already has. */
 static int
-update_marks_doom(update_marks_t* marks, Py_ssize_t index, entry_t* entry)
+update_marks_doom(update_marks_t* marks, Py_ssize_t index, size_t slot,
+                  entry_t* entry)
 {
     int seen = bitmap_test_and_set(&marks->deleted, index);
     if (seen != 0) {
@@ -137,6 +149,7 @@ update_marks_doom(update_marks_t* marks, Py_ssize_t index, entry_t* entry)
     }
     doomed_entry_t* doomed = marks->doomed + marks->ndoomed++;
     doomed->index = index;
+    doomed->slot = slot;
     doomed->value = Py_NewRef(load_value(entry));
     return 0;
 }
@@ -164,6 +177,37 @@ update_marks_sync(update_marks_t* marks, MultiDictObject* md)
         return _update_marks_widen(marks, md);
     }
     return 0;
+}
+
+COLD static void
+_update_marks_refresh_slots(update_marks_t* marks, MultiDictObject* md)
+{
+    htkeys_t* keys = md->keys;
+    marks->slots_gen = md->layout_gen;
+    size_t* slots = PyMem_Calloc((size_t)keys->nentries, sizeof(size_t));
+    if (UNLIKELY(slots == NULL)) {
+        return;
+    }
+    Py_ssize_t nslots = htkeys_nslots(keys);
+    for (Py_ssize_t i = 0; i < nslots; i++) {
+        Py_ssize_t ix = HTKEYS_GET_INDEX(keys, keys->log2_size, i);
+        if (ix >= 0) {
+            slots[ix] = (size_t)i;
+        }
+    }
+    for (Py_ssize_t i = 0; i < marks->ndoomed; i++) {
+        assert(marks->doomed[i].index < keys->nentries);
+        marks->doomed[i].slot = slots[marks->doomed[i].index];
+    }
+    PyMem_Free(slots);
+}
+
+static void
+update_marks_refresh_slots(update_marks_t* marks, MultiDictObject* md)
+{
+    if (marks->slots_gen != md->layout_gen && marks->ndoomed != 0) {
+        _update_marks_refresh_slots(marks, md);
+    }
 }
 
 // md got a new table

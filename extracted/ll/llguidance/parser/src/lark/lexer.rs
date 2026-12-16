@@ -30,6 +30,8 @@ pub enum Token {
     KwOverride,
     KwDeclare,
     KwJson,
+    /// An ordered sequence of bounded integer intervals.
+    KwIntRanges,
     KwRegex,
     KwLLGuidance,
     KwIf,
@@ -97,7 +99,7 @@ pub enum LexemeValue {
     None,
     String(String),
     Json(Value),
-    Regex(RegexExt),
+    Regex(Box<RegexExt>),
 }
 
 impl LexemeValue {
@@ -196,6 +198,7 @@ impl Token {
         (Token::KwImport, "%import"),
         (Token::KwOverride, "%override"),
         (Token::KwJson, "%json"),
+        (Token::KwIntRanges, "%int_ranges"),
         (Token::KwRegex, "%regex"),
         (Token::KwLark, "%lark"),
         (Token::KwIf, "%if"),
@@ -323,6 +326,7 @@ pub fn lex_lark(input: &str) -> Result<Vec<Lexeme>> {
                 let raw_value = &input[start_idx..end_idx];
 
                 curr_lexeme.value = if token == Token::KwJson
+                    || token == Token::KwIntRanges
                     || token == Token::KwLLGuidance
                     || token == Token::KwRegex
                 {
@@ -330,7 +334,7 @@ pub fn lex_lark(input: &str) -> Result<Vec<Lexeme>> {
                     let (lexeme_value, n_bytes) = if token == Token::KwRegex {
                         let (v, n) = parse_json_prefix(inp_slice)
                             .map_err(|e| anyhow!("failed to parse %regex: {}", e))?;
-                        (LexemeValue::Regex(v), n)
+                        (LexemeValue::Regex(Box::new(v)), n)
                     } else {
                         let (v, n) = parse_json_prefix(inp_slice)
                             .map_err(|e| anyhow!("failed to parse {:?}: {}", raw_value, e))?;

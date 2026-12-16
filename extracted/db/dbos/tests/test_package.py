@@ -6,7 +6,6 @@ import socket
 import subprocess
 import tempfile
 import time
-import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -42,7 +41,11 @@ def serve_on_free_port(app_dir: str) -> int:
 
 @pytest.mark.timeout(600)
 def test_package(
-    build_wheel: str, db_engine: sa.Engine, skip_with_sqlite: None
+    build_wheel: str,
+    db_engine: sa.Engine,
+    skip_with_sqlite: None,
+    # It runs on the wheel's own dependencies, which include only psycopg.
+    skip_with_pg8000: None,
 ) -> None:
 
     # Clean up the database from previous runs
@@ -87,16 +90,32 @@ def test_package(
             # Next, verify a simple DBOS-only script runs
             subprocess.check_call(["python3", "tests/script_dbos_only.py"], env=venv)
 
-            # Install FastAPI into the virtual environment
+            # Install FastAPI into the virtual environment; FastAPI 0.165.1 fails every request under OpenTelemetry 1.46.
             subprocess.check_call(
-                ["pip", "install", "fastapi[standard]"], cwd=temp_path, env=venv
+                ["pip", "install", "fastapi[standard]", "opentelemetry-api<1.46"],
+                cwd=temp_path,
+                env=venv,
             )
 
             # initalize the app with dbos scaffolding
-            subprocess.check_call(
-                ["dbos", "init", template_name, "--template", template_name],
-                cwd=temp_path,
-            )
+            def init_app() -> None:
+                # dbos-app-starter downloads from the GitHub API, and init prints a failed download instead of exiting nonzero, so retry until the download completes.
+                result = subprocess.run(
+                    ["dbos", "init", template_name, "--template", template_name],
+                    cwd=temp_path,
+                    capture_output=True,
+                    text=True,
+                )
+                output = f"{result.stdout}{result.stderr}"
+                root = Path(temp_path)
+                assert any(root.glob("main.py")) or any(
+                    root.glob("*/main.py")
+                ), f"dbos init produced no main.py:\n{output}"
+                if not db_starter:
+                    # Printed only once every file is written, so a download that failed partway is retried too.
+                    assert "Downloaded" in result.stdout, f"dbos init failed:\n{output}"
+
+            retry_until_success(init_app)
             port = serve_on_free_port(temp_path)
 
             # Run schema migration
@@ -105,33 +124,20 @@ def test_package(
             # Launch the application in the virtual environment as a background process
             process = subprocess.Popen(["dbos", "start"], cwd=temp_path, env=venv)
 
+            def respond() -> None:
+                assert process.poll() is None, "dbos start exited"
+                with urllib.request.urlopen(url, timeout=1) as response:
+                    assert response.getcode() == 200
+                    if db_starter:
+                        data = json.loads(response.read().decode("utf-8"))
+                        assert data == "Greetings, dbos! You have been greeted 1 times."
+
             try:
                 url = f"http://localhost:{port}"
                 if db_starter:
                     url += "/greeting/dbos"
-                max_retries = 10
-                for attempt in range(max_retries):
-                    try:
-                        with urllib.request.urlopen(url, timeout=1) as response:
-                            status_code = response.getcode()
-                            assert status_code == 200
-                            if db_starter:
-                                response_data = response.read().decode("utf-8")
-                                data = json.loads(response_data)
-                                assert (
-                                    data
-                                    == "Greetings, dbos! You have been greeted 1 times."
-                                )
-                            break
-                    except (urllib.error.URLError, AssertionError) as e:
-                        if attempt < max_retries - 1:  # If not the last attempt
-                            print(
-                                f"Attempt {attempt + 1} failed: {e}. Retrying in 1 second..."
-                            )
-                            time.sleep(1)
-                        else:
-                            print(f"All {max_retries} attempts failed. Last error: {e}")
-                            raise
+                # Generous: on a loaded CI machine, starting and migrating the app can take tens of seconds.
+                retry_until_success(respond, max_attempts=60)
             finally:
                 os.kill(process.pid, signal.SIGINT)
                 process.wait()
@@ -334,13 +340,15 @@ def test_workflow_commands(config: DBOSConfig) -> None:
         data = json.loads(output)
         assert isinstance(data, list) and len(data) == 10
 
-        # Verify the output is valid JSON
+        # Only example-queue: a */15 cron tick during the run enqueues one more workflow.
         output = subprocess.check_output(
             [
                 "dbos",
                 "workflow",
                 "queue",
                 "list",
+                "--queue-name",
+                "example-queue",
                 "--sys-db-url",
                 db_url,
                 "--schema",

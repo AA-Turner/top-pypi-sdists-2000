@@ -8,6 +8,8 @@ from braintrust.integrations.utils import _service_tier_metadata
 from braintrust.logger import NOOP_SPAN, Experiment, Logger, Span, current_span, flush
 from braintrust.logger import start_span as _bt_start_span
 
+from .patchers import OpenAIAgentsResponseStreamPatcher
+
 
 _INSTRUMENTATION = "openai-agents-auto"
 
@@ -91,6 +93,72 @@ _TOKEN_PREFIX_MAP = {
 }
 
 
+# Metadata allowlists. The instrumentation spec forbids copying provider objects
+# or request config into span metadata, so every field is selected individually
+# and anything not listed is dropped on purpose. The ``metadata`` slots on
+# agent/task/turn span data are never filled by the runner and are not copied;
+# user-authored ``trace(metadata=...)`` and ``custom_span(data=...)`` are kept.
+
+# Read from the OpenAI ``Response`` (compare ``_RESPONSES_RESULT_METADATA_KEYS`` in
+# the openai integration; this list also keeps echoed request settings). Notably
+# omitted: OpenAI's ``prompt`` (``metadata.prompt`` is reserved for Braintrust prompt
+# provenance) and raw ``service_tier`` (replaced by ``served_service_tier``).
+_RESPONSE_METADATA_KEYS = (
+    "id",
+    "object",
+    "created_at",
+    "status",
+    "incomplete_details",
+    "background",
+    "model",
+    "instructions",
+    "temperature",
+    "top_p",
+    "max_output_tokens",
+    "frequency_penalty",
+    "presence_penalty",
+    "tools",
+    "tool_choice",
+    "parallel_tool_calls",
+    "max_tool_calls",
+    "reasoning",
+    "text",
+    "truncation",
+    "store",
+    "previous_response_id",
+    "conversation",
+    "tool_usage",
+)
+
+# ``ModelSettings`` fields read from a Generation span's traced ``model_config``.
+_GENERATION_MODEL_CONFIG_KEYS = (
+    "temperature",
+    "top_p",
+    "max_tokens",
+    "frequency_penalty",
+    "presence_penalty",
+    "tool_choice",
+    "parallel_tool_calls",
+    "reasoning",
+    "verbosity",
+    "truncation",
+)
+
+# Voice settings read from transcription/speech spans' ``model_config``.
+_TRANSCRIPTION_MODEL_CONFIG_KEYS = ("temperature", "language", "languages")
+_SPEECH_MODEL_CONFIG_KEYS = ("voice", "speed")
+
+
+def _select_metadata(source: Any, keys: tuple[str, ...]) -> dict[str, Any]:
+    """Return the allowlisted, non-``None`` ``keys`` of a dict or object."""
+    metadata: dict[str, Any] = {}
+    for key in keys:
+        value = source.get(key) if isinstance(source, dict) else getattr(source, key, None)
+        if value is not None:
+            metadata[key] = value
+    return metadata
+
+
 def _requested_service_tier(model_config: Any) -> Any:
     """Return ``service_tier`` forwarded to the provider through ``ModelSettings.extra_args``.
 
@@ -141,6 +209,11 @@ class BraintrustTracingProcessor(tracing.TracingProcessor):
     """Tracing processor that logs OpenAI Agents SDK traces to Braintrust."""
 
     def __init__(self, logger: Span | Experiment | Logger | None = None):
+        if hasattr(tracing.ResponseSpanData, "usage"):
+            from agents.models.openai_responses import OpenAIResponsesModel
+
+            OpenAIAgentsResponseStreamPatcher.wrap_target(OpenAIResponsesModel)
+
         self._logger = logger
         self._spans: dict[str, Span] = {}
         self._first_input: dict[str, Any] = {}
@@ -188,16 +261,13 @@ class BraintrustTracingProcessor(tracing.TracingProcessor):
         span.unset_current()
 
     def _agent_log_data(self, span: tracing.Span[tracing.AgentSpanData]) -> dict[str, Any]:
-        metadata: dict[str, Any] = {
-            "tools": span.span_data.tools,
-            "handoffs": span.span_data.handoffs,
-            "output_type": span.span_data.output_type,
+        return {
+            "metadata": {
+                "tools": span.span_data.tools,
+                "handoffs": span.span_data.handoffs,
+                "output_type": span.span_data.output_type,
+            }
         }
-        # AgentSpanData gained a metadata slot in openai-agents 0.14.0.
-        agent_metadata = getattr(span.span_data, "metadata", None)
-        if agent_metadata:
-            metadata.update(agent_metadata)
-        return {"metadata": metadata}
 
     def _response_log_data(self, span: tracing.Span[tracing.ResponseSpanData]) -> dict[str, Any]:
         data = {}
@@ -206,12 +276,11 @@ class BraintrustTracingProcessor(tracing.TracingProcessor):
         response = span.span_data.response
         if response is not None:
             data["output"] = response.output
-            data["metadata"] = dict(response.metadata or {})
-            data["metadata"].update(
-                response.model_dump(exclude={"input", "output", "metadata", "usage"}, exclude_none=True)
-            )
-            # The Responses API reports the tier that actually served the call.
-            data["metadata"].update(_service_tier_metadata(served=getattr(response, "service_tier", None)))
+            data["metadata"] = {
+                **_select_metadata(response, _RESPONSE_METADATA_KEYS),
+                # The Responses API reports the tier that actually served the call.
+                **_service_tier_metadata(served=getattr(response, "service_tier", None)),
+            }
 
         if response is not None and response.usage is not None:
             metrics = _usage_to_metrics(response.usage.model_dump())
@@ -255,10 +324,11 @@ class BraintrustTracingProcessor(tracing.TracingProcessor):
         if ttft is not None:
             metrics["time_to_first_token"] = ttft
 
+        model_config = span.span_data.model_config
         metadata = {
             "model": span.span_data.model,
-            "model_config": span.span_data.model_config,
-            **_service_tier_metadata(requested=_requested_service_tier(span.span_data.model_config)),
+            **_select_metadata(model_config, _GENERATION_MODEL_CONFIG_KEYS),
+            **_service_tier_metadata(requested=_requested_service_tier(model_config)),
         }
         tools = getattr(span.span_data, "tools", None)
         if tools:
@@ -288,7 +358,7 @@ class BraintrustTracingProcessor(tracing.TracingProcessor):
             "output": span.span_data.output,
             "metadata": {
                 "model": span.span_data.model,
-                "model_config": span.span_data.model_config,
+                **_select_metadata(span.span_data.model_config, _TRANSCRIPTION_MODEL_CONFIG_KEYS),
             },
         }
 
@@ -298,7 +368,7 @@ class BraintrustTracingProcessor(tracing.TracingProcessor):
             "output": span.span_data.output,
             "metadata": {
                 "model": span.span_data.model,
-                "model_config": span.span_data.model_config,
+                **_select_metadata(span.span_data.model_config, _SPEECH_MODEL_CONFIG_KEYS),
             },
         }
 
@@ -310,9 +380,6 @@ class BraintrustTracingProcessor(tracing.TracingProcessor):
     def _task_log_data(self, span: "tracing.Span[Any]") -> dict[str, Any]:
         """Handle TaskSpanData (openai-agents >= 0.14.0)."""
         data: dict[str, Any] = {}
-        metadata = getattr(span.span_data, "metadata", None)
-        if metadata:
-            data["metadata"] = metadata
         usage = getattr(span.span_data, "usage", None)
         if usage:
             metrics = _usage_to_metrics(usage)
@@ -328,9 +395,6 @@ class BraintrustTracingProcessor(tracing.TracingProcessor):
                 "agent_name": span.span_data.agent_name,
             }
         }
-        turn_metadata = getattr(span.span_data, "metadata", None)
-        if turn_metadata:
-            data["metadata"].update(turn_metadata)
         usage = getattr(span.span_data, "usage", None)
         if usage:
             metrics = _usage_to_metrics(usage)
@@ -382,6 +446,13 @@ class BraintrustTracingProcessor(tracing.TracingProcessor):
         )
         self._spans[span.span_id] = created_span
         created_span.set_current()
+
+    def on_function_tool_call_id(self, span: "tracing.Span[tracing.FunctionSpanData]", call_id: str) -> None:
+        """Record the model's tool call ID on the function span (openai-agents >= 0.27.0)."""
+        # The SDK passes the ID even with trace_include_sensitive_data=False. Log it anyway: like other
+        # span data, the processor doesn't filter on that flag, and the ID is needed for correlation.
+        if (created_span := self._spans.get(span.span_id)) is not None:
+            created_span.log(metadata={"tool_call_id": call_id})
 
     def on_span_end(self, span: tracing.Span[tracing.SpanData]) -> None:
         s = self._spans.pop(span.span_id)

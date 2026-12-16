@@ -7,10 +7,9 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
-use nemo_relay::plugin::{
+use nemo_relay_plugin_host::{
     ConfigDiagnostic, ConfigPolicy, DiagnosticLevel, Plugin, PluginComponentSpec, PluginError,
-    PluginRegistration, PluginRegistrationContext, Result, UnsupportedBehavior,
-    apply_global_config_policy, deregister_plugin, lookup_plugin, register_plugin,
+    PluginRegistration, Result, UnsupportedBehavior, apply_global_config_policy, deregister_plugin,
 };
 use serde_json::{Map, Value as Json};
 
@@ -82,12 +81,15 @@ impl Plugin for AdaptivePlugin {
     fn register<'a>(
         &'a self,
         plugin_config: &Map<String, Json>,
-        ctx: &'a mut PluginRegistrationContext,
+        ctx: &'a mut dyn nemo_relay_plugin_host::PluginRegistrationContext,
     ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>> {
         let plugin_config = plugin_config.clone();
         Box::pin(async move {
             let config = parse_adaptive_config(&plugin_config)?;
-            let mut runtime = AdaptiveRuntime::new(config)
+            let diagnostics = ctx
+                .diagnostics_context()
+                .and_then(|context| context.downcast_ref::<nemo_relay_diagnostics::Diagnostics>());
+            let mut runtime = AdaptiveRuntime::new_with_diagnostics(config, diagnostics)
                 .await
                 .map_err(adaptive_to_plugin_error)?;
             runtime.register().await.map_err(adaptive_to_plugin_error)?;
@@ -115,31 +117,18 @@ impl Plugin for AdaptivePlugin {
 
 /// Registers the adaptive component kind in the core plugin registry.
 ///
-/// Call this during startup before validating or initializing plugin configs
-/// that contain adaptive components.
+/// SDKs and the CLI register this automatically. Custom embeddings may call
+/// this before validating or initializing adaptive components.
 ///
 /// # Returns
 /// A core plugin [`Result`] that is `Ok(())` when the adaptive component kind
 /// is available in the registry.
 ///
 /// # Errors
-/// Returns an error when registration fails for a reason other than an already
-/// registered adaptive component.
-///
-/// # Notes
-/// Re-registering the adaptive component is treated as success when the
-/// existing registration already resolves to the adaptive plugin kind.
+/// Returns an error if an external plugin already owns the reserved kind.
+/// Re-registering a built-in component is idempotent.
 pub fn register_adaptive_component() -> Result<()> {
-    match register_plugin(Arc::new(AdaptivePlugin)) {
-        Ok(()) => Ok(()),
-        Err(PluginError::RegistrationFailed(message))
-            if message.contains("already registered")
-                && lookup_plugin(ADAPTIVE_PLUGIN_KIND).is_some() =>
-        {
-            Ok(())
-        }
-        Err(err) => Err(err),
-    }
+    nemo_relay_plugin_host::register_builtin_plugin(Arc::new(AdaptivePlugin))
 }
 
 /// Deregisters the adaptive component kind from the core plugin registry.
@@ -273,7 +262,7 @@ fn validate_adaptive_plugin_config_with_policy(
         );
     }
 
-    validate_response_cache_section(&mut diagnostics, &config.policy, plugin_config);
+    diagnostics.extend(response_cache_moved(plugin_config));
 
     diagnostics.extend(AdaptiveRuntime::validate_config(&config).diagnostics);
     diagnostics
@@ -313,151 +302,26 @@ fn validate_adaptive_state_section(
     }
 }
 
-fn validate_response_cache_section(
-    diagnostics: &mut Vec<ConfigDiagnostic>,
-    policy: &ConfigPolicy,
-    plugin_config: &Map<String, Json>,
-) {
-    let Some(response_cache_json) = plugin_config
-        .get("response_cache")
-        .and_then(Json::as_object)
-    else {
-        return;
-    };
-    validate_unknown_fields(
-        diagnostics,
-        policy,
-        Some("response_cache".to_string()),
-        response_cache_json,
-        &[
-            "ttl_seconds",
-            "namespace",
-            "priority",
-            "bypass_rate",
-            "cache_nondeterministic",
-            "key_strategy",
-            "header_allowlist",
-            "backend",
-            "tools",
-        ],
-    );
-    if let Some(backend_json) = response_cache_json.get("backend").and_then(Json::as_object) {
-        validate_unknown_fields(
-            diagnostics,
-            policy,
-            Some("response_cache.backend".to_string()),
-            backend_json,
-            &["kind", "config"],
-        );
-        let backend_kind = backend_json
-            .get("kind")
-            .and_then(Json::as_str)
-            .unwrap_or("in_memory");
-        if let Some(backend_config_json) = backend_json.get("config").and_then(Json::as_object) {
-            validate_response_cache_backend_config_fields(
-                diagnostics,
-                policy,
-                backend_kind,
-                backend_config_json,
-            );
-        }
-    }
-    if let Some(tools_json) = response_cache_json.get("tools").and_then(Json::as_object) {
-        validate_response_cache_tools_fields(diagnostics, policy, tools_json);
-    }
-}
+/// Plugin ID of the response cache, which moved out of the adaptive plugin.
+pub const RESPONSE_CACHE_PLUGIN_ID: &str = "nvidia.response_cache";
 
-fn validate_response_cache_backend_config_fields(
-    diagnostics: &mut Vec<ConfigDiagnostic>,
-    policy: &ConfigPolicy,
-    backend_kind: &str,
-    backend_config: &Map<String, Json>,
-) {
-    let known_fields: &[&str] = match backend_kind {
-        "in_memory" => &["max_bytes"],
-        "redis" => &["url", "key_prefix"],
-        _ => return,
-    };
-    validate_unknown_fields(
-        diagnostics,
-        policy,
-        Some(format!("response_cache.backend.{backend_kind}")),
-        backend_config,
-        known_fields,
-    );
-}
-
-fn validate_response_cache_tools_fields(
-    diagnostics: &mut Vec<ConfigDiagnostic>,
-    policy: &ConfigPolicy,
-    tools_json: &Map<String, Json>,
-) {
-    const CLASS_FIELDS: &[&str] = &[
-        "cacheable",
-        "ttl_seconds",
-        "bypass_rate",
-        "tool_version",
-        "arg_skip",
-        "members",
-    ];
-    const OVERRIDE_FIELDS: &[&str] = &[
-        "cacheable",
-        "ttl_seconds",
-        "bypass_rate",
-        "tool_version",
-        "arg_skip",
-    ];
-
-    validate_unknown_fields(
-        diagnostics,
-        policy,
-        Some("response_cache.tools".to_string()),
-        tools_json,
-        &[
-            "enabled",
-            "priority",
-            "cache_errors",
-            "default",
-            "classes",
-            "overrides",
-        ],
-    );
-
-    if let Some(default_json) = tools_json.get("default").and_then(Json::as_object) {
-        validate_unknown_fields(
-            diagnostics,
-            policy,
-            Some("response_cache.tools.default".to_string()),
-            default_json,
-            CLASS_FIELDS,
-        );
-    }
-    if let Some(classes_json) = tools_json.get("classes").and_then(Json::as_object) {
-        for (class_name, class_value) in classes_json {
-            if let Some(class_object) = class_value.as_object() {
-                validate_unknown_fields(
-                    diagnostics,
-                    policy,
-                    Some(format!("response_cache.tools.classes.{class_name}")),
-                    class_object,
-                    CLASS_FIELDS,
-                );
-            }
-        }
-    }
-    if let Some(overrides_json) = tools_json.get("overrides").and_then(Json::as_object) {
-        for (tool_name, override_value) in overrides_json {
-            if let Some(override_object) = override_value.as_object() {
-                validate_unknown_fields(
-                    diagnostics,
-                    policy,
-                    Some(format!("response_cache.tools.overrides.{tool_name}")),
-                    override_object,
-                    OVERRIDE_FIELDS,
-                );
-            }
-        }
-    }
+/// The error for the former `response_cache` section, which is now its own plugin.
+///
+/// Ignoring the section would silently turn off a cache the operator enabled.
+pub fn response_cache_moved(config: &Map<String, Json>) -> Option<ConfigDiagnostic> {
+    config
+        .contains_key("response_cache")
+        .then(|| ConfigDiagnostic {
+            level: DiagnosticLevel::Error,
+            code: "adaptive.response_cache_moved".to_string(),
+            component: Some(ADAPTIVE_PLUGIN_KIND.to_string()),
+            field: Some("response_cache".to_string()),
+            message: format!(
+                "the adaptive response_cache section moved to the {RESPONSE_CACHE_PLUGIN_ID} \
+             plugin from NeMo Relay Plugins; remove this section and enable that plugin \
+             with the same settings as its component config"
+            ),
+        })
 }
 
 fn validate_backend_config_fields(
@@ -537,7 +401,6 @@ fn adaptive_to_plugin_error(err: AdaptiveError) -> PluginError {
         AdaptiveError::Internal(message) => PluginError::Internal(message),
         AdaptiveError::RegistrationFailed(message) => PluginError::RegistrationFailed(message),
         AdaptiveError::ChannelClosed(message) => PluginError::Internal(message),
-        #[cfg(feature = "redis-backend")]
         AdaptiveError::Redis(err) => PluginError::Internal(err.to_string()),
     }
 }

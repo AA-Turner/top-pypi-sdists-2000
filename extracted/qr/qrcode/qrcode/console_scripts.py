@@ -6,19 +6,25 @@ When stdout is a tty the QR Code is printed to the terminal and when stdout is
 a pipe to a file an image is written. The default image format is PNG.
 """
 
+from __future__ import annotations
+
 import optparse
 import os
 import sys
-from typing import NoReturn, Optional
-from collections.abc import Iterable
 from importlib import metadata
+from pathlib import Path
+from typing import TYPE_CHECKING, NoReturn
 
 import qrcode
-from qrcode.image.base import BaseImage, DrawerAliases
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from qrcode.image.base import BaseImage, DrawerAliases
 
 # The next block is added to get the terminal to display properly on MS platforms
 if sys.platform.startswith(("win", "cygwin")):  # pragma: no cover
-    import colorama  # type: ignore
+    import colorama
 
     colorama.init()
 
@@ -50,7 +56,7 @@ def main(args=None):
     # Wrap parser.error in a typed NoReturn method for better typing.
     def raise_error(msg: str) -> NoReturn:
         parser.error(msg)
-        raise  # pragma: no cover
+        raise  # pragma: no cover # noqa: PLE0704
 
     parser.add_option(
         "--factory",
@@ -78,6 +84,12 @@ def main(args=None):
         "M (15%, default), Q (25%), and H (30%).",
     )
     parser.add_option(
+        "--mask-pattern",
+        type=int,
+        help="The mask pattern (0-7) to use. By default the pattern that "
+        "scores best under the standard penalty rules is chosen automatically.",
+    )
+    parser.add_option(
         "--ascii", help="Print as ascii even if stdout is piped.", action="store_true"
     )
     parser.add_option(
@@ -97,10 +109,14 @@ def main(args=None):
     else:
         image_factory = None
 
-    qr = qrcode.QRCode(
-        error_correction=error_correction[opts.error_correction],
-        image_factory=image_factory,
-    )
+    try:
+        qr = qrcode.QRCode(
+            error_correction=error_correction[opts.error_correction],
+            mask_pattern=opts.mask_pattern,
+            image_factory=image_factory,
+        )
+    except (TypeError, ValueError) as e:
+        raise_error(str(e))
 
     if args:
         data = args[0]
@@ -112,17 +128,27 @@ def main(args=None):
     else:
         qr.add_data(data, optimize=opts.optimize)
 
+    try:
+        qr.make()
+    except qrcode.exceptions.DataOverflowError as e:
+        raise_error(str(e))
+
     if opts.output:
-        img = qr.make_image()
-        with open(opts.output, "wb") as out:
-            img.save(out)
+        if opts.ascii and image_factory is None:
+            with Path(opts.output).open("w", encoding="utf-8") as out:
+                qr.print_ascii(out=out, tty=False)
+        else:
+            img = qr.make_image()
+            with Path(opts.output).open("wb") as out:
+                img.save(out)
     else:
         if image_factory is None and (os.isatty(sys.stdout.fileno()) or opts.ascii):
+            _ensure_stdout_can_print_blocks()
             qr.print_ascii(tty=not opts.ascii)
             return
 
         kwargs = {}
-        aliases: Optional[DrawerAliases] = getattr(
+        aliases: DrawerAliases | None = getattr(
             qr.image_factory, "drawer_aliases", None
         )
         if opts.factory_drawer:
@@ -141,6 +167,18 @@ def main(args=None):
         img.save(sys.stdout.buffer)
 
 
+def _ensure_stdout_can_print_blocks() -> None:
+    """
+    Switch stdout to UTF-8 if it can't encode the block characters.
+
+    Windows uses the ANSI code page for redirected output, which lacks them.
+    """
+    try:
+        "\u2588\u2580\u2584".encode(sys.stdout.encoding)
+    except UnicodeEncodeError:
+        sys.stdout.reconfigure(encoding="utf-8")
+
+
 def get_factory(module: str) -> type[BaseImage]:
     if "." not in module:
         raise ValueError("The image factory is not a full python path")
@@ -151,12 +189,13 @@ def get_factory(module: str) -> type[BaseImage]:
 
 def get_drawer_help() -> str:
     help: dict[str, set] = {}
+
     for alias, module in default_factories.items():
         try:
             image = get_factory(module)
         except ImportError:  # pragma: no cover
             continue
-        aliases: Optional[DrawerAliases] = getattr(image, "drawer_aliases", None)
+        aliases: DrawerAliases | None = getattr(image, "drawer_aliases", None)
         if not aliases:
             continue
         factories = help.setdefault(commas(aliases), set())

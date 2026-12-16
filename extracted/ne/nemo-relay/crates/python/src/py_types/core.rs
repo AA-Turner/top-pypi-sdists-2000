@@ -6,6 +6,7 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 
 use crate::convert::flow_error_to_py_err;
+use crate::py_attach::attach;
 
 use super::codecs::{PyLlmSanitizeRequestCodec, PyLlmSanitizeResponseCodec};
 use super::{
@@ -14,18 +15,19 @@ use super::{
     ScopeAttributes, ScopeHandle, ScopeStackHandle, ToolAttributes, ToolHandle, json_to_py,
     opt_json_to_py, py_to_json,
 };
-use nemo_relay::api::event::{
+use nemo_relay_runtime::api::event::{
     CategoryProfile, DataSchema, EventCategory, LogSeverity, MetricKind, MetricMeasurement,
     MetricValueType, PendingMarkSpec,
 };
-use nemo_relay::api::llm::LlmRequestInterceptOutcome;
-use nemo_relay::api::runtime::subscriber_dispatcher::PublicationBuffer;
-use nemo_relay::api::runtime::{
-    LlmExecutionContext, LlmSanitizeRequestContext, LlmSanitizeResponseContext, PropagationContext,
-    ThreadScopeStackBinding, ToolExecutionContext,
+use nemo_relay_runtime::api::llm::LlmRequestInterceptOutcome;
+use nemo_relay_runtime::api::runtime::subscriber_dispatcher::PublicationBuffer;
+use nemo_relay_runtime::api::runtime::{
+    LlmExecutionContext, LlmSanitizeRequestContext, LlmSanitizeResponseContext,
+    MiddlewareContinuationContext, PropagationContext, ThreadScopeStackBinding,
+    ToolExecutionContext,
 };
-use nemo_relay::api::tool::{ToolExecutionInterceptOutcome, ToolExecutionResult};
-use nemo_relay::error::FlowError;
+use nemo_relay_runtime::api::tool::{ToolExecutionInterceptOutcome, ToolExecutionResult};
+use nemo_relay_types::error::FlowError;
 
 pub(crate) const TOOL_EXECUTION_INTERCEPT_RESULT_ERROR: &str =
     "ToolExecutionInterceptOutcome result must be the downstream payload, not ToolExecutionResult";
@@ -112,7 +114,7 @@ impl PyLlmSanitizeResponseContext {
     }
 }
 
-/// Codec capabilities for one managed LLM execution intercept invocation.
+/// Codec access and application data for one managed LLM call.
 #[pyclass(name = "LlmExecutionContext", frozen)]
 pub struct PyLlmExecutionContext {
     pub(crate) inner: LlmExecutionContext,
@@ -120,6 +122,15 @@ pub struct PyLlmExecutionContext {
 
 #[pymethods]
 impl PyLlmExecutionContext {
+    /// Application context kept separate from requests, events, and other intercepts.
+    #[getter]
+    fn execution_context(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        match self.inner.execution_context() {
+            Some(context) => crate::convert::json_to_py(py, &context.to_json()),
+            None => Ok(py.None()),
+        }
+    }
+
     /// Request codec identity and optional decode/encode capability.
     #[getter]
     fn request_codec(&self) -> PyLlmRequestContext {
@@ -158,7 +169,7 @@ pub struct PyLlmStream {
         Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<FlowResult<serde_json::Value>>>>,
     pub cancel: tokio::sync::watch::Sender<bool>,
     pub closed: tokio::sync::watch::Receiver<Option<Result<(), String>>>,
-    pub finalizer_error: Option<Arc<std::sync::Mutex<Option<FlowError>>>>,
+    pub finalizer_error: Arc<std::sync::Mutex<Option<FlowError>>>,
 }
 
 #[pymethods]
@@ -169,7 +180,7 @@ impl PyLlmStream {
 
     pub(crate) fn __anext__<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let receiver = Arc::clone(&self.receiver);
-        let finalizer_error = self.finalizer_error.clone();
+        let finalizer_error = Arc::clone(&self.finalizer_error);
 
         crate::py_async::future_into_py(py, async move {
             let mut guard = receiver.lock().await;
@@ -177,7 +188,9 @@ impl PyLlmStream {
             match next_item {
                 None => {
                     if let Some(error) = finalizer_error
-                        .and_then(|error| error.lock().expect("stream finalizer error").take())
+                        .lock()
+                        .expect("stream finalizer error")
+                        .take()
                     {
                         return Err(flow_error_to_py_err(error));
                     }
@@ -185,16 +198,8 @@ impl PyLlmStream {
                         "stream exhausted",
                     ))
                 }
-                Some(Ok(value)) => Python::attach(|py| json_to_py(py, &value)),
-                Some(Err(error)) => {
-                    if let Some(finalizer_error) = finalizer_error {
-                        finalizer_error
-                            .lock()
-                            .expect("stream finalizer error")
-                            .take();
-                    }
-                    Err(flow_error_to_py_err(error))
-                }
+                Some(Ok(value)) => attach(|py| json_to_py(py, &value)),
+                Some(Err(error)) => Err(flow_error_to_py_err(error)),
             }
         })
     }
@@ -206,7 +211,8 @@ impl PyLlmStream {
         let cancel = self.cancel.clone();
         let mut closed = self.closed.clone();
         let receiver = Arc::clone(&self.receiver);
-        let finalizer_error = self.finalizer_error.clone();
+        let finalizer_error = Arc::clone(&self.finalizer_error);
+        let none = py.None();
 
         crate::py_async::future_into_py(py, async move {
             cancel.send_replace(true);
@@ -227,14 +233,16 @@ impl PyLlmStream {
                 }
             }
             let finalizer_error = finalizer_error
-                .and_then(|error| error.lock().expect("stream finalizer error").take());
+                .lock()
+                .expect("stream finalizer error")
+                .take();
             if let Some(error) = buffered_stream_error {
                 return Err(flow_error_to_py_err(error));
             }
             result.map_err(PyErr::new::<pyo3::exceptions::PyRuntimeError, _>)?;
             match finalizer_error {
                 Some(error) => Err(flow_error_to_py_err(error)),
-                None => Ok(()),
+                None => Ok(none),
             }
         })
     }
@@ -258,6 +266,8 @@ impl Drop for PyLlmStream {
 pub struct PyScopeStack {
     pub(crate) inner: ScopeStackHandle,
     pub(crate) publication_buffer: Option<PublicationBuffer>,
+    pub(crate) execution_context: Option<MiddlewareContinuationContext>,
+    pub(crate) is_explicit_fork: bool,
 }
 
 #[pymethods]
@@ -270,8 +280,15 @@ impl PyScopeStack {
 /// Opaque captured native thread binding used to restore a Python scope context.
 #[pyclass(name = "_ThreadScopeStackBinding")]
 pub struct PyThreadScopeStackBinding {
+    pub(crate) state: PyThreadContextState,
+    pub(crate) fork_origin: Option<PyThreadContextState>,
+}
+
+#[derive(Clone)]
+pub(crate) struct PyThreadContextState {
     pub(crate) inner: ThreadScopeStackBinding,
-    pub(crate) publication_buffer: Option<PublicationBuffer>,
+    pub(crate) scope_override: Option<ScopeStackHandle>,
+    pub(crate) execution_context: MiddlewareContinuationContext,
 }
 
 #[pymethods]
@@ -439,6 +456,50 @@ impl PyScopeAttributes {
 // ---------------------------------------------------------------------------
 // ToolAttributes (bitflag wrapper)
 // ---------------------------------------------------------------------------
+
+/// Internal check that records a failed managed tool call as interrupted instead of failed.
+///
+/// Relay-owned integrations pass the exception classes that pause execution, such as
+/// LangGraph's ``GraphBubbleUp``. When the tool body or a tool execution intercept raises an
+/// instance of one of them, the tool span ends as ``UNSET`` instead of ``ERROR``.
+#[pyclass(name = "_ToolInterruption", from_py_object)]
+#[derive(Clone)]
+pub struct PyToolInterruption {
+    pub exception_types: Arc<Py<PyAny>>,
+}
+
+#[pymethods]
+impl PyToolInterruption {
+    #[new]
+    pub(crate) fn new(exception_types: Py<PyAny>) -> Self {
+        Self {
+            exception_types: Arc::new(exception_types),
+        }
+    }
+}
+
+impl PyToolInterruption {
+    /// Return whether `error` came from an instance of the configured exception classes.
+    pub(crate) fn matches(&self, error: &FlowError) -> bool {
+        let FlowError::CallbackException {
+            source: Some(source),
+            ..
+        } = error
+        else {
+            return false;
+        };
+        let Some(original) = source.downcast_ref::<PyErr>() else {
+            return false;
+        };
+        crate::py_attach::try_attach(|py| {
+            original
+                .value(py)
+                .is_instance(self.exception_types.bind(py))
+                .unwrap_or(false)
+        })
+        .unwrap_or(false)
+    }
+}
 
 /// Bitflag attributes for tool handles.
 ///
@@ -635,7 +696,7 @@ pub struct PyScopeStackEntry {
 /// Detached root-to-top scope identities, including implicit/synthetic roots.
 #[pyclass(name = "ScopeStackSnapshot", frozen)]
 pub struct PyScopeStackSnapshot {
-    pub inner: nemo_relay::api::runtime::ScopeStackSnapshot,
+    pub inner: nemo_relay_runtime::api::runtime::ScopeStackSnapshot,
 }
 
 #[pymethods]
@@ -1348,6 +1409,7 @@ pub struct PyToolExecutionContext {
     tool_name: String,
     args: Arc<Py<PyAny>>,
     tool_call_id: Option<String>,
+    execution_context: Option<nemo_relay_types::api::tool::ApplicationExecutionContext>,
 }
 
 #[pymethods]
@@ -1371,6 +1433,16 @@ impl PyToolExecutionContext {
         self.tool_call_id.as_deref()
     }
 
+    /// A fresh copy of the host-supplied invocation context, or `None`.
+    /// This is separate from arguments and event metadata and grants no authority.
+    #[getter]
+    fn execution_context(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
+        self.execution_context
+            .as_ref()
+            .map(|value| json_to_py(py, &value.to_json()))
+            .transpose()
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "ToolExecutionContext(tool_name={:?}, tool_call_id={:?})",
@@ -1385,6 +1457,7 @@ impl PyToolExecutionContext {
             tool_name: inner.tool_name().to_string(),
             args: Arc::new(json_to_py(py, inner.args())?),
             tool_call_id: inner.tool_call_id().map(str::to_string),
+            execution_context: inner.execution_context().cloned(),
         })
     }
 }

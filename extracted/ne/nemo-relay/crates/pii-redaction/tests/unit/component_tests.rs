@@ -29,27 +29,23 @@ use crate::api::tool::{
     ToolCallEndParams, ToolCallExecuteParams, ToolCallParams, ToolExecutionResult, tool_call,
     tool_call_end, tool_call_execute,
 };
-use crate::codec::openai_chat::OpenAIChatCodec;
-use crate::codec::openai_responses::OpenAIResponsesCodec;
-use crate::codec::request::AnnotatedLlmRequest;
-use crate::codec::traits::{LlmCodec, LlmResponseCodec};
 use crate::plugin::{
-    ConfigPolicy, DiagnosticLevel, PluginComponentSpec, PluginConfig, PluginError,
-    PluginRegistrationContext, UnsupportedBehavior, ensure_builtin_plugins_registered,
+    ConfigPolicy, DiagnosticLevel, HostPluginRegistrationContext, PluginComponentSpec,
+    PluginConfig, PluginError, UnsupportedBehavior, ensure_builtin_plugins_registered,
     list_plugin_kinds, rollback_registrations, test_close_plugin_host,
     test_initialize_plugin_host_exact, test_validate_static_plugin_config,
 };
 use futures::StreamExt;
-use nemo_relay::diagnostics::{
-    DiagnosticLimits, DiagnosticQuery, Diagnostics, DiagnosticsSettings,
-};
-use nemo_relay::observability::OpenTelemetryType;
-use nemo_relay::observability::atif::{AtifAgentInfo, AtifExporter};
-use nemo_relay::observability::atof::{AtofExporter, AtofExporterConfig};
-use nemo_relay::observability::otel::{OpenTelemetryConfig, OpenTelemetrySubscriber};
-use nemo_relay::observability::otel_metrics::{
-    OpenTelemetryMetricConfig, OpenTelemetryMetricSubscriber,
-};
+use nemo_relay_codecs::openai_chat::OpenAIChatCodec;
+use nemo_relay_codecs::openai_responses::OpenAIResponsesCodec;
+use nemo_relay_diagnostics::{DiagnosticLimits, DiagnosticQuery, Diagnostics, DiagnosticsSettings};
+use nemo_relay_observability::OpenTelemetryType;
+use nemo_relay_observability::atif::AtifAgentInfo;
+use nemo_relay_observability::atof::AtofExporterConfig;
+use nemo_relay_observability::otel::OpenTelemetryConfig;
+use nemo_relay_observability::otel_metrics::OpenTelemetryMetricConfig;
+use nemo_relay_types::codec::request::AnnotatedLlmRequest;
+use nemo_relay_types::codec::traits::{LlmCodec, LlmResponseCodec};
 use opentelemetry_proto::tonic::collector::metrics::v1::ExportMetricsServiceRequest;
 use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest;
 use opentelemetry_sdk::trace::{InMemorySpanExporterBuilder, SdkTracerProvider};
@@ -63,6 +59,18 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+#[path = "local_edit_tests.rs"]
+mod local_edit_tests;
+
+#[path = "document_target_tests.rs"]
+mod document_target_tests;
+
+#[path = "recursive_export_tests.rs"]
+mod recursive_export_tests;
+
+#[path = "recursive_glob_tests.rs"]
+mod recursive_glob_tests;
+
 static TEST_LOGGING: Once = Once::new();
 
 #[path = "trajectory_status_tests.rs"]
@@ -74,7 +82,7 @@ mod trajectory_tool_correlation_tests;
 fn enable_operational_logs() {
     TEST_LOGGING.call_once(|| {
         let runtime =
-            nemo_relay::logging::init_logging(&nemo_relay::logging::LoggingConfig::default())
+            nemo_relay_logging::init_logging(&nemo_relay_logging::LoggingConfig::default())
                 .expect("test logging should initialize");
         Box::leak(Box::new(runtime));
     });
@@ -109,7 +117,7 @@ async fn selector_diagnostics_use_plugin_registration_context() {
         },
     )
     .unwrap();
-    let ctx = PluginRegistrationContext::with_diagnostics(&diagnostics);
+    let ctx = HostPluginRegistrationContext::with_diagnostics(&diagnostics);
     let backend = with_selector_diagnostics(
         CompiledBuiltinBackend::new(
             BuiltinBackendConfig {
@@ -200,7 +208,7 @@ async fn selector_diagnostic_admission_failures_do_not_disable_redaction() {
         let diagnostics =
             Diagnostics::from_settings(source.clone(), DiagnosticsSettings { enabled, limits })
                 .unwrap();
-        let ctx = PluginRegistrationContext::with_diagnostics(&diagnostics);
+        let ctx = HostPluginRegistrationContext::with_diagnostics(&diagnostics);
         let backend = with_selector_diagnostics(
             CompiledBuiltinBackend::new(
                 BuiltinBackendConfig {
@@ -373,10 +381,10 @@ fn top_level_policy_controls_component_diagnostics() {
 }
 
 fn reset_runtime() {
+    nemo_relay_plugin_host::initialize_runtime();
     enable_operational_logs();
     let _ = test_close_plugin_host();
     crate::plugins::pii_redaction::component::clear_local_backend_provider().unwrap();
-    crate::shared_runtime::reset_runtime_owner_for_tests();
     let context = global_context();
     *context.write().unwrap() = NemoRelayContextState::new();
     register_pii_redaction_component().unwrap();
@@ -439,7 +447,6 @@ fn builtin_backend_config_default_matches_documented_action_default() {
     assert!(config.detector.is_none());
 }
 
-#[cfg(feature = "schema")]
 #[test]
 fn builtin_backend_schema_exposes_the_hardened_custom_mark_default() {
     let schema = pii_redaction_config_schema();
@@ -452,11 +459,15 @@ fn builtin_backend_schema_exposes_the_hardened_custom_mark_default() {
 
 #[test]
 fn builtin_backend_editor_exposes_metric_string_allowlist_as_json() {
-    let schema = <BuiltinBackendConfig as nemo_relay::config_editor::EditorConfig>::editor_schema();
+    let schema =
+        <BuiltinBackendConfig as nemo_relay_runtime::config_editor::EditorConfig>::editor_schema();
     let field = schema
         .field("metric_string_attribute_allowlist")
         .expect("metric string allowlist should be editable");
-    assert_eq!(field.kind, nemo_relay::config_editor::EditorFieldKind::Json);
+    assert_eq!(
+        field.kind,
+        nemo_relay_runtime::config_editor::EditorFieldKind::Json
+    );
 }
 
 #[test]
@@ -856,7 +867,7 @@ fn trajectory_typed_api_specific_variants_fail_closed() {
         json!({"api": "custom", "api_name": "SECRET", "data": {"secret": "SECRET"}}),
     ];
     for api_specific in response_cases {
-        let response: crate::codec::response::AnnotatedLlmResponse =
+        let response: nemo_relay_types::codec::response::AnnotatedLlmResponse =
             serde_json::from_value(json!({
                 "finish_reason": {"unknown": "SECRET"},
                 "api_specific": api_specific
@@ -947,7 +958,7 @@ async fn trajectory_event_profile_preserves_provider_and_marks_identifiers() {
             .as_deref()
             .unwrap()
             .last_user_message(),
-        Some("[REDACTED]")
+        Some("[REDACTED]".into())
     );
 }
 
@@ -1032,17 +1043,24 @@ fn no_codec_request_context() -> LlmSanitizeRequestContext {
     LlmSanitizeRequestContext::default()
 }
 
-struct IdentifiedRequestCodec {
+struct IdentifiedRequestCodec<C> {
+    redaction_enabled: bool,
     identity: LlmCodecIdentity,
-    inner: OpenAIResponsesCodec,
+    inner: C,
 }
 
-impl LlmCodec for IdentifiedRequestCodec {
+impl<C: LlmCodec> LlmCodec for IdentifiedRequestCodec<C> {
+    fn redaction(&self) -> Option<&dyn nemo_relay_types::codec::redaction::LlmRequestRedaction> {
+        self.redaction_enabled
+            .then(|| LlmCodec::redaction(&self.inner))
+            .flatten()
+    }
+
     fn codec_identity(&self) -> LlmCodecIdentity {
         self.identity.clone()
     }
 
-    fn decode(&self, request: &LlmRequest) -> nemo_relay::error::Result<AnnotatedLlmRequest> {
+    fn decode(&self, request: &LlmRequest) -> nemo_relay_types::error::Result<AnnotatedLlmRequest> {
         self.inner.decode(request)
     }
 
@@ -1050,12 +1068,18 @@ impl LlmCodec for IdentifiedRequestCodec {
         &self,
         annotated: &AnnotatedLlmRequest,
         original: &LlmRequest,
-    ) -> nemo_relay::error::Result<LlmRequest> {
+    ) -> nemo_relay_types::error::Result<LlmRequest> {
         self.inner.encode(annotated, original)
     }
 }
 
-impl LlmResponseCodec for IdentifiedRequestCodec {
+impl<C: LlmResponseCodec> LlmResponseCodec for IdentifiedRequestCodec<C> {
+    fn redaction(&self) -> Option<&dyn nemo_relay_types::codec::redaction::LlmResponseRedaction> {
+        self.redaction_enabled
+            .then(|| LlmResponseCodec::redaction(&self.inner))
+            .flatten()
+    }
+
     fn codec_identity(&self) -> LlmCodecIdentity {
         self.identity.clone()
     }
@@ -1063,7 +1087,8 @@ impl LlmResponseCodec for IdentifiedRequestCodec {
     fn decode_response(
         &self,
         response: &Json,
-    ) -> nemo_relay::error::Result<crate::codec::response::AnnotatedLlmResponse> {
+    ) -> nemo_relay_types::error::Result<nemo_relay_types::codec::response::AnnotatedLlmResponse>
+    {
         self.inner.decode_response(response)
     }
 }
@@ -1071,11 +1096,15 @@ impl LlmResponseCodec for IdentifiedRequestCodec {
 struct WrappedResponsesCodec;
 
 impl LlmCodec for WrappedResponsesCodec {
+    fn redaction(&self) -> Option<&dyn nemo_relay_types::codec::redaction::LlmRequestRedaction> {
+        LlmCodec::redaction(&OpenAIResponsesCodec)
+    }
+
     fn codec_identity(&self) -> LlmCodecIdentity {
         LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiResponses)
     }
 
-    fn decode(&self, request: &LlmRequest) -> nemo_relay::error::Result<AnnotatedLlmRequest> {
+    fn decode(&self, request: &LlmRequest) -> nemo_relay_types::error::Result<AnnotatedLlmRequest> {
         let Some(payload) = request.content.get("payload") else {
             return OpenAIResponsesCodec.decode(request);
         };
@@ -1089,7 +1118,7 @@ impl LlmCodec for WrappedResponsesCodec {
         &self,
         annotated: &AnnotatedLlmRequest,
         original: &LlmRequest,
-    ) -> nemo_relay::error::Result<LlmRequest> {
+    ) -> nemo_relay_types::error::Result<LlmRequest> {
         let Some(payload) = original.content.get("payload") else {
             return OpenAIResponsesCodec.encode(annotated, original);
         };
@@ -1108,6 +1137,10 @@ impl LlmCodec for WrappedResponsesCodec {
 }
 
 impl LlmResponseCodec for WrappedResponsesCodec {
+    fn redaction(&self) -> Option<&dyn nemo_relay_types::codec::redaction::LlmResponseRedaction> {
+        LlmResponseCodec::redaction(&OpenAIResponsesCodec)
+    }
+
     fn codec_identity(&self) -> LlmCodecIdentity {
         LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiResponses)
     }
@@ -1115,7 +1148,8 @@ impl LlmResponseCodec for WrappedResponsesCodec {
     fn decode_response(
         &self,
         response: &Json,
-    ) -> nemo_relay::error::Result<crate::codec::response::AnnotatedLlmResponse> {
+    ) -> nemo_relay_types::error::Result<nemo_relay_types::codec::response::AnnotatedLlmResponse>
+    {
         OpenAIResponsesCodec.decode_response(response.get("payload").unwrap_or(response))
     }
 }
@@ -1169,10 +1203,12 @@ async fn trajectory_managed_llm_events_fail_closed_for_runtime_and_opaque_codecs
                 .request(request)
                 .func(noop_openai_chat_exec_fn(response.clone()))
                 .codec(Arc::new(IdentifiedRequestCodec {
+                    redaction_enabled: false,
                     identity: identity.clone(),
                     inner: OpenAIResponsesCodec,
                 }))
                 .response_codec(Arc::new(IdentifiedRequestCodec {
+                    redaction_enabled: false,
                     identity,
                     inner: OpenAIResponsesCodec,
                 }))
@@ -1230,8 +1266,8 @@ async fn trajectory_managed_llm_events_trust_the_active_builtin_codec_over_raw_s
             }]
         }
     });
-    assert!(crate::codec::resolve::detect_request_surface(&request.content).is_none());
-    assert!(crate::codec::resolve::detect_response_surface(&response).is_none());
+    assert!(nemo_relay_codecs::resolve::detect_request_surface(&request.content).is_none());
+    assert!(nemo_relay_codecs::resolve::detect_response_surface(&response).is_none());
 
     let result = llm_call_execute(
         LlmCallExecuteParams::builder()
@@ -1262,6 +1298,312 @@ async fn trajectory_managed_llm_events_trust_the_active_builtin_codec_over_raw_s
 
     deregister_subscriber("pii-trajectory-active-codec-surface").unwrap();
     test_close_plugin_host().unwrap();
+}
+
+fn chat_tool_argument_request(arguments: &[&str]) -> LlmRequest {
+    let calls: Vec<_> = arguments
+        .iter()
+        .enumerate()
+        .map(|(index, arguments)| {
+            json!({
+                "id": format!("call_{index}"),
+                "type": "function",
+                "function": {"name": "lookup", "arguments": arguments}
+            })
+        })
+        .collect();
+    LlmRequest {
+        headers: serde_json::Map::new(),
+        content: json!({
+            "model": "test-model",
+            "messages": [{
+                "role": "assistant", "content": "SECRET prompt", "tool_calls": calls
+            }]
+        }),
+    }
+}
+
+fn chat_tool_argument_sanitizer(globs: &[&str]) -> crate::api::runtime::LlmSanitizeRequestFn {
+    let backend = crate::builtin::CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            pattern: Some("SECRET".into()),
+            target_path_globs: globs.iter().map(|path| (*path).to_owned()).collect(),
+            ..BuiltinBackendConfig::default()
+        },
+        None,
+    )
+    .unwrap();
+    crate::builtin::llm_sanitize_request_callback(backend)
+}
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_masks_nested_fields_in_multiple_calls() {
+    let first = json!({
+        "customer": {"ids": {"ssn": "SECRET"}},
+        "billing": [{"api_key": "SECRET"}, {"api_key": "PUBLIC"}],
+        "keep": {"counter": 3}
+    })
+    .to_string();
+    let second = json!({
+        "customer": {"ids": {"ssn": "SECRET"}},
+        "billing": [{"api_key": "SECRET"}, {"api_key": "PUBLIC"}],
+        "keep": {"counter": 4}
+    })
+    .to_string();
+    let request = chat_tool_argument_request(&[&first, &second]);
+    let sanitize = chat_tool_argument_sanitizer(&[
+        "/messages/*/tool_calls/*/function/arguments/customer/ids/ssn",
+        "/messages/*/tool_calls/*/function/arguments/billing/*/api_key",
+    ]);
+
+    let sanitized = sanitize(
+        request.clone(),
+        LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+    )
+    .await
+    .unwrap()
+    .expect("valid structured arguments must retain the request payload");
+
+    let calls = sanitized.content["messages"][0]["tool_calls"]
+        .as_array()
+        .unwrap();
+    assert_eq!(calls.len(), 2);
+    for (index, call) in calls.iter().enumerate() {
+        let arguments = call["function"]["arguments"].as_str().unwrap();
+        assert_eq!(
+            serde_json::from_str::<Json>(arguments).unwrap(),
+            json!({
+                "customer": {"ids": {"ssn": "[REDACTED]"}},
+                "billing": [{"api_key": "[REDACTED]"}, {"api_key": "PUBLIC"}],
+                "keep": {"counter": index + 3}
+            })
+        );
+        assert_eq!(call["id"], format!("call_{index}"));
+        assert_eq!(call["function"]["name"], "lookup");
+    }
+    assert_eq!(sanitized.content["messages"][0]["content"], "SECRET prompt");
+    assert_eq!(
+        request.content["messages"][0]["tool_calls"][0]["function"]["arguments"],
+        first
+    );
+    assert_eq!(
+        request.content["messages"][0]["tool_calls"][1]["function"]["arguments"],
+        second
+    );
+}
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_omits_duplicate_object_keys() {
+    let sanitize = chat_tool_argument_sanitizer(&["/**/secret"]);
+    for arguments in [
+        r#"{"secret":"SECRET","secret":"PUBLIC"}"#,
+        r#"{"secret":"PUBLIC","secret":"SECRET"}"#,
+        r#"{"secret":"PUBLIC","secret":"PUBLIC"}"#,
+        r#"{"secret":"SECRET","secr\u0065t":"PUBLIC"}"#,
+        r#"{"nested":{"secret":"SECRET","secret":"PUBLIC"}}"#,
+        r#"{"items":[{"secret":"SECRET","secret":"PUBLIC"}]}"#,
+        r#"{"nested":{"secret":"SECRET"},"nested":{"secret":"PUBLIC"}}"#,
+        r#"{"secret":"PUBLIC","other":{"value":1,"value":2}}"#,
+    ] {
+        let sanitized = sanitize(
+            chat_tool_argument_request(&[arguments]),
+            LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+        )
+        .await
+        .unwrap();
+        assert!(
+            sanitized.is_none(),
+            "selected arguments with duplicate object keys must omit telemetry: {arguments}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_omits_malformed_telemetry_but_runs_provider() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+    test_initialize_plugin_host_exact(plugin_config(json!({
+        "input": true, "output": false, "tool_input": false, "tool_output": false,
+        "builtin": {
+            "action": "redact", "pattern": "SECRET",
+            "target_path_globs": ["/messages/*/tool_calls/*/function/arguments/secret"]
+        }
+    })))
+    .await
+    .unwrap();
+    let subscriber = "chat-tool-argument-malformed";
+    let events = capture_events(subscriber);
+    let mut request = chat_tool_argument_request(&["{ malformed SECRET"]);
+    request
+        .headers
+        .insert("x-redaction-test".into(), json!("preserved"));
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let provider_received = Arc::clone(&received);
+    let provider: LlmExecutionNextFn = Arc::new(move |request| {
+        provider_received.lock().unwrap().push(request);
+        Box::pin(async { Ok(json!("provider-ok")) })
+    });
+
+    let result = llm_call_execute(
+        LlmCallExecuteParams::builder()
+            .name("chat-tool-argument-malformed")
+            .request(request.clone())
+            .func(provider)
+            .codec(Arc::new(OpenAIChatCodec))
+            .build(),
+    )
+    .await;
+    let captured = captured_events_snapshot(&events);
+    // Restore process-wide registrations before assertions can panic.
+    deregister_subscriber(subscriber).unwrap();
+    test_close_plugin_host().unwrap();
+
+    assert_eq!(result.unwrap(), json!("provider-ok"));
+    let received = received.lock().unwrap();
+    assert_eq!(
+        received.len(),
+        1,
+        "sanitization must not skip or duplicate the provider"
+    );
+    assert_eq!(received[0].content, request.content);
+    // Relay may add tracing headers; the application's own header must survive.
+    assert_eq!(
+        received[0].headers.get("x-redaction-test"),
+        Some(&json!("preserved"))
+    );
+    assert_eq!(captured.len(), 2);
+    let start = captured
+        .iter()
+        .find(|event| event.scope_category() == Some(ScopeCategory::Start))
+        .unwrap();
+    assert!(
+        start.input().is_none(),
+        "unsafe request payload must be omitted"
+    );
+    assert!(start.annotated_request().is_none());
+    assert!(!serde_json::to_string(&captured).unwrap().contains("SECRET"));
+}
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_preserves_unaffected_and_string_level_values() {
+    let prefix = "/messages/*/tool_calls/*/function/arguments";
+    for (selector, arguments, expected_arguments, expected_content) in [
+        (
+            format!("{prefix}/secret"),
+            r#" { "secret": "PUBLIC", "keep": "\u0041" } "#,
+            r#" { "secret": "PUBLIC", "keep": "\u0041" } "#,
+            "SECRET prompt",
+        ),
+        (
+            format!("{prefix}/secret"),
+            r#" { "secret": "PUBLIC", "values": [null, true, false, -2, 3, 1.5, "text", {}, []], "left": {"same": 1}, "right": {"same": 2} } "#,
+            r#" { "secret": "PUBLIC", "values": [null, true, false, -2, 3, 1.5, "text", {}, []], "left": {"same": 1}, "right": {"same": 2} } "#,
+            "SECRET prompt",
+        ),
+        (
+            "/messages/*/content".to_owned(),
+            r#"{"secret":"SECRET","secret":"PUBLIC"}"#,
+            r#"{"secret":"SECRET","secret":"PUBLIC"}"#,
+            "[REDACTED] prompt",
+        ),
+        (
+            prefix.to_owned(),
+            r#"{"secret":"SECRET","secret":"PUBLIC"}"#,
+            r#"{"secret":"[REDACTED]","secret":"PUBLIC"}"#,
+            "SECRET prompt",
+        ),
+        (
+            "/messages/*/content".to_owned(),
+            "{ malformed SECRET",
+            "{ malformed SECRET",
+            "[REDACTED] prompt",
+        ),
+        (
+            prefix.to_owned(),
+            "{ malformed SECRET",
+            "{ malformed [REDACTED]",
+            "SECRET prompt",
+        ),
+    ] {
+        let sanitize = chat_tool_argument_sanitizer(&[&selector]);
+        let sanitized = sanitize(
+            chat_tool_argument_request(&[arguments]),
+            LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+        )
+        .await
+        .unwrap()
+        .expect("unaffected or directly selected argument strings must remain usable");
+        assert_eq!(
+            sanitized.content["messages"][0]["tool_calls"][0]["function"]["arguments"],
+            expected_arguments
+        );
+        assert_eq!(
+            sanitized.content["messages"][0]["content"],
+            expected_content
+        );
+    }
+}
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_omits_payload_when_codec_editing_fails() {
+    struct RejectingChatEdit {
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+    }
+    impl LlmCodec for RejectingChatEdit {
+        fn redaction(
+            &self,
+        ) -> Option<&dyn nemo_relay_types::codec::redaction::LlmRequestRedaction> {
+            Some(self)
+        }
+        fn codec_identity(&self) -> LlmCodecIdentity {
+            LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat)
+        }
+        fn decode(
+            &self,
+            request: &LlmRequest,
+        ) -> nemo_relay_types::error::Result<AnnotatedLlmRequest> {
+            OpenAIChatCodec.decode(request)
+        }
+        fn encode(
+            &self,
+            annotated: &AnnotatedLlmRequest,
+            original: &LlmRequest,
+        ) -> nemo_relay_types::error::Result<LlmRequest> {
+            OpenAIChatCodec.encode(annotated, original)
+        }
+    }
+    impl nemo_relay_types::codec::redaction::LlmRequestRedaction for RejectingChatEdit {
+        fn edit_request(
+            &self,
+            _: &LlmRequest,
+            _: nemo_relay_types::codec::redaction::NormalizedEdits<'_>,
+        ) -> nemo_relay_types::error::Result<Option<LlmRequest>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Err(nemo_relay_types::error::FlowError::InvalidArgument(
+                "injected codec editing failure".into(),
+            ))
+        }
+    }
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let codec = Arc::new(RejectingChatEdit {
+        calls: Arc::clone(&calls),
+    });
+    let sanitize =
+        chat_tool_argument_sanitizer(&["/messages/*/tool_calls/*/function/arguments/secret"]);
+    let sanitized = sanitize(
+        chat_tool_argument_request(&[r#"{"secret":"SECRET"}"#]),
+        LlmSanitizeRequestContext::for_request_codec(Some(codec)),
+    )
+    .await
+    .unwrap();
+
+    assert!(
+        sanitized.is_none(),
+        "failed codec editing must omit the payload rather than return the raw request"
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -1316,6 +1658,7 @@ async fn normalized_llm_paths_use_the_active_codec_and_fail_closed_for_unknown_c
                 }),
             },
             LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(IdentifiedRequestCodec {
+                redaction_enabled: true,
                 identity,
                 inner: OpenAIResponsesCodec,
             }))),
@@ -1387,6 +1730,96 @@ async fn normalized_llm_paths_use_the_active_codec_and_fail_closed_for_unknown_c
         .is_none(),
         "a normalized-path policy must omit a runtime codec until it has a compatible projection"
     );
+}
+
+#[tokio::test]
+async fn openai_chat_request_content_glob_redacts_messages_with_extra_fields() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".to_owned(),
+            detector: Some("email".to_owned()),
+            target_path_globs: vec!["/messages/*/content".to_owned()],
+            ..BuiltinBackendConfig::default()
+        },
+        None,
+    )
+    .unwrap();
+    let sanitize_request = crate::builtin::llm_sanitize_request_callback(backend);
+    let sanitized = sanitize_request(
+        LlmRequest {
+            headers: Default::default(),
+            content: json!({
+                "model": "gpt-4.1-mini",
+                "messages": [
+                    {"role": "user", "content": "Email plain@example.com"},
+                    {"role": "user", "content": "Email extra@example.com", "meta": {"x": 1}}
+                ]
+            }),
+        },
+        LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+    )
+    .await
+    .unwrap()
+    .expect("the sanitizer should retain both messages");
+
+    assert_eq!(
+        sanitized.content,
+        json!({
+            "model": "gpt-4.1-mini",
+            "messages": [
+                {"role": "user", "content": "Email [REDACTED]"},
+                {"role": "user", "content": "Email [REDACTED]", "meta": {"x": 1}}
+            ]
+        })
+    );
+}
+
+#[tokio::test]
+async fn openai_chat_request_content_exact_path_only_edits_the_selected_message_once() {
+    let request = LlmRequest {
+        headers: Default::default(),
+        content: json!({
+            "messages": [
+                {"role": "user", "content": "marker", "meta": {"x": 0}},
+                {"role": "user", "content": "marker", "meta": {"x": 1}}
+            ]
+        }),
+    };
+    let expected = json!({
+        "messages": [
+            {"role": "user", "content": "marker", "meta": {"x": 0}},
+            {"role": "user", "content": "marker-redacted", "meta": {"x": 1}}
+        ]
+    });
+    for target_paths in [
+        vec!["/messages/1/content".to_owned()],
+        vec![
+            "/messages/1/content".to_owned(),
+            "/messages/1/value/content".to_owned(),
+        ],
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "regex_replace".to_owned(),
+                pattern: Some("marker".to_owned()),
+                replacement: Some("marker-redacted".to_owned()),
+                target_paths: target_paths.clone(),
+                ..BuiltinBackendConfig::default()
+            },
+            None,
+        )
+        .unwrap();
+        let sanitize_request = crate::builtin::llm_sanitize_request_callback(backend);
+        let sanitized = sanitize_request(
+            request.clone(),
+            LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+        )
+        .await
+        .unwrap()
+        .expect("the sanitizer should retain both messages");
+
+        assert_eq!(sanitized.content, expected, "selectors: {target_paths:?}");
+    }
 }
 
 #[tokio::test]
@@ -1653,7 +2086,7 @@ async fn normalized_anthropic_overlapping_paths_redact_multiple_text_blocks() {
             }),
         },
         LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(
-            crate::codec::anthropic::AnthropicMessagesCodec,
+            nemo_relay_codecs::anthropic::AnthropicMessagesCodec,
         ))),
     )
     .await
@@ -2528,10 +2961,9 @@ async fn configured_target_path_globs_redact_otlp_content_and_preserve_typed_met
         std::net::TcpListener::bind("127.0.0.1:0").expect("trace capture listener should bind");
     let trace_endpoint = format!("http://{}", trace_listener.local_addr().unwrap());
     let trace_request = capture_one_otlp_request(trace_listener);
-    let trace_subscriber = OpenTelemetrySubscriber::new(OpenTelemetryConfig::new(
-        OpenTelemetryType::Full,
-        trace_endpoint,
-    ))
+    let trace_subscriber = nemo_relay_plugin_host::exporter::opentelemetry(
+        OpenTelemetryConfig::new(OpenTelemetryType::Full, trace_endpoint),
+    )
     .unwrap();
     trace_subscriber
         .register("pii-target-glob-e2e-traces")
@@ -2541,9 +2973,10 @@ async fn configured_target_path_globs_redact_otlp_content_and_preserve_typed_met
         std::net::TcpListener::bind("127.0.0.1:0").expect("metric capture listener should bind");
     let metric_endpoint = format!("http://{}", metric_listener.local_addr().unwrap());
     let metric_request = capture_otlp_requests(metric_listener, 2);
-    let metric_subscriber =
-        OpenTelemetryMetricSubscriber::new(OpenTelemetryMetricConfig::new(metric_endpoint))
-            .unwrap();
+    let metric_subscriber = nemo_relay_plugin_host::exporter::opentelemetry_metrics(
+        OpenTelemetryMetricConfig::new(metric_endpoint),
+    )
+    .unwrap();
     metric_subscriber
         .register("pii-target-glob-e2e-metrics")
         .unwrap();
@@ -2801,7 +3234,7 @@ async fn builtin_metric_marks_drop_invalid_envelopes() {
 #[tokio::test]
 async fn trajectory_profile_preserves_typed_llm_accounting_while_redacting_annotations() {
     let callback = crate::builtin::event_sanitize_callback(trajectory_backend(None, "preserve"));
-    let annotated_response: nemo_relay::codec::response::AnnotatedLlmResponse =
+    let annotated_response: nemo_relay_types::codec::response::AnnotatedLlmResponse =
         serde_json::from_value(json!({
             "model": "claude-sonnet-4-6",
             "message": "private answer",
@@ -2880,10 +3313,10 @@ async fn trajectory_profile_preserves_typed_llm_accounting_while_redacting_annot
     let profile = sanitized.category_profile.unwrap();
     assert_eq!(profile.model_name.as_deref(), Some("claude-sonnet-4-6"));
     let response = profile.annotated_response.unwrap();
-    assert_eq!(response.response_text(), Some("[REDACTED]"));
+    assert_eq!(response.response_text(), Some("[REDACTED]".into()));
     assert!(matches!(
         response.finish_reason,
-        Some(crate::codec::response::FinishReason::Complete)
+        Some(nemo_relay_types::codec::response::FinishReason::Complete)
     ));
     assert_eq!(response.usage.as_ref().unwrap().total_tokens, Some(120));
     assert_eq!(
@@ -2903,7 +3336,7 @@ async fn trajectory_profile_preserves_typed_llm_accounting_while_redacting_annot
     assert_eq!(cost.output, Some(0.12));
     assert_eq!(
         cost.source,
-        crate::codec::response::CostSource::ProviderReported
+        nemo_relay_types::codec::response::CostSource::ProviderReported
     );
     assert!(cost.pricing_provider.is_none());
     assert!(cost.pricing_model.is_none());
@@ -2958,19 +3391,20 @@ fn trajectory_component_preserves_normalized_cost_source_and_optimization_summar
         "usage": {"prompt_tokens": 10, "completion_tokens": 4, "total_tokens": 14}
     });
     let mut annotated_response = OpenAIChatCodec.decode_response(&response).unwrap();
-    annotated_response.usage.as_mut().unwrap().cost = Some(crate::codec::response::CostEstimate {
-        total: Some(0.125),
-        currency: "USD".into(),
-        input: Some(0.1),
-        output: Some(0.025),
-        cache_read: None,
-        cache_write: None,
-        source: crate::codec::response::CostSource::ModelPricing,
-        pricing_provider: Some("SECRET-provider".into()),
-        pricing_model: Some("SECRET-model".into()),
-        pricing_as_of: Some("SECRET-date".into()),
-        pricing_source: Some("SECRET-source".into()),
-    });
+    annotated_response.usage.as_mut().unwrap().cost =
+        Some(nemo_relay_types::codec::response::CostEstimate {
+            total: Some(0.125),
+            currency: "USD".into(),
+            input: Some(0.1),
+            output: Some(0.025),
+            cache_read: None,
+            cache_write: None,
+            source: nemo_relay_types::codec::response::CostSource::ModelPricing,
+            pricing_provider: Some("SECRET-provider".into()),
+            pricing_model: Some("SECRET-model".into()),
+            pricing_as_of: Some("SECRET-date".into()),
+            pricing_source: Some("SECRET-source".into()),
+        });
     annotated_response.optimization_summary = Some(
         serde_json::from_value(json!({
             "schema_version": "1",
@@ -3016,7 +3450,7 @@ fn trajectory_component_preserves_normalized_cost_source_and_optimization_summar
     let cost = annotated.usage.as_ref().unwrap().cost.as_ref().unwrap();
     assert_eq!(
         cost.source,
-        crate::codec::response::CostSource::ModelPricing
+        nemo_relay_types::codec::response::CostSource::ModelPricing
     );
     assert_eq!(cost.total, Some(0.125));
     assert!(cost.pricing_provider.is_none());
@@ -3087,6 +3521,8 @@ fn generated_registration_names_sort_in_profile_array_order() {
 
 #[test]
 fn typed_profile_config_serializes_without_conflicting_legacy_defaults() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
     let config = PiiRedactionConfig {
         codec: Some("openai_chat".into()),
         profiles: vec![PiiRedactionProfile {
@@ -3309,7 +3745,7 @@ fn local_profile_registrations_receive_generated_namespaces() {
     let Json::Object(config) = config else {
         panic!("component config must be object");
     };
-    let mut ctx = PluginRegistrationContext::with_namespace("profiles::");
+    let mut ctx = HostPluginRegistrationContext::with_namespace("profiles::");
     futures::executor::block_on(plugin.register(&config, &mut ctx)).unwrap();
     let mut registrations = ctx.into_registrations();
     let registrations_debug = format!("{registrations:?}");
@@ -3796,7 +4232,9 @@ fn validate_builtin_target_path_globs_as_json_pointers() {
             "target_path_globs": [
                 "/messages/*/content",
                 "/output/*/content/*/text",
-                "/metadata/a~1b"
+                "/metadata/a~1b",
+                "/messages/**/text",
+                "/**"
             ]
         }
     })));
@@ -3959,7 +4397,7 @@ fn local_backend_provider_is_invoked_for_local_model_mode() {
     let called = Arc::new(AtomicBool::new(false));
     let called_inner = Arc::clone(&called);
     register_local_backend_provider(Arc::new(
-        move |config, _ctx: &mut PluginRegistrationContext| {
+        move |config, _ctx: &mut dyn nemo_relay_plugin_host::PluginRegistrationContext| {
             called_inner.store(true, Ordering::SeqCst);
             assert_eq!(config.mode, "local_model");
             Ok(())
@@ -3968,7 +4406,7 @@ fn local_backend_provider_is_invoked_for_local_model_mode() {
     .unwrap();
 
     let plugin = PiiRedactionPlugin;
-    let mut ctx = PluginRegistrationContext::with_namespace("test::");
+    let mut ctx = HostPluginRegistrationContext::with_namespace("test::");
     let config = json!({
         "mode": "local_model",
         "tool_input": true,
@@ -3992,7 +4430,7 @@ fn local_backend_reports_missing_and_failed_provider_initialization() {
     let Json::Object(config) = config else {
         panic!("component config must be object");
     };
-    let mut ctx = PluginRegistrationContext::with_namespace("missing::");
+    let mut ctx = HostPluginRegistrationContext::with_namespace("missing::");
     let missing = futures::executor::block_on(plugin.register(&config, &mut ctx))
         .expect_err("missing local provider should fail registration");
     assert!(missing.to_string().contains("unavailable"));
@@ -4003,7 +4441,7 @@ fn local_backend_reports_missing_and_failed_provider_initialization() {
         ))
     }))
     .unwrap();
-    let mut ctx = PluginRegistrationContext::with_namespace("failed::");
+    let mut ctx = HostPluginRegistrationContext::with_namespace("failed::");
     let failed = futures::executor::block_on(plugin.register(&config, &mut ctx))
         .expect_err("failed local provider should fail registration");
     assert!(
@@ -4011,6 +4449,203 @@ fn local_backend_reports_missing_and_failed_provider_initialization() {
             .to_string()
             .contains("provider initialization failed")
     );
+}
+
+#[test]
+fn targeted_request_prefers_active_codec_when_provider_fields_overlap() {
+    let rule = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            pattern: Some("private-fixture-text".into()),
+            target_paths: vec!["/messages/0/content".into()],
+            ..Default::default()
+        },
+        Some("openai_chat".into()),
+    )
+    .unwrap();
+    let sanitize = crate::builtin::targeted_request(Some(rule), None).unwrap();
+    let request = LlmRequest {
+        headers: Default::default(),
+        content: json!({
+            "model": "fixture",
+            "messages": [{"role": "user", "content": "private-fixture-text"}],
+            "system": "OpenAI-compatible provider extension",
+        }),
+    };
+    let active = LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec)));
+    let edited = futures::executor::block_on(sanitize(request.clone(), active))
+        .unwrap()
+        .expect("the active OpenAI codec owns this shape");
+    assert_eq!(edited.content["messages"][0]["content"], "[REDACTED]");
+    assert_eq!(edited.content["system"], request.content["system"]);
+    assert!(
+        futures::executor::block_on(sanitize(request, LlmSanitizeRequestContext::default()))
+            .unwrap()
+            .is_none(),
+        "an overlapping shape must not acquire coverage through the fallback"
+    );
+}
+
+#[test]
+fn request_redaction_omits_only_the_gateway_turn_prompt_projection() {
+    use nemo_relay_runtime::api::scope::gateway::push_scope_with_request_prompt;
+
+    let _guard = crate::test_mutex().lock().unwrap();
+    let target = |document| {
+        json!({"profiles": [{
+            "mode": "targeted", "builtin": {"action": "redact", "pattern": "prompt"},
+            "targets": [{"document": document, "globs": ["/**"]}]
+        }]})
+    };
+    let builtin = |input| {
+        json!({
+            "mode": "builtin", "input": input,
+            "builtin": {"pattern": "prompt", "target_path_globs": ["/messages/*/content"]}
+        })
+    };
+    for (policy, expected_generated_prompt) in [
+        (target("llm.request.normalized"), None),
+        (target("llm.request.provider"), None),
+        (target("llm.response.provider"), Some("generated prompt")),
+        (builtin(true), None),
+        (builtin(false), Some("generated prompt")),
+    ] {
+        reset_runtime();
+        setup_isolated_thread();
+        futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(
+            policy.clone(),
+        )))
+        .unwrap();
+
+        let subscriber = "targeted-gateway-prompt-projection";
+        let events = capture_events(subscriber);
+        let metadata = json!({
+            "nemo_relay_scope_role": "turn",
+            "turn_source": "gateway_request"
+        });
+        let implicit = push_scope_with_request_prompt(
+            PushScopeParams::builder()
+                .name("claude-code-turn")
+                .scope_type(ScopeType::Custom)
+                .input(json!({"prompt": "generated prompt"}))
+                .metadata(metadata.clone())
+                .build(),
+        )
+        .unwrap();
+        pop_scope(
+            PopScopeParams::builder()
+                .handle_uuid(&implicit.uuid)
+                .build(),
+        )
+        .unwrap();
+
+        // Matching metadata alone cannot cause omission of independently sourced scope data.
+        let explicit = push_scope(
+            PushScopeParams::builder()
+                .name("claude-code-turn")
+                .scope_type(ScopeType::Custom)
+                .input(json!({"prompt": "explicit prompt"}))
+                .metadata(metadata.clone())
+                .build(),
+        )
+        .unwrap();
+        pop_scope(
+            PopScopeParams::builder()
+                .handle_uuid(&explicit.uuid)
+                .build(),
+        )
+        .unwrap();
+
+        let captured = captured_events_snapshot(&events);
+        let starts: Vec<_> = captured
+            .iter()
+            .filter(|event| event.scope_category() == Some(ScopeCategory::Start))
+            .collect();
+        assert_eq!(starts.len(), 2);
+        assert_eq!(
+            starts[0].data().and_then(|data| data["prompt"].as_str()),
+            expected_generated_prompt,
+            "{policy}"
+        );
+        assert_eq!(
+            starts[0].metadata().unwrap()["turn_source"],
+            "gateway_request"
+        );
+        assert_eq!(starts[1].data().unwrap()["prompt"], "explicit prompt");
+        assert_eq!(captured.len(), 4, "both scope pairs must stay observable");
+        deregister_subscriber(subscriber).unwrap();
+        test_close_plugin_host().unwrap();
+    }
+}
+
+#[test]
+fn prompt_profile_redacts_claude_hook_turn_start_before_subscriber_delivery() {
+    let _guard = crate::test_mutex().lock().unwrap();
+    for include_prompt_profile in [false, true] {
+        reset_runtime();
+        setup_isolated_thread();
+
+        let mut profiles = vec![json!({
+            "mode": "targeted",
+            "builtin": {"action": "redact", "pattern": "FAKE-SECRET-[0-9]+"},
+            "targets": [
+                {
+                    "document": "llm.response.normalized",
+                    "globs": ["/message/**", "/reasoning_parts/*/text", "/tool_calls/**"]
+                },
+                {"document": "llm.request.normalized", "globs": ["/messages/**"]}
+            ]
+        })];
+        if include_prompt_profile {
+            profiles.push(json!({
+                "mode": "builtin",
+                "builtin": {
+                    "action": "redact",
+                    "pattern": "FAKE-SECRET-[0-9]+",
+                    "target_paths": ["/prompt"]
+                }
+            }));
+        }
+        futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(
+            json!({"profiles": profiles}),
+        )))
+        .unwrap();
+
+        let subscriber = "claude-hook-prompt-redaction";
+        let events = capture_events(subscriber);
+        let hook_payload = json!({
+            "hook_event_name": "UserPromptSubmit",
+            "session_id": "session-1",
+            "prompt": "my account is FAKE-SECRET-61"
+        });
+        let scope = push_scope(
+            PushScopeParams::builder()
+                .name("claude-code-turn")
+                .scope_type(ScopeType::Custom)
+                .input(hook_payload.clone())
+                .metadata(json!({
+                    "nemo_relay_scope_role": "turn",
+                    "turn_source": "user_prompt"
+                }))
+                .build(),
+        )
+        .unwrap();
+        pop_scope(PopScopeParams::builder().handle_uuid(&scope.uuid).build()).unwrap();
+
+        let captured = captured_events_snapshot(&events);
+        let start = captured
+            .iter()
+            .find(|event| event.scope_category() == Some(ScopeCategory::Start))
+            .expect("the subscriber receives the turn-start event");
+        let mut expected = hook_payload.clone();
+        if include_prompt_profile {
+            expected["prompt"] = json!("my account is [REDACTED]");
+        }
+        assert_eq!(start.data(), Some(&expected));
+
+        deregister_subscriber(subscriber).unwrap();
+        test_close_plugin_host().unwrap();
+    }
 }
 
 #[test]
@@ -4155,14 +4790,14 @@ fn sanitized_trajectory_content_never_reaches_subscribers_or_exporters() {
 
     let captured = capture_events("pii-regression-subscriber");
     let output = tempfile::tempdir().unwrap();
-    let atof = AtofExporter::new(
+    let atof = nemo_relay_plugin_host::exporter::atof(
         AtofExporterConfig::new()
             .with_output_directory(output.path())
             .with_filename("events.jsonl"),
     )
     .unwrap();
     atof.register("pii-regression-atof").unwrap();
-    let atif = AtifExporter::new(
+    let atif = nemo_relay_plugin_host::exporter::atif(
         "pii-regression".into(),
         AtifAgentInfo {
             name: "test-agent".into(),
@@ -4178,14 +4813,17 @@ fn sanitized_trajectory_content_never_reaches_subscribers_or_exporters() {
     let otel_provider = SdkTracerProvider::builder()
         .with_simple_exporter(otel_exporter.clone())
         .build();
-    let otel = OpenTelemetrySubscriber::from_tracer_provider(otel_provider, "pii-regression");
+    let otel = nemo_relay_plugin_host::exporter::opentelemetry_from_provider(
+        otel_provider,
+        "pii-regression",
+    );
     otel.register("pii-regression-otel").unwrap();
 
     let genai_exporter = InMemorySpanExporterBuilder::new().build();
     let genai_provider = SdkTracerProvider::builder()
         .with_simple_exporter(genai_exporter.clone())
         .build();
-    let genai = OpenTelemetrySubscriber::from_tracer_provider_with_type(
+    let genai = nemo_relay_plugin_host::exporter::opentelemetry_from_provider_with_type(
         genai_provider,
         "pii-regression",
         OpenTelemetryType::GenAi,
@@ -4196,7 +4834,7 @@ fn sanitized_trajectory_content_never_reaches_subscribers_or_exporters() {
     let openinference_provider = SdkTracerProvider::builder()
         .with_simple_exporter(openinference_exporter.clone())
         .build();
-    let openinference = OpenTelemetrySubscriber::from_tracer_provider_with_type(
+    let openinference = nemo_relay_plugin_host::exporter::opentelemetry_from_provider_with_type(
         openinference_provider,
         "pii-regression",
         OpenTelemetryType::OpenInference,
@@ -4511,7 +5149,10 @@ async fn trajectory_preset_sanitizes_stream_finalization_without_changing_client
         .category_profile()
         .and_then(|profile| profile.annotated_request.as_deref())
         .unwrap();
-    assert_eq!(annotated_request.last_user_message(), Some("[REDACTED]"));
+    assert_eq!(
+        annotated_request.last_user_message(),
+        Some("[REDACTED]".into())
+    );
     let chunk_mark = captured
         .iter()
         .find(|event| event.name() == "llm.chunk")
@@ -4531,7 +5172,10 @@ async fn trajectory_preset_sanitizes_stream_finalization_without_changing_client
         .category_profile()
         .and_then(|profile| profile.annotated_response.as_deref())
         .unwrap();
-    assert_eq!(annotated_response.response_text(), Some("[REDACTED]"));
+    assert_eq!(
+        annotated_response.response_text(),
+        Some("[REDACTED]".into())
+    );
     assert_eq!(
         annotated_response.usage.as_ref().unwrap().total_tokens,
         Some(11)
@@ -4621,11 +5265,71 @@ async fn normalized_paths_use_the_active_codec_for_stream_finalization() {
     assert_eq!(
         end.annotated_response()
             .and_then(|response| response.response_text()),
-        Some("[REDACTED]")
+        Some("[REDACTED]".into())
     );
 
     deregister_subscriber("pii-active-codec-stream-finalization").unwrap();
     test_close_plugin_host().unwrap();
+}
+
+#[test]
+fn builtin_phone_detector_redacts_overlapping_dates_in_tool_events() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+
+    futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(json!({
+        "mode": "builtin",
+        "input": false,
+        "output": false,
+        "tool_input": true,
+        "tool_output": true,
+        "builtin": {"action": "redact", "detector": "phone", "target_paths": ["/value", "/fraction"]}
+    }))))
+    .unwrap();
+
+    let events = capture_events("pii-redaction-phone-date-overlap");
+    let handle = tool_call(
+        ToolCallParams::builder()
+            .name("synthetic-phone-lookup")
+            .args(json!({
+                "value": "+44 (2026-12-10) 12",
+                "fraction": "2026-12-10T11:17:00.4155550134"
+            }))
+            .build(),
+    )
+    .unwrap();
+    tool_call_end(
+        ToolCallEndParams::builder()
+            .handle(&handle)
+            .execution_result(
+                json!({
+                    "value": "2026-12-10T11:17:00+1212 5550134",
+                    "fraction": "2026-12-10T11:17:00,4155550134"
+                })
+                .into(),
+            )
+            .build(),
+    )
+    .unwrap();
+
+    let events = captured_events_snapshot(&events);
+    deregister_subscriber("pii-redaction-phone-date-overlap").unwrap();
+    test_close_plugin_host().unwrap();
+    assert_eq!(
+        events[0].input(),
+        Some(&json!({
+            "value": "[REDACTED]",
+            "fraction": "2026-12-10T11:17:00.[REDACTED]"
+        })),
+    );
+    assert_eq!(
+        events[1].output(),
+        Some(&json!({
+            "value": "2026-12-10T11:17:00[REDACTED]",
+            "fraction": "2026-12-10T11:17:00,[REDACTED]"
+        })),
+    );
 }
 
 #[test]
@@ -5443,7 +6147,7 @@ fn builtin_mask_with_ipv6_detector_supports_compressed_addresses() {
         ToolCallParams::builder()
             .name("notify")
             .args(json!({
-                "ip": "2001:db8::1",
+                "ip": "2001:db8::8a2e:370:7334 and fe80::1ff:fe23:4567:890a",
                 "keep": "unchanged"
             }))
             .build(),
@@ -5455,7 +6159,7 @@ fn builtin_mask_with_ipv6_detector_supports_compressed_addresses() {
     assert_eq!(
         captured_events[0].input(),
         Some(&json!({
-            "ip": "****:****::1",
+            "ip": "****:****::****:****:7334 and ****::****:****:****:890a",
             "keep": "unchanged"
         }))
     );
@@ -6071,7 +6775,7 @@ async fn builtin_mask_with_detector_sanitizes_llm_response_from_normalized_messa
         captured_events[1]
             .annotated_response()
             .and_then(|response| response.response_text()),
-        Some("Reach me at a****@example.com")
+        Some("Reach me at a****@example.com".into())
     );
 
     deregister_subscriber("pii-redaction-detector-llm-response-events").unwrap();
@@ -6870,7 +7574,7 @@ async fn builtin_backend_sanitizes_gemini_function_response_nested_parts_via_cod
 
 #[tokio::test]
 async fn builtin_backend_sanitizes_gemini_provider_native_response_content_via_codec() {
-    use crate::codec::gemini_generate_content::GeminiGenerateContentCodec;
+    use nemo_relay_codecs::gemini_generate_content::GeminiGenerateContentCodec;
     let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
     reset_runtime();
     setup_isolated_thread();
@@ -7199,7 +7903,7 @@ async fn builtin_backend_sanitizes_llm_end_payload_and_response_codec_decodes_sa
     let annotated = captured_events[1]
         .annotated_response()
         .expect("annotated_response should be present");
-    assert_eq!(annotated.response_text(), Some("[REDACTED]"));
+    assert_eq!(annotated.response_text(), Some("[REDACTED]".into()));
     assert_eq!(annotated.model.as_deref(), Some("gpt-4o-mini"));
     assert_eq!(
         captured_events[1].metadata().unwrap()["audit_owner"],
@@ -7269,7 +7973,7 @@ async fn builtin_backend_sanitizes_openai_chat_response_from_normalized_message_
         captured_events[1]
             .annotated_response()
             .and_then(|response| response.response_text()),
-        Some("[REDACTED]")
+        Some("[REDACTED]".into())
     );
 
     deregister_subscriber("pii-redaction-openai-chat-normalized-response").unwrap();
@@ -7428,7 +8132,7 @@ async fn builtin_redact_sanitizes_openai_chat_response_from_detector_path() {
         "builtin": {
             "action": "redact",
             "detector": "email",
-            "target_paths": ["/message"]
+            "target_path_globs": ["/messages/*/content", "/message"]
         }
     })))
     .await
@@ -7437,41 +8141,46 @@ async fn builtin_redact_sanitizes_openai_chat_response_from_detector_path() {
     let events = capture_events("pii-redaction-openai-chat-redact-response");
     let response_codec: Arc<dyn LlmResponseCodec> = Arc::new(OpenAIChatCodec);
 
-    let _ = llm_call_execute(
-        LlmCallExecuteParams::builder()
-            .name("openai")
-            .request(LlmRequest {
-                headers: serde_json::Map::new(),
-                content: json!({"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hello"}]}),
-            })
-            .func(noop_openai_chat_exec_fn(json!({
-                "id": "chatcmpl-redact-123",
-                "model": "gpt-4o-mini",
-                "choices": [
-                    {
-                        "index": 0,
-                        "message": {"role": "assistant", "content": "alice@example.com"},
-                        "finish_reason": "stop"
-                    }
-                ]
-            })))
-            .response_codec(response_codec)
-            .build(),
-    )
-    .await
-    .unwrap();
-
-    let captured_events = captured_events_snapshot(&events);
-    assert_eq!(
-        captured_events[1].output().unwrap()["choices"][0]["message"]["content"],
-        json!("[REDACTED]")
-    );
-    assert_eq!(
-        captured_events[1]
-            .annotated_response()
-            .and_then(|response| response.response_text()),
-        Some("[REDACTED]")
-    );
+    for (refusal, expected_refusal) in [
+        (Json::Null, None),
+        (json!(""), Some("")),
+        (json!("Contact bob@example.com"), Some("Contact [REDACTED]")),
+    ] {
+        llm_call_execute(
+            LlmCallExecuteParams::builder()
+                .name("openai")
+                .request(LlmRequest {
+                    headers: serde_json::Map::new(),
+                    content: json!({"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hello"}]}),
+                })
+                .func(noop_openai_chat_exec_fn(json!({
+                    "id": "chatcmpl-redact-123",
+                    "model": "gpt-4o-mini",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", "content": "alice@example.com", "refusal": refusal},
+                            "finish_reason": "stop"
+                        }
+                    ]
+                })))
+                .response_codec(response_codec.clone())
+                .build(),
+        )
+        .await
+        .unwrap();
+        let captured_events = captured_events_snapshot(&events);
+        let end = captured_events.last().unwrap();
+        let message = &end.output().unwrap()["choices"][0]["message"];
+        assert_eq!(message["content"], "[REDACTED]");
+        assert_eq!(message["refusal"].as_str(), expected_refusal);
+        let expected = expected_refusal
+            .map_or_else(|| "[REDACTED]".to_owned(), |r| format!("[REDACTED]\n{r}"));
+        assert_eq!(
+            end.annotated_response().unwrap().response_text().as_deref(),
+            Some(expected.as_str())
+        );
+    }
 
     deregister_subscriber("pii-redaction-openai-chat-redact-response").unwrap();
     test_close_plugin_host().unwrap();
@@ -7502,7 +8211,7 @@ async fn builtin_backend_sanitizes_anthropic_response_from_normalized_message_pa
 
     let events = capture_events("pii-redaction-anthropic-normalized-response");
     let response_codec: Arc<dyn LlmResponseCodec> =
-        Arc::new(crate::codec::anthropic::AnthropicMessagesCodec);
+        Arc::new(nemo_relay_codecs::anthropic::AnthropicMessagesCodec);
 
     let _ = llm_call_execute(
         LlmCallExecuteParams::builder()
@@ -7534,7 +8243,7 @@ async fn builtin_backend_sanitizes_anthropic_response_from_normalized_message_pa
         captured_events[1]
             .annotated_response()
             .and_then(|response| response.response_text()),
-        Some("[REDACTED]")
+        Some("[REDACTED]".into())
     );
 
     deregister_subscriber("pii-redaction-anthropic-normalized-response").unwrap();
@@ -7584,7 +8293,9 @@ async fn builtin_backend_omits_unprojectable_anthropic_normalized_usage_response
                 }),
             })
             .func(noop_openai_chat_exec_fn(response.clone()))
-            .response_codec(Arc::new(crate::codec::anthropic::AnthropicMessagesCodec))
+            .response_codec(Arc::new(
+                nemo_relay_codecs::anthropic::AnthropicMessagesCodec,
+            ))
             .build(),
     )
     .await
@@ -7666,7 +8377,7 @@ async fn builtin_backend_sanitizes_openai_responses_response_from_normalized_mes
         captured_events[1]
             .annotated_response()
             .and_then(|response| response.response_text()),
-        Some("[REDACTED]")
+        Some("[REDACTED]".into())
     );
     assert!(
         !captured_events[1]
@@ -7765,7 +8476,7 @@ async fn builtin_backend_sanitizes_openai_responses_output_text_alias_on_stream_
     assert_eq!(
         end.annotated_response()
             .and_then(|response| response.response_text()),
-        Some("[REDACTED]")
+        Some("[REDACTED]".into())
     );
     assert!(!end.to_json_string().unwrap().contains("sk-stream-secret"));
 
@@ -7775,7 +8486,7 @@ async fn builtin_backend_sanitizes_openai_responses_output_text_alias_on_stream_
 
 #[tokio::test]
 async fn builtin_backend_omits_multi_candidate_gemini_normalized_response() {
-    use crate::codec::gemini_generate_content::GeminiGenerateContentCodec;
+    use nemo_relay_codecs::gemini_generate_content::GeminiGenerateContentCodec;
     let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
     reset_runtime();
     setup_isolated_thread();
@@ -7849,7 +8560,7 @@ async fn builtin_backend_omits_multi_candidate_gemini_normalized_response() {
 
 #[tokio::test]
 async fn builtin_backend_sanitizes_raw_multi_candidate_gemini_response() {
-    use crate::codec::gemini_generate_content::GeminiGenerateContentCodec;
+    use nemo_relay_codecs::gemini_generate_content::GeminiGenerateContentCodec;
     let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
     reset_runtime();
     setup_isolated_thread();
@@ -7923,5 +8634,673 @@ async fn builtin_backend_sanitizes_raw_multi_candidate_gemini_response() {
     assert!(captured_events[1].annotated_response().is_some());
 
     deregister_subscriber("pii-redaction-gemini-raw-multi-candidate-response").unwrap();
+    test_close_plugin_host().unwrap();
+}
+
+#[tokio::test]
+async fn normalized_refusal_paths_redact_matching_openai_wire_fields() {
+    for mixed in [false, true] {
+        let refusal_part = usize::from(mixed);
+        let cases: [(Arc<dyn LlmResponseCodec>, Json); 2] = [
+            (
+                Arc::new(OpenAIChatCodec),
+                json!({"choices":[{"message":{
+                "content":if mixed {json!("safe\ntext")} else {Json::Null}, "refusal":"sk-secret"
+            },"finish_reason":"stop"}]}),
+            ),
+            (
+                Arc::new(OpenAIResponsesCodec),
+                json!({"status":"completed","output":[{
+                    "type":"message","content":if mixed {json!([
+                        {"type":"output_text","text":"safe\ntext"},
+                        {"type":"refusal","refusal":"sk-secret"}
+                    ])} else {json!([{"type":"refusal","refusal":"sk-secret"}])}
+                }]}),
+            ),
+        ];
+        for (codec, raw) in cases {
+            let backend = crate::builtin::CompiledBuiltinBackend::new(
+                BuiltinBackendConfig {
+                    action: "regex_replace".into(),
+                    pattern: Some("sk-secret".into()),
+                    replacement: Some("[REDACTED]".into()),
+                    target_paths: vec![format!("/message/{refusal_part}/refusal")],
+                    ..Default::default()
+                },
+                None,
+            )
+            .unwrap();
+            let sanitize = crate::builtin::llm_sanitize_response_callback(backend);
+            let sanitized = sanitize(
+                raw,
+                LlmSanitizeResponseContext::for_response_codec(Some(codec.clone())),
+            )
+            .await
+            .unwrap()
+            .expect("normalized refusal must project back to the wire");
+            assert!(!sanitized.to_string().contains("sk-secret"));
+            let response = codec.decode_response(&sanitized).unwrap();
+            let expected = if mixed {
+                "safe\ntext\n[REDACTED]"
+            } else {
+                "[REDACTED]"
+            };
+            assert_eq!(response.response_text().as_deref(), Some(expected));
+        }
+    }
+}
+
+#[tokio::test]
+async fn scalar_message_rule_keeps_cross_block_matches_with_a_refusal() {
+    let backend = crate::builtin::CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "regex_replace".into(),
+            pattern: Some(r"Account:\s+\d{6}$".into()),
+            replacement: Some("[REDACTED]".into()),
+            target_paths: vec!["/message".into()],
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let sanitize = crate::builtin::llm_sanitize_response_callback(backend);
+    for with_refusal in [false, true] {
+        let mut blocks = vec![
+            json!({"type":"output_text","text":"Account:"}),
+            json!({"type":"output_text","text":"123456"}),
+        ];
+        if with_refusal {
+            blocks.push(json!({"type":"refusal","refusal":"no"}));
+        }
+        let raw = json!({"output":[{"type":"message","content":blocks}]});
+        let codec: Arc<dyn LlmResponseCodec> = Arc::new(OpenAIResponsesCodec);
+        let result = sanitize(
+            raw,
+            LlmSanitizeResponseContext::for_response_codec(Some(codec.clone())),
+        )
+        .await
+        .unwrap();
+        if with_refusal {
+            assert!(
+                result.is_none(),
+                "a cross-block replacement cannot be attributed safely"
+            );
+        } else {
+            let response = codec.decode_response(&result.unwrap()).unwrap();
+            assert_eq!(response.response_text().as_deref(), Some("[REDACTED]"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn chat_redaction_drops_token_copies_only_when_choice_text_changes() {
+    use nemo_relay_codecs::openai_chat::OpenAIChatStreamingCodec;
+    use nemo_relay_types::codec::streaming::StreamingCodec;
+
+    for field in ["content", "refusal"] {
+        let chunk = json!({"choices":[{"index":0, "delta":{(field): "123456"},
+            "logprobs":{(field):[{"token":"123456","bytes":[49,50,51,52,53,54],
+                "top_logprobs":[{"token":"alternative","bytes":[97]}]}]}}]});
+        let stream = OpenAIChatStreamingCodec::new();
+        stream.borrowed_collector().unwrap()(&chunk).unwrap();
+        let raw = stream.finalizer()();
+        for (action, path, pattern, changed) in [
+            ("remove", "/message".to_string(), None, true),
+            (
+                "regex_replace",
+                "/message".to_string(),
+                Some("123456"),
+                true,
+            ),
+            (
+                "regex_replace",
+                format!("/choices/0/message/{field}"),
+                Some("123456"),
+                true,
+            ),
+            (
+                "regex_replace",
+                "/message".to_string(),
+                Some("no match"),
+                false,
+            ),
+        ] {
+            let backend = CompiledBuiltinBackend::new(
+                BuiltinBackendConfig {
+                    action: action.into(),
+                    pattern: pattern.map(str::to_owned),
+                    replacement: pattern.map(|_| "[redacted]".into()),
+                    target_paths: vec![path],
+                    ..Default::default()
+                },
+                None,
+            )
+            .unwrap();
+            let sanitize = crate::builtin::llm_sanitize_response_callback(backend);
+            let result = sanitize(
+                raw.clone(),
+                LlmSanitizeResponseContext::for_response_codec(Some(Arc::new(OpenAIChatCodec))),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let choice = &result["choices"][0];
+            if changed {
+                assert!(choice.get("logprobs").is_none());
+                assert!(!result.to_string().contains("123456"));
+                assert!(!result.to_string().contains("[49,50,51,52,53,54]"));
+            } else {
+                assert_eq!(choice["logprobs"], chunk["choices"][0]["logprobs"]);
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn custom_chat_codecs_drop_logprobs_when_message_is_removed() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "remove".into(),
+            target_paths: vec!["/message".into()],
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let sanitize = crate::builtin::llm_sanitize_response_callback(backend);
+    let payload = json!({"choices":[{"message":{"role":"assistant","content":"123456"},
+        "logprobs":{"content":[{"token":"123456","bytes":[49,50,51,52,53,54],
+            "top_logprobs":[{"token":"alternative"}]}]}}]});
+    for identity in [
+        LlmCodecIdentity::Runtime("example.chat".into()),
+        LlmCodecIdentity::Opaque,
+    ] {
+        let codec = IdentifiedRequestCodec {
+            identity,
+            inner: OpenAIChatCodec,
+            redaction_enabled: true,
+        };
+        let context = LlmSanitizeResponseContext::for_response_codec(Some(Arc::new(codec)));
+        let sanitized = sanitize(payload.clone(), context)
+            .await
+            .unwrap()
+            .expect("edited response");
+        let choice = sanitized["choices"][0].as_object().unwrap();
+        assert!(choice["message"]["content"].is_null());
+        assert!(!choice.contains_key("logprobs"));
+    }
+}
+
+#[tokio::test]
+async fn normalized_response_removal_preserves_survivor_positions_or_fails_closed() {
+    let raw = json!({"status":"completed","output":[{
+        "type":"message","content":[
+            {"type":"output_text","text":"SECRET-first"},
+            {"type":"refusal","refusal":"SECRET-refusal"},
+            {"type":"output_text","text":"safe tail"}
+        ]
+    }]});
+    let codec: Arc<dyn LlmResponseCodec> = Arc::new(OpenAIResponsesCodec);
+    let parts = raw["output"][0]["content"].as_array().unwrap();
+    for (target_paths, expected) in [
+        (vec!["/message/0"], Some(&parts[1..])),
+        (vec!["/message/0", "/message/1"], Some(&parts[2..])),
+        (vec!["/message/0/text", "/message/1/refusal"], None),
+    ] {
+        let backend = crate::builtin::CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "remove".into(),
+                target_paths: target_paths
+                    .iter()
+                    .map(|path| String::from(*path))
+                    .collect(),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        let sanitize = crate::builtin::llm_sanitize_response_callback(backend);
+        let sanitized = sanitize(
+            raw.clone(),
+            LlmSanitizeResponseContext::for_response_codec(Some(codec.clone())),
+        )
+        .await
+        .unwrap();
+        if let Some(expected) = expected {
+            let sanitized = sanitized.expect("whole-part removal retains source positions");
+            assert_eq!(
+                sanitized["output"][0]["content"]
+                    .as_array()
+                    .unwrap()
+                    .as_slice(),
+                expected
+            );
+        } else {
+            assert!(
+                sanitized.is_none(),
+                "removing a required field is unsupported"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn trajectory_refusal_projections_preserve_types_without_context_leaks() {
+    let backend = trajectory_backend(None, "redact_all_leaves");
+    let project_response =
+        crate::builtin::trajectory_llm_response_projection_callback(backend.clone());
+    let sanitize_event = crate::builtin::event_sanitize_callback(backend);
+    for mixed in [false, true] {
+        let cases: [(Arc<dyn LlmResponseCodec>, Json); 2] = [
+            (
+                Arc::new(OpenAIChatCodec),
+                json!({
+                    "id": "SECRET-id", "model": "trusted-model", "future": "SECRET-extension",
+                    "choices": [{"message": {"role": "assistant",
+                        "content": if mixed { json!("SECRET-text") } else { Json::Null },
+                        "refusal": "SECRET-refusal", "future": "SECRET-message",
+                        "tool_calls": [{"id": "call-1", "type": "function", "function": {"name": "lookup", "arguments": "{\"secret\":\"SECRET-arguments\"}"}}]
+                    }, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5}
+                }),
+            ),
+            (
+                Arc::new(OpenAIResponsesCodec),
+                json!({
+                    "id": "SECRET-id", "model": "trusted-model", "status": "completed", "future": "SECRET-extension",
+                    "output": [
+                        {"type": "message", "content": if mixed {json!([
+                            {"type": "output_text", "text": "SECRET-text", "future": "SECRET-part"},
+                            {"type": "refusal", "refusal": "SECRET-refusal"}
+                        ])} else {json!([{ "type": "refusal", "refusal": "SECRET-refusal" }])}},
+                        {"type": "function_call", "call_id": "call-1", "name": "lookup", "arguments": "{\"secret\":\"SECRET-arguments\"}"},
+                        {"type": "reasoning", "text": "SECRET-reasoning", "summary": []}
+                    ],
+                    "usage": {"input_tokens": 3, "output_tokens": 2, "total_tokens": 5}
+                }),
+            ),
+        ];
+        for (codec, raw) in cases {
+            let projected_response = project_response(
+                raw.clone(),
+                LlmSanitizeResponseContext::for_response_codec(Some(codec.clone())),
+            )
+            .await
+            .unwrap()
+            .expect("trajectory response projection");
+            let event = Event::Scope(ScopeEvent::new(
+                BaseEvent::builder().name("trusted-provider").build(),
+                ScopeCategory::End,
+                Vec::new(),
+                EventCategory::llm(),
+                None,
+            ));
+            let fields = sanitize_event(
+                Arc::new(event),
+                EventSanitizeFields {
+                    data: Some(raw.clone()),
+                    category_profile: Some(
+                        CategoryProfile::builder()
+                            .annotated_response(Arc::new(codec.decode_response(&raw).unwrap()))
+                            .build(),
+                    ),
+                    metadata: None,
+                },
+            )
+            .await
+            .unwrap();
+            let profile = fields.category_profile.as_ref().unwrap();
+            let annotated = profile.annotated_response.as_ref().unwrap();
+            assert!(annotated.output().parts().any(|part| matches!(
+                part.kind,
+                nemo_relay_types::codec::content::ContentKind::Refusal("[REDACTED]")
+            )));
+            assert!(!serde_json::to_string(&fields).unwrap().contains("SECRET"));
+            for projected in [projected_response, fields.data.unwrap()] {
+                assert!(!projected.to_string().contains("SECRET"), "{projected}");
+                let decoded = codec.decode_response(&projected).unwrap();
+                let expected = if mixed {
+                    "[REDACTED]\n[REDACTED]"
+                } else {
+                    "[REDACTED]"
+                };
+                assert_eq!(decoded.response_text().as_deref(), Some(expected));
+                assert!(decoded.output().parts().any(|part| matches!(
+                    part.kind,
+                    nemo_relay_types::codec::content::ContentKind::Refusal("[REDACTED]")
+                )));
+                let call = &decoded.tool_calls.as_ref().unwrap()[0];
+                assert_eq!(call.id, "call-1");
+                assert_eq!(call.name, "lookup");
+                assert_eq!(call.arguments, json!({}));
+                assert_eq!(decoded.usage.unwrap().total_tokens, Some(5));
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn runtime_and_opaque_codecs_opt_into_editing_and_clean_projection_independently_of_identity()
+{
+    for identity in [
+        LlmCodecIdentity::Opaque,
+        LlmCodecIdentity::Runtime("example.responses".into()),
+    ] {
+        for redaction_enabled in [false, true] {
+            let codec = Arc::new(IdentifiedRequestCodec {
+                identity: identity.clone(),
+                inner: OpenAIResponsesCodec,
+                redaction_enabled,
+            });
+            let request = LlmRequest {
+                headers: serde_json::Map::new(),
+                content: json!({"input":"SECRET request"}),
+            };
+            let response = json!({"output":[{"type":"message", "content":[{"type":"output_text", "text":"SECRET response"}]}]});
+            let backend = crate::builtin::CompiledBuiltinBackend::new(
+                BuiltinBackendConfig {
+                    action: "regex_replace".into(),
+                    pattern: Some("SECRET".into()),
+                    replacement: Some("[REDACTED]".into()),
+                    target_paths: vec!["/messages/0/content".into(), "/message".into()],
+                    ..Default::default()
+                },
+                None,
+            )
+            .unwrap();
+            let request_context = LlmSanitizeRequestContext::for_request_codec(Some(codec.clone()));
+            let response_context = LlmSanitizeResponseContext::for_response_codec(Some(codec));
+            let edited_request = crate::builtin::llm_sanitize_request_callback(backend.clone())(
+                request.clone(),
+                request_context.clone(),
+            )
+            .await
+            .unwrap();
+            let edited_response = crate::builtin::llm_sanitize_response_callback(backend)(
+                response.clone(),
+                response_context.clone(),
+            )
+            .await
+            .unwrap();
+            let trajectory = trajectory_backend(None, "redact_all_leaves");
+            let projected_request = crate::builtin::trajectory_llm_request_projection_callback(
+                trajectory.clone(),
+            )(request, request_context)
+            .await
+            .unwrap();
+            let projected_response = crate::builtin::trajectory_llm_response_projection_callback(
+                trajectory,
+            )(response, response_context)
+            .await
+            .unwrap();
+            for value in [
+                edited_request.map(|request| request.content),
+                edited_response,
+                projected_request.map(|request| request.content),
+                projected_response,
+            ] {
+                assert_eq!(value.is_some(), redaction_enabled, "{identity:?}");
+                if let Some(value) = value {
+                    assert!(!value.to_string().contains("SECRET"), "{value}");
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn wire_removals_stay_attached_to_original_blocks_after_normalized_compaction() {
+    let codec: Arc<dyn LlmResponseCodec> = Arc::new(OpenAIResponsesCodec);
+    let ctx = LlmSanitizeResponseContext::for_response_codec(Some(codec));
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "remove".into(),
+            target_paths: vec![
+                "/message/0".into(),
+                "/output/0/content/1/annotations".into(),
+            ],
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let payload = json!({"output":[{"type":"message","content":[
+        {"type":"refusal","refusal":"remove me"},
+        {"type":"output_text","text":"keep me","annotations":[{"secret":"private"}]},
+        {"type":"output_text","text":"tail","annotations":[{"marker":"keep"}]}
+    ]}]});
+    let value = crate::builtin::llm_sanitize_response_callback(backend)(payload, ctx)
+        .await
+        .unwrap();
+    let blocks = &value.unwrap()["output"][0]["content"];
+    assert_eq!(blocks.as_array().unwrap().len(), 2);
+    assert_eq!(blocks[0], json!({"type":"output_text","text":"keep me"}));
+    assert_eq!(blocks[1]["annotations"], json!([{"marker":"keep"}]));
+}
+
+#[tokio::test]
+async fn responses_refusal_edit_preserves_independently_hashed_output_text() {
+    let codec: Arc<dyn LlmResponseCodec> = Arc::new(OpenAIResponsesCodec);
+    let ctx = LlmSanitizeResponseContext::for_response_codec(Some(codec));
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "hash".into(),
+            target_paths: vec!["/output_text".into(), "/message/1/refusal".into()],
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let payload = json!({"output_text":"probe","output":[{"type":"message","content":[
+        {"type":"output_text","text":"probe"},
+        {"type":"refusal","refusal":"different"}
+    ]}]});
+    let mut expected = payload.clone();
+    expected["output_text"] = json!(crate::builtin::hex_sha256("probe"));
+    expected["output"][0]["content"][1]["refusal"] = json!(crate::builtin::hex_sha256("different"));
+    let result = crate::builtin::llm_sanitize_response_callback(backend)(payload, ctx)
+        .await
+        .unwrap();
+    assert_eq!(result, Some(expected));
+}
+
+#[tokio::test]
+async fn shared_response_fields_are_hashed_once_and_removed_extensions_preserve_the_response() {
+    for (action, path) in [("hash", "/model"), ("remove", "/contact_email")] {
+        let codec: Arc<dyn LlmResponseCodec> = Arc::new(OpenAIChatCodec);
+        let ctx = LlmSanitizeResponseContext::for_response_codec(Some(codec));
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                target_paths: vec![path.into()],
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        let payload = json!({"model":"probe","contact_email":"private","choices":[{"message":{"content":"keep"}}]});
+        let mut expected = payload.clone();
+        if action == "hash" {
+            expected["model"] =
+                json!("ba9c736f19e7f60b7f6764adb0b7908c0a2b394e09b6c09863528c7f2bc86095");
+        } else {
+            expected.as_object_mut().unwrap().remove("contact_email");
+        }
+        let result = crate::builtin::llm_sanitize_response_callback(backend)(payload, ctx)
+            .await
+            .unwrap();
+        assert_eq!(result, Some(expected));
+    }
+}
+
+struct ProjectingWidgetCodec;
+
+impl LlmCodec for ProjectingWidgetCodec {
+    fn decode(&self, request: &LlmRequest) -> nemo_relay_types::error::Result<AnnotatedLlmRequest> {
+        OpenAIResponsesCodec.decode(&LlmRequest {
+            headers: Default::default(),
+            content: json!({"input":request.content["widget"]}),
+        })
+    }
+    fn encode(
+        &self,
+        _: &AnnotatedLlmRequest,
+        original: &LlmRequest,
+    ) -> nemo_relay_types::error::Result<LlmRequest> {
+        Ok(original.clone())
+    }
+    fn redaction(&self) -> Option<&dyn nemo_relay_types::codec::redaction::LlmRequestRedaction> {
+        Some(self)
+    }
+}
+impl nemo_relay_types::codec::redaction::LlmRequestRedaction for ProjectingWidgetCodec {
+    fn project_request(
+        &self,
+        _: &AnnotatedLlmRequest,
+    ) -> nemo_relay_types::error::Result<Option<LlmRequest>> {
+        Ok(Some(LlmRequest {
+            headers: Default::default(),
+            content: json!({"widget":"approved request"}),
+        }))
+    }
+}
+impl LlmResponseCodec for ProjectingWidgetCodec {
+    fn decode_response(
+        &self,
+        raw: &Json,
+    ) -> nemo_relay_types::error::Result<nemo_relay_types::codec::response::AnnotatedLlmResponse>
+    {
+        OpenAIResponsesCodec
+            .decode_response(&json!({"output_text":raw["widget"].as_str().unwrap_or("default")}))
+    }
+    fn redaction(&self) -> Option<&dyn nemo_relay_types::codec::redaction::LlmResponseRedaction> {
+        Some(self)
+    }
+}
+impl nemo_relay_types::codec::redaction::LlmResponseRedaction for ProjectingWidgetCodec {
+    fn project_response(
+        &self,
+        _: &nemo_relay_types::codec::response::AnnotatedLlmResponse,
+    ) -> nemo_relay_types::error::Result<Option<Json>> {
+        Ok(Some(json!({"widget":"approved"})))
+    }
+}
+#[tokio::test]
+async fn managed_trajectory_publishes_the_opaque_codecs_clean_request_and_response() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+    test_initialize_plugin_host_exact(plugin_config(
+        json!({"mode":"builtin","builtin":{"preset":"trajectory_context"}}),
+    ))
+    .await
+    .unwrap();
+    let events = capture_events("widget-projection");
+    for modified in [false, true] {
+        let expected = if modified {
+            crate::api::registry::register_llm_sanitize_response_guardrail(
+                "change-projected-widget",
+                200,
+                Arc::new(|_, _| {
+                    Box::pin(async { Ok(Some(json!({"widget":"SECRET introduced later"}))) })
+                }),
+            )
+            .unwrap();
+            json!({})
+        } else {
+            json!({"widget":"approved"})
+        };
+        let resp = json!({"widget":"SECRET"});
+        let result = llm_call_execute(
+            LlmCallExecuteParams::builder()
+                .name("probe")
+                .request(LlmRequest {
+                    headers: Default::default(),
+                    content: json!({"widget":"SECRET request"}),
+                })
+                .func(noop_openai_chat_exec_fn(resp))
+                .codec(Arc::new(ProjectingWidgetCodec))
+                .response_codec(Arc::new(ProjectingWidgetCodec))
+                .build(),
+        )
+        .await
+        .unwrap();
+        let captured = captured_events_snapshot(&events);
+        assert_eq!(result, json!({"widget":"SECRET"}));
+        let captured = &captured[captured.len() - 2..];
+        assert_eq!(
+            captured[0].input().unwrap()["content"],
+            json!({"widget":"approved request"})
+        );
+        assert_eq!(captured[1].output(), Some(&expected));
+        assert!(!serde_json::to_string(&captured).unwrap().contains("SECRET"));
+    }
+    crate::api::registry::deregister_llm_sanitize_response_guardrail("change-projected-widget")
+        .unwrap();
+    deregister_subscriber("widget-projection").unwrap();
+    test_close_plugin_host().unwrap();
+}
+
+#[test]
+fn builtin_mask_with_url_detector_keeps_text_after_a_delimited_url() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+
+    futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(json!({
+        "mode": "builtin",
+        "codec": "openai_chat",
+        "input": false,
+        "output": false,
+        "tool_input": true,
+        "tool_output": false,
+        "builtin": {
+            "action": "mask",
+            "detector": "url",
+            "target_paths": ["/text"]
+        }
+    }))))
+    .unwrap();
+
+    let cases = [
+        (
+            r#"{"url":"https://example.com/a","status":"ok","count":3}"#,
+            r#"{"url":"https://example.com/*","status":"ok","count":3}"#,
+        ),
+        (
+            r#"<a href="https://example.com/a">docs</a><p>keep</p>"#,
+            r#"<a href="https://example.com/*">docs</a><p>keep</p>"#,
+        ),
+        (
+            "see <https://example.com/a>,<https://example.org/b>",
+            "see <https://example.com/*>,<https://example.org/*>",
+        ),
+    ];
+
+    let events = capture_events("pii-redaction-url-delimited-mask-events");
+    let _handles = cases
+        .iter()
+        .map(|(input, _)| {
+            tool_call(
+                ToolCallParams::builder()
+                    .name("fetch")
+                    .args(json!({"text": input}))
+                    .build(),
+            )
+            .unwrap()
+        })
+        .collect::<Vec<_>>();
+
+    let captured_events = captured_events_snapshot(&events);
+    assert_eq!(captured_events.len(), cases.len());
+    for (event, (input, expected)) in captured_events.iter().zip(cases) {
+        assert_eq!(
+            event.input(),
+            Some(&json!({"text": expected})),
+            "input: {input}"
+        );
+    }
+
+    deregister_subscriber("pii-redaction-url-delimited-mask-events").unwrap();
     test_close_plugin_host().unwrap();
 }

@@ -2,12 +2,13 @@ import asyncio
 import threading
 import time
 import uuid
-from typing import Any, cast
+from contextlib import contextmanager
+from typing import Any, Iterator, cast
 
 import pytest
 import sqlalchemy as sa
 from sqlalchemy import event as sa_event
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError
 
 # Public API
 from dbos import DBOS, DBOSConfig, SetWorkflowID
@@ -30,7 +31,9 @@ from tests.conftest import (
     reexecute_workflow_by_id,
     retry_until_success,
     set_workflow_status,
+    using_sqlite,
     wait_for_client_listener,
+    wait_for_listener,
 )
 
 
@@ -63,6 +66,18 @@ def test_basic_stream_write_read(dbos: DBOS) -> None:
         read_values.append(value)
 
     assert read_values == test_values
+
+    # Single statements run in autocommit, which must not outlive their checkout.
+    if not using_sqlite():
+        engine = dbos._sys_db.engine
+        pool = cast(sa.pool.QueuePool, engine.pool)
+        # At least one, even if background threads hold every pooled connection right now.
+        idle = [engine.raw_connection() for _ in range(max(1, pool.checkedin()))]
+        try:
+            assert not any(getattr(c.driver_connection, "autocommit") for c in idle)
+        finally:
+            for c in idle:
+                c.close()
 
 
 def test_stream_read_offset(dbos: DBOS) -> None:
@@ -711,6 +726,164 @@ async def test_stream_low_latency_delivery_async(
     ), f"polling DBOS delivery latency {max_latency:.3f}s too high"
 
 
+@contextmanager
+def _recorded_pg_notify(sys_db: PostgresSystemDatabase) -> Iterator[list[list[str]]]:
+    """Record the payload batch of every pg_notify statement the system database sends."""
+    batches: list[list[str]] = []
+
+    def record(
+        conn: Any,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        if "pg_notify" in statement:
+            batches.append(context.compiled_parameters[0]["payloads"])
+
+    sa_event.listen(sys_db.engine, "before_cursor_execute", record)
+    try:
+        yield batches
+    finally:
+        sa_event.remove(sys_db.engine, "before_cursor_execute", record)
+
+
+def _stretch_notifier_backstop(
+    sys_db: PostgresSystemDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Raise the notifier's unwoken-wait backstop from 1s to 30s, so a missing wakeup stalls the test past any timeout instead of hiding behind a 1s recheck."""
+    monkeypatch.setattr(sys_db, "_notifier_max_wait_sec", 30.0)
+    # Wake the notifier out of the 1s wait it is already in; it finds no work and its next wait uses the new value.
+    with sys_db._notifier_condition:
+        sys_db._notifier_condition.notify_all()
+
+
+def test_stream_notifier_waits_for_work(
+    dbos: DBOS,
+    skip_with_sqlite: None,
+    skip_with_sharding: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The notifier does not flush while idle, and a signal wakes it to push."""
+    sys_db = cast(PostgresSystemDatabase, dbos._sys_db)
+    wait_for_listener(sys_db)
+    _stretch_notifier_backstop(sys_db, monkeypatch)
+    real_flush = sys_db._flush_notifications
+    flushes = 0
+
+    def count_flushes() -> None:
+        nonlocal flushes
+        flushes += 1
+        real_flush()
+
+    monkeypatch.setattr(sys_db, "_flush_notifications", count_flushes)
+    time.sleep(0.2)  # Twenty 10ms coalescing intervals
+    assert flushes == 0, f"notifier flushed {flushes} times while idle"
+
+    wfid = str(uuid.uuid4())
+    event, payload_key = sys_db.register_stream_listener(wfid, "key")
+    try:
+        sys_db._signal_notification(_dbos_streams_channel, f"{wfid}::key")
+        # Without the signal's wakeup, the notifier would sleep out its 30s backstop.
+        assert event.wait(timeout=10), "notifier did not push signaled work"
+        assert flushes == 1
+    finally:
+        sys_db.unregister_stream_listener(payload_key, event)
+
+
+def test_stream_notifier_coalesces_continuous_signals(
+    dbos: DBOS,
+    skip_with_sqlite: None,
+    skip_with_sharding: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A continuous stream of signals is batched, yet still flushed every interval rather than held back until it stops."""
+    sys_db = cast(PostgresSystemDatabase, dbos._sys_db)
+    monkeypatch.setattr(sys_db, "_notification_coalesce_sec", 0.2)
+    payloads = [f"{uuid.uuid4()}::coalesce" for _ in range(50)]
+    with _recorded_pg_notify(sys_db) as batches:
+        for payload in payloads:
+            sys_db._signal_notification(_dbos_streams_channel, payload)
+            time.sleep(0.02)
+        # ~1s of signals spans about five 0.2s windows.
+        assert len(batches) >= 2, "notifier held signals back while they kept arriving"
+        assert len(batches) <= len(payloads) // 2, "notifier did not coalesce signals"
+
+        def all_flushed() -> None:
+            assert sorted(p for batch in batches for p in batch) == sorted(payloads)
+
+        retry_until_success(all_flushed, interval=0.1)
+
+
+def test_stream_notifier_pushes_work_signaled_during_send(
+    dbos: DBOS, skip_with_sqlite: None, skip_with_sharding: None
+) -> None:
+    """A signal that arrives while the notifier is sending the previous batch is pushed in the next one."""
+    sys_db = cast(PostgresSystemDatabase, dbos._sys_db)
+    first, second = f"{uuid.uuid4()}::first", f"{uuid.uuid4()}::second"
+    first_send_started = threading.Event()
+    release_first_send = threading.Event()
+
+    def pause_first_send(
+        conn: Any,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        if "pg_notify" in statement and context.compiled_parameters[0]["payloads"] == [
+            first
+        ]:
+            first_send_started.set()
+            release_first_send.wait(timeout=5)
+
+    sa_event.listen(sys_db.engine, "before_cursor_execute", pause_first_send)
+    try:
+        with _recorded_pg_notify(sys_db) as batches:
+            sys_db._signal_notification(_dbos_streams_channel, first)
+            assert first_send_started.wait(timeout=2), "first payload was not sent"
+            # The first batch has been taken from the buffer, so this finds it empty.
+            sys_db._signal_notification(_dbos_streams_channel, second)
+            release_first_send.set()
+
+            def both_sent() -> None:
+                assert batches == [[first], [second]]
+
+            retry_until_success(both_sent, interval=0.1)
+    finally:
+        release_first_send.set()
+        sa_event.remove(sys_db.engine, "before_cursor_execute", pause_first_send)
+
+
+@pytest.mark.parametrize("pending", [False, True], ids=["idle", "pending"])
+def test_stream_notifier_stops_promptly(
+    dbos: DBOS,
+    skip_with_sqlite: None,
+    skip_with_sharding: None,
+    monkeypatch: pytest.MonkeyPatch,
+    pending: bool,
+) -> None:
+    """Stopping wakes the notifier out of its idle wait or a long coalescing wait, and it flushes what is pending on the way out."""
+    sys_db = cast(PostgresSystemDatabase, dbos._sys_db)
+    (notifier_thread,) = [
+        t for t in dbos._background_threads if t.name.endswith("(run_notifier)")
+    ]
+    _stretch_notifier_backstop(sys_db, monkeypatch)
+    monkeypatch.setattr(sys_db, "_notification_coalesce_sec", 30.0)
+    payload = f"{uuid.uuid4()}::shutdown"
+    with _recorded_pg_notify(sys_db) as batches:
+        if pending:
+            sys_db._signal_notification(_dbos_streams_channel, payload)
+        time.sleep(0.1)  # Let the notifier settle into its wait
+        sys_db.stop_background_processes()
+        # Without the stop's wakeup, the notifier would sleep out its 30s backstop or coalescing window.
+        notifier_thread.join(timeout=10)
+        assert not notifier_thread.is_alive(), "stopping did not wake the notifier"
+        assert batches == ([[payload]] if pending else [])
+
+
 def test_stream_notifier_delivers_without_trigger(
     dbos: DBOS, skip_with_sqlite: None, skip_with_sharding: None
 ) -> None:
@@ -847,34 +1020,24 @@ def test_stream_notifier_survives_flush_error(
     state = {"raised": False}
 
     def flaky_flush() -> None:
-        # Raise once (even on an empty batch) to simulate an unexpected error; then behave normally.
+        # Raise once, before the batch is taken from the buffer, so the signaled payload stays pending.
         if not state["raised"]:
             state["raised"] = True
             raise RuntimeError("simulated flush failure")
         real_flush()
 
     monkeypatch.setattr(sys_db, "_flush_notifications", flaky_flush)
-
-    # Wait until the running notifier thread has hit the injected failure.
-    def failure_injected() -> bool:
-        assert state["raised"], "notifier has not called flush yet"
-        return True
-
-    retry_until_success(failure_injected)
-
-    # The thread must have survived it and still deliver a subsequently signaled stream.
     good_wf = str(uuid.uuid4())
     good_key = "post_error"
+    wait_for_listener(sys_db)
     event, payload_key = sys_db.register_stream_listener(good_wf, good_key)
     try:
-        event.clear()
-        with sys_db._notifier_lock:
-            sys_db._pending_notifications.setdefault(_dbos_streams_channel, set()).add(
-                f"{good_wf}::{good_key}"
-            )
+        sys_db._signal_notification(_dbos_streams_channel, f"{good_wf}::{good_key}")
+        # The notifier backs off for 1s after the failure, then retries the pending payload.
         assert event.wait(
             timeout=10
         ), "notifier did not resume delivering after a flush error"
+        assert state["raised"]
     finally:
         sys_db.unregister_stream_listener(payload_key, event)
 
@@ -1761,9 +1924,10 @@ def _insert_stream_value_without_notifying(
     serialized, serialization = serialize_value(
         value, WorkflowSerializationFormat.DEFAULT, sys_db.serializer
     )
-    stmt = sys_db._stream_insert_stmt(workflow_id, 0, key, serialized, serialization)
     with sys_db.engine.begin() as c:
-        c.execute(stmt)
+        sys_db._write_stream_value_txn(
+            c, workflow_id, 0, key, serialized, serialization, owner_xid=None
+        )
 
 
 def test_read_stream_timeout(dbos: DBOS, client: DBOSClient) -> None:
@@ -2164,7 +2328,8 @@ async def test_stream_array_like_values_async(dbos: DBOS, client: DBOSClient) ->
     assert (await DBOS.read_stream_offset_async(wfid, stream_key, 0)).tag == "a"
 
 
-def test_read_stream_notices_cancellation(dbos: DBOS) -> None:
+@pytest.mark.parametrize("reader", ["sync", "async"])
+def test_read_stream_notices_cancellation(dbos: DBOS, reader: str) -> None:
     """A reader waiting on a live producer observes its own cancellation, rather than blocking
     until the producer finishes."""
     stream_key = "cancel_stream"
@@ -2185,13 +2350,24 @@ def test_read_stream_notices_cancellation(dbos: DBOS) -> None:
             entered.set()
         return seen
 
+    @DBOS.workflow()
+    async def async_reader_workflow(target_id: str) -> list[Any]:
+        seen: list[Any] = []
+        async for value in DBOS.read_stream_async(target_id, stream_key):
+            seen.append(value)
+            entered.set()
+        return seen
+
     wfid = str(uuid.uuid4())
     with SetWorkflowID(wfid):
         writer_handle = DBOS.start_workflow(writer_workflow)
     try:
         reader_id = str(uuid.uuid4())
         with SetWorkflowID(reader_id):
-            reader_handle = DBOS.start_workflow(reader_workflow, wfid)
+            reader_fn: Any = (
+                reader_workflow if reader == "sync" else async_reader_workflow
+            )
+            reader_handle = DBOS.start_workflow(reader_fn, wfid)
         assert entered.wait(10)
         DBOS.cancel_workflow(reader_id)
         with pytest.raises(DBOSAwaitedWorkflowCancelledError):
@@ -2243,7 +2419,7 @@ def test_stream_write_to_deleted_workflow_raises(dbos: DBOS) -> None:
         writer_workflow()
     DBOS.delete_workflow(wfid)
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(DBAPIError) as exc_info:
         dbos._sys_db.write_stream_from_step(
             wfid,
             0,
@@ -2251,6 +2427,7 @@ def test_stream_write_to_deleted_workflow_raises(dbos: DBOS) -> None:
             "v1",
             serialization_type=WorkflowSerializationFormat.DEFAULT,
         )
+    assert dbos._sys_db._is_foreign_key_violation(exc_info.value)
 
 
 @pytest.mark.asyncio

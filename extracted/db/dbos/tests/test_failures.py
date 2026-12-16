@@ -7,7 +7,6 @@ from typing import Any, Generator, cast
 
 import pytest
 import sqlalchemy as sa
-from psycopg.errors import SerializationFailure
 from sqlalchemy.exc import DBAPIError, InvalidRequestError, OperationalError
 
 from dbos import DBOS, SetWorkflowID
@@ -37,6 +36,7 @@ from .conftest import (
     queue_entries_are_cleaned_up,
     retry_until_success,
     set_workflow_status,
+    using_pg8000,
 )
 
 
@@ -399,6 +399,65 @@ def test_step_backoff_past_float_range_keeps_retrying(
     with pytest.raises(DBOSMaxStepRetriesExceeded):
         asyncio.run(wf_async())
     assert calls == max_attempts and sleeps == expected_sleeps
+
+
+def test_step_max_interval_seconds(dbos: DBOS, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps: list[float] = []
+
+    async def no_async_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    # Record only the step retry loop's sleeps, as in the overflow test above.
+    monkeypatch.setattr(
+        dbos_outcome, "time", SimpleNamespace(**{**vars(time), "sleep": sleeps.append})
+    )
+    monkeypatch.setattr(
+        dbos_outcome,
+        "asyncio",
+        SimpleNamespace(**{**vars(asyncio), "sleep": no_async_sleep}),
+    )
+
+    @DBOS.step(
+        retries_allowed=True, max_attempts=4, backoff_rate=10.0, max_interval_seconds=5
+    )
+    def flaky() -> None:
+        raise ValueError("still down")
+
+    @DBOS.step(
+        retries_allowed=True, max_attempts=4, backoff_rate=10.0, max_interval_seconds=5
+    )
+    async def flaky_async() -> None:
+        raise ValueError("still down")
+
+    def plain() -> None:
+        raise ValueError("still down")
+
+    @DBOS.workflow()
+    def wf() -> None:
+        flaky()
+
+    @DBOS.workflow()
+    async def wf_async() -> None:
+        await flaky_async()
+
+    @DBOS.workflow()
+    def wf_run_step() -> None:
+        DBOS.run_step(
+            {
+                "retries_allowed": True,
+                "max_attempts": 4,
+                "backoff_rate": 10.0,
+                "max_interval_seconds": 5,
+            },
+            plain,
+        )
+
+    # 1s, then 10s and 100s capped at 5s.
+    for run in (wf, lambda: asyncio.run(wf_async()), wf_run_step):
+        sleeps.clear()
+        with pytest.raises(DBOSMaxStepRetriesExceeded):
+            run()
+        assert sleeps == [1, 5, 5]
 
 
 def test_step_should_retry(dbos: DBOS) -> None:
@@ -957,7 +1016,8 @@ def test_get_result_no_hang_on_connection_invalidated_error(
     )
     exc = outcome.get("exc")
     assert isinstance(exc, DBAPIError), f"expected DBAPIError, got {outcome!r}"
-    assert "idle-in-transaction" in str(exc)
+    # pg8000 reports only that the connection ended.
+    assert using_pg8000() or "idle-in-transaction" in str(exc)
     boom_engine.dispose()
 
 

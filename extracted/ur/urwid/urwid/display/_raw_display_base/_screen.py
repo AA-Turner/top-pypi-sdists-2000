@@ -83,6 +83,7 @@ class Screen(_InputScreen):  # pylint: disable=abstract-method  # a platform scr
         :raises ValueError: *canvas* does not have the number of rows given by *size*.
         :raises OSError: the terminal could not be written to, for a reason other than an interrupted system call.
         """
+        self._resize_unhandled = False
         # the settings cannot change during a draw
         properties = self._terminal_properties
         # whether the cursor may be past the first column of its row; the frame starts in the first column
@@ -204,7 +205,7 @@ class Screen(_InputScreen):  # pylint: disable=abstract-method  # a platform scr
 
         self._setup_G1()
 
-        if self._resized:
+        if self._resized or self._resize_at_status_reply:
             # handle resize before trying to draw screen
             logger.debug("Not drawing screen: screen resized and resize was not handled")
             return
@@ -374,7 +375,7 @@ class Screen(_InputScreen):  # pylint: disable=abstract-method  # a platform scr
             # a cursor on a blank row below the text keeps that row in the frame
             last_row = max(last_row, y)
 
-        if self._resized:
+        if self._resized or self._resize_at_status_reply:
             # handle resize before trying to draw screen
             return
         if request_column is not None:

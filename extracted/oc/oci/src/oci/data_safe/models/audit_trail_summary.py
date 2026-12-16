@@ -132,6 +132,8 @@ class AuditTrailSummary(object):
 
         :param target_type:
             The value to assign to the target_type property of this AuditTrailSummary.
+            Allowed values for this property are: "TARGET_DATABASE", "TARGET_DATABASE_GROUP", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type target_type: str
 
         :param lifecycle_state:
@@ -476,6 +478,9 @@ class AuditTrailSummary(object):
         Gets the target_type of this AuditTrailSummary.
         The resource type that is represented by the audit trail.
 
+        Allowed values for this property are: "TARGET_DATABASE", "TARGET_DATABASE_GROUP", 'UNKNOWN_ENUM_VALUE'.
+        Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
+
 
         :return: The target_type of this AuditTrailSummary.
         :rtype: str
@@ -492,6 +497,9 @@ class AuditTrailSummary(object):
         :param target_type: The target_type of this AuditTrailSummary.
         :type: str
         """
+        allowed_values = ["TARGET_DATABASE", "TARGET_DATABASE_GROUP"]
+        if not value_allowed_none_or_none_sentinel(target_type, allowed_values):
+            target_type = 'UNKNOWN_ENUM_VALUE'
         self._target_type = target_type
 
     @property

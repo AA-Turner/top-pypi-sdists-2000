@@ -66,10 +66,14 @@ class OpensearchClusterPipelineSummary(object):
 
         :param lifecycle_state:
             The value to assign to the lifecycle_state property of this OpensearchClusterPipelineSummary.
+            Allowed values for this property are: "CREATING", "UPDATING", "ACTIVE", "DELETING", "DELETED", "FAILED", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type lifecycle_state: str
 
         :param pipeline_mode:
             The value to assign to the pipeline_mode property of this OpensearchClusterPipelineSummary.
+            Allowed values for this property are: "RUNNING", "STOPPED", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type pipeline_mode: str
 
         :param time_created:
@@ -92,6 +96,10 @@ class OpensearchClusterPipelineSummary(object):
             The value to assign to the system_tags property of this OpensearchClusterPipelineSummary.
         :type system_tags: dict(str, dict(str, object))
 
+        :param logging_config:
+            The value to assign to the logging_config property of this OpensearchClusterPipelineSummary.
+        :type logging_config: oci.opensearch.models.LoggingConfig
+
         """
         self.swagger_types = {
             'id': 'str',
@@ -111,7 +119,8 @@ class OpensearchClusterPipelineSummary(object):
             'time_updated': 'datetime',
             'freeform_tags': 'dict(str, str)',
             'defined_tags': 'dict(str, dict(str, object))',
-            'system_tags': 'dict(str, dict(str, object))'
+            'system_tags': 'dict(str, dict(str, object))',
+            'logging_config': 'LoggingConfig'
         }
         self.attribute_map = {
             'id': 'id',
@@ -131,7 +140,8 @@ class OpensearchClusterPipelineSummary(object):
             'time_updated': 'timeUpdated',
             'freeform_tags': 'freeformTags',
             'defined_tags': 'definedTags',
-            'system_tags': 'systemTags'
+            'system_tags': 'systemTags',
+            'logging_config': 'loggingConfig'
         }
         self._id = None
         self._display_name = None
@@ -151,6 +161,7 @@ class OpensearchClusterPipelineSummary(object):
         self._freeform_tags = None
         self._defined_tags = None
         self._system_tags = None
+        self._logging_config = None
 
     @property
     def id(self):
@@ -422,6 +433,9 @@ class OpensearchClusterPipelineSummary(object):
         **[Required]** Gets the lifecycle_state of this OpensearchClusterPipelineSummary.
         The current state of the cluster pipeline.
 
+        Allowed values for this property are: "CREATING", "UPDATING", "ACTIVE", "DELETING", "DELETED", "FAILED", 'UNKNOWN_ENUM_VALUE'.
+        Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
+
 
         :return: The lifecycle_state of this OpensearchClusterPipelineSummary.
         :rtype: str
@@ -438,6 +452,9 @@ class OpensearchClusterPipelineSummary(object):
         :param lifecycle_state: The lifecycle_state of this OpensearchClusterPipelineSummary.
         :type: str
         """
+        allowed_values = ["CREATING", "UPDATING", "ACTIVE", "DELETING", "DELETED", "FAILED"]
+        if not value_allowed_none_or_none_sentinel(lifecycle_state, allowed_values):
+            lifecycle_state = 'UNKNOWN_ENUM_VALUE'
         self._lifecycle_state = lifecycle_state
 
     @property
@@ -445,6 +462,9 @@ class OpensearchClusterPipelineSummary(object):
         """
         **[Required]** Gets the pipeline_mode of this OpensearchClusterPipelineSummary.
         The current state of the pipeline.
+
+        Allowed values for this property are: "RUNNING", "STOPPED", 'UNKNOWN_ENUM_VALUE'.
+        Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
 
 
         :return: The pipeline_mode of this OpensearchClusterPipelineSummary.
@@ -462,6 +482,9 @@ class OpensearchClusterPipelineSummary(object):
         :param pipeline_mode: The pipeline_mode of this OpensearchClusterPipelineSummary.
         :type: str
         """
+        allowed_values = ["RUNNING", "STOPPED"]
+        if not value_allowed_none_or_none_sentinel(pipeline_mode, allowed_values):
+            pipeline_mode = 'UNKNOWN_ENUM_VALUE'
         self._pipeline_mode = pipeline_mode
 
     @property
@@ -597,6 +620,26 @@ class OpensearchClusterPipelineSummary(object):
         :type: dict(str, dict(str, object))
         """
         self._system_tags = system_tags
+
+    @property
+    def logging_config(self):
+        """
+        Gets the logging_config of this OpensearchClusterPipelineSummary.
+
+        :return: The logging_config of this OpensearchClusterPipelineSummary.
+        :rtype: oci.opensearch.models.LoggingConfig
+        """
+        return self._logging_config
+
+    @logging_config.setter
+    def logging_config(self, logging_config):
+        """
+        Sets the logging_config of this OpensearchClusterPipelineSummary.
+
+        :param logging_config: The logging_config of this OpensearchClusterPipelineSummary.
+        :type: oci.opensearch.models.LoggingConfig
+        """
+        self._logging_config = logging_config
 
     def __repr__(self):
         return formatted_flat_dict(self)

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: audioop-lts
-Version: 0.2.2
+Version: 0.3.1
 Summary: LTS Port of Python audioop
 Maintainer-email: AbstractUmbra <umbra@abstractumbra.dev>
 License-Expression: PSF-2.0
@@ -14,6 +14,7 @@ Classifier: Natural Language :: English
 Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Requires-Python: >=3.13
 Description-Content-Type: text/markdown
@@ -56,5 +57,5 @@ dependencies = [
 #### Pipenv-pipfile
 ```toml
 [packages]
-audioop-lts = { version = "...", markers = "python_version >= 3.13" }
+audioop-lts = { version = "...", markers = "python_version >= '3.13'" }
 ```

@@ -7,7 +7,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use chrono::Utc;
-use nemo_relay::codec::request::{AnnotatedLlmRequest, Message, MessageContent};
+use nemo_relay_types::codec::request::{AnnotatedLlmRequest, Message, MessageContent};
 use uuid::Uuid;
 
 use super::*;
@@ -92,7 +92,78 @@ fn empty_cache() -> Arc<RwLock<HotCache>> {
     }))
 }
 
+#[tokio::test]
+async fn adaptive_content_legacy_observations_and_bootstrap_state_are_isolated() {
+    let request = sample_request("gpt-4o", "stable", "task");
+    let key = derive_acg_learning_key("agent-a", &request);
+    assert!(key.contains("::acg-ir=2::"));
+    let legacy_key = key.replace("::acg-ir=2", "");
+    let legacy = vec![build_prompt_ir(&request).unwrap(); 8];
+    let backend = SeedObservationBackend::new(&legacy_key, legacy.clone());
+    backend
+        .store_observations("agent-a", &legacy)
+        .await
+        .unwrap();
+    let old_stability = analyze_stability(&legacy, &StabilityThresholds::default());
+    backend
+        .store_stability("agent-a", &old_stability)
+        .await
+        .unwrap();
+    let cache = empty_cache();
+    crate::acg_component::load_persisted_acg_state(
+        &AcgDiagnostics::default(),
+        "agent-a",
+        &backend,
+        &cache,
+    )
+    .await
+    .unwrap();
+    assert!(cache.read().unwrap().acg_stability.is_none());
+    AcgLearner::new("agent-a", 16, StabilityThresholds::default())
+        .process_run(&sample_run(vec![request]), &backend, &cache)
+        .await
+        .unwrap();
+    assert_eq!(
+        backend
+            .load_observations(&key)
+            .await
+            .unwrap()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        backend
+            .load_observations(&legacy_key)
+            .await
+            .unwrap()
+            .unwrap()
+            .len(),
+        8
+    );
+    assert_eq!(
+        backend
+            .load_observations("agent-a")
+            .await
+            .unwrap()
+            .unwrap()
+            .len(),
+        8
+    );
+    let reloaded = empty_cache();
+    crate::acg_component::load_persisted_acg_state(
+        &AcgDiagnostics::default(),
+        "agent-a",
+        &backend,
+        &reloaded,
+    )
+    .await
+    .unwrap();
+    assert_eq!(reloaded.read().unwrap().acg_observation_count, 1);
+}
+
 struct SeedObservationBackend {
+    fail_stability_write: bool,
     observations: std::sync::RwLock<HashMap<String, Vec<PromptIR>>>,
     stability: std::sync::RwLock<HashMap<String, crate::acg::stability::StabilityAnalysisResult>>,
 }
@@ -100,6 +171,7 @@ struct SeedObservationBackend {
 impl SeedObservationBackend {
     fn new(seed_key: &str, observations: Vec<PromptIR>) -> Self {
         Self {
+            fail_stability_write: false,
             observations: std::sync::RwLock::new(HashMap::from([(
                 seed_key.to_string(),
                 observations,
@@ -190,6 +262,9 @@ impl StorageBackendDyn for SeedObservationBackend {
     ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>> {
         let result = result.clone();
         Box::pin(async move {
+            if self.fail_stability_write {
+                return Err(AdaptiveError::Storage("backend details".into()));
+            }
             self.stability
                 .write()
                 .unwrap()
@@ -292,7 +367,7 @@ async fn acg_learner_trims_observation_windows_and_updates_agent_seed() {
     assert!(stored.iter().all(|ir| ir.blocks[0].content != "System OLD"));
     assert!(
         backend
-            .load_observations("agent-a")
+            .load_observations(&acg_state_key("agent-a"))
             .await
             .unwrap()
             .is_some()
@@ -305,6 +380,16 @@ async fn acg_learner_trims_observation_windows_and_updates_agent_seed() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn acg_learner_prefers_profile_with_longer_stable_prefix_and_handles_poisoned_cache() {
+    use nemo_relay_diagnostics::{DiagnosticQuery, Diagnostics, DiagnosticsSettings};
+
+    let diagnostics = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let learner = AcgLearner::new(
         "agent-a",
         4,
@@ -313,7 +398,8 @@ async fn acg_learner_prefers_profile_with_longer_stable_prefix_and_handles_poiso
             semi_stable_threshold: 0.5,
             min_observations_for_full_confidence: 1,
         },
-    );
+    )
+    .with_diagnostics(AcgDiagnostics::new(Some(&diagnostics), true));
     let run = sample_run(vec![
         sample_request("gpt-4o", "Stable system", "Stable prompt"),
         sample_request("gpt-4o-mini", "Variable system", "Variable prompt"),
@@ -344,6 +430,18 @@ async fn acg_learner_prefers_profile_with_longer_stable_prefix_and_handles_poiso
     assert!(
         matches!(error, AdaptiveError::Internal(message) if message.contains("hot cache lock poisoned"))
     );
+    let events = diagnostics
+        .snapshot(&DiagnosticQuery::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap()
+        .events;
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].code(), "acg.learning_failed");
+    assert_eq!(
+        events[0].classification.failure_class(),
+        Some("invalid_state")
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -367,7 +465,11 @@ async fn acg_learner_seeds_agent_cache_from_profile_with_more_observations_when_
         .await
         .unwrap();
 
-    let aggregate = backend.load_observations("agent-a").await.unwrap().unwrap();
+    let aggregate = backend
+        .load_observations(&acg_state_key("agent-a"))
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(aggregate.len(), 2);
     assert!(
         aggregate
@@ -627,4 +729,48 @@ async fn acg_learner_binds_shared_scaffold_profiles_to_one_workflow_beyond_the_s
         })
         .count();
     assert_eq!(admitted, 1);
+}
+
+#[tokio::test]
+async fn operational_diagnostics_record_one_learner_failure_and_preserve_storage_error() {
+    use nemo_relay_diagnostics::{DiagnosticQuery, Diagnostics, DiagnosticsSettings};
+
+    let context = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut backend = SeedObservationBackend::new("seed", vec![]);
+    backend.fail_stability_write = true;
+    let run = sample_run(vec![sample_request(
+        "model",
+        "private system",
+        "private prompt",
+    )]);
+    let learner = AcgLearner::new("agent", 4, StabilityThresholds::default())
+        .with_diagnostics(AcgDiagnostics::new(Some(&context), true));
+    let error = learner
+        .process_run(&run, &backend, &empty_cache())
+        .await
+        .unwrap_err();
+    assert!(matches!(error, AdaptiveError::Storage(message) if message == "backend details"));
+    let events = context
+        .snapshot(&DiagnosticQuery::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap()
+        .events;
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].code(), "acg.learning_failed");
+    assert_eq!(
+        events[0].classification.failure_class(),
+        Some("execution_failed")
+    );
+    assert_eq!(
+        events[0].detail.as_ref().unwrap().message,
+        "Could not read or persist learner state"
+    );
 }

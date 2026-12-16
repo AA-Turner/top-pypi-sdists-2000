@@ -1,20 +1,15 @@
+from __future__ import annotations
+
 import sys
+import warnings
 from bisect import bisect_left
-from typing import (
-    Generic,
-    NamedTuple,
-    Optional,
-    TypeVar,
-    cast,
-    overload,
-    Literal,
-)
+from typing import Generic, NamedTuple, TypeVar, cast, overload
 
 from qrcode import constants, exceptions, util
 from qrcode.image.base import BaseImage
 from qrcode.image.pure import PyPNGImage
 
-ModulesType = list[list[Optional[bool]]]
+ModulesType = list[list[bool | None]]
 # Cache modules generated just based on the QR Code version
 precomputed_qr_blanks: dict[int, ModulesType] = {}
 
@@ -33,7 +28,7 @@ def _check_box_size(size):
 def _check_border(size):
     if int(size) < 0:
         raise ValueError(
-            "Invalid border value (was %s, expected 0 or larger than that)" % size
+            f"Invalid border value (was {size}, expected 0 or larger than that)"
         )
 
 
@@ -73,7 +68,9 @@ GenericImageLocal = TypeVar("GenericImageLocal", bound=BaseImage)
 
 class QRCode(Generic[GenericImage]):
     modules: ModulesType
-    _version: Optional[int] = None
+    _version: int | None = None
+    # The version asked for by the caller, rather than one fitted to the data.
+    _requested_version: int | None = None
 
     def __init__(
         self,
@@ -81,7 +78,7 @@ class QRCode(Generic[GenericImage]):
         error_correction=constants.ERROR_CORRECT_M,
         box_size=10,
         border=4,
-        image_factory: Optional[type[GenericImage]] = None,
+        image_factory: type[GenericImage] | None = None,
         mask_pattern=None,
     ):
         _check_box_size(box_size)
@@ -96,19 +93,26 @@ class QRCode(Generic[GenericImage]):
         self.image_factory = image_factory
         if image_factory is not None:
             assert issubclass(image_factory, BaseImage)
+        # Last, so that subclasses overriding it can use the attributes above.
         self.clear()
 
     @property
     def version(self) -> int:
         if self._version is None:
             self.best_fit()
-        return cast(int, self._version)
+        return cast("int", self._version)
 
     @version.setter
     def version(self, value) -> None:
         if value is not None:
             value = int(value)
             util.check_version(value)
+        self._requested_version = value
+        self._set_version(value)
+
+    def _set_version(self, value: int | None) -> None:
+        if value != self._version:
+            self.data_cache = None
         self._version = value
 
     @property
@@ -128,6 +132,7 @@ class QRCode(Generic[GenericImage]):
         self.modules_count = 0
         self.data_cache = None
         self.data_list = []
+        self._version = self._requested_version
 
     def add_data(self, data, optimize=20):
         """
@@ -223,11 +228,21 @@ class QRCode(Generic[GenericImage]):
             data.write(buffer)
 
         needed_bits = len(buffer)
-        self.version = bisect_left(
-            util.BIT_LIMIT_TABLE[self.error_correction], needed_bits, start
+        # Compute the version from a thread-local view of the limit table.
+        # Bisect first, then check overflow, *before* assigning to the setter
+        # so we raise the semantically correct DataOverflowError instead of
+        # the ValueError the version setter would raise for value 41.
+        new_version = bisect_left(
+            util.BIT_LIMIT_TABLE[self.error_correction][:], needed_bits, start
         )
-        if self.version == 41:
-            raise exceptions.DataOverflowError()
+        if new_version == 41:
+            bit_limit = util.BIT_LIMIT_TABLE[self.error_correction][40]
+            raise exceptions.DataOverflowError(
+                "Data too large for a QR code at this error correction level. "
+                f"Data size ({needed_bits} bits) > size available in version 40 "
+                f"({bit_limit} bits)"
+            )
+        self._set_version(new_version)
 
         # Now check whether we need more bits for the mode sizes, recursing if
         # our guess was too low
@@ -243,7 +258,7 @@ class QRCode(Generic[GenericImage]):
         pattern = 0
 
         for i in range(8):
-            self.makeImpl(True, i)
+            self.makeImpl(False, i)
 
             lost_point = util.lost_point(self.modules)
 
@@ -260,8 +275,6 @@ class QRCode(Generic[GenericImage]):
         If the data has not been compiled yet, make it first.
         """
         if out is None:
-            import sys
-
             out = sys.stdout
 
         if not out.isatty():
@@ -283,6 +296,44 @@ class QRCode(Generic[GenericImage]):
         out.write("\x1b[1;47m" + (" " * (modcount * 2 + 4)) + "\x1b[0m\n")
         out.flush()
 
+    def get_ascii(self, tty: bool = False, invert: bool = False) -> str:
+        """
+        Return the QR Code as a string using ASCII characters.
+
+        :param tty: use fixed TTY color codes (forces invert=True)
+        :param invert: invert the ASCII characters (solid <-> transparent)
+        """
+        if self.data_cache is None:
+            self.make()
+
+        modcount = self.modules_count
+        codes = [bytes((code,)).decode("cp437") for code in (255, 223, 220, 219)]
+        output = []
+        if tty:
+            invert = True
+        if invert:
+            codes.reverse()
+
+        def get_module(x, y) -> int:
+            if invert and self.border and max(x, y) >= modcount + self.border:
+                return 1
+            if min(x, y) < 0 or max(x, y) >= modcount:
+                return 0
+            return cast("int", self.modules[x][y])
+
+        for r in range(-self.border, modcount + self.border, 2):
+            if tty:
+                if not invert or r < modcount + self.border - 1:
+                    output.append("\x1b[48;5;232m")  # Background black
+                output.append("\x1b[38;5;255m")  # Foreground white
+            for c in range(-self.border, modcount + self.border):
+                pos = get_module(r, c) + (get_module(r + 1, c) << 1)
+                output.append(codes[pos])
+            if tty:
+                output.append("\x1b[0m")
+            output.append("\n")
+        return "".join(output)
+
     def print_ascii(self, out=None, tty=False, invert=False):
         """
         Output the QR Code using ASCII characters.
@@ -296,44 +347,15 @@ class QRCode(Generic[GenericImage]):
         if tty and not out.isatty():
             raise OSError("Not a tty")
 
-        if self.data_cache is None:
-            self.make()
-
-        modcount = self.modules_count
-        codes = [bytes((code,)).decode("cp437") for code in (255, 223, 220, 219)]
-        if tty:
-            invert = True
-        if invert:
-            codes.reverse()
-
-        def get_module(x, y) -> int:
-            if invert and self.border and max(x, y) >= modcount + self.border:
-                return 1
-            if min(x, y) < 0 or max(x, y) >= modcount:
-                return 0
-            return cast(int, self.modules[x][y])
-
-        for r in range(-self.border, modcount + self.border, 2):
-            if tty:
-                if not invert or r < modcount + self.border - 1:
-                    out.write("\x1b[48;5;232m")  # Background black
-                out.write("\x1b[38;5;255m")  # Foreground white
-            for c in range(-self.border, modcount + self.border):
-                pos = get_module(r, c) + (get_module(r + 1, c) << 1)
-                out.write(codes[pos])
-            if tty:
-                out.write("\x1b[0m")
-            out.write("\n")
+        out.write(self.get_ascii(tty=tty, invert=invert))
         out.flush()
 
     @overload
-    def make_image(
-        self, image_factory: Literal[None] = None, **kwargs
-    ) -> GenericImage: ...
+    def make_image(self, image_factory: None = None, **kwargs) -> GenericImage: ...
 
     @overload
     def make_image(
-        self, image_factory: type[GenericImageLocal] = None, **kwargs
+        self, image_factory: type[GenericImageLocal] | None = None, **kwargs
     ) -> GenericImageLocal: ...
 
     def make_image(self, image_factory=None, **kwargs):
@@ -342,6 +364,16 @@ class QRCode(Generic[GenericImage]):
 
         If the data has not been compiled yet, make it first.
         """
+        # Raise a warning that 'embeded' is still used
+        if kwargs.get("embeded_image_path") or kwargs.get("embeded_image"):
+            warnings.warn(
+                "The 'embeded_*' parameters are deprecated. Use 'embedded_image_path' "
+                "or 'embedded_image' instead. The 'embeded_*' parameters will be "
+                "removed in v9.0.",
+                category=DeprecationWarning,
+                stacklevel=2,
+            )
+
         # allow embeded_ parameters with typos for backwards compatibility
         if (
             kwargs.get("embedded_image_path")
@@ -352,6 +384,7 @@ class QRCode(Generic[GenericImage]):
             raise ValueError(
                 "Error correction level must be ERROR_CORRECT_H if an embedded image is provided"
             )
+
         _check_box_size(self.box_size)
         if self.data_cache is None:
             self.make()
@@ -361,10 +394,13 @@ class QRCode(Generic[GenericImage]):
         else:
             image_factory = self.image_factory
             if image_factory is None:
-                from qrcode.image.pil import Image, PilImage
-
-                # Use PIL by default if available, otherwise use PyPNG.
-                image_factory = PilImage if Image else PyPNGImage
+                try:
+                    from qrcode.image.pil import Image, PilImage  # noqa: PLC0415
+                except ImportError:
+                    image_factory = PyPNGImage
+                else:
+                    # Use PIL by default if available, otherwise use PyPNG.
+                    image_factory = PilImage if Image else PyPNGImage
 
         im = image_factory(
             self.border,
@@ -420,13 +456,7 @@ class QRCode(Generic[GenericImage]):
 
                 for r in range(-2, 3):
                     for c in range(-2, 3):
-                        if (
-                            r == -2
-                            or r == 2
-                            or c == -2
-                            or c == 2
-                            or (r == 0 and c == 0)
-                        ):
+                        if r in (-2, 2) or c in (-2, 2) or (r == 0 and c == 0):
                             self.modules[row + r][col + c] = True
                         else:
                             self.modules[row + r][col + c] = False
@@ -483,7 +513,7 @@ class QRCode(Generic[GenericImage]):
 
         for col in range(self.modules_count - 1, 0, -2):
             if col <= 6:
-                col -= 1
+                col -= 1  # noqa: PLW2901
 
             col_range = (col, col - 1)
 
@@ -525,11 +555,11 @@ class QRCode(Generic[GenericImage]):
             return self.modules
 
         width = len(self.modules) + self.border * 2
-        code = [[False] * width] * self.border
+        code = [[False] * width for _ in range(self.border)]
         x_border = [False] * self.border
         for module in self.modules:
-            code.append(x_border + cast(list[bool], module) + x_border)
-        code += [[False] * width] * self.border
+            code.append(x_border + cast("list[bool]", module) + x_border)
+        code += [[False] * width for _ in range(self.border)]
 
         return code
 

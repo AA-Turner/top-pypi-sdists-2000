@@ -24,7 +24,8 @@ class ThresholdAutoscalingPolicy(AutoscalingPolicyDetails):
 
         :param policy_type:
             The value to assign to the policy_type property of this ThresholdAutoscalingPolicy.
-            Allowed values for this property are: "THRESHOLD", "SCHEDULED"
+            Allowed values for this property are: "THRESHOLD", "SCHEDULED", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type policy_type: str
 
         :param display_name:

@@ -16,7 +16,7 @@ use pyo3::prelude::*;
 use pyo3::types::PySet;
 use serde_json::{Map, Value as Json};
 
-use nemo_relay::api::registry::{
+use nemo_relay_runtime::api::registry::{
     RuntimeRegistrationKind, deregister_conditional_middleware_guardrail,
     deregister_event_metadata_injector, deregister_llm_conditional_execution_guardrail,
     deregister_llm_execution_intercept, deregister_llm_request_intercept,
@@ -35,19 +35,27 @@ use nemo_relay::api::registry::{
     register_tool_request_intercept, register_tool_sanitize_request_guardrail,
     register_tool_sanitize_response_guardrail,
 };
-use nemo_relay::api::subscriber::{deregister_subscriber, register_subscriber};
-use nemo_relay::error::Result as FlowResult;
-use nemo_relay::plugin::dynamic::{PluginHostReport, initialize, validate, validate_exact};
-use nemo_relay::plugin::{
-    ConfigDiagnostic, DiagnosticLevel, Plugin, PluginConfig, PluginError, PluginHostActivation,
-    PluginRegistration, PluginRegistrationContext, deregister_plugin, list_plugin_kinds,
-    register_plugin, rollback_registrations,
+use nemo_relay_runtime::api::subscriber::{deregister_subscriber, register_subscriber};
+use nemo_relay_types::error::Result as FlowResult;
+use {
+    nemo_relay_plugin_host::ConfigDiagnostic, nemo_relay_plugin_host::DiagnosticLevel,
+    nemo_relay_plugin_host::Plugin, nemo_relay_plugin_host::PluginConfig,
+    nemo_relay_plugin_host::PluginError, nemo_relay_plugin_host::PluginHostActivation,
+    nemo_relay_plugin_host::PluginRegistration, nemo_relay_plugin_host::deregister_plugin,
+    nemo_relay_plugin_host::list_plugin_kinds, nemo_relay_plugin_host::register_plugin,
+    nemo_relay_plugin_host::rollback_registrations,
+};
+use {
+    nemo_relay_plugin_host::dynamic::PluginHostReport, nemo_relay_plugin_host::initialize,
+    nemo_relay_plugin_host::validate, nemo_relay_plugin_host::validate_exact,
 };
 
 use crate::convert::{json_to_py, py_to_json};
+use crate::py_attach::{InterpreterShutdown, attach, try_attach};
 use crate::py_callable::{
-    wrap_py_event_metadata_injector_fn, wrap_py_event_sanitize_fn, wrap_py_event_subscriber,
-    wrap_py_llm_conditional_fn, wrap_py_llm_exec_intercept_fn, wrap_py_llm_request_intercept_fn,
+    conditional_middleware_guardrail_decision, wrap_py_event_metadata_injector_fn,
+    wrap_py_event_sanitize_fn, wrap_py_event_subscriber, wrap_py_llm_conditional_fn,
+    wrap_py_llm_exec_intercept_fn, wrap_py_llm_request_intercept_fn,
     wrap_py_llm_sanitize_request_fn, wrap_py_llm_sanitize_response_fn,
     wrap_py_llm_stream_exec_intercept_fn, wrap_py_tool_conditional_fn,
     wrap_py_tool_exec_intercept_fn, wrap_py_tool_fn, wrap_py_tool_request_intercept_fn,
@@ -276,7 +284,7 @@ impl PyPluginContext {
                     kinds,
                     &registration_name,
                     Arc::new(move |kinds, effective_name| {
-                        Python::attach(|py| {
+                        conditional_middleware_guardrail_decision(|py| {
                             let registration_kind = py
                                 .import("nemo_relay.runtime_registrations")?
                                 .getattr("RuntimeRegistrationKind")?;
@@ -287,10 +295,6 @@ impl PyPluginContext {
                             guardrail
                                 .call1(py, (python_kinds, effective_name))?
                                 .extract::<Option<String>>(py)
-                        })
-                        .unwrap_or_else(|error| {
-                            Python::attach(|py| error.print(py));
-                            None
                         })
                     }),
                 )
@@ -653,7 +657,7 @@ impl Plugin for PyPlugin {
     }
 
     fn validate(&self, plugin_config: &Map<String, Json>) -> Vec<ConfigDiagnostic> {
-        Python::attach(|py| {
+        try_attach(|py| {
             let plugin = self.plugin.bind(py);
             let Ok(method) = plugin.getattr("validate") else {
                 return vec![];
@@ -714,27 +718,40 @@ impl Plugin for PyPlugin {
                 )],
             }
         })
+        .unwrap_or_else(|| {
+            vec![plugin_callback_diag(
+                &self.plugin_kind,
+                "plugin.validate_failed",
+                format!(
+                    "plugin '{}' validate failed: {InterpreterShutdown}",
+                    self.plugin_kind
+                ),
+            )]
+        })
     }
 
     fn register<'a>(
         &'a self,
         plugin_config: &Map<String, Json>,
-        ctx: &'a mut PluginRegistrationContext,
+        ctx: &'a mut dyn nemo_relay_plugin_host::PluginRegistrationContext,
     ) -> Pin<Box<dyn Future<Output = std::result::Result<(), PluginError>> + Send + 'a>> {
         let namespace_prefix = ctx.qualify_name("");
         let plugin_config = plugin_config.clone();
         Box::pin(async move {
-            let registrations = Python::attach(|py| -> PyResult<Vec<PluginRegistration>> {
-                let register_fn = self.plugin.getattr(py, "register")?.into_bound(py);
-                invoke_python_plugin_register(
-                    py,
-                    &self.plugin_kind,
-                    &register_fn,
-                    &plugin_config,
-                    namespace_prefix,
-                )
-            })
-            .map_err(|err| PluginError::RegistrationFailed(err.to_string()))?;
+            let registrations = attach(|py| {
+                self.plugin
+                    .getattr(py, "register")
+                    .and_then(|register_fn| {
+                        invoke_python_plugin_register(
+                            py,
+                            &self.plugin_kind,
+                            register_fn.bind(py),
+                            &plugin_config,
+                            namespace_prefix,
+                        )
+                    })
+                    .map_err(|err| PluginError::RegistrationFailed(err.to_string()))
+            })?;
 
             ctx.extend_registrations(registrations);
             Ok(())
@@ -1024,9 +1041,10 @@ impl PyPluginHostActivation {
     /// Clear callbacks and unload the dynamic plugin host.
     #[pyo3(signature = () -> "None", text_signature = "($self) -> None")]
     fn close<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        crate::py_runtime::ensure_runtime_usable()?;
         let close_state = Arc::clone(&self.close_state);
         close_state.begin_close(false);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::py_api::safe_future_into_py(py, async move {
             close_state
                 .wait_for_close()
                 .await
@@ -1049,7 +1067,7 @@ fn validate_py(
     config: &Bound<'_, PyAny>,
     additional_plugins_toml: Option<String>,
 ) -> PyResult<Py<PyAny>> {
-    let config: nemo_relay::plugin::dynamic::PluginHostConfig =
+    let config: nemo_relay_plugin_host::dynamic::PluginHostConfig =
         serde_json::from_value(py_to_json(config)?)
             .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
     let report = py
@@ -1085,14 +1103,14 @@ fn initialize_py<'py>(
     config: &Bound<'_, PyAny>,
     additional_plugins_toml: Option<String>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let config: nemo_relay::plugin::dynamic::PluginHostConfig =
+    let config: nemo_relay_plugin_host::dynamic::PluginHostConfig =
         serde_json::from_value(py_to_json(config)?)
             .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+    crate::py_api::safe_future_into_py(py, async move {
         let activation = initialize(config, additional_plugins_toml.map(Into::into))
             .await
             .map_err(plugin_error_to_py_err)?;
-        Python::attach(|py| {
+        attach(|py| {
             Py::new(
                 py,
                 PyPluginHostActivation {

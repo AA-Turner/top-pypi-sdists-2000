@@ -4,11 +4,11 @@
 //! Coverage tests for subscriber in the NeMo Relay adaptive crate.
 
 use super::*;
-use nemo_relay::api::event::{
+use nemo_relay_runtime::api::event::{
     BaseEvent, CategoryProfile, Event, EventCategory, MarkEvent, ScopeCategory, ScopeEvent,
 };
-use nemo_relay::api::scope::ScopeType;
-use nemo_relay::codec::response::{AnnotatedLlmResponse, FinishReason};
+use nemo_relay_runtime::api::scope::ScopeType;
+use nemo_relay_types::codec::response::{AnnotatedLlmResponse, FinishReason};
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -152,6 +152,7 @@ fn test_event_to_call_record_llm_end_with_annotated_response_stays_observability
                     finish_reason: Some(FinishReason::Complete),
                     usage: None,
                     api_specific: None,
+                    reasoning_parts: Vec::new(),
                     optimization_summary: None,
                     extra: serde_json::Map::new(),
                 }))

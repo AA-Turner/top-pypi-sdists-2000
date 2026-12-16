@@ -20,14 +20,16 @@ from dbos._context import (
     validate_workflow_id,
     validate_workflow_id_reuse_policy,
 )
-from dbos._error import DBOSException
+from dbos._error import DBOSException, DBOSQueueDeduplicatedError
 from dbos._serialization import Serializer, WorkflowSerializationFormat, serialize_args
 from dbos._shard_keys import validate_shard_key
 from dbos._sys_db import WorkflowStatusInternal, WorkflowStatusString
-from dbos._utils import generate_uuid
+from dbos._utils import duration_to_ms, generate_uuid
 
 if TYPE_CHECKING:
     from opentelemetry.context import Context as OtelContext
+
+    from dbos._sys_db import SystemDatabase
 else:
     # EnqueueOptions is public, so its annotations must stay resolvable at runtime for
     # get_type_hints()/pydantic without importing the optional opentelemetry package.
@@ -48,8 +50,9 @@ class EnqueueOptions(_EnqueueOptionsRequired, total=False):
     app_version: str
     workflow_timeout: float
     delay_seconds: float
+    # Unique across the whole queue, including all of its partitions.
     deduplication_id: str
-    # How to react to a collision on deduplication_id. "reject" (the default) raises
+    # How to react to a collision on deduplication_id, in any partition. "reject" (the default) raises
     # DBOSQueueDeduplicatedError; "return-existing" returns a handle to the workflow
     # already holding the ID, discarding these arguments. Requires deduplication_id.
     duplication_policy: DuplicationPolicy
@@ -60,6 +63,9 @@ class EnqueueOptions(_EnqueueOptionsRequired, total=False):
     serialization_type: WorkflowSerializationFormat
     class_name: str
     instance_name: str
+    # The durable object to run the workflow method on; given together, never with class_name or instance_name.
+    object_name: str
+    object_id: str
     attributes: Dict[str, Any]
     # Owning application. Unset defaults to the caller's name.
     application_name: Optional[str]
@@ -110,6 +116,31 @@ def validate_enqueue_options(options: EnqueueOptions) -> None:
         options.get("queue_name"),
         options.get("deduplication_id"),
     )
+    validate_object_options(
+        options.get("object_name"),
+        options.get("object_id"),
+        options.get("class_name"),
+        options.get("instance_name"),
+    )
+
+
+def validate_object_options(
+    object_name: Optional[str],
+    object_id: Optional[str],
+    class_name: Optional[str],
+    instance_name: Optional[str],
+) -> None:
+    """Require a durable object's name and ID together, and never with a class or instance."""
+    if object_name is None and object_id is None:
+        return
+    if object_name is None or object_id is None:
+        raise DBOSException("object_name and object_id must be given together")
+    if object_name == "" or object_id == "":
+        raise DBOSException("object_name and object_id cannot be empty")
+    if class_name is not None or instance_name is not None:
+        raise DBOSException(
+            "object_name and object_id cannot be combined with class_name or instance_name"
+        )
 
 
 def attributes_with_otel_context(
@@ -194,7 +225,7 @@ def build_enqueue_status(
         "recovery_attempts": None,
         "app_id": None,
         "workflow_timeout_ms": (
-            int(workflow_timeout * 1000) if workflow_timeout is not None else None
+            duration_to_ms(workflow_timeout) if workflow_timeout is not None else None
         ),
         "workflow_deadline_epoch_ms": None,
         "deduplication_id": options.get("deduplication_id", None),
@@ -217,5 +248,39 @@ def build_enqueue_status(
         "is_debounced": False,
         "application_name": options.get("application_name"),
         "shard_key": options.get("shard_key"),
+        "object_name": options.get("object_name"),
+        "object_id": options.get("object_id"),
     }
     return workflow_id, status
+
+
+def insert_enqueue_status(
+    sys_db: "SystemDatabase",
+    status: WorkflowStatusInternal,
+    options: EnqueueOptions,
+    creator_xid: Optional[str],
+) -> str:
+    """Persist the row and return the ID of the enqueued workflow, which is the one
+    holding the deduplication ID when the options ask to attach to it."""
+    return_existing = options.get("duplication_policy") == "return-existing"
+    while True:
+        try:
+            sys_db.init_workflow(
+                status,
+                creator_xid=creator_xid,
+                reuse_policy=options.get("workflow_id_reuse_policy"),
+            )
+            return status["workflow_uuid"]
+        except DBOSQueueDeduplicatedError:
+            if not return_existing:
+                raise
+            queue_name, dedup_id = (
+                status["queue_name"],
+                status["deduplication_id"],
+            )
+            assert queue_name is not None and dedup_id is not None
+            existing_id = sys_db.get_deduplicated_workflow(queue_name, dedup_id)
+            if existing_id is not None:
+                return existing_id
+            # The holder released the deduplication ID between our insert and this
+            # lookup (it completed or was cancelled), so retry to claim the slot.

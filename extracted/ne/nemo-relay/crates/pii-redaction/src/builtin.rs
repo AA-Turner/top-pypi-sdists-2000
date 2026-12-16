@@ -7,33 +7,33 @@ use std::sync::Arc;
 
 use regex::Regex;
 use serde::Serialize;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value as Json};
 use sha2::{Digest, Sha256};
 
-use nemo_relay::api::event::{CategoryProfile, Event, MetricEnvelope, ScopeCategory};
-use nemo_relay::api::llm::LlmRequest;
-use nemo_relay::api::runtime::{
+use nemo_relay_codecs::resolve::{
+    ProviderSurface, detect_response_surface, request_codec as build_request_codec,
+};
+use nemo_relay_diagnostics::{
+    ComponentRecorder, DiagnosticDetailRef, DiagnosticOutcome, ExtensionHandle, Observation,
+};
+use nemo_relay_plugin_host::{PluginError, Result as PluginResult};
+use nemo_relay_runtime::api::event::{CategoryProfile, Event, MetricEnvelope, ScopeCategory};
+use nemo_relay_runtime::api::llm::LlmRequest;
+use nemo_relay_runtime::api::runtime::{
     BuiltinLlmCodec, EventSanitizeFn, LlmCodecIdentity, LlmSanitizeRequestFn,
     LlmSanitizeResponseFn, ToolSanitizeFn,
 };
-use nemo_relay::codec::request::AnnotatedLlmRequest;
-use nemo_relay::codec::resolve::{
-    ProviderSurface, detect_response_surface, request_codec as build_request_codec,
-    response_codec as build_response_codec,
-};
-use nemo_relay::codec::traits::{LlmCodec, LlmResponseCodec};
-use nemo_relay::diagnostics::{
-    ComponentRecorder, DiagnosticDetailRef, DiagnosticOutcome, ExtensionHandle, Observation,
-};
-use nemo_relay::plugin::{PluginError, Result as PluginResult};
+use nemo_relay_runtime::codec::response_codec as build_response_codec;
+use nemo_relay_types::codec::redaction::NormalizedEdits;
+use nemo_relay_types::codec::request::{AnnotatedLlmRequest, Message};
+use nemo_relay_types::codec::traits::{LlmCodec, LlmResponseCodec};
 
 use super::component::{
     BuiltinBackendConfig, DEFAULT_CUSTOM_MARK_PAYLOAD_POLICY,
     validate_metric_string_attribute_allowlist,
 };
-use super::detectors::BuiltinDetector;
-use super::overlay::BuiltinCodecName;
+use super::detectors::{BuiltinDetector, phone_timestamp_spans};
 use super::trajectory::{CustomMarkPayloadPolicy, TrajectorySanitizer, is_relay_metric_mark};
 
 #[derive(Clone)]
@@ -43,6 +43,25 @@ pub(super) struct CompiledBuiltinBackend {
     legacy_surface: Option<ProviderSurface>,
     trajectory: Option<TrajectorySanitizer>,
     match_diagnostics: Option<(ComponentRecorder, ExtensionHandle)>,
+}
+
+/// Object removals delete a key; the same edit in an array preserves a null slot.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum JsonEdit {
+    Unchanged,
+    Replaced,
+    Remove,
+}
+
+impl JsonEdit {
+    /// A removed root or array element is represented by JSON null.
+    fn apply_nullable(self, value: &mut Json) -> bool {
+        match self {
+            Self::Unchanged => false,
+            Self::Replaced => true,
+            Self::Remove => !value.take().is_null(),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -62,10 +81,11 @@ impl std::fmt::Display for MatchCounts {
     }
 }
 
-/// Compiled exact-pointer and single-segment glob selectors.
+/// Compiled exact-pointer, single-segment, and recursive glob selectors.
 #[derive(Clone)]
 struct TargetPathMatcher {
     selectors: Vec<TargetPathSelector>,
+    wrapped_content_indices: BTreeSet<String>,
     may_hide_descendant: bool,
 }
 
@@ -73,33 +93,40 @@ struct TargetPathMatcher {
 enum TargetPathSelector {
     Exact(Vec<String>),
     Glob(Vec<TargetPathSegment>),
+    RecursiveGlob(Vec<TargetPathSegment>),
 }
 
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
 enum TargetPathSegment {
     Exact(String),
     Any,
+    AnyDepth,
 }
 
 impl TargetPathSelector {
     fn len(&self) -> usize {
         match self {
             Self::Exact(segments) => segments.len(),
-            Self::Glob(segments) => segments.len(),
+            Self::Glob(segments) | Self::RecursiveGlob(segments) => segments.len(),
         }
     }
 
     fn segment_at(&self, index: usize) -> Option<&str> {
         match self {
             Self::Exact(segments) => Some(&segments[index]),
-            Self::Glob(segments) => match &segments[index] {
+            Self::Glob(segments) | Self::RecursiveGlob(segments) => match &segments[index] {
                 TargetPathSegment::Exact(value) => Some(value),
-                TargetPathSegment::Any => None,
+                TargetPathSegment::Any | TargetPathSegment::AnyDepth => None,
             },
         }
     }
 
     fn may_hide(&self, other: &Self) -> bool {
+        // A recursive selector can match an ancestor and its descendants, even
+        // when it is the only selector. Conservatively count before removal.
+        if matches!(self, Self::RecursiveGlob(_)) || matches!(other, Self::RecursiveGlob(_)) {
+            return true;
+        }
         self.len() < other.len()
             && (0..self.len()).all(|index| {
                 match (self.segment_at(index), other.segment_at(index)) {
@@ -120,21 +147,26 @@ impl TargetPathMatcher {
             .iter()
             .map(|path| {
                 json_pointer_segments(path).map(|segments| {
-                    if segments.iter().all(|segment| segment != "*") {
+                    if segments
+                        .iter()
+                        .all(|segment| segment != "*" && segment != "**")
+                    {
                         TargetPathSelector::Exact(segments)
                     } else {
-                        TargetPathSelector::Glob(
-                            segments
-                                .into_iter()
-                                .map(|segment| {
-                                    if segment == "*" {
-                                        TargetPathSegment::Any
-                                    } else {
-                                        TargetPathSegment::Exact(segment)
-                                    }
-                                })
-                                .collect(),
-                        )
+                        let recursive = segments.iter().any(|segment| segment == "**");
+                        let segments = segments
+                            .into_iter()
+                            .map(|segment| match segment.as_str() {
+                                "*" => TargetPathSegment::Any,
+                                "**" => TargetPathSegment::AnyDepth,
+                                _ => TargetPathSegment::Exact(segment),
+                            })
+                            .collect();
+                        if recursive {
+                            TargetPathSelector::RecursiveGlob(segments)
+                        } else {
+                            TargetPathSelector::Glob(segments)
+                        }
                     }
                 })
             })
@@ -150,6 +182,7 @@ impl TargetPathMatcher {
             .any(|shorter| selectors.iter().any(|longer| shorter.may_hide(longer)));
         Some(Self {
             selectors,
+            wrapped_content_indices: BTreeSet::new(),
             may_hide_descendant,
         })
     }
@@ -158,9 +191,36 @@ impl TargetPathMatcher {
         self.selectors.is_empty()
     }
 
+    // The codec wraps a whole message to preserve provider extensions. Inside
+    // its content subtree also consider the path of the equivalent plain message.
+    fn logical_content_path(&self, path: &[String]) -> Option<Vec<String>> {
+        let [messages, index, value, tail @ ..] = path else {
+            return None;
+        };
+        if messages != "messages"
+            || value != "value"
+            || !self.wrapped_content_indices.contains(index)
+            || tail.first().is_some_and(|key| key != "content")
+        {
+            return None;
+        }
+        Some([&path[..2], tail].concat())
+    }
+
     fn matches(&self, path_segments: &[String]) -> bool {
+        self.matches_direct(path_segments)
+            || (path_segments.len() >= 4
+                && self
+                    .logical_content_path(path_segments)
+                    .is_some_and(|path| self.matches_direct(&path)))
+    }
+
+    fn matches_direct(&self, path_segments: &[String]) -> bool {
         self.selectors.iter().any(|selector| match selector {
             TargetPathSelector::Exact(segments) => segments == path_segments,
+            TargetPathSelector::RecursiveGlob(segments) => {
+                recursive_glob_matches(segments, path_segments, false)
+            }
             TargetPathSelector::Glob(segments) => {
                 segments.len() == path_segments.len()
                     && segments.iter().zip(path_segments).all(|(selector, segment)| {
@@ -172,7 +232,17 @@ impl TargetPathMatcher {
     }
 
     fn may_match_descendant(&self, path_segments: &[String]) -> bool {
+        self.may_match_descendant_direct(path_segments)
+            || self
+                .logical_content_path(path_segments)
+                .is_some_and(|path| self.may_match_descendant_direct(&path))
+    }
+
+    fn may_match_descendant_direct(&self, path_segments: &[String]) -> bool {
         self.selectors.iter().any(|selector| match selector {
+            TargetPathSelector::RecursiveGlob(segments) => {
+                recursive_glob_matches(segments, path_segments, true)
+            }
             TargetPathSelector::Exact(segments) => {
                 segments.len() > path_segments.len() && segments.starts_with(path_segments)
             }
@@ -186,50 +256,17 @@ impl TargetPathMatcher {
         })
     }
 
-    fn matching_json_pointer_paths(&self, value: &Json) -> Vec<Vec<String>> {
-        let mut paths = BTreeSet::new();
-        self.collect_matching_paths(value, &mut Vec::new(), &mut paths);
-        paths.into_iter().collect()
-    }
-
-    fn collect_matching_paths(
-        &self,
-        value: &Json,
-        path_segments: &mut Vec<String>,
-        paths: &mut BTreeSet<Vec<String>>,
-    ) {
-        if self.matches(path_segments) {
-            paths.insert(path_segments.clone());
-        }
-        match value {
-            Json::Array(values) => {
-                for (index, value) in values.iter().enumerate() {
-                    path_segments.push(index.to_string());
-                    self.collect_matching_paths(value, path_segments, paths);
-                    path_segments.pop();
-                }
-            }
-            Json::Object(values) => {
-                for (key, value) in values {
-                    path_segments.push(key.clone());
-                    self.collect_matching_paths(value, path_segments, paths);
-                    path_segments.pop();
-                }
-            }
-            Json::Null | Json::Bool(_) | Json::Number(_) | Json::String(_) => {}
-        }
-    }
-
     fn may_select_single_projected_response(&self) -> bool {
         self.selectors.iter().any(|selector| {
             let first = match selector {
                 TargetPathSelector::Exact(segments) => segments
                     .first()
                     .map(|segment| TargetPathSegment::Exact(segment.clone())),
-                TargetPathSelector::Glob(segments) => segments.first().cloned(),
+                TargetPathSelector::Glob(segments)
+                | TargetPathSelector::RecursiveGlob(segments) => segments.first().cloned(),
             };
             match first {
-                Some(TargetPathSegment::Any) => true,
+                Some(TargetPathSegment::Any | TargetPathSegment::AnyDepth) => true,
                 Some(TargetPathSegment::Exact(segment)) => matches!(
                     segment.as_str(),
                     "message" | "tool_calls" | "finish_reason" | "api_specific"
@@ -238,6 +275,53 @@ impl TargetPathMatcher {
             }
         })
     }
+}
+
+/// Match whole path segments, retrying only the most recent `**`. This uses
+/// constant scratch space and at most O(pattern segments * path segments)
+/// segment comparisons; literal comparisons also depend on key byte length.
+/// There is no recursive or exponential backtracking. Prefix mode asks whether
+/// some strict descendant can match, for diagnostic traversal pruning.
+fn recursive_glob_matches(
+    pattern: &[TargetPathSegment],
+    path: &[String],
+    descendant: bool,
+) -> bool {
+    let (mut pattern_index, mut path_index) = (0, 0);
+    let mut recursive = None;
+    while path_index < path.len() {
+        match pattern.get(pattern_index) {
+            Some(TargetPathSegment::AnyDepth) => {
+                recursive = Some((pattern_index, path_index));
+                pattern_index += 1;
+            }
+            Some(TargetPathSegment::Any) => {
+                pattern_index += 1;
+                path_index += 1;
+            }
+            Some(TargetPathSegment::Exact(value)) if value == &path[path_index] => {
+                pattern_index += 1;
+                path_index += 1;
+            }
+            _ => {
+                let Some((recursive_index, consumed)) = recursive else {
+                    return false;
+                };
+                let consumed = consumed + 1;
+                recursive = Some((recursive_index, consumed));
+                pattern_index = recursive_index + 1;
+                path_index = consumed;
+            }
+        }
+    }
+    if descendant {
+        // An unconsumed suffix can be supplied by a descendant. A consumed
+        // `**` can also absorb more segments before matching the suffix again.
+        return pattern_index < pattern.len() || recursive.is_some();
+    }
+    pattern[pattern_index..]
+        .iter()
+        .all(|segment| matches!(segment, TargetPathSegment::AnyDepth))
 }
 
 #[derive(Clone)]
@@ -263,34 +347,52 @@ enum BuiltinAction {
 #[derive(Clone)]
 struct BuiltinMatcher {
     regex: Arc<Regex>,
+    protect_phone_timestamps: bool,
 }
 
 impl BuiltinMatcher {
     fn replace_all(&self, text: &str, mut replacement: impl FnMut(&str) -> String) -> String {
-        let mut output = String::with_capacity(text.len());
-        let mut cursor = 0;
-        for matched in self.regex.find_iter(text) {
-            let matched_text = matched.as_str();
-            output.push_str(&text[cursor..matched.start()]);
-            output.push_str(&replacement(matched_text));
-            cursor = matched.end();
-        }
-        output.push_str(&text[cursor..]);
-        output
+        self.replace_unprotected(text, |segment, output| {
+            let mut cursor = 0;
+            for matched in self.regex.find_iter(segment) {
+                output.push_str(&segment[cursor..matched.start()]);
+                output.push_str(&replacement(matched.as_str()));
+                cursor = matched.end();
+            }
+            output.push_str(&segment[cursor..]);
+        })
     }
 
     fn replace_all_expanded(&self, text: &str, replacement: &str) -> String {
+        self.replace_unprotected(text, |segment, output| {
+            let mut cursor = 0;
+            for captures in self.regex.captures_iter(segment) {
+                let matched = captures
+                    .get(0)
+                    .expect("regular-expression captures always include the full match");
+                output.push_str(&segment[cursor..matched.start()]);
+                captures.expand(replacement, output);
+                cursor = matched.end();
+            }
+            output.push_str(&segment[cursor..]);
+        })
+    }
+
+    fn replace_unprotected(
+        &self,
+        text: &str,
+        mut replace_segment: impl FnMut(&str, &mut String),
+    ) -> String {
         let mut output = String::with_capacity(text.len());
         let mut cursor = 0;
-        for captures in self.regex.captures_iter(text) {
-            let matched = captures
-                .get(0)
-                .expect("regular-expression captures always include the full match");
-            output.push_str(&text[cursor..matched.start()]);
-            captures.expand(replacement, &mut output);
-            cursor = matched.end();
+        if self.protect_phone_timestamps {
+            for span in phone_timestamp_spans(text, &self.regex) {
+                replace_segment(&text[cursor..span.start], &mut output);
+                output.push_str(&text[span.clone()]);
+                cursor = span.end;
+            }
         }
-        output.push_str(&text[cursor..]);
+        replace_segment(&text[cursor..], &mut output);
         output
     }
 }
@@ -305,6 +407,15 @@ enum BuiltinMaskStrategy {
     DetectorDefault {
         detector: BuiltinDetector,
         mask_char: Arc<String>,
+    },
+}
+
+/// Controls how a policy interprets the request before codec projection.
+#[derive(Clone, Copy)]
+enum RequestSelection<'a> {
+    Builtin,
+    Targeted {
+        provider: Option<&'a CompiledBuiltinBackend>,
     },
 }
 
@@ -467,6 +578,10 @@ impl CompiledBuiltinBackend {
     }
 
     fn sanitize_json_preorder_dfs(&self, value: Json) -> Json {
+        self.sanitize_json_with_change(value).0
+    }
+
+    fn sanitize_json_with_change(&self, mut value: Json) -> (Json, bool) {
         let selected = if self.match_diagnostics.is_some()
             && matches!(self.action, BuiltinAction::Remove)
             && self.target_path_matcher.may_hide_descendant
@@ -478,9 +593,9 @@ impl CompiledBuiltinBackend {
             None
         };
         let mut counts = MatchCounts::default();
-        let result = self
-            .sanitize_json_preorder_dfs_at_path(value, &mut Vec::new(), &mut counts)
-            .unwrap_or(Json::Null);
+        let edit =
+            self.sanitize_json_preorder_dfs_at_path(&mut value, &mut Vec::new(), &mut counts);
+        let changed = edit.apply_nullable(&mut value);
         if let Some(selected) = selected {
             counts.matched_paths = selected.matched_paths;
             counts.eligible_string_leaves = selected.eligible_string_leaves;
@@ -496,7 +611,7 @@ impl CompiledBuiltinBackend {
                 )
             });
         }
-        result
+        (value, changed)
     }
 
     fn count_selections_at_path(
@@ -579,13 +694,16 @@ impl CompiledBuiltinBackend {
         value: String,
         path_segments: &[String],
     ) -> Option<String> {
-        let mut path_segments = path_segments.to_vec();
-        self.sanitize_json_preorder_dfs_at_path(
-            Json::String(value),
-            &mut path_segments,
+        let mut value = Json::String(value);
+        let edit = self.sanitize_json_preorder_dfs_at_path(
+            &mut value,
+            &mut path_segments.to_vec(),
             &mut MatchCounts::default(),
-        )
-        .and_then(|value| value.as_str().map(str::to_string))
+        );
+        match value {
+            Json::String(text) if edit != JsonEdit::Remove => Some(text),
+            _ => None,
+        }
     }
 
     /// Sanitize string-valued attributes while retaining analytical values.
@@ -665,10 +783,10 @@ impl CompiledBuiltinBackend {
 
     fn sanitize_json_preorder_dfs_at_path(
         &self,
-        value: Json,
+        value: &mut Json,
         path_segments: &mut Vec<String>,
         counts: &mut MatchCounts,
-    ) -> Option<Json> {
+    ) -> JsonEdit {
         let matched = self.matches_current_preorder_path(path_segments);
         if matched {
             counts.matched_paths = counts.matched_paths.saturating_add(1);
@@ -681,52 +799,58 @@ impl CompiledBuiltinBackend {
                 counts.eligible_string_leaves = counts.eligible_string_leaves.saturating_add(1);
             }
             counts.affected_values = counts.affected_values.saturating_add(1);
-            return None;
+            return JsonEdit::Remove;
         }
 
+        if let Json::String(text) = value {
+            if !matched {
+                return JsonEdit::Unchanged;
+            }
+            counts.eligible_string_leaves = counts.eligible_string_leaves.saturating_add(1);
+            let replacement = self.sanitize_string_value(text);
+            if replacement.as_ref() == Some(text) {
+                return JsonEdit::Unchanged;
+            }
+            counts.affected_values = counts.affected_values.saturating_add(1);
+            return match replacement {
+                Some(updated) => {
+                    *text = updated;
+                    JsonEdit::Replaced
+                }
+                None => JsonEdit::Remove,
+            };
+        }
+
+        if !self.target_path_matcher.is_empty()
+            && !self.target_path_matcher.may_match_descendant(path_segments)
+        {
+            return JsonEdit::Unchanged;
+        }
+        let mut edit = JsonEdit::Unchanged;
         match value {
-            Json::String(text) => {
-                if matched {
-                    counts.eligible_string_leaves = counts.eligible_string_leaves.saturating_add(1);
-                    let original = self.match_diagnostics.as_ref().map(|_| text.clone());
-                    let sanitized = self.sanitize_string_value(text);
-                    if original
-                        .is_some_and(|original| sanitized.as_ref() != Some(&Json::String(original)))
-                    {
-                        counts.affected_values = counts.affected_values.saturating_add(1);
+            Json::Array(items) => {
+                for (index, item) in items.iter_mut().enumerate() {
+                    path_segments.push(index.to_string());
+                    let child =
+                        self.sanitize_json_preorder_dfs_at_path(item, path_segments, counts);
+                    if child.apply_nullable(item) {
+                        edit = JsonEdit::Replaced;
                     }
-                    sanitized
-                } else {
-                    Some(Json::String(text))
+                    path_segments.pop();
                 }
             }
-            Json::Array(items) => Some(Json::Array(
-                items
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, item)| {
-                        path_segments.push(index.to_string());
-                        let sanitized = self
-                            .sanitize_json_preorder_dfs_at_path(item, path_segments, counts)
-                            .unwrap_or(Json::Null);
-                        path_segments.pop();
-                        sanitized
-                    })
-                    .collect(),
-            )),
-            Json::Object(map) => Some(Json::Object(
-                map.into_iter()
-                    .filter_map(|(key, value)| {
-                        path_segments.push(key.clone());
-                        let sanitized =
-                            self.sanitize_json_preorder_dfs_at_path(value, path_segments, counts);
-                        path_segments.pop();
-                        sanitized.map(|sanitized| (key, sanitized))
-                    })
-                    .collect(),
-            )),
-            other => Some(other),
+            Json::Object(map) => map.retain(|key, item| {
+                path_segments.push(key.clone());
+                let child = self.sanitize_json_preorder_dfs_at_path(item, path_segments, counts);
+                path_segments.pop();
+                if child != JsonEdit::Unchanged {
+                    edit = JsonEdit::Replaced;
+                }
+                child != JsonEdit::Remove
+            }),
+            _ => {}
         }
+        edit
     }
 
     fn matches_current_preorder_path(&self, path_segments: &[String]) -> bool {
@@ -736,32 +860,28 @@ impl CompiledBuiltinBackend {
         self.target_path_matcher.matches(path_segments)
     }
 
-    fn sanitize_string_value(&self, text: String) -> Option<Json> {
-        match &self.action {
-            BuiltinAction::Remove => None,
-            BuiltinAction::Hash { matcher } => Some(Json::String(match matcher {
-                Some(matcher) => matcher.replace_all(&text, hex_sha256),
-                None => hex_sha256(&text),
-            })),
-            BuiltinAction::Mask { matcher, strategy } => Some(Json::String(match matcher {
+    fn sanitize_string_value(&self, text: &str) -> Option<String> {
+        Some(match &self.action {
+            BuiltinAction::Remove => return None,
+            BuiltinAction::Hash { matcher } => match matcher {
+                Some(matcher) => matcher.replace_all(text, hex_sha256),
+                None => hex_sha256(text),
+            },
+            BuiltinAction::Mask { matcher, strategy } => match matcher {
                 Some(matcher) => {
-                    matcher.replace_all(&text, |matched| mask_with_strategy(matched, strategy))
+                    matcher.replace_all(text, |matched| mask_with_strategy(matched, strategy))
                 }
-                None => mask_with_strategy(&text, strategy),
-            })),
+                None => mask_with_strategy(text, strategy),
+            },
             BuiltinAction::Redact {
                 matcher,
                 replacement,
-            } => Some(Json::String(
-                matcher.replace_all(&text, |_| replacement.as_str().to_string()),
-            )),
+            } => matcher.replace_all(text, |_| replacement.as_str().to_owned()),
             BuiltinAction::RegexReplace {
                 pattern,
                 replacement,
-            } => Some(Json::String(
-                pattern.replace_all_expanded(&text, replacement),
-            )),
-        }
+            } => pattern.replace_all_expanded(text, replacement),
+        })
     }
 
     fn selected_surface(&self, codec: &LlmCodecIdentity) -> Option<ProviderSurface> {
@@ -796,73 +916,159 @@ impl CompiledBuiltinBackend {
     fn sanitize_request_with_codec(
         &self,
         codec: &dyn LlmCodec,
-        request: &LlmRequest,
+        mut request: LlmRequest,
+        selection: RequestSelection<'_>,
     ) -> Option<LlmRequest> {
-        let annotated = codec.decode(request).ok()?;
-        let sanitized_annotated = sanitize_serializable_with_backend(self, annotated).ok()?;
-        codec
-            .encode(&sanitized_annotated, request)
-            .ok()
-            .or_else(|| {
-                self.sanitize_request_target_paths_incrementally(
-                    codec,
-                    request,
-                    sanitized_annotated,
+        let capability = codec.redaction()?;
+        let targeted_document = |request: &LlmRequest| {
+            normalized_request_document(codec, request, |key| self.selects_document_key(key))
+        };
+        let (baseline, sanitized, original, require_complete_output) = match selection {
+            RequestSelection::Builtin => {
+                let annotation = codec.decode(&request).ok()?;
+                let baseline = serde_json::to_value(&annotation).ok()?;
+                let sanitized = if matches!(
+                    codec.codec_identity(),
+                    LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat)
+                ) {
+                    self.sanitize_chat_request(annotation)?
+                } else {
+                    self.sanitize_wrapped_request(baseline.clone(), codec.codec_identity())
+                };
+                (
+                    baseline,
+                    sanitized,
+                    None,
+                    self.target_path_matcher
+                        .may_select_single_projected_response(),
                 )
-            })
+            }
+            RequestSelection::Targeted { provider } => {
+                if !capability.covers_normalized_input(&request) {
+                    return None;
+                }
+                let baseline = targeted_document(&request)?;
+                let edited = self.sanitize_json_preorder_dfs(baseline.clone());
+                if let Some(wire) = provider {
+                    let original = request.content.clone();
+                    request.content = wire.sanitize_json_preorder_dfs(request.content);
+                    let decoded = targeted_document(&request)?;
+                    let merged = merge_annotation_edits(&baseline, &edited, &decoded)?;
+                    (decoded, merged, Some(original), false)
+                } else {
+                    (baseline, edited, None, false)
+                }
+            }
+        };
+        let projected = capability
+            .edit_request(
+                &request,
+                NormalizedEdits {
+                    baseline: &baseline,
+                    sanitized: &sanitized,
+                    require_complete_output,
+                },
+            )
+            .ok()??;
+        if let Some(before) = original {
+            verify_provider_edits(&before, &request.content, &projected.content)?;
+        }
+        Some(projected)
     }
 
-    fn sanitize_request_target_paths_incrementally(
-        &self,
-        codec: &dyn LlmCodec,
-        request: &LlmRequest,
-        sanitized_annotated: AnnotatedLlmRequest,
-    ) -> Option<LlmRequest> {
-        let sanitized = serde_json::to_value(sanitized_annotated).ok()?;
-        let mut sanitized_request = request.clone();
-        let original = serde_json::to_value(codec.decode(request).ok()?).ok()?;
-        let mut target_paths = BTreeSet::new();
-        target_paths.extend(
-            self.target_path_matcher
-                .matching_json_pointer_paths(&original),
-        );
-        target_paths.extend(
-            self.target_path_matcher
-                .matching_json_pointer_paths(&sanitized),
-        );
-
-        let mut target_paths = target_paths.into_iter().collect::<Vec<_>>();
-        target_paths
-            .sort_by(|left, right| right.len().cmp(&left.len()).then_with(|| left.cmp(right)));
-
-        for target_segments in target_paths {
-            let current_annotated = codec.decode(&sanitized_request).ok()?;
-            let mut current = serde_json::to_value(&current_annotated).ok()?;
-            match (
-                sanitized_json_pointer_value(&sanitized, &target_segments),
-                sanitized_json_pointer_value(&current, &target_segments),
-            ) {
-                (None, None) => continue,
-                (Some(target_value), Some(current_value)) if current_value == target_value => {
+    fn sanitize_wrapped_request(&self, annotated: Json, identity: LlmCodecIdentity) -> Json {
+        let mut backend = self.clone();
+        if let Some(messages) = annotated.get("messages").and_then(Json::as_array) {
+            for (index, message) in messages.iter().enumerate() {
+                if message["role"] != "provider_native" {
                     continue;
                 }
-                (Some(target_value), Some(_)) => {
-                    replace_sanitized_json_pointer_value(
-                        &mut current,
-                        &target_segments,
-                        target_value.clone(),
-                    )?;
+                let kind = message["kind"].as_str();
+                let supported = match identity {
+                    LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::AnthropicMessages) => {
+                        message["provider"] == "anthropic_messages"
+                            && matches!(kind, Some("user" | "assistant" | "system"))
+                            && message.pointer("/value/role") == message.get("kind")
+                    }
+                    LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat) => {
+                        message["provider"] == "openai_chat"
+                            && matches!(
+                                kind,
+                                Some(
+                                    "system"
+                                        | "developer"
+                                        | "user"
+                                        | "assistant"
+                                        | "tool"
+                                        | "function"
+                                )
+                            )
+                            && message
+                                .pointer("/value/content")
+                                .is_some_and(Json::is_string)
+                    }
+                    _ => false,
+                };
+                if supported {
+                    let matcher = Arc::make_mut(&mut backend.target_path_matcher);
+                    matcher.wrapped_content_indices.insert(index.to_string());
+                    matcher.may_hide_descendant = true;
                 }
-                (None, Some(_)) if matches!(self.action, BuiltinAction::Remove) => {
-                    remove_sanitized_json_pointer_value(&mut current, &target_segments)?;
-                }
-                _ => return None,
             }
-            let updated = serde_json::from_value(current).ok()?;
-            sanitized_request = codec.encode(&updated, &sanitized_request).ok()?;
+        }
+        backend.sanitize_json_preorder_dfs(annotated)
+    }
+
+    fn sanitize_chat_request(&self, annotated: AnnotatedLlmRequest) -> Option<Json> {
+        let mut normalized = serde_json::to_value(&annotated).ok()?;
+        let mut expanded_arguments = Vec::new();
+
+        for (message_index, message) in annotated.messages.iter().enumerate() {
+            let Message::Assistant {
+                tool_calls: Some(calls),
+                ..
+            } = message
+            else {
+                continue;
+            };
+            for (call_index, call) in calls.iter().enumerate() {
+                let pointer =
+                    format!("/messages/{message_index}/tool_calls/{call_index}/function/arguments");
+                let segments = json_pointer_segments(&pointer)?;
+                // Preserve existing string-level rules and ignore unrelated selectors.
+                if self.target_path_matcher.matches(&segments)
+                    || !self.target_path_matcher.may_match_descendant(&segments)
+                {
+                    continue;
+                }
+                let original_text = call.function.arguments.clone();
+                let mut deserializer = serde_json::Deserializer::from_str(&original_text);
+                RejectDuplicateObjectKeys
+                    .deserialize(&mut deserializer)
+                    .ok()?;
+                let parsed: Json = serde_json::from_str(&original_text).ok()?;
+                *normalized.pointer_mut(&pointer)? = parsed.clone();
+                expanded_arguments.push((pointer, original_text, parsed));
+            }
         }
 
-        Some(sanitized_request)
+        let mut sanitized = self.sanitize_wrapped_request(
+            normalized,
+            LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat),
+        );
+
+        for (pointer, original_text, original_value) in expanded_arguments {
+            let Some(value) = sanitized.pointer_mut(&pointer) else {
+                continue;
+            };
+            let text = if *value == original_value {
+                original_text
+            } else {
+                serde_json::to_string(value).ok()?
+            };
+            *value = Json::String(text);
+        }
+        Some(sanitized)
     }
 
     fn sanitize_request_headers(&self, headers: Map<String, Json>) -> Map<String, Json> {
@@ -878,84 +1084,298 @@ impl CompiledBuiltinBackend {
             .unwrap_or_default()
     }
 
+    fn sanitize_response_annotation(
+        &self,
+        identity: LlmCodecIdentity,
+        annotated: Json,
+    ) -> Option<Json> {
+        // OpenAI responses with refusals formerly exposed ordinary text as a scalar.
+        // Keep policies that selected that scalar effective when the codec emits parts.
+        if matches!(
+            identity,
+            LlmCodecIdentity::BuiltIn(
+                BuiltinLlmCodec::OpenAiChat | BuiltinLlmCodec::OpenAiResponses
+            )
+        ) && annotated.get("message").is_some_and(Json::is_array)
+            && !matches!(self.action, BuiltinAction::Remove)
+            && self.target_path_matcher.matches(&["message".to_owned()])
+        {
+            let mut backend = self.clone();
+            let matcher = Arc::make_mut(&mut backend.target_path_matcher);
+            for field in ["text", "refusal"] {
+                matcher.selectors.push(TargetPathSelector::Glob(vec![
+                    TargetPathSegment::Exact("message".to_owned()),
+                    TargetPathSegment::Any,
+                    TargetPathSegment::Exact(field.to_owned()),
+                ]));
+            }
+            // Check the legacy text-only scalar and the complete text/refusal sequence.
+            // Per-part edits are safe only when they preserve a joined match.
+            let expected = [false, true].map(|include_refusals| {
+                let original = joined_openai_message(&annotated, include_refusals)?;
+                let sanitized = self.sanitize_string_value(&original)?;
+                (sanitized != original).then_some((include_refusals, sanitized))
+            });
+            let sanitized = backend.sanitize_json_preorder_dfs(annotated);
+            for (include_refusals, expected) in expected.into_iter().flatten() {
+                if joined_openai_message(&sanitized, include_refusals).as_deref()
+                    != Some(expected.as_str())
+                {
+                    return None;
+                }
+            }
+            return Some(sanitized);
+        }
+        Some(self.sanitize_json_preorder_dfs(annotated))
+    }
+
+    /// Flatten provider extensions only when a selected path has one meaning.
+    /// For example, OCI can carry message metadata under the modeled message key.
+    fn selects_document_key(&self, key: &String) -> bool {
+        let path = std::slice::from_ref(key);
+        self.target_path_matcher.matches(path)
+            || self.target_path_matcher.may_match_descendant(path)
+            || self.target_path_matcher.matches(&[])
+    }
+
     fn sanitize_response_with_codec(
         &self,
         codec: &dyn LlmResponseCodec,
-        surface: ProviderSurface,
         payload: Json,
+        provider: Option<&Self>,
+        explicit: bool,
     ) -> Option<Json> {
-        if surface == ProviderSurface::OpenAIChat
-            && payload
-                .get("choices")
-                .and_then(Json::as_array)
-                .is_some_and(|choices| choices.len() > 1)
-            && self.targets_normalized_single_projected_response()
-        {
+        let capability = codec.redaction()?;
+        if explicit && !capability.covers_normalized_output(&payload) {
             return None;
         }
-        // Gemini responses with multiple candidates: the normalized layer only projects
-        // candidate[0], so candidate[1+] would survive in the raw payload unredacted.
-        // Fail closed identically to the OpenAI Chat multi-choice guard.
-        if surface == ProviderSurface::GeminiGenerateContent
-            && payload
-                .get("candidates")
-                .and_then(Json::as_array)
-                .is_some_and(|candidates| candidates.len() > 1)
-            && self.targets_normalized_single_projected_response()
-        {
-            return None;
-        }
-        let codec_name = BuiltinCodecName::from_provider_surface(surface);
-        let annotated = codec.decode_response(&payload).ok()?;
-        let annotated_json = serde_json::to_value(&annotated).ok()?;
-        let sanitized_annotated = sanitize_serializable_with_backend(self, annotated).ok()?;
-        let sanitized_json = serde_json::to_value(&sanitized_annotated).ok()?;
-        let payload = codec_name.overlay_response_payload(payload, &sanitized_annotated);
-        let payload = self.sanitize_json_preorder_dfs(payload);
-        let mut target_paths = BTreeSet::new();
-        target_paths.extend(
-            self.target_path_matcher
-                .matching_json_pointer_paths(&annotated_json),
-        );
-        target_paths.extend(
-            self.target_path_matcher
-                .matching_json_pointer_paths(&sanitized_json),
-        );
-        let target_paths: Vec<_> = target_paths.into_iter().collect();
-        if target_paths.is_empty() {
-            return Some(payload);
-        }
-        let projected = codec.decode_response(&payload).ok()?;
-        let projected = serde_json::to_value(projected).ok()?;
-        Self::normalized_response_targets_match(
-            &target_paths,
-            &annotated_json,
-            &sanitized_json,
-            &projected,
-        )
-        .then_some(payload)
-    }
-
-    fn normalized_response_targets_match(
-        target_paths: &[Vec<String>],
-        annotated: &Json,
-        sanitized: &Json,
-        projected: &Json,
-    ) -> bool {
-        target_paths.iter().all(|target_segments| {
-            let original = sanitized_json_pointer_value(annotated, target_segments);
-            let expected = sanitized_json_pointer_value(sanitized, target_segments);
-            if original.is_none() && expected.is_none() {
-                return true;
+        let decode = |payload: &Json| {
+            if explicit {
+                normalized_response_document(codec, payload, |key| self.selects_document_key(key))
+            } else {
+                serde_json::to_value(codec.decode_response(payload).ok()?).ok()
             }
-            sanitized_json_pointer_value(projected, target_segments) == expected
-        })
+        };
+        let baseline = decode(&payload)?;
+        let sanitized = if explicit {
+            self.sanitize_json_preorder_dfs(baseline.clone())
+        } else {
+            // Legacy selectors predate the derived field. Regenerate it after
+            // editing the original documents, including their provider aliases.
+            let mut document = baseline.clone();
+            let derived = document.as_object_mut()?.remove("reasoning_parts");
+            let mut sanitized =
+                self.sanitize_response_annotation(codec.codec_identity(), document)?;
+            if let (Some(value), Some(object)) = (derived, sanitized.as_object_mut()) {
+                object.insert("reasoning_parts".into(), value);
+            }
+            sanitized
+        };
+        // Both representations see the original value, including for non-idempotent
+        // actions such as hashing. Pass any remaining normalized edits to the codec.
+        let original = (explicit && provider.is_some()).then(|| payload.clone());
+        let (wire, changed) = match provider {
+            Some(rule) => rule.sanitize_json_with_change(payload),
+            None => (payload, false),
+        };
+        let (baseline, sanitized) = if !changed {
+            (baseline, sanitized)
+        } else {
+            let decoded = decode(&wire)?;
+            let merged = merge_annotation_edits(&baseline, &sanitized, &decoded)?;
+            (decoded, merged)
+        };
+        let projected = capability
+            .edit_response(
+                &wire,
+                NormalizedEdits {
+                    baseline: &baseline,
+                    sanitized: &sanitized,
+                    require_complete_output: self
+                        .target_path_matcher
+                        .may_select_single_projected_response(),
+                },
+            )
+            .ok()??;
+        if let Some(before) = original.filter(|_| changed) {
+            verify_provider_edits(&before, &wire, &projected)?;
+        }
+        Some(projected)
+    }
+}
+
+pub(super) fn normalized_request_document(
+    codec: &dyn LlmCodec,
+    request: &LlmRequest,
+    selected: impl Fn(&String) -> bool,
+) -> Option<Json> {
+    let mut annotation = codec.decode(request).ok()?;
+    let extras = std::mem::take(&mut annotation.extra);
+    normalized_document(annotation, extras, selected)
+}
+
+pub(super) fn normalized_response_document(
+    codec: &dyn LlmResponseCodec,
+    payload: &Json,
+    selected: impl Fn(&String) -> bool,
+) -> Option<Json> {
+    let mut annotation = codec.decode_response(payload).ok()?;
+    let extras = std::mem::take(&mut annotation.extra);
+    normalized_document(annotation, extras, selected)
+}
+
+fn normalized_document(
+    annotation: impl Serialize,
+    extras: Map<String, Json>,
+    selected: impl Fn(&String) -> bool,
+) -> Option<Json> {
+    let mut document = serde_json::to_value(annotation).ok()?;
+    let object = document.as_object_mut()?;
+    for (key, value) in extras {
+        if object.contains_key(&key) && selected(&key) {
+            return None;
+        }
+        object.insert(key, value);
+    }
+    Some(document)
+}
+
+/// Validate keys before `Json` deserialization can overwrite duplicate members.
+/// Scalar values are left to the existing parser so their handling stays unchanged.
+struct RejectDuplicateObjectKeys;
+
+impl<'de> DeserializeSeed<'de> for RejectDuplicateObjectKeys {
+    type Value = ();
+
+    fn deserialize<D: serde::Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for RejectDuplicateObjectKeys {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("JSON without duplicate object keys")
     }
 
-    fn targets_normalized_single_projected_response(&self) -> bool {
-        self.target_path_matcher
-            .may_select_single_projected_response()
+    fn visit_bool<E>(self, _: bool) -> Result<(), E> {
+        Ok(())
     }
+
+    fn visit_i64<E>(self, _: i64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_unit<E>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<(), A::Error> {
+        while sequence.next_element_seed(Self)?.is_some() {}
+        Ok(())
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut object: A) -> Result<(), A::Error> {
+        let mut keys = BTreeSet::new();
+        while let Some(key) = object.next_key::<String>()? {
+            if !keys.insert(key) {
+                return Err(serde::de::Error::custom("duplicate object key"));
+            }
+            object.next_value_seed(Self)?;
+        }
+        Ok(())
+    }
+}
+
+/// If the normalized projection restored a provider-targeted value, omit
+/// the payload. Compare edits against the same source to permit independent
+/// changes elsewhere without reapplying non-idempotent actions.
+fn verify_provider_edits(source: &Json, wire: &Json, projected: &Json) -> Option<()> {
+    (merge_annotation_edits(source, wire, projected)? == *projected).then_some(())
+}
+
+/// Reconcile independent wire and normalized edits against their common source.
+/// If both changed a slot differently, its original meaning must remain provable.
+fn merge_annotation_edits(source: &Json, normalized: &Json, wire: &Json) -> Option<Json> {
+    if normalized == source || normalized == wire {
+        return Some(wire.clone());
+    }
+    if wire == source {
+        return Some(normalized.clone());
+    }
+    match (source, normalized, wire) {
+        (Json::Object(before), Json::Object(after), Json::Object(raw)) => {
+            let mut result = raw.clone();
+            for (key, original) in before {
+                match (after.get(key), raw.get(key)) {
+                    (Some(edited), Some(current)) if edited != original => {
+                        result.insert(
+                            key.clone(),
+                            merge_annotation_edits(original, edited, current)?,
+                        );
+                    }
+                    (None, _) => {
+                        result.remove(key);
+                    }
+                    (Some(edited), None) if edited != original => return None,
+                    _ => {}
+                }
+            }
+            // A policy can remove fields or transform values, never introduce a new key.
+            after
+                .keys()
+                .all(|key| before.contains_key(key))
+                .then_some(Json::Object(result))
+        }
+        (Json::Array(before), Json::Array(after), Json::Array(raw))
+            if before.len() == after.len() && before.len() == raw.len() =>
+        {
+            before
+                .iter()
+                .zip(after)
+                .zip(raw)
+                .map(|((original, edited), current)| {
+                    merge_annotation_edits(original, edited, current)
+                })
+                .collect::<Option<Vec<_>>>()
+                .map(Json::Array)
+        }
+        _ => None,
+    }
+}
+
+fn joined_openai_message(annotation: &Json, include_refusals: bool) -> Option<String> {
+    let mut fields = annotation
+        .get("message")?
+        .as_array()?
+        .iter()
+        .filter_map(|part| {
+            let field = match part.get("type")?.as_str()? {
+                "text" => "text",
+                "refusal" if include_refusals => "refusal",
+                _ => return None,
+            };
+            part.get(field)?.as_str()
+        });
+    let mut joined = fields.next()?.to_owned();
+    for field in fields {
+        joined.push('\n');
+        joined.push_str(field);
+    }
+    Some(joined)
 }
 
 pub(super) fn tool_sanitize_callback(backend: CompiledBuiltinBackend) -> ToolSanitizeFn {
@@ -1038,9 +1458,18 @@ fn event_sanitize_callback_with_scope_categories(
                     });
                 }
             } else {
-                fields.data = fields
-                    .data
-                    .map(|data| backend.sanitize_json_preorder_dfs(data));
+                // A turn can reuse the LLM document after this profile's
+                // response sanitizer ran. Preserve its edits, including hashes.
+                let derived_response = scope_categories
+                    .is_some_and(|(sanitize_llm, _)| sanitize_llm)
+                    && fields.data.as_ref().is_some_and(
+                        nemo_relay_runtime::api::scope::gateway::response_telemetry_derived,
+                    );
+                if !derived_response {
+                    fields.data = fields
+                        .data
+                        .map(|data| backend.sanitize_json_preorder_dfs(data));
+                }
                 fields.category_profile = fields
                     .category_profile
                     .and_then(|profile| sanitize_category_profile_with_backend(&backend, profile));
@@ -1058,9 +1487,9 @@ pub(super) fn llm_sanitize_request_callback(
     backend: CompiledBuiltinBackend,
 ) -> LlmSanitizeRequestFn {
     let backend = Arc::new(backend);
-    Arc::new(move |mut request: LlmRequest, context| {
+    crate::publication::request(move |mut request: LlmRequest, context| {
         let backend = Arc::clone(&backend);
-        Box::pin(async move {
+        async move {
             request.headers = backend.sanitize_request_headers(request.headers);
             if backend.target_path_matcher.is_empty() {
                 request.content = backend.sanitize_json_preorder_dfs(request.content);
@@ -1078,7 +1507,8 @@ pub(super) fn llm_sanitize_request_callback(
                 log_llm_payload_omitted("request", context.codec(), "no usable request codec");
                 return Ok(None);
             };
-            let sanitized = backend.sanitize_request_with_codec(codec, &request);
+            let sanitized =
+                backend.sanitize_request_with_codec(codec, request, RequestSelection::Builtin);
             if sanitized.is_none() {
                 log_llm_payload_omitted(
                     "request",
@@ -1087,7 +1517,7 @@ pub(super) fn llm_sanitize_request_callback(
                 );
             }
             Ok(sanitized)
-        })
+        }
     })
 }
 
@@ -1102,31 +1532,76 @@ pub(super) fn trajectory_llm_request_projection_callback(
                 return Ok(backend.legacy_surface.is_some().then_some(request));
             }
             let projected = (|| {
-                let surface = backend.selected_surface(context.codec())?;
                 let resolved = context.resolve_codec();
-                let fallback = resolved.is_none().then(|| build_request_codec(surface));
+                let fallback = if resolved.is_none() {
+                    backend
+                        .selected_surface(context.codec())
+                        .map(build_request_codec)
+                } else {
+                    None
+                };
                 let codec = resolved.as_deref().or(fallback.as_deref())?;
                 let annotated = codec.decode(&request).ok()?;
-                let sanitized = backend
-                    .trajectory
-                    .as_ref()?
-                    .sanitize_annotated_request(annotated)?;
-                crate::trajectory_projection::render_request(surface, &sanitized)
+                let policy = backend.trajectory.as_ref()?;
+                let sanitized = policy.sanitize_annotated_request(annotated)?;
+                let mut projected = codec.redaction()?.project_request(&sanitized).ok()??;
+                projected.headers.clear();
+                policy.approval.record(
+                    || serde_json::json!({"headers":projected.headers,"content":projected.content}),
+                );
+                Some(projected)
             })();
             Ok(projected)
         })
     })
 }
 
+// Logprobs duplicate output in tokens, bytes and alternatives. Invalidate the
+// affected wire choice after both normalized and wire-level rules, including
+// when a custom codec edits Chat-shaped choices under its own identity.
+fn sanitize_response_logprobs(
+    payload: Json,
+    sanitize: impl FnOnce(Json) -> Option<Json>,
+) -> Option<Json> {
+    fn message_fields(choice: &Json) -> [Option<&Json>; 2] {
+        ["content", "refusal"]
+            .map(|field| choice.get("message")?.get(field).filter(|v| !v.is_null()))
+    }
+
+    let originals: Vec<_> = payload
+        .get("choices")
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter(|(_, choice)| choice.get("logprobs").is_some_and(|v| !v.is_null()))
+        .map(|(index, choice)| (index, message_fields(choice).map(|value| value.cloned())))
+        .collect();
+    let mut sanitized = sanitize(payload)?;
+    for (index, original) in originals {
+        if let Some(choice) = sanitized
+            .get_mut("choices")
+            .and_then(|choices| choices.get_mut(index))
+            && message_fields(choice) != original.each_ref().map(Option::as_ref)
+            && let Some(choice) = choice.as_object_mut()
+        {
+            choice.remove("logprobs");
+        }
+    }
+    Some(sanitized)
+}
+
 pub(super) fn llm_sanitize_response_callback(
     backend: CompiledBuiltinBackend,
 ) -> LlmSanitizeResponseFn {
     let backend = Arc::new(backend);
-    Arc::new(move |payload: Json, context| {
+    crate::publication::response(move |payload: Json, context| {
         let backend = Arc::clone(&backend);
-        Box::pin(async move {
+        async move {
             if backend.target_path_matcher.is_empty() {
-                return Ok(Some(backend.sanitize_json_preorder_dfs(payload)));
+                return Ok(sanitize_response_logprobs(payload, |p| {
+                    Some(backend.sanitize_json_preorder_dfs(p))
+                }));
             }
             if matches!(context.codec(), LlmCodecIdentity::None)
                 && !backend.uses_compatible_legacy_response_codec(&payload)
@@ -1138,17 +1613,11 @@ pub(super) fn llm_sanitize_response_callback(
                 );
                 return Ok(None);
             }
-            let Some(surface) = backend.selected_surface(context.codec()) else {
-                log_llm_payload_omitted(
-                    "response",
-                    context.codec(),
-                    "no recognized response codec surface",
-                );
-                return Ok(None);
-            };
             let resolved = context.resolve_codec();
             let fallback = if resolved.is_none() {
-                Some(build_response_codec(surface))
+                backend
+                    .selected_surface(context.codec())
+                    .map(build_response_codec)
             } else {
                 None
             };
@@ -1156,7 +1625,9 @@ pub(super) fn llm_sanitize_response_callback(
                 log_llm_payload_omitted("response", context.codec(), "no usable response codec");
                 return Ok(None);
             };
-            let sanitized = backend.sanitize_response_with_codec(codec, surface, payload);
+            let sanitized = sanitize_response_logprobs(payload, |p| {
+                backend.sanitize_response_with_codec(codec, p, Some(&backend), false)
+            });
             if sanitized.is_none() {
                 log_llm_payload_omitted(
                     "response",
@@ -1165,8 +1636,164 @@ pub(super) fn llm_sanitize_response_callback(
                 );
             }
             Ok(sanitized)
-        })
+        }
     })
+}
+
+/// Snapshot the output fields behind each provider token-probability record.
+/// Index by provider path so removed or shifted blocks cannot retain stale tokens.
+pub(super) type TokenEvidence = std::collections::BTreeMap<(String, &'static str), Vec<Json>>;
+pub(super) fn token_evidence(payload: &Json) -> TokenEvidence {
+    let mut records = std::collections::BTreeMap::new();
+    let mut record = |path: String, owner: &Json, key: &'static str, fields: &[&str]| {
+        if owner.get(key).is_some_and(|value| !value.is_null()) {
+            records.insert(
+                (path, key),
+                fields.iter().map(|field| owner[*field].clone()).collect(),
+            );
+        }
+    };
+    for (prefix, choices) in [
+        ("", &payload["choices"]),
+        ("/chatResponse", &payload["chatResponse"]["choices"]),
+    ] {
+        let Some(choices) = choices.as_array() else {
+            continue;
+        };
+        for (i, choice) in choices.iter().enumerate() {
+            record(
+                format!("{prefix}/choices/{i}"),
+                choice,
+                "logprobs",
+                &["message"],
+            );
+        }
+    }
+    if let Some(items) = payload["output"].as_array() {
+        for (i, item) in items.iter().enumerate() {
+            record(
+                format!("/output/{i}"),
+                item,
+                "logprobs",
+                &["type", "text", "refusal"],
+            );
+            if let Some(parts) = item["content"].as_array() {
+                for (j, part) in parts.iter().enumerate() {
+                    record(
+                        format!("/output/{i}/content/{j}"),
+                        part,
+                        "logprobs",
+                        &["type", "text", "refusal"],
+                    );
+                }
+            }
+        }
+    }
+    if let Some(candidates) = payload["candidates"].as_array() {
+        for (i, candidate) in candidates.iter().enumerate() {
+            record(
+                format!("/candidates/{i}"),
+                candidate,
+                "logprobsResult",
+                &["content"],
+            );
+        }
+    }
+    records
+}
+
+pub(super) fn remove_stale_tokens(mut edited: Json, original_tokens: &TokenEvidence) -> Json {
+    if !original_tokens.is_empty() {
+        for ((path, key), output) in token_evidence(&edited) {
+            if original_tokens.get(&(path.clone(), key)) != Some(&output)
+                && let Some(owner) = edited.pointer_mut(&path).and_then(Json::as_object_mut)
+            {
+                owner.remove(key);
+            }
+        }
+    }
+    edited
+}
+
+/// Explicit document selectors. A wire-only policy works even for an opaque
+/// codec. Combined targets derive both edits from the original recording copy.
+pub(super) fn targeted_response(
+    normalized: Option<CompiledBuiltinBackend>,
+    provider: Option<CompiledBuiltinBackend>,
+) -> Option<LlmSanitizeResponseFn> {
+    if normalized.is_none() && provider.is_none() {
+        return None;
+    }
+    Some(crate::publication::response(move |payload, context| {
+        let original_tokens = token_evidence(&payload);
+        let result = (|| {
+            let Some(rule) = &normalized else {
+                return Some(provider.as_ref()?.sanitize_json_preorder_dfs(payload));
+            };
+            let codec = context.resolve_codec().or_else(|| {
+                if matches!(context.codec(), LlmCodecIdentity::None)
+                    && !rule.uses_compatible_legacy_response_codec(&payload)
+                {
+                    return None;
+                }
+                rule.selected_surface(context.codec())
+                    .map(build_response_codec)
+            })?;
+            rule.sanitize_response_with_codec(codec.as_ref(), payload, provider.as_ref(), true)
+        })()
+        .map(|edited| remove_stale_tokens(edited, &original_tokens));
+        if result.is_none() {
+            log_llm_payload_omitted(
+                "response",
+                context.codec(),
+                "cannot establish document target coverage",
+            );
+        }
+        async move { Ok(result) }
+    }))
+}
+
+pub(super) fn targeted_request(
+    normalized: Option<CompiledBuiltinBackend>,
+    provider: Option<CompiledBuiltinBackend>,
+) -> Option<LlmSanitizeRequestFn> {
+    if normalized.is_none() && provider.is_none() {
+        return None;
+    }
+    Some(crate::publication::request(move |mut request, context| {
+        let result = (|| {
+            let Some(rule) = &normalized else {
+                request.content = provider
+                    .as_ref()?
+                    .sanitize_json_preorder_dfs(request.content);
+                return Some(request);
+            };
+            let codec = context.resolve_codec().or_else(|| {
+                let surface = rule.selected_surface(context.codec())?;
+                if matches!(context.codec(), LlmCodecIdentity::None)
+                    && !surface.matches_detected_request(&request.content)
+                {
+                    return None;
+                }
+                Some(build_request_codec(surface))
+            })?;
+            rule.sanitize_request_with_codec(
+                codec.as_ref(),
+                request,
+                RequestSelection::Targeted {
+                    provider: provider.as_ref(),
+                },
+            )
+        })();
+        if result.is_none() {
+            log_llm_payload_omitted(
+                "request",
+                context.codec(),
+                "cannot establish document target coverage",
+            );
+        }
+        async move { Ok(result) }
+    }))
 }
 
 pub(super) fn trajectory_llm_response_projection_callback(
@@ -1180,16 +1807,21 @@ pub(super) fn trajectory_llm_response_projection_callback(
                 return Ok(backend.legacy_surface.is_some().then_some(payload));
             }
             let projected = (|| {
-                let surface = backend.selected_surface(context.codec())?;
                 let resolved = context.resolve_codec();
-                let fallback = resolved.is_none().then(|| build_response_codec(surface));
+                let fallback = if resolved.is_none() {
+                    backend
+                        .selected_surface(context.codec())
+                        .map(build_response_codec)
+                } else {
+                    None
+                };
                 let codec = resolved.as_deref().or(fallback.as_deref())?;
                 let annotated = codec.decode_response(&payload).ok()?;
-                let sanitized = backend
-                    .trajectory
-                    .as_ref()?
-                    .sanitize_annotated_response(annotated)?;
-                crate::trajectory_projection::render_response(surface, &sanitized)
+                let policy = backend.trajectory.as_ref()?;
+                let sanitized = policy.sanitize_annotated_response(annotated)?;
+                let projected = codec.redaction()?.project_response(&sanitized).ok()??;
+                policy.approval.record(|| projected.clone());
+                Some(projected)
             })();
             Ok(projected)
         })
@@ -1213,7 +1845,7 @@ pub(super) fn is_valid_json_pointer(pointer: &str) -> bool {
     })
 }
 
-fn log_llm_payload_omitted(direction: &str, codec: &LlmCodecIdentity, reason: &str) {
+pub(super) fn log_llm_payload_omitted(direction: &str, codec: &LlmCodecIdentity, reason: &str) {
     let codec_kind = match codec {
         LlmCodecIdentity::None => "none",
         LlmCodecIdentity::BuiltIn(_) => "builtin",
@@ -1268,68 +1900,6 @@ fn json_pointer_segments(pointer: &str) -> Option<Vec<String>> {
 
 fn unescape_json_pointer_segment(segment: &str) -> String {
     segment.replace("~1", "/").replace("~0", "~")
-}
-
-fn sanitized_json_pointer_value<'a>(value: &'a Json, segments: &[String]) -> Option<&'a Json> {
-    segments
-        .iter()
-        .try_fold(value, |value, segment| match value {
-            Json::Object(values) => values.get(segment),
-            Json::Array(values) => segment
-                .parse::<usize>()
-                .ok()
-                .and_then(|index| values.get(index)),
-            _ => None,
-        })
-}
-
-fn replace_sanitized_json_pointer_value(
-    value: &mut Json,
-    segments: &[String],
-    replacement: Json,
-) -> Option<()> {
-    let (last, parents) = segments.split_last()?;
-    let parent = parents
-        .iter()
-        .try_fold(value, |value, segment| match value {
-            Json::Object(values) => values.get_mut(segment),
-            Json::Array(values) => segment
-                .parse::<usize>()
-                .ok()
-                .and_then(|index| values.get_mut(index)),
-            _ => None,
-        })?;
-    match parent {
-        Json::Object(values) => {
-            values.insert(last.clone(), replacement);
-            Some(())
-        }
-        Json::Array(values) => {
-            let index = last.parse::<usize>().ok()?;
-            let value = values.get_mut(index)?;
-            *value = replacement;
-            Some(())
-        }
-        _ => None,
-    }
-}
-
-fn remove_sanitized_json_pointer_value(value: &mut Json, segments: &[String]) -> Option<()> {
-    let (last, parents) = segments.split_last()?;
-    let parent = parents
-        .iter()
-        .try_fold(value, |value, segment| match value {
-            Json::Object(values) => values.get_mut(segment),
-            Json::Array(values) => segment
-                .parse::<usize>()
-                .ok()
-                .and_then(|index| values.get_mut(index)),
-            _ => None,
-        })?;
-    match parent {
-        Json::Object(values) => values.remove(last).map(|_| ()),
-        Json::Array(_) | Json::Null | Json::Bool(_) | Json::Number(_) | Json::String(_) => None,
-    }
 }
 
 pub(crate) fn hex_sha256(text: &str) -> String {
@@ -1427,6 +1997,7 @@ fn compile_builtin_matcher(
     })?;
     Ok(Some(Arc::new(BuiltinMatcher {
         regex: Arc::new(pattern),
+        protect_phone_timestamps: detector == Some(BuiltinDetector::Phone),
     })))
 }
 

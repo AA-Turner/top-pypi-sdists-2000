@@ -7,7 +7,7 @@ use super::*;
 
 use std::fs;
 
-use nemo_relay::api::scope::{ScopeHandle, ScopeType as CoreScopeType};
+use nemo_relay_runtime::api::scope::{ScopeHandle, ScopeType as CoreScopeType};
 use pyo3::types::{PyDict, PyModule};
 use serde_json::json;
 
@@ -377,7 +377,7 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
 
         let guard = locked_runtime.inner.try_lock().unwrap();
         let _llm_request = crate::py_types::PyLLMRequest {
-            inner: nemo_relay::api::llm::LlmRequest {
+            inner: nemo_relay_runtime::api::llm::LlmRequest {
                 headers: serde_json::Map::new(),
                 content: json!({
                     "messages": [{"role": "user", "content": "hello"}],
@@ -436,7 +436,9 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
         assert_py_error_contains(empty_runtime.bind_scope(&scope_handle), "already shut down");
 
         fn assert_adaptive_config_and_telemetry_parsing(parsed_config: &AdaptiveConfig) {
-            let valid_report = validate_adaptive_config_or_err(parsed_config).unwrap();
+            let valid_report =
+                validate_adaptive_config_or_err(AdaptiveRuntime::validate_config(parsed_config))
+                    .unwrap();
             assert!(!valid_report.has_errors());
 
             let invalid_config: AdaptiveConfig = serde_json::from_value(json!({
@@ -451,7 +453,9 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
                 }
             }))
             .unwrap();
-            let invalid_err = validate_adaptive_config_or_err(&invalid_config).unwrap_err();
+            let invalid_err =
+                validate_adaptive_config_or_err(AdaptiveRuntime::validate_config(&invalid_config))
+                    .unwrap_err();
             assert!(invalid_err.to_string().contains("unsupported"));
 
             assert!(matches!(
@@ -498,7 +502,7 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
             parse_annotated_request(annotated_wrapper.as_any())
                 .unwrap()
                 .last_user_message(),
-            Some("wrapped")
+            Some("wrapped".into())
         );
         assert_eq!(
             parse_annotated_request(
@@ -514,7 +518,7 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
             )
             .unwrap()
             .last_user_message(),
-            Some("json")
+            Some("json".into())
         );
         assert!(
             parse_annotated_request(py.None().bind(py))
@@ -712,7 +716,7 @@ async def shutdown_runtime(runtime):
                     &json!({
                         "completion_tokens": 2,
                         "cache_read_tokens": 0,
-                        "cache_write_tokens": 0
+                        "cache_write_tokens": [{"count": 0}]
                     }),
                 )
                 .unwrap()

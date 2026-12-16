@@ -35,7 +35,6 @@ from . import _evals_utils
 from . import evals
 from . import types
 
-
 logger = logging.getLogger(__name__)
 _MAX_RETRIES = 5
 
@@ -159,8 +158,22 @@ def _get_response_from_eval_case(
     return response_content
 
 
+def _json_default(value: Any) -> Any:
+    """Encodes values json.dumps can't, such as numpy, datetime and Decimal."""
+    if hasattr(value, "tolist"):
+        return value.tolist()
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json", exclude_none=True)
+    return str(value)
+
+
 def _value_to_content_list(value: Any) -> list[genai_types.Content]:
     """Converts a value to a list of Content objects."""
+    # numpy arrays (e.g. BigQuery/Parquet REPEATED columns) and pandas Series.
+    if hasattr(value, "tolist"):
+        value = value.tolist()
     if isinstance(value, genai_types.Content):
         return [value]
     if isinstance(value, types.ResponseCandidate):
@@ -180,9 +193,17 @@ def _value_to_content_list(value: Any) -> list[genai_types.Content]:
                     parts=[genai_types.Part(text="\n".join(history_texts))]
                 )
             ]
-        return [genai_types.Content(parts=[genai_types.Part(text=json.dumps(value))])]
+        return [
+            genai_types.Content(
+                parts=[genai_types.Part(text=json.dumps(value, default=_json_default))]
+            )
+        ]
     if isinstance(value, dict):
-        return [genai_types.Content(parts=[genai_types.Part(text=json.dumps(value))])]
+        return [
+            genai_types.Content(
+                parts=[genai_types.Part(text=json.dumps(value, default=_json_default))]
+            )
+        ]
     return [genai_types.Content(parts=[genai_types.Part(text=str(value))])]
 
 
@@ -641,6 +662,74 @@ def _eval_case_to_agent_data(
     return types.evals.AgentData(agents=agents_map, turns=turns)
 
 
+def _has_interaction(eval_case: types.EvalCase) -> bool:
+    """Whether the case names an interaction for the backend to fetch."""
+    source = getattr(eval_case, "interactions_data_source", None)
+    return bool(source and source.interaction)
+
+
+def _build_other_data(
+    eval_case: types.EvalCase, prompt_template: Optional[str] = None
+) -> Optional[types.MapInstance]:
+    """Collects context, custom EvalCase fields and template-referenced fields."""
+    other_data_map: dict[str, Any] = {}
+    context = getattr(eval_case, "context", None)
+    # Convert arrays and Series first; their truth value is ambiguous.
+    if hasattr(context, "tolist"):
+        context = context.tolist()
+    if not _evals_common._is_missing(context) and context:
+        if isinstance(context, str):
+            other_data_map["context"] = types.evals.InstanceData(text=context)
+        elif isinstance(context, genai_types.Content):
+            other_data_map["context"] = _content_to_instance_data(context)
+        else:
+            other_data_map["context"] = types.evals.InstanceData(
+                contents=types.evals.InstanceDataContents(
+                    contents=_value_to_content_list(context)
+                )
+            )
+
+    standard_fields = {"prompt", "response", "reference", "context", "agent_data"}
+    for name, val in (eval_case.model_extra or {}).items():
+        if name not in standard_fields and not _evals_common._is_missing(val):
+            other_data_map[name] = types.evals.InstanceData(
+                contents=types.evals.InstanceDataContents(
+                    contents=_value_to_content_list(val)
+                )
+            )
+
+    # Template variables can also reference schema fields such as
+    # conversation_history.
+    if prompt_template:
+        template_vars = types.PromptTemplate(text=prompt_template).variables
+        for full_path in template_vars:
+            # Extract the root variable (e.g. 'metadata' from 'metadata.user_id')
+            root_var = full_path.split(".")[0].split("[")[0]
+            field = root_var
+            if root_var == "history" and not hasattr(eval_case, "history"):
+                field = "conversation_history"
+
+            if (
+                root_var not in standard_fields
+                and root_var not in other_data_map
+                and hasattr(eval_case, field)
+            ):
+                val = getattr(eval_case, field)
+                if field == "conversation_history" and not val:
+                    other_data_map[root_var] = types.evals.InstanceData(text="")
+                    continue
+                if _evals_common._is_missing(val):
+                    continue
+                # Add the root object to other_data so the backend can traverse it
+                other_data_map[root_var] = types.evals.InstanceData(
+                    contents=types.evals.InstanceDataContents(
+                        contents=_value_to_content_list(val)
+                    )
+                )
+
+    return types.MapInstance(map_instance=other_data_map) if other_data_map else None
+
+
 def _build_evaluation_instance(
     eval_case: types.EvalCase,
     response_content: Optional[genai_types.Content],
@@ -653,43 +742,6 @@ def _build_evaluation_instance(
     # 1. Use caller-provided prompt data (multi-turn) or default to simple content
     if prompt_instance_data is None:
         prompt_instance_data = _content_to_instance_data(extracted_prompt)
-
-    # 2. Collect placeholders for other_data
-    other_data_map: dict[str, Any] = {}
-    if hasattr(eval_case, "context") and eval_case.context:
-        if isinstance(eval_case.context, str):
-            other_data_map["context"] = types.evals.InstanceData(text=eval_case.context)
-        elif isinstance(eval_case.context, genai_types.Content):
-            other_data_map["context"] = _content_to_instance_data(eval_case.context)
-        else:
-            other_data_map["context"] = types.evals.InstanceData(
-                contents=types.evals.InstanceDataContents(
-                    contents=_value_to_content_list(eval_case.context)
-                )
-            )
-
-    # 3. Extract custom variables from LLMMetric templates
-    if prompt_template:
-        template_vars = types.PromptTemplate(text=prompt_template).variables
-        standard_fields = {"prompt", "response", "reference", "context", "agent_data"}
-        for full_path in template_vars:
-            # Extract the root variable (e.g. 'metadata' from 'metadata.user_id')
-            root_var = full_path.split(".")[0].split("[")[0]
-            field = root_var
-            if root_var == "history" and not hasattr(eval_case, "history"):
-                field = "conversation_history"
-
-            if root_var not in standard_fields and hasattr(eval_case, field):
-                val = getattr(eval_case, field)
-                if field == "conversation_history" and not val:
-                    other_data_map[root_var] = types.evals.InstanceData(text="")
-                    continue
-                # Add the root object to other_data so the backend can traverse it
-                other_data_map[root_var] = types.evals.InstanceData(
-                    contents=types.evals.InstanceDataContents(
-                        contents=_value_to_content_list(val)
-                    )
-                )
 
     # An interactions data source is mutually exclusive with agent_data: when
     # set, the backend fetches the interaction + Gemini Agent config and parses
@@ -710,9 +762,7 @@ def _build_evaluation_instance(
             else None
         ),
         rubric_groups=eval_case.rubric_groups,
-        other_data=(
-            types.MapInstance(map_instance=other_data_map) if other_data_map else None
-        ),
+        other_data=_build_other_data(eval_case, prompt_template),
         agent_data=agent_data,
         interactions_data_source=interactions_data_source,
     )
@@ -737,7 +787,7 @@ class LLMMetricHandler(MetricHandler[types.LLMMetric]):
             response_content = _get_response_from_eval_case(
                 eval_case, response_index, self.metric_name
             )
-            if not response_content:
+            if not response_content and not _has_interaction(eval_case):
                 raise ValueError(
                     f"Response content missing for candidate {response_index}."
                 )
@@ -852,7 +902,11 @@ class StepBasedLLMMetricHandler(LLMMetricHandler):
             response_content = _get_response_from_eval_case(
                 eval_case, response_index, self.metric_name
             )
-            if not response_content and not getattr(eval_case, "agent_data", None):
+            if (
+                not response_content
+                and not getattr(eval_case, "agent_data", None)
+                and not _has_interaction(eval_case)
+            ):
                 raise ValueError(
                     f"Response content missing for candidate {response_index}."
                 )
@@ -1060,7 +1114,7 @@ class PredefinedMetricHandler(MetricHandler[types.Metric]):
                 f"Response content missing for candidate {response_index}."
             )
 
-        if self.metric.name == "tool_use_quality_v1":
+        if self.metric.name.startswith("tool_use_quality"):
             has_tool_call = _has_tool_call(eval_case.intermediate_events)
 
             # Check agent_data for tool calls if intermediate_events is empty
@@ -1073,8 +1127,9 @@ class PredefinedMetricHandler(MetricHandler[types.Metric]):
 
             if not has_tool_call:
                 logger.warning(
-                    "Metric 'tool_use_quality_v1' requires tool usage in "
+                    "Metric '%s' requires tool usage in "
                     "'intermediate_events' or 'agent_data', but no tool usage was found for case %s.",
+                    self.metric.name,
                     eval_case.eval_case_id,
                 )
 
@@ -1223,6 +1278,7 @@ class CustomCodeExecutionMetricHandler(MetricHandler[types.Metric]):
             prompt=prompt_instance_data,
             response=_content_to_instance_data(response_content),
             reference=reference_instance_data,
+            other_data=_build_other_data(eval_case),
             agent_data=_eval_case_to_agent_data(eval_case),
         )
 
@@ -1321,7 +1377,12 @@ class RegisteredMetricHandler(MetricHandler[types.Metric]):
             eval_case, response_index, self.metric_name
         )
 
-        if not response_content and not getattr(eval_case, "agent_data", None):
+        interactions_data_source = getattr(eval_case, "interactions_data_source", None)
+        if (
+            not response_content
+            and not getattr(eval_case, "agent_data", None)
+            and not interactions_data_source
+        ):
             raise ValueError(
                 f"Response content missing for candidate {response_index}."
             )
@@ -1340,7 +1401,15 @@ class RegisteredMetricHandler(MetricHandler[types.Metric]):
             response=_content_to_instance_data(response_content),
             reference=reference_instance_data,
             rubric_groups=eval_case.rubric_groups,
-            agent_data=_eval_case_to_agent_data(eval_case),
+            other_data=_build_other_data(eval_case),
+            # The backend builds agent data from the interaction, so agent_data
+            # must not also be sent.
+            agent_data=(
+                None
+                if interactions_data_source is not None
+                else _eval_case_to_agent_data(eval_case)
+            ),
+            interactions_data_source=interactions_data_source,
         )
 
         request_payload = {

@@ -12,6 +12,7 @@ import weakref
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime
 from logging import Logger
+from types import FunctionType
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -50,14 +51,15 @@ from dbos._serialization import (
 from dbos._sys_db import SystemDatabase, WorkflowStatus
 from dbos._utils import INTERNAL_QUEUE_NAME, GlobalParams, check_async, generate_uuid
 from dbos._workflow_commands import (
+    drop_rewound_datasource_checkpoints,
     fork_workflow,
-    rewind_workflow,
     rewind_workflows,
     take_fork_workflow_id,
 )
 
 from ._classproperty import classproperty
 from ._core import (
+    DEFAULT_MAX_RETRY_INTERVAL_SECONDS,
     DEFAULT_POLLING_INTERVAL,
     ActiveWorkflowById,
     StepOptions,
@@ -68,8 +70,10 @@ from ._core import (
     close_stream,
     decorate_step,
     decorate_workflow,
+    durable_retry_reserved_ids,
     enqueue_workflow_with_options,
     enqueue_workflow_with_options_async,
+    normalize_step_options,
     read_stream,
     read_stream_async,
     read_stream_offset,
@@ -87,8 +91,10 @@ from ._core import (
     write_stream,
 )
 from ._datasource import AsyncSQLAlchemyDatasource, SQLAlchemyDatasource
+from ._durable_object import DurableObject, _durable_object_info
 from ._enqueue_options import EnqueueOptions
 from ._migration import get_dbos_schema_permissions_sql
+from ._pg_driver import create_postgres_engine, postgres_url
 from ._queue import (
     _INTERNAL_QUEUE_CONSTRUCTION,
     Queue,
@@ -99,9 +105,13 @@ from ._queue import (
 )
 from ._recovery import recover_executor_workflows, startup_recovery_thread
 from ._registrations import (
+    DBOS_CLASS_MARKER_ATTR,
     DEFAULT_MAX_RECOVERY_ATTEMPTS,
+    DURABLE_OBJECT_INFO_ATTR,
+    DURABLE_OBJECT_SERIALIZATION_ATTR,
     DBOSClassInfo,
     DBOSFuncType,
+    DurableObjectInfo,
     ValidateArgsCallable,
     _class_fqn,
     get_dbos_func_name,
@@ -112,6 +122,7 @@ from ._roles import default_required_roles, required_roles
 from ._scheduler import (
     ScheduledWorkflow,
     backfill_schedule,
+    check_schedule_partition,
     dynamic_scheduler_loop,
     schedule_shard_key,
     trigger_schedule,
@@ -185,7 +196,7 @@ from ._logger import (
     teardown_logger,
 )
 from ._shard_keys import bind_shard_keys
-from ._workflow_archive import WorkflowArchive, import_archived_workflow
+from ._workflow_archive import WorkflowArchive, read_archived_workflow
 from ._workflow_commands import (
     BACKGROUND_JOBS_THREAD_NAME,
     BackgroundLease,
@@ -208,6 +219,13 @@ T = TypeVar("T")
 
 _dbos_global_instance: Optional[DBOS] = None
 _dbos_global_registry: Optional[DBOSRegistry] = None
+
+
+def _refuse_durable_objects_if_sharded(dbos: "DBOS") -> None:
+    if dbos._sys_db.sharded:
+        raise DBOSInitializationError(
+            "Durable objects are not supported on a sharded system database"
+        )
 
 
 def _get_dbos_instance() -> DBOS:
@@ -285,6 +303,46 @@ def _retried_as_step(
     return fn
 
 
+# The workflow a management call is made from, in its body or one of its steps; None outside any.
+def _calling_workflow_id(step_ctx: Optional[DBOSContext]) -> Optional[str]:
+    if step_ctx is None or not step_ctx.is_within_workflow():
+        return None
+    return step_ctx.workflow_id
+
+
+# Run a management write, as a step whose record commits in its transaction when called from a workflow body.
+def _write_as_step(
+    step_ctx: Optional[DBOSContext],
+    function_name: str,
+    op: Callable[[Optional[sa.Connection]], T],
+    *,
+    before: Optional[Callable[[], None]] = None,
+) -> T:
+    sys_db = _get_dbos_instance()._sys_db
+
+    def standalone() -> T:
+        if before is not None:
+            before()
+        return op(None)
+
+    if step_ctx is None or not step_ctx.is_workflow():
+        return standalone()
+    if sys_db.sharded:
+        # One transaction cannot span shard keys, so the step is recorded in its own;
+        # retried whole, as a transient failure must not become the recorded answer.
+        return sys_db.call_function_as_step(
+            db_retry(sys_db=sys_db)(standalone), function_name, step_ctx
+        )
+    with EnterDBOSStepCtx({"name": function_name}, step_ctx, traced=False) as step:
+        return sys_db.call_txn_as_step(
+            step.workflow_id,
+            step.curr_step_function_id,
+            function_name,
+            op,
+            before=before,
+        )
+
+
 RegisteredJob = Tuple[
     threading.Event, Callable[..., Any], Tuple[Any, ...], dict[str, Any]
 ]
@@ -295,6 +353,8 @@ class DBOSRegistry:
         self.workflow_info_map: dict[str, Callable[..., Any]] = {}
         self.class_info_map: dict[str, type] = {}
         self.instance_info_map: dict[str, object] = {}
+        # Durable object classes by object name; their own namespace, separate from class_info_map.
+        self.durable_object_map: dict[str, type] = {}
         # DBOS's own in-memory queues (the internal queue, the Kafka queues).
         # User queues are database-backed and live in the queues table.
         self.internal_queue_map: dict[str, Queue] = {}
@@ -368,6 +428,118 @@ class DBOSRegistry:
         ci = get_or_create_class_info(cls, class_name)
         self.register_class(cls, ci)
         return cls
+
+    def register_durable_object(
+        self,
+        cls: Type[T],
+        name: str,
+        serialization_type: Optional[WorkflowSerializationFormat] = None,
+    ) -> Type[T]:
+        if not isinstance(name, str) or name == "":
+            raise DBOSException("A durable object name must be a non-empty string")
+        if serialization_type is not None:
+            try:
+                serialization_type = WorkflowSerializationFormat(serialization_type)
+            except ValueError:
+                raise DBOSException(
+                    f"Durable object {name} has an invalid serialization_type {serialization_type!r}"
+                ) from None
+        if not (isinstance(cls, type) and issubclass(cls, DurableObject)):
+            raise DBOSException(
+                f"@DBOS.durable_object can only decorate a DurableObject subclass, not {cls!r}"
+            )
+        if issubclass(cls, DBOSConfiguredInstance):
+            raise DBOSException(
+                f"Durable object {name} cannot also be a DBOSConfiguredInstance"
+            )
+        if DBOS_CLASS_MARKER_ATTR in cls.__dict__:
+            raise DBOSException(
+                f"Durable object {name} cannot also be decorated with @DBOS.dbos_class"
+            )
+        if _durable_object_info(cls) is not None:
+            raise DBOSException(
+                f"Class {cls.__qualname__} is already registered as a durable object"
+            )
+        if name in self.durable_object_map:
+            raise DBOSException(f"Duplicate registration of durable object '{name}'")
+
+        def is_static_workflow(attribute: Any) -> bool:
+            return isinstance(
+                attribute, (staticmethod, classmethod)
+            ) and self._is_workflow(attribute.__func__)
+
+        # Every check runs before any tagging, so a refused class leaves no method marked as an object method.
+        # An undecorated base's workflows would run without their object; steps need none.
+        for base in cls.__mro__[1:]:
+            if base is DurableObject or _durable_object_info(base) is not None:
+                continue
+            for attr_name, attribute in base.__dict__.items():
+                if isinstance(attribute, FunctionType) and self._is_workflow(attribute):
+                    raise DBOSException(
+                        f"Durable object {name} inherits workflow {base.__qualname__}.{attr_name} "
+                        f"from a class that is not a durable object: decorate {base.__qualname__} "
+                        "with @DBOS.durable_object(...) too"
+                    )
+                if is_static_workflow(attribute):
+                    raise DBOSException(
+                        f"Durable object {name} inherits workflow {base.__qualname__}.{attr_name}, "
+                        "which must be an instance method to be a workflow"
+                    )
+        # Static and class-method steps need no object; such workflows would run without theirs.
+        for attr_name, attribute in cls.__dict__.items():
+            # A consumer runs its workflow without an object, so it would drop every message.
+            func_name = getattr(attribute, "dbos_function_name", None)
+            consumers = [
+                reg
+                for reg in self.kafka_registrations
+                if isinstance(attribute, FunctionType) and reg.func_name == func_name
+            ]
+            if consumers:
+                # The method's decorators already registered, and maybe started, its consumers: stop them too.
+                for reg in consumers:
+                    reg.stop_event.set()
+                    self.kafka_registrations.remove(reg)
+                raise DBOSException(
+                    f"Durable object {name} method {attr_name} is a Kafka consumer, which would run it "
+                    "without its object; consume with a plain workflow that calls the object"
+                )
+            if is_static_workflow(attribute):
+                raise DBOSException(
+                    f"Durable object {name} method {attr_name} must be an instance "
+                    "method to be a workflow"
+                )
+        if self.dbos is not None and self.dbos._launched:
+            _refuse_durable_objects_if_sharded(self.dbos)
+
+        info = DurableObjectInfo(object_name=name)
+        # Unset inherits the nearest registered base's format.
+        if (
+            serialization_type is not None
+            and serialization_type != WorkflowSerializationFormat.DEFAULT
+        ):
+            setattr(cls, DURABLE_OBJECT_SERIALIZATION_ATTR, serialization_type)
+        for attribute in cls.__dict__.values():
+            if not isinstance(attribute, FunctionType):
+                continue
+            fi = get_func_info(attribute)
+            if fi is None:
+                continue
+            fi.durable_object = info
+            fi.func_type = DBOSFuncType.Instance
+        setattr(cls, DURABLE_OBJECT_INFO_ATTR, info)
+        self.durable_object_map[name] = cls
+        return cls
+
+    def _is_workflow(self, func: Callable[..., Any]) -> bool:
+        """Whether func, or a function it wraps, is a registered workflow; steps register under <temp>. names."""
+        name = getattr(func, "dbos_function_name", None)
+        registered = self.workflow_info_map.get(name) if name is not None else None
+        wrapped: Any = func
+        while wrapped is not None:
+            if wrapped is registered:
+                return True
+            wrapped = getattr(wrapped, "__wrapped__", None)
+        return False
 
     def register_poller(
         self, evt: threading.Event, func: Callable[..., Any], *args: Any, **kwargs: Any
@@ -478,6 +650,43 @@ class ScheduleInput(TypedDict, total=False):
     queue_name: Optional[str]
     # Shard key the schedule's workflows run under; required on a sharded system database.
     shard_key: Optional[str]
+    # Partition key the schedule's runs are enqueued under; requires queue_name.
+    queue_partition_key: Optional[str]
+
+
+def _schedule_target(
+    dbos: "DBOS", workflow_fn: Callable[..., Any]
+) -> Tuple[str, Optional[str], Optional[str], Optional[str]]:
+    """A scheduled function's workflow name, class name, and durable object name and ID."""
+    workflow_name = get_dbos_func_name(workflow_fn)
+    if workflow_name not in dbos._registry.workflow_info_map:
+        raise DBOSException(f"Workflow function '{workflow_name}' is not registered")
+    fi = get_func_info(workflow_fn)
+    if fi is not None and fi.durable_object is not None:
+        target = getattr(workflow_fn, "__self__", None)
+        if not isinstance(target, DurableObject):
+            raise DBOSException(
+                f"Durable object method '{workflow_name}' must be scheduled on an object, "
+                "as Cls.ref(object_id).method"
+            )
+        return workflow_name, None, target.object_name, target.object_id
+    if fi and fi.func_type == DBOSFuncType.Instance:
+        raise DBOSException(
+            "Configured instance methods cannot be used as scheduled workflows"
+        )
+    workflow_class_name = (
+        fi.class_info.registered_name
+        if fi and fi.class_info and fi.func_type == DBOSFuncType.Class
+        else None
+    )
+    return workflow_name, workflow_class_name, None, None
+
+
+def _reserved_step_ids(dbos_step_options: Optional[StepOptions]) -> int:
+    options = normalize_step_options(dbos_step_options)
+    return durable_retry_reserved_ids(
+        options["durable_retries"], options["max_attempts"]
+    )
 
 
 class StepReservation:
@@ -494,7 +703,11 @@ class StepReservation:
         """The reserved step ID."""
         return self._step_ctx.function_id
 
-    def _claim(self) -> None:
+    def _claim(self, dbos_step_options: Optional[StepOptions]) -> None:
+        if (dbos_step_options or {}).get("durable_retries"):
+            raise DBOSException(
+                "A step reservation holds a single step ID, so it cannot run a step with durable_retries"
+            )
         if self._used:
             raise DBOSException("A step reservation can only be run once")
         step_ctx = self._step_ctx
@@ -537,7 +750,7 @@ class StepReservation:
     ) -> R:
         """Invoke a step function at the reserved step ID and checkpoint its result."""
         check_async("run")
-        self._claim()
+        self._claim(dbos_step_options)
         return run_step(
             _get_dbos_instance(),
             self._step_ctx,
@@ -573,7 +786,7 @@ class StepReservation:
         **kwargs: P.kwargs,
     ) -> R:
         """Invoke a step function on the event loop at the reserved step ID and checkpoint its result."""
-        self._claim()
+        self._claim(dbos_step_options)
         await DBOS._configure_asyncio_thread_pool()
         return await run_step_async(
             _get_dbos_instance(),
@@ -867,11 +1080,11 @@ class DBOS:
             sys_db.destroy()
         if not application_role:
             return
-        url = sa.make_url(system_database_url).set(drivername="postgresql+psycopg")
+        url = postgres_url(system_database_url)
         dbos_logger.info(
             f"Granting permissions for the {schema} schema to {application_role} in database {url}"
         )
-        engine = sa.create_engine(url)
+        engine = create_postgres_engine(url)
         try:
             with engine.connect().execution_options(
                 isolation_level="AUTOCOMMIT"
@@ -985,6 +1198,10 @@ class DBOS:
                     stores=self._external_stores,
                     serializer=self._serializer,
                     check_caller_owner=True,
+                    is_active_workflow=self._active_workflows_set.is_active,
+                )
+                self._active_workflows_set.on_idle = (
+                    self._external_storage_field.release_workflow
                 )
 
             # Register the current application version
@@ -995,6 +1212,9 @@ class DBOS:
                     f"Current version '{GlobalParams.app_version}' is not the latest version. "
                     f"Latest version is '{latest['version_name']}'."
                 )
+
+            if self._registry.durable_object_map:
+                _refuse_durable_objects_if_sharded(self)
 
             # Kafka consumers name their queue, so it is only resolvable now that every queue is registered; check here so a rejected consumer fails launch before any consumer or queue thread starts.
             if self._registry.kafka_registrations:
@@ -1176,7 +1396,7 @@ class DBOS:
                 # Hint the user to open the URL to register and set up Conductor
                 app_name = self._config["name"]
                 conductor_registration_url = (
-                    f"https://console.dbos.dev/self-host?appname={app_name}"
+                    f"https://console.dbos.dev/conductor/applications/{app_name}"
                 )
                 dbos_logger.info(
                     f"To view and manage workflows, connect to DBOS Conductor at: {conductor_registration_url}"
@@ -1268,14 +1488,14 @@ class DBOS:
                     )
                 else:
                     break
+        # The upgrader runs through the wait above: a draining executor can hold the lock that keeps every other from upgrading. Its pass closes while the system database is still connected.
+        if self.auto_upgrader is not None:
+            self.auto_upgrader.stop()
         self._background_jobs_stop_event.set()
         # Flushes what it has buffered while the system database is still connected.
         if self._archiver is not None:
             self._archiver.stop()
             self._archiver = None
-        # The upgrader unlocks its per-application advisory lock before the system database engine is disposed.
-        if self.auto_upgrader is not None:
-            self.auto_upgrader.stop()
         # Disconnect from Conductor only once the wait above is over, so the executor stays visibly alive to Conductor for its whole duration.
         if self.conductor_websocket is not None:
             self.conductor_websocket.stop()
@@ -1284,8 +1504,7 @@ class DBOS:
             self._executor_field.shutdown(wait=False, cancel_futures=True)
             self._executor_field = None
         if self._sys_db_field is not None:
-            self._sys_db_field._run_background_processes = False
-            self._sys_db_field._cleanup_connections()
+            self._sys_db_field.stop_background_processes()
         for bg_thread in self._background_threads:
             bg_thread.join(timeout=10.0)
             if bg_thread.is_alive():
@@ -1295,6 +1514,8 @@ class DBOS:
         if self._sys_db_field is not None:
             self._sys_db_field.destroy()
             self._sys_db_field = None
+        # The registry keeps this instance until the next DBOS(), so stop it refusing pre-launch registrations.
+        self._launched = False
 
     @classmethod
     def register_queue(
@@ -1334,8 +1555,8 @@ class DBOS:
             Setting any ``partition_*`` limit makes the queue partitioned, so every
             enqueue must specify a ``queue_partition_key``, while
             ``global_concurrency``, ``worker_concurrency``, and ``limiter`` continue
-            to apply to the queue as a whole. Deduplication is not supported on
-            partitioned queues.
+            to apply to the queue as a whole. Deduplication IDs are unique across
+            the whole queue, including all of its partitions.
         :param limiter: Rate limit configuration of the form
             ``{"limit": int, "period": float}``. At most ``limit`` workflows
             from the queue will start within any rolling window of ``period``
@@ -1450,13 +1671,13 @@ class DBOS:
         """Upsert a validated queue, as a step when called from a workflow."""
         dbos = _get_dbos_instance()
 
-        def fn() -> Dict[str, Any]:
+        def fn(c: Optional[sa.Connection]) -> Dict[str, Any]:
             if on_conflict == "always_update":
                 update_existing = True
             elif on_conflict == "never_update":
                 update_existing = False
             else:
-                latest = dbos._sys_db.get_latest_application_version()
+                latest = dbos._sys_db.get_latest_application_version(conn=c)
                 update_existing = latest["version_name"] == GlobalParams.app_version
 
             inserted = dbos._sys_db.upsert_queue(
@@ -1477,8 +1698,9 @@ class DBOS:
                 ),
                 polling_interval_sec=polling_interval_sec,
                 update_existing=update_existing,
+                conn=c,
             )
-            queue = dbos._sys_db.get_queue(name)
+            queue = dbos._sys_db.get_queue(name, conn=c)
             assert queue is not None, f"Queue {name} missing from database after upsert"
             if inserted:
                 listening = (
@@ -1493,11 +1715,7 @@ class DBOS:
             return queue._to_checkpoint()
 
         return Queue._from_checkpoint(
-            dbos._sys_db.call_function_as_step(
-                _retried_as_step(dbos._sys_db, step_ctx, fn),
-                "DBOS.registerQueue",
-                step_ctx,
-            )
+            _write_as_step(step_ctx, "DBOS.registerQueue", fn)
         )
 
     @classmethod
@@ -1533,10 +1751,8 @@ class DBOS:
     @classmethod
     def _delete_queue(cls, step_ctx: Optional[DBOSContext], name: str) -> None:
         sys_db = _get_dbos_instance()._sys_db
-        sys_db.call_function_as_step(
-            _retried_as_step(sys_db, step_ctx, lambda: sys_db.delete_queue(name)),
-            "DBOS.deleteQueue",
-            step_ctx,
+        _write_as_step(
+            step_ctx, "DBOS.deleteQueue", lambda c: sys_db.delete_queue(name, conn=c)
         )
 
     @classmethod
@@ -1612,11 +1828,13 @@ class DBOS:
         interval_seconds: float = 1.0,
         max_attempts: int = 3,
         backoff_rate: float = 2.0,
+        max_interval_seconds: float = DEFAULT_MAX_RETRY_INTERVAL_SECONDS,
         should_retry: Optional[
             Callable[[BaseException], Union[bool, Awaitable[bool]]]
         ] = None,
         preemptible: bool = False,
         timeout_seconds: Optional[float] = None,
+        durable_retries: bool = False,
     ) -> Callable[[Callable[P, R]], Callable[P, R]]:
         """
         Decorate and configure a function for use as a DBOS step.
@@ -1626,6 +1844,7 @@ class DBOS:
             interval_seconds(float): Time between retry attempts
             backoff_rate(float): Multiplier for exponentially increasing `interval_seconds` between retries
             max_attempts(int): Maximum number of retries before raising an exception
+            max_interval_seconds(float): Upper bound on the delay between retry attempts (default: one hour)
             should_retry(Callable[[BaseException], Union[bool, Awaitable[bool]]]):
                 Optional predicate called with a raised exception to decide whether the
                 step should be retried. If it returns False (or an awaitable resolving
@@ -1638,6 +1857,9 @@ class DBOS:
                 supported for async steps. Each retry attempt gets a fresh timeout. The
                 timeout is inert outside a workflow, where the step runs as a normal
                 function call.
+            durable_retries(bool): If True, retry durably: checkpoint each attempt and
+                each backoff sleep as its own step, so a recovered workflow resumes from its
+                last attempt.
 
         """
 
@@ -1648,9 +1870,11 @@ class DBOS:
             interval_seconds=interval_seconds,
             max_attempts=max_attempts,
             backoff_rate=backoff_rate,
+            max_interval_seconds=max_interval_seconds,
             should_retry=should_retry,
             preemptible=preemptible,
             timeout_seconds=timeout_seconds,
+            durable_retries=durable_retries,
         )
 
     @classmethod
@@ -1665,11 +1889,33 @@ class DBOS:
         """
 
         def register_class(cls: Type[T]) -> Type[T]:
+            if _durable_object_info(cls) is not None:
+                raise DBOSException(
+                    f"Durable object {cls.__qualname__} cannot also be decorated with @DBOS.dbos_class"
+                )
             # Register the class with the DBOS registry
             _get_or_create_dbos_registry().create_class_info(cls, class_name)
+            setattr(cls, DBOS_CLASS_MARKER_ATTR, True)
             return cls
 
         return register_class
+
+    @classmethod
+    def durable_object(
+        cls,
+        name: str,
+        *,
+        serialization_type: Optional[WorkflowSerializationFormat] = None,
+    ) -> Callable[[Type[T]], Type[T]]:
+        """Register a DurableObject subclass as the durable object ``name``, whose instances
+        come from ``ref(object_id)``."""
+
+        def register(target: Type[T]) -> Type[T]:
+            return _get_or_create_dbos_registry().register_durable_object(
+                target, name, serialization_type
+            )
+
+        return register
 
     @classmethod
     def default_required_roles(cls, roles: List[str]) -> Callable[[Type[T]], Type[T]]:
@@ -1869,7 +2115,7 @@ class DBOS:
 
         return run_step(
             _get_dbos_instance(),
-            snapshot_step_context(reserve_sleep_id=False),
+            snapshot_step_context(reserve_ids=_reserved_step_ids(dbos_step_options)),
             func,
             dbos_step_options or {},
             args,
@@ -1915,7 +2161,9 @@ class DBOS:
         else:
             pass
 
-        step_ctx = snapshot_step_context(reserve_sleep_id=False)
+        step_ctx = snapshot_step_context(
+            reserve_ids=_reserved_step_ids(dbos_step_options)
+        )
         await cls._configure_asyncio_thread_pool()
         return await run_step_async(
             _get_dbos_instance(),
@@ -2483,8 +2731,11 @@ class DBOS:
         key: Optional[str] = None,
         shard_key: Optional[str] = None,
         store_id: Optional[str] = None,
+        cache: bool = True,
     ) -> ExternalObjectRef[T]:
-        """Upload a value to an external store (if there are multiple, specify one with store_id) and return a ref to it. A bytes value is stored as is, without serialization, which is fastest for large objects."""
+        """Upload a value to an external store (if there are multiple, specify one with store_id) and return a ref to it. A bytes value is stored as is, without serialization, which is fastest for large objects.
+        Within a workflow, cache keeps the stored bytes in memory until the workflow finishes, so later loads in this process skip the download; pass cache=False for values too large to hold.
+        """
         check_async("store_external_object")
         external_storage = _get_dbos_instance()._external_storage()
         ctx = get_local_dbos_context()
@@ -2500,6 +2751,7 @@ class DBOS:
                     serialization_type=serialization_type,
                     key=key,
                     store_id=store_id,
+                    cache=cache,
                 )
             return external_storage.store(
                 value,
@@ -2507,6 +2759,7 @@ class DBOS:
                 serialization_type=serialization_type,
                 key=key,
                 store_id=store_id,
+                cache=cache,
             )
 
     @classmethod
@@ -2521,8 +2774,11 @@ class DBOS:
         key: Optional[str] = None,
         shard_key: Optional[str] = None,
         store_id: Optional[str] = None,
+        cache: bool = True,
     ) -> ExternalObjectRef[T]:
-        """Upload a value to an external store (if there are multiple, specify one with store_id) and return a ref to it. A bytes value is stored as is, without serialization, which is fastest for large objects."""
+        """Upload a value to an external store (if there are multiple, specify one with store_id) and return a ref to it. A bytes value is stored as is, without serialization, which is fastest for large objects.
+        Within a workflow, cache keeps the stored bytes in memory until the workflow finishes, so later loads in this process skip the download; pass cache=False for values too large to hold.
+        """
         external_storage = _get_dbos_instance()._external_storage()
         await cls._configure_asyncio_thread_pool()
         ctx = get_local_dbos_context()
@@ -2538,6 +2794,7 @@ class DBOS:
                     serialization_type=serialization_type,
                     key=key,
                     store_id=store_id,
+                    cache=cache,
                 )
             return await external_storage.store_async(
                 value,
@@ -2545,22 +2802,31 @@ class DBOS:
                 serialization_type=serialization_type,
                 key=key,
                 store_id=store_id,
+                cache=cache,
             )
 
     @classmethod
-    def load_external_object(cls, ref: ExternalObjectRef[T]) -> T:
-        """Load the value an external object ref points to. Call it from a step, not a workflow, and use the value in that step: a step's return value is checkpointed, so return only a small result."""
+    def load_external_object(
+        cls, ref: ExternalObjectRef[T], *, cache: bool = True
+    ) -> T:
+        """Load the value an external object ref points to. Call it from a step, not a workflow, and use the value in that step: a step's return value is checkpointed, so return only a small result.
+        A value cached in this process is read from memory; otherwise, within a workflow, cache keeps the downloaded bytes in memory until the workflow finishes.
+        """
         check_async("load_external_object")
         _refuse_load_in_workflow("load_external_object")
-        return cast(T, _get_dbos_instance()._external_storage().get(ref))
+        return cast(T, _get_dbos_instance()._external_storage().get(ref, cache=cache))
 
     @classmethod
-    async def load_external_object_async(cls, ref: ExternalObjectRef[T]) -> T:
-        """Load the value an external object ref points to. Call it from a step, not a workflow, and use the value in that step: a step's return value is checkpointed, so return only a small result."""
+    async def load_external_object_async(
+        cls, ref: ExternalObjectRef[T], *, cache: bool = True
+    ) -> T:
+        """Load the value an external object ref points to. Call it from a step, not a workflow, and use the value in that step: a step's return value is checkpointed, so return only a small result.
+        A value cached in this process is read from memory; otherwise, within a workflow, cache keeps the downloaded bytes in memory until the workflow finishes.
+        """
         _refuse_load_in_workflow("load_external_object_async")
         external_storage = _get_dbos_instance()._external_storage()
         await cls._configure_asyncio_thread_pool()
-        return cast(T, await external_storage.get_async(ref))
+        return cast(T, await external_storage.get_async(ref, cache=cache))
 
     @classmethod
     def set_event(
@@ -2847,16 +3113,19 @@ class DBOS:
         """
         with bind_shard_keys({wid: shard_key for wid in workflow_ids}):
             check_async("cancel_workflows")
+            step_ctx = snapshot_step_context(reserve_sleep_id=False)
+            caller = _calling_workflow_id(step_ctx)
 
-            def fn() -> None:
+            def fn(c: Optional[sa.Connection]) -> None:
                 dbos_logger.info(f"Cancelling workflow(s): {workflow_ids}")
                 _get_dbos_instance()._sys_db.cancel_workflows(
-                    workflow_ids, cancel_children=cancel_children
+                    workflow_ids,
+                    cancel_children=cancel_children,
+                    caller_workflow_id=caller,
+                    conn=c,
                 )
 
-            return _get_dbos_instance()._sys_db.call_function_as_step(
-                fn, "DBOS.cancelWorkflow", snapshot_step_context(reserve_sleep_id=False)
-            )
+            return _write_as_step(step_ctx, "DBOS.cancelWorkflow", fn)
 
     @classmethod
     async def cancel_workflows_async(
@@ -2872,19 +3141,20 @@ class DBOS:
         """
         with bind_shard_keys({wid: shard_key for wid in workflow_ids}):
             step_ctx = snapshot_step_context(reserve_sleep_id=False)
+            caller = _calling_workflow_id(step_ctx)
             await cls._configure_asyncio_thread_pool()
 
-            def fn() -> None:
+            def fn(c: Optional[sa.Connection]) -> None:
                 dbos_logger.info(f"Cancelling workflow(s): {workflow_ids}")
                 _get_dbos_instance()._sys_db.cancel_workflows(
-                    workflow_ids, cancel_children=cancel_children
+                    workflow_ids,
+                    cancel_children=cancel_children,
+                    caller_workflow_id=caller,
+                    conn=c,
                 )
 
             return await asyncio.to_thread(
-                _get_dbos_instance()._sys_db.call_function_as_step,
-                fn,
-                "DBOS.cancelWorkflow",
-                step_ctx,
+                _write_as_step, step_ctx, "DBOS.cancelWorkflow", fn
             )
 
     @classmethod
@@ -2902,22 +3172,24 @@ class DBOS:
         attributes instead: other keys are kept, matching keys (including nested dicts)
         are overwritten, and None values are stored as JSON null. merge=True requires a dict.
 
+        Raises DBOSNonExistentWorkflowError if the workflow does not exist.
+
         Safe to call from within a workflow: the update is recorded as a step so
         it runs exactly once even if the workflow is recovered.
         """
         with bind_shard_keys({workflow_id: shard_key}):
             check_async("update_workflow_attributes")
 
-            def fn() -> None:
+            def fn(c: Optional[sa.Connection]) -> None:
                 dbos_logger.info(f"Updating attributes of workflow: {workflow_id}")
                 _get_dbos_instance()._sys_db.update_workflow_attributes(
-                    workflow_id, attributes, merge=merge
+                    workflow_id, attributes, merge=merge, conn=c
                 )
 
-            return _get_dbos_instance()._sys_db.call_function_as_step(
-                fn,
-                "DBOS.updateWorkflowAttributes",
+            return _write_as_step(
                 snapshot_step_context(reserve_sleep_id=False),
+                "DBOS.updateWorkflowAttributes",
+                fn,
             )
 
     @classmethod
@@ -2935,6 +3207,8 @@ class DBOS:
         attributes instead: other keys are kept, matching keys (including nested dicts)
         are overwritten, and None values are stored as JSON null. merge=True requires a dict.
 
+        Raises DBOSNonExistentWorkflowError if the workflow does not exist.
+
         Safe to call from within a workflow: the update is recorded as a step so
         it runs exactly once even if the workflow is recovered.
         """
@@ -2942,17 +3216,14 @@ class DBOS:
             step_ctx = snapshot_step_context(reserve_sleep_id=False)
             await cls._configure_asyncio_thread_pool()
 
-            def fn() -> None:
+            def fn(c: Optional[sa.Connection]) -> None:
                 dbos_logger.info(f"Updating attributes of workflow: {workflow_id}")
                 _get_dbos_instance()._sys_db.update_workflow_attributes(
-                    workflow_id, attributes, merge=merge
+                    workflow_id, attributes, merge=merge, conn=c
                 )
 
             return await asyncio.to_thread(
-                _get_dbos_instance()._sys_db.call_function_as_step,
-                fn,
-                "DBOS.updateWorkflowAttributes",
-                step_ctx,
+                _write_as_step, step_ctx, "DBOS.updateWorkflowAttributes", fn
             )
 
     @classmethod
@@ -2963,7 +3234,9 @@ class DBOS:
         delete_children: bool = False,
         shard_key: Optional[str] = None,
     ) -> None:
-        """Delete a workflow and all its associated data by ID."""
+        """Delete a workflow and all its associated data by ID. A workflow cannot
+        delete itself, nor, with delete_children, an ancestor: that raises ValueError.
+        """
         with bind_shard_keys({workflow_id: shard_key}):
             cls.delete_workflows([workflow_id], delete_children=delete_children)
 
@@ -2975,7 +3248,9 @@ class DBOS:
         delete_children: bool = False,
         shard_key: Optional[str] = None,
     ) -> None:
-        """Delete a workflow and all its associated data by ID."""
+        """Delete a workflow and all its associated data by ID. A workflow cannot
+        delete itself, nor, with delete_children, an ancestor: that raises ValueError.
+        """
         with bind_shard_keys({workflow_id: shard_key}):
             await cls.delete_workflows_async(
                 [workflow_id], delete_children=delete_children
@@ -2992,19 +3267,27 @@ class DBOS:
         """Delete multiple workflows and all their associated data by ID.
 
         If delete_children is True, also deletes all child workflows recursively.
+
+        A workflow cannot delete itself: called from a workflow or one of its steps,
+        this raises ValueError if the workflows to delete, or with delete_children
+        their descendants, include the calling workflow.
         """
         with bind_shard_keys({wid: shard_key for wid in workflow_ids}):
             check_async("delete_workflows")
+            step_ctx = snapshot_step_context(reserve_sleep_id=False)
+            caller = _calling_workflow_id(step_ctx)
 
-            def fn() -> None:
+            def fn(c: Optional[sa.Connection]) -> None:
                 dbos_logger.info(f"Deleting workflow(s): {workflow_ids}")
                 delete_workflow(
-                    _get_dbos_instance(), workflow_ids, delete_children=delete_children
+                    _get_dbos_instance(),
+                    workflow_ids,
+                    delete_children=delete_children,
+                    caller_workflow_id=caller,
+                    conn=c,
                 )
 
-            return _get_dbos_instance()._sys_db.call_function_as_step(
-                fn, "DBOS.deleteWorkflow", snapshot_step_context(reserve_sleep_id=False)
-            )
+            return _write_as_step(step_ctx, "DBOS.deleteWorkflow", fn)
 
     @classmethod
     async def delete_workflows_async(
@@ -3017,22 +3300,28 @@ class DBOS:
         """Delete multiple workflows and all their associated data by ID.
 
         If delete_children is True, also deletes all child workflows recursively.
+
+        A workflow cannot delete itself: called from a workflow or one of its steps,
+        this raises ValueError if the workflows to delete, or with delete_children
+        their descendants, include the calling workflow.
         """
         with bind_shard_keys({wid: shard_key for wid in workflow_ids}):
             step_ctx = snapshot_step_context(reserve_sleep_id=False)
+            caller = _calling_workflow_id(step_ctx)
             await cls._configure_asyncio_thread_pool()
 
-            def fn() -> None:
+            def fn(c: Optional[sa.Connection]) -> None:
                 dbos_logger.info(f"Deleting workflow(s): {workflow_ids}")
                 delete_workflow(
-                    _get_dbos_instance(), workflow_ids, delete_children=delete_children
+                    _get_dbos_instance(),
+                    workflow_ids,
+                    delete_children=delete_children,
+                    caller_workflow_id=caller,
+                    conn=c,
                 )
 
             return await asyncio.to_thread(
-                _get_dbos_instance()._sys_db.call_function_as_step,
-                fn,
-                "DBOS.deleteWorkflow",
-                step_ctx,
+                _write_as_step, step_ctx, "DBOS.deleteWorkflow", fn
             )
 
     @classmethod
@@ -3060,21 +3349,24 @@ class DBOS:
         queue_partition_key: Optional[str] = None,
         shard_key: Optional[str] = None,
     ) -> WorkflowHandle[Any]:
-        """Resume a workflow by ID."""
+        """Resume a workflow by ID. A workflow cannot resume itself: that raises
+        ValueError."""
         with bind_shard_keys({workflow_id: shard_key}):
             check_async("resume_workflow")
+            step_ctx = snapshot_step_context(reserve_sleep_id=False)
+            caller = _calling_workflow_id(step_ctx)
 
-            def fn() -> None:
+            def fn(c: Optional[sa.Connection]) -> None:
                 dbos_logger.info(f"Resuming workflow: {workflow_id}")
                 _get_dbos_instance()._sys_db.resume_workflows(
                     [workflow_id],
                     queue_name=queue_name,
                     queue_partition_key=queue_partition_key,
+                    caller_workflow_id=caller,
+                    conn=c,
                 )
 
-            _get_dbos_instance()._sys_db.call_function_as_step(
-                fn, "DBOS.resumeWorkflow", snapshot_step_context(reserve_sleep_id=False)
-            )
+            _write_as_step(step_ctx, "DBOS.resumeWorkflow", fn)
             # The resolved key, so the handle also works outside this binding.
             return WorkflowHandlePolling(
                 workflow_id,
@@ -3091,24 +3383,25 @@ class DBOS:
         queue_partition_key: Optional[str] = None,
         shard_key: Optional[str] = None,
     ) -> WorkflowHandleAsync[Any]:
-        """Resume a workflow by ID."""
+        """Resume a workflow by ID. A workflow cannot resume itself: that raises
+        ValueError."""
         with bind_shard_keys({workflow_id: shard_key}):
             step_ctx_res = snapshot_step_context(reserve_sleep_id=False)
+            caller = _calling_workflow_id(step_ctx_res)
             await cls._configure_asyncio_thread_pool()
 
-            def fnres() -> None:
+            def fnres(c: Optional[sa.Connection]) -> None:
                 dbos_logger.info(f"Resuming workflow: {workflow_id}")
                 _get_dbos_instance()._sys_db.resume_workflows(
                     [workflow_id],
                     queue_name=queue_name,
                     queue_partition_key=queue_partition_key,
+                    caller_workflow_id=caller,
+                    conn=c,
                 )
 
             await asyncio.to_thread(
-                _get_dbos_instance()._sys_db.call_function_as_step,
-                fnres,
-                "DBOS.resumeWorkflow",
-                step_ctx_res,
+                _write_as_step, step_ctx_res, "DBOS.resumeWorkflow", fnres
             )
             # The resolved key, so the handle also works outside this binding.
             return WorkflowHandleAsyncPolling(
@@ -3126,21 +3419,25 @@ class DBOS:
         queue_partition_key: Optional[str] = None,
         shard_key: Optional[str] = None,
     ) -> List[WorkflowHandle[Any]]:
-        """Resume multiple workflows by ID."""
+        """Resume multiple workflows by ID. A workflow cannot resume itself: called
+        from a workflow or one of its steps, this raises ValueError if workflow_ids
+        includes the calling workflow."""
         with bind_shard_keys({wid: shard_key for wid in workflow_ids}):
             check_async("resume_workflows")
+            step_ctx = snapshot_step_context(reserve_sleep_id=False)
+            caller = _calling_workflow_id(step_ctx)
 
-            def fn() -> None:
+            def fn(c: Optional[sa.Connection]) -> None:
                 dbos_logger.info(f"Resuming workflows: {workflow_ids}")
                 _get_dbos_instance()._sys_db.resume_workflows(
                     workflow_ids,
                     queue_name=queue_name,
                     queue_partition_key=queue_partition_key,
+                    caller_workflow_id=caller,
+                    conn=c,
                 )
 
-            _get_dbos_instance()._sys_db.call_function_as_step(
-                fn, "DBOS.resumeWorkflow", snapshot_step_context(reserve_sleep_id=False)
-            )
+            _write_as_step(step_ctx, "DBOS.resumeWorkflow", fn)
             return [
                 WorkflowHandlePolling(wfid, _get_dbos_instance(), shard_key=shard_key)
                 for wfid in workflow_ids
@@ -3155,24 +3452,26 @@ class DBOS:
         queue_partition_key: Optional[str] = None,
         shard_key: Optional[str] = None,
     ) -> List[WorkflowHandleAsync[Any]]:
-        """Resume multiple workflows by ID."""
+        """Resume multiple workflows by ID. A workflow cannot resume itself: called
+        from a workflow or one of its steps, this raises ValueError if workflow_ids
+        includes the calling workflow."""
         with bind_shard_keys({wid: shard_key for wid in workflow_ids}):
             step_ctx_res = snapshot_step_context(reserve_sleep_id=False)
+            caller = _calling_workflow_id(step_ctx_res)
             await cls._configure_asyncio_thread_pool()
 
-            def fnres() -> None:
+            def fnres(c: Optional[sa.Connection]) -> None:
                 dbos_logger.info(f"Resuming workflows: {workflow_ids}")
                 _get_dbos_instance()._sys_db.resume_workflows(
                     workflow_ids,
                     queue_name=queue_name,
                     queue_partition_key=queue_partition_key,
+                    caller_workflow_id=caller,
+                    conn=c,
                 )
 
             await asyncio.to_thread(
-                _get_dbos_instance()._sys_db.call_function_as_step,
-                fnres,
-                "DBOS.resumeWorkflow",
-                step_ctx_res,
+                _write_as_step, step_ctx_res, "DBOS.resumeWorkflow", fnres
             )
 
             return [
@@ -3199,17 +3498,18 @@ class DBOS:
         with bind_shard_keys({workflow_id: shard_key}):
             check_async("set_workflow_delay")
 
-            def fn() -> None:
+            def fn(c: Optional[sa.Connection]) -> None:
                 _get_dbos_instance()._sys_db.set_workflow_delay(
                     workflow_id,
                     delay_seconds=delay_seconds,
                     delay_until_epoch_ms=delay_until_epoch_ms,
+                    conn=c,
                 )
 
-            _get_dbos_instance()._sys_db.call_function_as_step(
-                fn,
-                "DBOS.setWorkflowDelay",
+            _write_as_step(
                 snapshot_step_context(reserve_sleep_id=False),
+                "DBOS.setWorkflowDelay",
+                fn,
             )
 
     @classmethod
@@ -3230,18 +3530,16 @@ class DBOS:
             step_ctx = snapshot_step_context(reserve_sleep_id=False)
             await cls._configure_asyncio_thread_pool()
 
-            def fn() -> None:
+            def fn(c: Optional[sa.Connection]) -> None:
                 _get_dbos_instance()._sys_db.set_workflow_delay(
                     workflow_id,
                     delay_seconds=delay_seconds,
                     delay_until_epoch_ms=delay_until_epoch_ms,
+                    conn=c,
                 )
 
             await asyncio.to_thread(
-                _get_dbos_instance()._sys_db.call_function_as_step,
-                fn,
-                "DBOS.setWorkflowDelay",
-                step_ctx,
+                _write_as_step, step_ctx, "DBOS.setWorkflowDelay", fn
             )
 
     def _rewind_workflow(
@@ -3253,15 +3551,25 @@ class DBOS:
         queue_name: Optional[str] = None,
         queue_partition_key: Optional[str] = None,
     ) -> None:
-        rewind_workflow(
-            self._sys_db,
-            self._registry.datasources,
+        # The system database is rewound last, so a failed rewind can be retried.
+        self._drop_rewound_datasource_checkpoints(workflow_id, start_step)
+        self._sys_db.rewind_workflow(
             workflow_id,
             start_step,
             application_version=application_version,
             queue_name=queue_name,
             queue_partition_key=queue_partition_key,
-            run_coroutine=self._background_event_loop.submit_coroutine,
+        )
+
+    def _drop_rewound_datasource_checkpoints(
+        self, workflow_id: str, start_step: int
+    ) -> None:
+        drop_rewound_datasource_checkpoints(
+            self._sys_db,
+            self._registry.datasources,
+            workflow_id,
+            start_step,
+            self._background_event_loop.submit_coroutine,
         )
 
     def _rewind_workflows(
@@ -3302,18 +3610,29 @@ class DBOS:
             check_async("rewind_workflow")
             step = 1 if start_step is None else start_step
 
-            def fn() -> None:
+            # Datasource checkpoints live outside the system database, so they are
+            # dropped before the system database rewind's transaction opens.
+            def drop_checkpoints() -> None:
                 dbos_logger.info(f"Rewinding workflow: {workflow_id} to step {step}")
-                _get_dbos_instance()._rewind_workflow(
+                _get_dbos_instance()._drop_rewound_datasource_checkpoints(
+                    workflow_id, step
+                )
+
+            def fn(c: Optional[sa.Connection]) -> None:
+                _get_dbos_instance()._sys_db.rewind_workflow(
                     workflow_id,
                     step,
                     application_version=application_version,
                     queue_name=queue_name,
                     queue_partition_key=queue_partition_key,
+                    conn=c,
                 )
 
-            _get_dbos_instance()._sys_db.call_function_as_step(
-                fn, "DBOS.rewindWorkflow", snapshot_step_context(reserve_sleep_id=False)
+            _write_as_step(
+                snapshot_step_context(reserve_sleep_id=False),
+                "DBOS.rewindWorkflow",
+                fn,
+                before=drop_checkpoints,
             )
             # The resolved key, so the handle also works outside this binding.
             return WorkflowHandlePolling(
@@ -3340,21 +3659,30 @@ class DBOS:
             await cls._configure_asyncio_thread_pool()
             step = 1 if start_step is None else start_step
 
-            def fnres() -> None:
+            # Datasource checkpoints live outside the system database, so they are
+            # dropped before the system database rewind's transaction opens.
+            def drop_checkpoints() -> None:
                 dbos_logger.info(f"Rewinding workflow: {workflow_id} to step {step}")
-                _get_dbos_instance()._rewind_workflow(
+                _get_dbos_instance()._drop_rewound_datasource_checkpoints(
+                    workflow_id, step
+                )
+
+            def fnres(c: Optional[sa.Connection]) -> None:
+                _get_dbos_instance()._sys_db.rewind_workflow(
                     workflow_id,
                     step,
                     application_version=application_version,
                     queue_name=queue_name,
                     queue_partition_key=queue_partition_key,
+                    conn=c,
                 )
 
             await asyncio.to_thread(
-                _get_dbos_instance()._sys_db.call_function_as_step,
-                fnres,
-                "DBOS.rewindWorkflow",
+                _write_as_step,
                 step_ctx_res,
+                "DBOS.rewindWorkflow",
+                fnres,
+                before=drop_checkpoints,
             )
             # The resolved key, so the handle also works outside this binding.
             return WorkflowHandleAsyncPolling(
@@ -3381,7 +3709,7 @@ class DBOS:
             check_async("fork_workflow")
             forked_workflow_id = take_fork_workflow_id()
 
-            def fn() -> str:
+            def fn(c: Optional[sa.Connection]) -> str:
                 dbos_logger.info(
                     f"Forking workflow: {workflow_id} from step {start_step}"
                 )
@@ -3395,10 +3723,11 @@ class DBOS:
                     replacement_children=replacement_children,
                     timeout_seconds=timeout_seconds,
                     forked_workflow_id=forked_workflow_id,
+                    conn=c,
                 )
 
-            new_id = _get_dbos_instance()._sys_db.call_function_as_step(
-                fn, "DBOS.forkWorkflow", snapshot_step_context(reserve_sleep_id=False)
+            new_id = _write_as_step(
+                snapshot_step_context(reserve_sleep_id=False), "DBOS.forkWorkflow", fn
             )
             # A fork lives under its original's shard key, however the caller supplied it.
             fork_key = _get_dbos_instance()._sys_db._key_hint(workflow_id)
@@ -3424,7 +3753,7 @@ class DBOS:
             forked_workflow_id = take_fork_workflow_id()
             await cls._configure_asyncio_thread_pool()
 
-            def fn() -> str:
+            def fn(c: Optional[sa.Connection]) -> str:
                 dbos_logger.info(
                     f"Forking workflow: {workflow_id} from step {start_step}"
                 )
@@ -3438,13 +3767,11 @@ class DBOS:
                     replacement_children=replacement_children,
                     timeout_seconds=timeout_seconds,
                     forked_workflow_id=forked_workflow_id,
+                    conn=c,
                 )
 
             new_id = await asyncio.to_thread(
-                _get_dbos_instance()._sys_db.call_function_as_step,
-                fn,
-                "DBOS.forkWorkflow",
-                step_ctx_res,
+                _write_as_step, step_ctx_res, "DBOS.forkWorkflow", fn
             )
 
             def fnret() -> Optional[WorkflowStatus]:
@@ -3485,17 +3812,26 @@ class DBOS:
         """
         check_async("import_archived_workflow")
 
-        def fn() -> None:
+        # The snapshot is read before the import's transaction opens.
+        insert: List[Callable[[Optional[sa.Connection]], None]] = []
+
+        def read() -> None:
             dbos = _get_dbos_instance()
             dbos_logger.info(f"Importing archived workflow: {workflow_id}")
-            import_archived_workflow(
-                dbos._sys_db, dbos._workflow_archive, workflow_id, completed_at
+            insert.append(
+                read_archived_workflow(
+                    dbos._sys_db, dbos._workflow_archive, workflow_id, completed_at
+                )
             )
 
-        _get_dbos_instance()._sys_db.call_function_as_step(
-            fn,
-            "DBOS.importArchivedWorkflow",
+        def fn(c: Optional[sa.Connection]) -> None:
+            insert[-1](c)
+
+        _write_as_step(
             snapshot_step_context(reserve_sleep_id=False),
+            "DBOS.importArchivedWorkflow",
+            fn,
+            before=read,
         )
         return cls.retrieve_workflow(workflow_id)
 
@@ -3522,18 +3858,27 @@ class DBOS:
         step_ctx_status = snapshot_step_context(reserve_sleep_id=False)
         await cls._configure_asyncio_thread_pool()
 
-        def fn() -> None:
+        # The snapshot is read before the import's transaction opens.
+        insert: List[Callable[[Optional[sa.Connection]], None]] = []
+
+        def read() -> None:
             dbos = _get_dbos_instance()
             dbos_logger.info(f"Importing archived workflow: {workflow_id}")
-            import_archived_workflow(
-                dbos._sys_db, dbos._workflow_archive, workflow_id, completed_at
+            insert.append(
+                read_archived_workflow(
+                    dbos._sys_db, dbos._workflow_archive, workflow_id, completed_at
+                )
             )
 
+        def fn(c: Optional[sa.Connection]) -> None:
+            insert[-1](c)
+
         await asyncio.to_thread(
-            _get_dbos_instance()._sys_db.call_function_as_step,
-            fn,
-            "DBOS.importArchivedWorkflow",
+            _write_as_step,
             step_ctx_import,
+            "DBOS.importArchivedWorkflow",
+            fn,
+            before=read,
         )
 
         def fnret() -> Optional[WorkflowStatus]:
@@ -3583,6 +3928,8 @@ class DBOS:
         application_name: Optional[str | list[str]] = None,
         shard_key: Optional[str | list[str]] = None,
         parent_shard_key: Optional[str | list[str]] = None,
+        object_name: Optional[str | list[str]] = None,
+        object_id: Optional[str | list[str]] = None,
     ) -> List[WorkflowStatus]:
         check_async("list_workflows")
 
@@ -3618,6 +3965,8 @@ class DBOS:
                 application_name=application_name,
                 shard_key=shard_key,
                 parent_shard_key=parent_shard_key,
+                object_name=object_name,
+                object_id=object_id,
             )
 
         return _get_dbos_instance()._sys_db.call_function_as_step(
@@ -3658,6 +4007,8 @@ class DBOS:
         application_name: Optional[str | list[str]] = None,
         shard_key: Optional[str | list[str]] = None,
         parent_shard_key: Optional[str | list[str]] = None,
+        object_name: Optional[str | list[str]] = None,
+        object_id: Optional[str | list[str]] = None,
     ) -> List[WorkflowStatus]:
         step_ctx = snapshot_step_context(reserve_sleep_id=False)
         await cls._configure_asyncio_thread_pool()
@@ -3694,6 +4045,8 @@ class DBOS:
                 application_name=application_name,
                 shard_key=shard_key,
                 parent_shard_key=parent_shard_key,
+                object_name=object_name,
+                object_id=object_id,
             )
 
         return await asyncio.to_thread(
@@ -3734,6 +4087,8 @@ class DBOS:
         application_name: Optional[str | list[str]] = None,
         shard_key: Optional[str | list[str]] = None,
         parent_shard_key: Optional[str | list[str]] = None,
+        object_name: Optional[str | list[str]] = None,
+        object_id: Optional[str | list[str]] = None,
     ) -> List[WorkflowStatus]:
         check_async("list_queued_workflows")
 
@@ -3767,6 +4122,8 @@ class DBOS:
                 application_name=application_name,
                 shard_key=shard_key,
                 parent_shard_key=parent_shard_key,
+                object_name=object_name,
+                object_id=object_id,
             )
 
         return _get_dbos_instance()._sys_db.call_function_as_step(
@@ -3806,6 +4163,8 @@ class DBOS:
         application_name: Optional[str | list[str]] = None,
         shard_key: Optional[str | list[str]] = None,
         parent_shard_key: Optional[str | list[str]] = None,
+        object_name: Optional[str | list[str]] = None,
+        object_id: Optional[str | list[str]] = None,
     ) -> List[WorkflowStatus]:
         step_ctx = snapshot_step_context(reserve_sleep_id=False)
         await cls._configure_asyncio_thread_pool()
@@ -3840,6 +4199,8 @@ class DBOS:
                 application_name=application_name,
                 shard_key=shard_key,
                 parent_shard_key=parent_shard_key,
+                object_name=object_name,
+                object_id=object_id,
             )
 
         return await asyncio.to_thread(
@@ -3913,6 +4274,7 @@ class DBOS:
         cron_timezone: Optional[str] = None,
         queue_name: Optional[str] = None,
         shard_key: Optional[str] = None,
+        queue_partition_key: Optional[str] = None,
     ) -> None:
         """
         Create a cron schedule that periodically invokes a workflow function.
@@ -3929,6 +4291,7 @@ class DBOS:
             automatic_backfill: If ``True``, on startup the scheduler will automatically backfill missed executions since the last time the schedule fired. Defaults to ``False``.
             cron_timezone: IANA timezone name (e.g. ``"America/New_York"``) in which to evaluate the cron expression. Defaults to ``None`` (UTC).
             queue_name: Optional name of a declared queue to enqueue scheduled workflows to. If ``None``, uses the internal queue. Defaults to ``None``.
+            queue_partition_key: Partition key to enqueue scheduled workflows under; requires ``queue_name``.
 
         Raises:
             DBOSException: If the cron expression is invalid, the workflow is not registered, the queue is not declared, or a schedule with the same name already exists
@@ -3942,6 +4305,7 @@ class DBOS:
             cron_timezone=cron_timezone,
             queue_name=queue_name,
             shard_key=shard_key,
+            queue_partition_key=queue_partition_key,
         )
         cls._create_schedule(snapshot_step_context(reserve_sleep_id=False), sched)
 
@@ -3957,27 +4321,17 @@ class DBOS:
         cron_timezone: Optional[str],
         queue_name: Optional[str],
         shard_key: Optional[str],
+        queue_partition_key: Optional[str] = None,
     ) -> WorkflowSchedule:
         """Validate a schedule against the code and build its row. Reads no database
         state, so the checks give the same answer when a workflow replays."""
         if not croniter.is_valid(schedule, second_at_beginning=True):
             raise DBOSException(f"Invalid cron schedule: '{schedule}'")
         dbos = _get_dbos_instance()
-        workflow_name = get_dbos_func_name(workflow_fn)
-        if workflow_name not in dbos._registry.workflow_info_map:
-            raise DBOSException(
-                f"Workflow function '{workflow_name}' is not registered"
-            )
-        fi = get_func_info(workflow_fn)
-        if fi and fi.func_type == DBOSFuncType.Instance:
-            raise DBOSException(
-                "Configured instance methods cannot be used as scheduled workflows"
-            )
-        workflow_class_name = (
-            fi.class_info.registered_name
-            if fi and fi.class_info and fi.func_type == DBOSFuncType.Class
-            else None
+        workflow_name, workflow_class_name, object_name, object_id = _schedule_target(
+            dbos, workflow_fn
         )
+        check_schedule_partition(None, queue_name, queue_partition_key)
         if cron_timezone is not None:
             try:
                 ZoneInfo(cron_timezone)
@@ -3997,6 +4351,9 @@ class DBOS:
             queue_name=queue_name,
             application_name=GlobalParams.app_name,
             shard_key=shard_key,
+            object_name=object_name,
+            object_id=object_id,
+            queue_partition_key=queue_partition_key,
         )
 
     @classmethod
@@ -4009,14 +4366,21 @@ class DBOS:
         def create(c: sa.Connection) -> None:
             # The queue check reads the database, so in a workflow it runs inside the step:
             # a replay returns the recorded outcome even if the queue was since deleted.
-            if (
-                queue_name is not None
-                and queue_name not in dbos._registry.internal_queue_map
-                and dbos._sys_db.get_queue(queue_name, conn=c) is None
-            ):
+            queue = (
+                (
+                    dbos._registry.internal_queue_map.get(queue_name)
+                    or dbos._sys_db.get_queue(queue_name, conn=c)
+                )
+                if queue_name is not None
+                else None
+            )
+            if queue_name is not None and queue is None:
                 raise DBOSException(
                     f"Queue '{queue_name}' is not declared. Please create the queue before using it in a schedule."
                 )
+            check_schedule_partition(
+                queue, queue_name, sched.get("queue_partition_key")
+            )
             dbos._sys_db.create_schedule(sched, conn=c)
 
         if step_ctx and step_ctx.is_workflow():
@@ -4157,6 +4521,7 @@ class DBOS:
         cron_timezone: Optional[str] = None,
         queue_name: Optional[str] = None,
         shard_key: Optional[str] = None,
+        queue_partition_key: Optional[str] = None,
     ) -> None:
         """Async version of :meth:`create_schedule`."""
         sched = cls._build_schedule(
@@ -4168,6 +4533,7 @@ class DBOS:
             cron_timezone=cron_timezone,
             queue_name=queue_name,
             shard_key=shard_key,
+            queue_partition_key=queue_partition_key,
         )
         # Take the step ID on the event loop, so concurrent tasks number their steps in call order.
         step_ctx = snapshot_step_context(reserve_sleep_id=False)
@@ -4305,31 +4671,24 @@ class DBOS:
                     ZoneInfo(cron_timezone)
                 except Exception:
                     raise DBOSException(f"Invalid timezone: '{cron_timezone}'")
-            workflow_fn = entry["workflow_fn"]
-            workflow_name = get_dbos_func_name(workflow_fn)
-            if workflow_name not in dbos._registry.workflow_info_map:
-                raise DBOSException(
-                    f"Workflow function '{workflow_name}' is not registered"
-                )
-            fi = get_func_info(workflow_fn)
-            if fi and fi.func_type == DBOSFuncType.Instance:
-                raise DBOSException(
-                    "Configured instance methods cannot be used as scheduled workflows"
-                )
-            workflow_class_name = (
-                fi.class_info.registered_name
-                if fi and fi.class_info and fi.func_type == DBOSFuncType.Class
-                else None
+            workflow_name, workflow_class_name, object_name, object_id = (
+                _schedule_target(dbos, entry["workflow_fn"])
             )
             entry_queue_name = entry.get("queue_name")
-            if (
-                entry_queue_name is not None
-                and entry_queue_name not in dbos._registry.internal_queue_map
-                and dbos._sys_db.get_queue(entry_queue_name) is None
-            ):
+            entry_partition_key = entry.get("queue_partition_key")
+            entry_queue = (
+                (
+                    dbos._registry.internal_queue_map.get(entry_queue_name)
+                    or dbos._sys_db.get_queue(entry_queue_name)
+                )
+                if entry_queue_name is not None
+                else None
+            )
+            if entry_queue_name is not None and entry_queue is None:
                 raise DBOSException(
                     f"Queue '{entry_queue_name}' is not declared. Please create the queue before using it in a schedule."
                 )
+            check_schedule_partition(entry_queue, entry_queue_name, entry_partition_key)
             to_apply.append(
                 WorkflowSchedule(
                     schedule_id=generate_uuid(),
@@ -4345,6 +4704,9 @@ class DBOS:
                     queue_name=entry_queue_name,
                     application_name=GlobalParams.app_name,
                     shard_key=entry.get("shard_key"),
+                    object_name=object_name,
+                    object_id=object_id,
+                    queue_partition_key=entry_partition_key,
                 )
             )
         with dbos._sys_db.engine.begin() as c:

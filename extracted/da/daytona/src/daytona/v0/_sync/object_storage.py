@@ -13,7 +13,7 @@ from obstore.store import S3Store
 
 from .._utils.dockerignore import DockerIgnore, add_context_to_tar, hash_context_entries
 from .._utils.docs_ignore import docs_ignore
-from .._utils.environment import isolated_env
+from .._utils.environment import object_store_env
 from .._utils.otel_decorator import with_instrumentation
 
 # These four values are coupled; changing one in isolation regresses uploads.
@@ -55,8 +55,8 @@ class ObjectStorage:
     ):
         self.bucket_name: str = bucket_name
         self.region: str = region
-        with isolated_env():
-            self.store: S3Store = S3Store(
+        with object_store_env() as build_store:
+            self.store: S3Store = build_store(
                 bucket=bucket_name,
                 endpoint=endpoint_url,
                 region=self.region,

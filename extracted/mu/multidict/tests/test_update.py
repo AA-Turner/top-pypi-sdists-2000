@@ -330,6 +330,34 @@ def test_update_marks_outgrow_the_table(
     assert list(d.items()) == [("a", 1), ("a", 2)] + items[1:-1]
 
 
+@pytest.mark.parametrize("key_type", ["str", "istr", "str_subclass"])
+@pytest.mark.parametrize("grow", [False, True])
+def test_update_removes_many_duplicates(
+    any_multidict_class: type[MultiDict[object]],
+    case_insensitive_str_class: type[str],
+    grow: bool,
+    key_type: str,
+) -> None:
+    # Every "a" but the first is doomed on one long probe chain. The
+    # generator has no length hint, so nothing is reserved up front and
+    # with grow the table is rebuilt mid-batch, after the doomed entries
+    # were marked: the slots they were found in no longer hold them.
+    # The key types cover the compact and KIND_ANYSTR tables of both
+    # classes.
+    key_classes: dict[str, type[str]] = {
+        "str": str,
+        "istr": case_insensitive_str_class,
+        "str_subclass": _StrSubclass,
+    }
+    key_class = key_classes[key_type]
+    a = key_class("a")
+    d = any_multidict_class([(a, i) for i in range(1000)] + [(key_class("b"), 0)])
+    new = [(key_class(f"k{i}"), i) for i in range(2000)] if grow else []
+    d.update(pair for pair in [(a, -1)] + new)
+    assert list(d.items()) == [("a", -1), ("b", 0)] + new
+    assert d.getall("a") == [-1]
+
+
 _SOURCES: dict[str, Callable[[list[tuple[str, int]]], object]] = {
     "dict": dict,
     "list": list,
@@ -514,3 +542,48 @@ def test_str_subclass_keys_from_dict_keep_refcounts(
     assert d["foo"] is value
     d.clear()
     assert (sys.getrefcount(key), sys.getrefcount(value)) == before
+
+
+class _NoTruthValue:
+    """Pairs whose truth value is undefined, like a NumPy array's."""
+
+    def __iter__(self) -> Iterator[tuple[str, int]]:
+        return iter([("a", 1), ("b", 2)])
+
+    def __bool__(self) -> bool:
+        raise ValueError("truth value is ambiguous")
+
+
+@pytest.mark.parametrize("method_name", ("extend", "update", "merge"))
+def test_bulk_methods_do_not_test_arg_truth(
+    any_multidict_class: _MD_Classes,
+    method_name: str,
+) -> None:
+    d = any_multidict_class()
+    getattr(d, method_name)(_NoTruthValue())
+    assert list(d.items()) == [("a", 1), ("b", 2)]
+
+
+def test_init_does_not_test_arg_truth(any_multidict_class: _MD_Classes) -> None:
+    d = any_multidict_class(_NoTruthValue())
+    assert list(d.items()) == [("a", 1), ("b", 2)]
+
+
+def test_no_truth_value_raises() -> None:
+    with pytest.raises(ValueError, match="ambiguous"):
+        bool(_NoTruthValue())
+
+
+@pytest.mark.parametrize("method_name", ("extend", "update", "merge"))
+def test_bulk_methods_take_arg_as_a_keyword(
+    any_multidict_class: _MD_Classes,
+    method_name: str,
+) -> None:
+    d = any_multidict_class()
+    getattr(d, method_name)(arg=1)
+    assert list(d.items()) == [("arg", 1)]
+
+
+def test_init_takes_arg_as_a_keyword(any_multidict_class: _MD_Classes) -> None:
+    d = any_multidict_class(arg=1)
+    assert list(d.items()) == [("arg", 1)]

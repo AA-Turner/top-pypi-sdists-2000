@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: fastmcp-slim
-Version: 4.2.9
+Version: 4.2.10
 Summary: The dependency-slim FastMCP package.
 Project-URL: Homepage, https://gofastmcp.com
 Project-URL: Repository, https://github.com/PrefectHQ/fastmcp
@@ -21,7 +21,7 @@ Requires-Python: >=3.11
 Requires-Dist: mcp-types<3.0.0,>=2.0.0
 Requires-Dist: platformdirs>=4.0.0
 Requires-Dist: pydantic-settings>=2.0.0
-Requires-Dist: pydantic[email]>=2.12.0
+Requires-Dist: pydantic>=2.12.0
 Requires-Dist: python-dotenv>=1.1.0
 Requires-Dist: rich>=13.9.4
 Requires-Dist: typing-extensions>=4.0.0
@@ -36,10 +36,12 @@ Requires-Dist: certifi>=2026.10.19; extra == 'azure'
 Requires-Dist: pyjwt>=2.12.0; extra == 'azure'
 Provides-Extra: client
 Requires-Dist: beartype>=0.23.0rc2; (python_version >= '3.15') and extra == 'client'
+Requires-Dist: email-validator>=2.0.0; extra == 'client'
 Requires-Dist: exceptiongroup>=1.2.2; extra == 'client'
 Requires-Dist: httpx2>=2.5.0; extra == 'client'
 Requires-Dist: mcp<3.0.0,>=2.3.0; extra == 'client'
 Requires-Dist: opentelemetry-api>=1.45.2; extra == 'client'
+Requires-Dist: packaging>=24.0; extra == 'client'
 Requires-Dist: py-key-value-aio[filetree,memory]<0.6.0,>=0.4.6; extra == 'client'
 Requires-Dist: pyyaml<7.0,>=6.0; extra == 'client'
 Requires-Dist: starlette>=1.0.1; extra == 'client'
@@ -106,7 +108,7 @@ Description-Content-Type: text/markdown
 [![Docs](https://img.shields.io/badge/docs-gofastmcp.com-blue)](https://gofastmcp.com)
 [![Discord](https://img.shields.io/badge/community-discord-5865F2?logo=discord&logoColor=white)](https://discord.gg/uu8dJCgttd)
 [![PyPI - Version](https://img.shields.io/pypi/v/fastmcp.svg)](https://pypi.org/project/fastmcp)
-[![Tests](https://github.com/PrefectHQ/fastmcp/actions/workflows/run-tests.yml/badge.svg)](https://github.com/PrefectHQ/fastmcp/actions/workflows/run-tests.yml)
+[![CI](https://github.com/PrefectHQ/fastmcp/actions/workflows/ci.yml/badge.svg)](https://github.com/PrefectHQ/fastmcp/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/PrefectHQ/fastmcp.svg)](https://github.com/PrefectHQ/fastmcp/blob/main/LICENSE)
 
 <a href="https://trendshift.io/repositories/13266" target="_blank"><img src="https://trendshift.io/api/badge/repositories/13266" alt="prefecthq%2Ffastmcp | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>

@@ -71,7 +71,7 @@ class Profile(contextlib.ContextDecorator):
     def time(self):
         """Return the current time with accelerator synchronization if applicable."""
         if self.accelerator is not None:
-            self.accelerator.synchronize(self.device)
+            self.accelerator.current_stream(self.device).synchronize()  # a device sync breaks CUDA graph captures
         return time.perf_counter()
 
 
@@ -345,7 +345,12 @@ def xyxy2xywh(x):
     if isinstance(x, (list, tuple)):
         x = np.asarray(x, dtype=np.float32)  # float so odd integer boxes keep fractional centers
     assert x.shape[-1] == 4, f"input shape last dimension expected 4 but input shape is {x.shape}"
-    y = empty_like(x)  # faster than clone/copy
+    y = empty_like(x)
+    if isinstance(x, torch.Tensor):
+        lo, hi = x.chunk(2, -1)
+        y[..., :2] = (lo + hi) / 2
+        y[..., 2:] = hi - lo
+        return y
     x1, y1, x2, y2 = x[..., 0], x[..., 1], x[..., 2], x[..., 3]
     y[..., 0] = (x1 + x2) / 2  # x center
     y[..., 1] = (y1 + y2) / 2  # y center
@@ -357,8 +362,7 @@ def xyxy2xywh(x):
 def xywh2xyxy(x):
     """Convert bounding box coordinates from (x, y, width, height) format to (x1, y1, x2, y2) format.
 
-    (x, y) is the box center, (x1, y1) is the top-left corner, and (x2, y2) is the bottom-right corner. Note: ops per 2
-    channels faster than per channel.
+    (x, y) is the box center, (x1, y1) is the top-left corner, and (x2, y2) is the bottom-right corner.
 
     Args:
         x (np.ndarray | torch.Tensor | list | tuple): Input bounding box coordinates in (x, y, width, height) format.
@@ -369,11 +373,14 @@ def xywh2xyxy(x):
     if isinstance(x, (list, tuple)):
         x = np.asarray(x, dtype=np.float32)  # float so odd integer boxes keep fractional centers
     assert x.shape[-1] == 4, f"input shape last dimension expected 4 but input shape is {x.shape}"
-    y = empty_like(x)  # faster than clone/copy
-    xy = x[..., :2]  # centers
-    wh = x[..., 2:] / 2  # half width-height
-    y[..., :2] = xy - wh  # top left xy
-    y[..., 2:] = xy + wh  # bottom right xy
+    y = empty_like(x)
+    if isinstance(x, torch.Tensor):
+        xy, wh = x[..., :2], x[..., 2:] / 2
+        y[..., :2], y[..., 2:] = xy - wh, xy + wh
+    else:
+        for i in range(2):
+            center, half = x[..., i], x[..., i + 2] / 2
+            y[..., i], y[..., i + 2] = center - half, center + half
     return y
 
 
@@ -530,15 +537,11 @@ def xywhr2xyxyxyxy(x):
     ctr = x[..., :2]
     w, h, angle = (x[..., i : i + 1] for i in range(2, 5))
     cos_value, sin_value = cos(angle), sin(angle)
-    vec1 = [w / 2 * cos_value, w / 2 * sin_value]
-    vec2 = [-h / 2 * sin_value, h / 2 * cos_value]
-    vec1 = cat(vec1, -1)
-    vec2 = cat(vec2, -1)
-    pt1 = ctr + vec1 + vec2
-    pt2 = ctr + vec1 - vec2
-    pt3 = ctr - vec1 - vec2
-    pt4 = ctr - vec1 + vec2
-    return stack([pt1, pt2, pt3, pt4], -2)
+    w = w / 2
+    vec1 = cat([w * cos_value, w * sin_value], -1)
+    vec2 = cat([-h / 2 * sin_value, h / 2 * cos_value], -1)
+    right, left = ctr + vec1, ctr - vec1
+    return stack([right + vec2, right - vec2, left - vec2, left + vec2], -2)
 
 
 def ltwh2xyxy(x):
@@ -952,12 +955,12 @@ def linear_sum_assignment(cost_matrix, *, fallback=None):
     The NumPy fallback is validated against SciPy with exact optimal-cost parity across ~6.9k randomized cases (every
     shape including empty/tall/wide, ties, negatives, IoU- and RT-DETR-style matrices, `maximize` via negation,
     torch-tensor input) plus ~2k independent brute-force global-optimum checks. SciPy's compiled inner loop is faster,
-    but at the call-site sizes (smaller dimension = object count) the fallback runs in well under a millisecond:
+    but with up to about 100 objects (the smaller dimension) the fallback runs in well under a millisecond:
 
         cost matrix   NumPy   SciPy
         300 x 20      0.02ms  0.01ms
-        300 x 80      0.14ms  0.07ms
-        300 x 300     12ms    1.6ms
+        300 x 80      0.11ms  0.06ms
+        300 x 300     6.2ms   1.6ms
 
     Args:
         cost_matrix (np.ndarray | torch.Tensor): Cost matrix with shape (N, M); `+inf` forbids assignments.
@@ -1003,34 +1006,30 @@ def _linear_sum_assignment_numpy(a):
     transposed = n > m
     if transposed:
         a, n, m = a.T, m, n  # ensure rows <= columns
-    u, v = np.zeros(n + 1), np.zeros(m)  # row and column dual potentials
-    p, way = np.zeros(m, np.intp), np.zeros(m, np.intp)  # column->row matches (0 is free) and path pointers
-    cols, rows = np.empty(n, np.intp), np.empty(n, np.intp)  # columns and rows visited by the current path
+    v, p = np.zeros(m), np.zeros(m, np.intp)  # column dual potentials and column->row matches (0 is free)
     for i in range(1, n + 1):
-        minv, k = a[i - 1] - v, 0  # reduced costs from the new row
-        while True:  # grow a shortest augmenting path from row i
+        minv, cols = a[i - 1] - v, []  # path costs from the new row and columns visited by its path
+        for _ in range(i):  # grow a shortest augmenting path from row i
             j0 = int(minv.argmin())
             delta = minv[j0]
             if delta == np.inf:
                 raise ValueError("cost matrix is infeasible")
-            u[i] += delta
-            if k:
-                u[rows[:k]] += delta
-                v[cols[:k]] -= delta
             if not p[j0]:
                 break
-            if not k:
-                way[:], vm = -1, v.copy()  # path pointers and column potentials, -inf on visited columns
-            minv -= delta
-            cols[k], rows[k], i0 = j0, p[j0], p[j0]
-            k += 1
+            if not cols:
+                vm, dist, costs = v.copy(), [], [minv.copy()]  # vm: column potentials, -inf on visited columns
+            cols.append(j0)
+            dist.append(delta)
             vm[j0], minv[j0] = -np.inf, np.inf
-            cur = a[i0 - 1] - u[i0] - vm
-            way[cur < minv] = j0
+            row = a[p[j0] - 1]
+            cur = row - vm
+            cur -= row[j0] - v[j0] - delta
+            costs.append(cur)
             np.minimum(minv, cur, out=minv)
-        while k and way[j0] >= 0:  # augment along the path
-            p[j0] = p[way[j0]]
-            j0 = way[j0]
+        if cols:
+            v[cols] += np.subtract(dist, delta)
+            while k := next(k for k, c in enumerate(costs) if c[j0] == delta):  # augment along the path
+                p[j0], j0, delta = p[cols[k - 1]], cols[k - 1], dist[k - 1]
         p[j0] = i
     cols = np.nonzero(p)[0]
     rows = p[cols] - 1

@@ -696,6 +696,18 @@ class TestJWK(unittest.TestCase):
         pubc = jwk.JWK.from_pem(PublicCert)
         self.assertEqual(pubc['kid'], PublicCertThumbprint)
 
+    def test_import_from_pyca_kid(self):
+        pubk = jwk.JWK.from_pem(RSAPublicPEM)
+        pyca_key = pubk.get_op_key('verify')
+
+        default = jwk.JWK()
+        default.import_from_pyca(pyca_key)
+        self.assertEqual(default['kid'], default.thumbprint())
+
+        custom = jwk.JWK()
+        custom.import_from_pyca(pyca_key, kid='custom-kid')
+        self.assertEqual(custom['kid'], 'custom-kid')
+
     def test_import_ec_from_pem(self):
         pub_ec = jwk.JWK.from_pem(ECPublicPEM)
         self.assertEqual(pub_ec.export_to_pem(), ECPublicPEM)
@@ -1348,6 +1360,42 @@ class TestJWS(unittest.TestCase):
         s3 = jws.JWS()
         with self.assertRaises(JWKeyNotFound):
             s3.deserialize(serialized, ks_swapped)
+
+    def test_max_signatures(self):
+        key = jwk.JWK.generate(kty='oct', size=256)
+        tok = json_encode({
+            "payload": base64url_encode(b'test'),
+            "signatures": [{"signature": ""}] * (
+                jws.default_max_signatures + 1),
+        })
+        check = jws.JWS()
+        check.deserialize(tok)
+        with self.assertRaisesRegex(jws.InvalidJWSSignature,
+                                    'Too many signatures'):
+            check.verify(key)
+
+        # Exactly the default limit verifies successfully.
+        payload = b'at-limit'
+        s = jws.JWS(payload=payload)
+        for i in range(jws.default_max_signatures):
+            s.add_signature(key, protected={'alg': 'HS256', 'kid': str(i)})
+        check2 = jws.JWS()
+        check2.deserialize(s.serialize())
+        check2.verify(key)
+        self.assertTrue(check2.is_valid)
+        self.assertEqual(check2.payload, payload)
+
+        # Overriding the module default allows more signatures.
+        old = jws.default_max_signatures
+        try:
+            jws.default_max_signatures = 11
+            check3 = jws.JWS()
+            check3.deserialize(tok)
+            with self.assertRaises(jws.InvalidJWSSignature) as ctx3:
+                check3.verify(key)
+            self.assertNotIn('Too many signatures', str(ctx3.exception))
+        finally:
+            jws.default_max_signatures = old
 
     def test_wycheproof_tcId_374(self):
         # Wycheproof testvectors_v1/json_web_signature_test.json, tcId 374
@@ -2043,7 +2091,7 @@ class TestMMA(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import os
-        cls.enableMMA = os.environ.get('JWCRYPTO_TESTS_ENABLE_MMA', False)
+        cls.enableMMA = os.environ.get('JWCRYPTO_TESTS_ENABLE_MMA') or False
         cls.iterations = 500
         cls.sub_iterations = 100
 
@@ -2381,19 +2429,64 @@ class TestJWT(unittest.TestCase):
         check_claim = {"aud": ["www.example.com", "123"]}
         jwt.JWT(key=key, jwt=sertok, check_claims=check_claim)
 
-    def test_claim_integer_format(self):
+    def test_claim_numeric_format(self):
         claims = {"exp": 1300819380}
         key = jwk.JWK(generate='oct', size=256)
         token = jwt.JWT(header={"alg": "HS256"}, claims=claims)
         token.make_signed_token(key)
         sertok = token.serialize()
-        for invalid in ["123", True, False, 12.34, [1], {"a": 1}]:
+        for invalid in ["123", True, False, [1], {"a": 1}]:
             self.assertRaises(jwt.JWTInvalidClaimFormat, jwt.JWT, key=key,
                               jwt=sertok, check_claims={"exp": invalid})
             self.assertRaises(jwt.JWTInvalidClaimFormat, jwt.JWT, key=key,
                               jwt=sertok, check_claims={"nbf": invalid})
             self.assertRaises(jwt.JWTInvalidClaimFormat, jwt.JWT, key=key,
                               jwt=sertok, check_claims={"iat": invalid})
+        for valid in [1300819380, 1300819380.0, 1300819370.5, -float('inf')]:
+            jwt.JWT(key=key, jwt=sertok, check_claims={"exp": valid})
+        self.assertRaises(jwt.JWTExpired, jwt.JWT, key=key,
+                          jwt=sertok, check_claims={"exp": float('inf')})
+
+    def test_claim_float_payload(self):
+        claims = {
+            "exp": 1300819380.5,
+            "nbf": 1300819300.25,
+            "iat": 1300819300.25,
+        }
+        key = jwk.JWK(generate='oct', size=256)
+        token = jwt.JWT(header={"alg": "HS256"}, claims=claims)
+        token.make_signed_token(key)
+        sertok = token.serialize()
+        t = jwt.JWT(key=key, jwt=sertok, check_claims={
+            "exp": 1300819380.5,
+            "nbf": 1300819300.25,
+            "iat": 1300819300.25,
+        })
+        decoded = json_decode(t.claims)
+        self.assertEqual(decoded["exp"], 1300819380.5)
+        self.assertEqual(decoded["nbf"], 1300819300.25)
+        self.assertEqual(decoded["iat"], 1300819300.25)
+
+        # expired float exp raises JWTExpired
+        claims_exp = {"exp": 1000.5}
+        token_exp = jwt.JWT(header={"alg": "HS256"}, claims=claims_exp)
+        token_exp.make_signed_token(key)
+        sertok_exp = token_exp.serialize()
+        self.assertRaises(jwt.JWTExpired, jwt.JWT, key=key, jwt=sertok_exp)
+
+        # not yet valid float nbf raises JWTNotYetValid
+        claims_nbf = {"nbf": 9999999999.5}
+        token_nbf = jwt.JWT(header={"alg": "HS256"}, claims=claims_nbf)
+        token_nbf.make_signed_token(key)
+        sertok_nbf = token_nbf.serialize()
+        self.assertRaises(jwt.JWTNotYetValid, jwt.JWT, key=key, jwt=sertok_nbf)
+
+        # infinite exp never expires
+        claims_inf = {"exp": float('inf')}
+        token_inf = jwt.JWT(header={"alg": "HS256"}, claims=claims_inf)
+        token_inf.make_signed_token(key)
+        sertok_inf = token_inf.serialize()
+        jwt.JWT(key=key, jwt=sertok_inf)
 
     def test_payload_claims_format(self):
         key = jwk.JWK(generate='oct', size=256)
@@ -2406,7 +2499,6 @@ class TestJWT(unittest.TestCase):
             '{"exp": null}',
             '{"nbf": null}',
             '{"iat": null}',
-            '{"custom": null}',
             '{"iat": true}',
             '{"nbf": false}',
             '{"exp": "9999999999"}',
@@ -2519,7 +2611,7 @@ class TestJWT(unittest.TestCase):
         t = jwt.JWT(string_header, claims)
         t.make_signed_token(key)
         token = t.serialize()
-        self.assertRaises(jwt.JWTInvalidClaimValue, jwt.JWT, jwt=token,
+        self.assertRaises(jwt.JWTInvalidClaimFormat, jwt.JWT, jwt=token,
                           key=key, check_claims={"scope": "read"})
 
         # empty scopes
@@ -2645,6 +2737,49 @@ class ConformanceTests(unittest.TestCase):
         self.assertEqual(check.payload, b'message')
         self.assertEqual(
             json_decode(check.objects['header'])['kid'], key.thumbprint())
+
+    def test_jws_jose_header_not_an_object(self):
+        key = jwk.JWK(kty='oct', k=base64url_encode(b'A' * 64))
+        sign = jws.JWS(payload='message')
+        sign.add_signature(key, protected={'alg': 'HS512'})
+        token = json_decode(sign.serialize())
+        for bad in ('HS512', 5, [1], True):
+            token['header'] = bad
+            check = jws.JWS()
+            check.deserialize(json_encode(token))
+            self.assertRaises(jws.InvalidJWSObject,
+                              getattr, check, 'jose_header')
+            sigs = {'signatures': [{'protected': token['protected'],
+                                    'header': bad,
+                                    'signature': token['signature']}],
+                    'payload': token['payload']}
+            check = jws.JWS()
+            check.deserialize(json_encode(sigs))
+            self.assertRaises(jws.InvalidJWSObject,
+                              getattr, check, 'jose_header')
+
+    def test_jwe_jose_header_not_an_object(self):
+        key = jwk.JWK(kty='oct', k=base64url_encode(b'A' * 32))
+        enc = jwe.JWE(plaintext='message',
+                      protected={"alg": "A256KW", "enc": "A256CBC-HS512"})
+        enc.add_recipient(key)
+        token = json_decode(enc.serialize())
+        for member in ('header', 'unprotected'):
+            for bad in ('A256KW', 5, [1], True):
+                bad_token = dict(token)
+                bad_token[member] = bad
+                check = jwe.JWE()
+                check.deserialize(json_encode(bad_token))
+                self.assertRaises(jwe.InvalidJWEData,
+                                  getattr, check, 'jose_header')
+        # a protected header that is valid JSON, but not an object
+        for bad in (b'[1]', b'"A256KW"', b'5'):
+            bad_token = dict(token)
+            bad_token['protected'] = base64url_encode(bad)
+            check = jwe.JWE()
+            check.deserialize(json_encode(bad_token))
+            self.assertRaises(jwe.InvalidJWEData,
+                              getattr, check, 'jose_header')
 
     def test_jwe_default_recipient(self):
         key = jwk.JWK(kty='oct', k=base64url_encode(b'A' * (128 // 8)))
@@ -3187,6 +3322,15 @@ class TestCommonHeaderFunctions(unittest.TestCase):
             {'must': JWSEHeaderParameter('Must', True, True, None)})
         with self.assertRaises(InvalidJWSEHeader):
             merge_headers(None, {'must': 'val'}, registry=reg)
+
+    def test_merge_headers_not_an_object(self):
+        for bad in ('alg', 5, [1], True):
+            with self.assertRaises(InvalidJWSEHeader):
+                merge_headers(bad)
+            with self.assertRaises(InvalidJWSEHeader):
+                merge_headers({'alg': 'A128KW'}, bad)
+            with self.assertRaises(InvalidJWSEHeader):
+                merge_headers({'alg': 'A128KW'}, {'kid': 'k1'}, bad)
 
     def test_check_crit(self):
         reg = JWSEHeaderRegistry(

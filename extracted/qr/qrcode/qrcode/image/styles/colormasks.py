@@ -75,13 +75,12 @@ class QRColorMask:
     def extrap_num(self, n1, n2, interped_num):
         if n2 == n1:
             return None
-        else:
-            return (interped_num - n1) / (n2 - n1)
+        return (interped_num - n1) / (n2 - n1)
 
     # find the interpolation coefficient between two numbers
     def extrap_color(self, col1, col2, interped_color):
         normed = []
-        for c1, c2, ci in zip(col1, col2, interped_color):
+        for c1, c2, ci in zip(col1, col2, interped_color, strict=False):
             extrap = self.extrap_num(c1, c2, ci)
             if extrap is not None:
                 normed.append(extrap)
@@ -106,13 +105,27 @@ class SolidFillColorMask(QRColorMask):
             # black and white, so if these are also our mask colors we don't
             # need to do anything. This is much faster than actually applying a
             # mask.
-            pass
-        else:
-            # TODO there's probably a way to use PIL.ImageMath instead of doing
-            # the individual pixel comparisons that the base class uses, which
-            # would be a lot faster. (In fact doing this would probably remove
-            # the need for the B&W optimization above.)
-            QRColorMask.apply_mask(self, image, use_cache=True)
+            return
+
+        # The canvas holds modules in paint_color on back_color, with blends of
+        # the two on antialiased edges. Measure how far each pixel is from the
+        # background, on the channel where the two differ most.
+        channel = max(
+            range(len(self.back_color)),
+            key=lambda i: abs(self.paint_color[i] - self.back_color[i]),
+        )
+        back = self.back_color[channel]
+        span = self.paint_color[channel] - back
+        coverage = image.getchannel(channel).point(
+            lambda p: max(0, min(255, round((p - back) * 255 / span)))
+        )
+        image.paste(
+            Image.composite(
+                Image.new(image.mode, image.size, self.front_color),
+                Image.new(image.mode, image.size, self.back_color),
+                coverage,
+            )
+        )
 
     def get_fg_pixel(self, image, x, y):
         return self.front_color
@@ -219,8 +232,7 @@ class ImageColorMask(QRColorMask):
 
     def initialize(self, styledPilImage, image):
         self.paint_color = styledPilImage.paint_color
-        self.color_img = self.color_img.resize(image.size)
+        self.color_img = self.color_img.convert(image.mode).resize(image.size)
 
     def get_fg_pixel(self, image, x, y):
-        width, _ = image.size
         return self.color_img.getpixel((x, y))

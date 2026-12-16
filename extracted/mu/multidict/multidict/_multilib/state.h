@@ -34,11 +34,24 @@ typedef struct {
     PyObject* str_canonical;
     PyObject* str_lower;
     PyObject* str_name;
+    PyObject* str_items;
+    PyObject* str_keys;
 
     // Parameter names, interned so parse2() can match kwnames by identity.
     PyObject* str_key;
     PyObject* str_default;
     PyObject* str_value;
+
+    // Equality with a Mapping: isinstance() target, and the method and
+    // default the pure-Python other.get(key, sentinel) lookup uses.
+    PyObject* mapping_abc;
+    PyObject* str_get;
+    PyObject* sentinel;
+
+    // Comparison of a keys or items view: isinstance() target, as in the
+    // pure-Python views, which inherit the rich comparisons of
+    // collections.abc.Set.
+    PyObject* set_abc;
 
     // The implicit default of setdefault(), kept so the common call does
     // not build one per invocation.

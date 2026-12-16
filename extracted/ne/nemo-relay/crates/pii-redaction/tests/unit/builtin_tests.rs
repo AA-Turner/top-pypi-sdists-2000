@@ -4,8 +4,75 @@
 use super::*;
 
 #[test]
+fn builtin_redact_matches_entire_compressed_ipv6_addresses() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("ipv6".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for address in [
+        "2001:db8::8a2e:370:7334",
+        "fe80::1ff:fe23:4567:890a",
+        "1:2:3:4:5:6::7",
+        "::1:2:3:4:5:6:7",
+        "1:2:3:4:5:6:7::",
+        "::",
+    ] {
+        let input = Json::String(format!("peer [{address}]:8443"));
+        assert_eq!(
+            backend.sanitize_json_with_change(input),
+            (Json::String("peer [[REDACTED]]:8443".into()), true),
+            "address: {address}"
+        );
+    }
+}
+
+#[test]
+fn change_tracking_distinguishes_a_removed_key_from_an_already_null_slot() {
+    for (path, input, expected, changed) in [
+        (
+            "/0",
+            serde_json::json!([null]),
+            serde_json::json!([null]),
+            false,
+        ),
+        (
+            "/0",
+            serde_json::json!(["secret"]),
+            serde_json::json!([null]),
+            true,
+        ),
+        (
+            "/key",
+            serde_json::json!({"key":null}),
+            serde_json::json!({}),
+            true,
+        ),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "remove".into(),
+                target_paths: vec![path.into()],
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_with_change(input),
+            (expected, changed)
+        );
+    }
+}
+
+#[test]
 fn selector_diagnostics_report_effectiveness_without_values() {
-    use nemo_relay::diagnostics::{
+    use nemo_relay_diagnostics::{
         ComponentRegistration, DiagnosticQuery, Diagnostics, DiagnosticsSettings,
         ExtensionRegistration,
     };
@@ -49,6 +116,12 @@ fn selector_diagnostics_report_effectiveness_without_values() {
         (
             vec![],
             vec!["/messages/*/content/*/text"],
+            "[REDACTED]",
+            "matched_paths=1 eligible_string_leaves=1 affected_values=1",
+        ),
+        (
+            vec![],
+            vec!["/messages/**/text", "/**/text", "/messages/**/**/text"],
             "[REDACTED]",
             "matched_paths=1 eligible_string_leaves=1 affected_values=1",
         ),
@@ -158,7 +231,7 @@ fn selector_diagnostics_report_effectiveness_without_values() {
         None,
     )
     .unwrap()
-    .with_match_diagnostics(recorder, code);
+    .with_match_diagnostics(recorder.clone(), code);
     let result = backend.sanitize_json_preorder_dfs(payload);
     assert!(result["messages"][0].get("content").is_none());
     let snapshot = diagnostics
@@ -177,6 +250,52 @@ fn selector_diagnostics_report_effectiveness_without_values() {
             .message,
         "matched_paths=2 eligible_string_leaves=1 affected_values=1"
     );
+
+    // A single recursive selector can hide its own descendant matches when a
+    // selected container is removed. Counts describe the original document.
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "remove".into(),
+            target_path_globs: vec!["/messages/**".into()],
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap()
+    .with_match_diagnostics(recorder, code);
+    for (payload, expected_counts) in [
+        (
+            json!({"messages": [{"content": [{"text": "alice@example.com"}]}]}),
+            "matched_paths=5 eligible_string_leaves=1 affected_values=1",
+        ),
+        (
+            json!({"messages": {}}),
+            "matched_paths=1 eligible_string_leaves=0 affected_values=1",
+        ),
+    ] {
+        assert_eq!(backend.sanitize_json_preorder_dfs(payload), json!({}));
+        let snapshot = diagnostics
+            .snapshot(&DiagnosticQuery::default())
+            .unwrap()
+            .to_snapshot()
+            .unwrap();
+        assert_eq!(
+            snapshot
+                .events
+                .last()
+                .unwrap()
+                .detail
+                .as_ref()
+                .unwrap()
+                .message,
+            expected_counts
+        );
+        assert!(
+            !serde_json::to_string(&snapshot)
+                .unwrap()
+                .contains("alice@example.com")
+        );
+    }
 }
 
 #[test]
@@ -298,11 +417,11 @@ fn detectors_ignore_embedded_api_key_prefixes_and_redact_hex_aws_secrets() {
     )
     .unwrap();
     let api_key_result = api_key_backend.sanitize_json_preorder_dfs(serde_json::json!({
-        "value": "task-management risk-assessment network-topology sk-abcdef123456"
+        "value": "task-management risk-assessment network-topology sk-abcdef123456 key=nvapi-test_AB-42"
     }));
     assert_eq!(
         api_key_result["value"],
-        "task-management risk-assessment network-topology [REDACTED]"
+        "task-management risk-assessment network-topology [REDACTED] key=[REDACTED]"
     );
 
     let aws_backend = CompiledBuiltinBackend::new(
@@ -319,6 +438,279 @@ fn detectors_ignore_embedded_api_key_prefixes_and_redact_hex_aws_secrets() {
             "value": "sha 0123456789abcdef0123456789abcdef01234567 key wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
         }));
     assert_eq!(aws_result["value"], "sha [REDACTED] key [REDACTED]");
+}
+
+#[test]
+fn base64_credential_detectors_redact_keys_with_symbol_edges() {
+    let redact = |detector: &str, value: String| {
+        CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "redact".to_string(),
+                detector: Some(detector.to_string()),
+                target_paths: vec!["/value".to_string()],
+                ..BuiltinBackendConfig::default()
+            },
+            None,
+        )
+        .unwrap()
+        .sanitize_json_preorder_dfs(serde_json::json!({ "value": value }))["value"]
+            .clone()
+    };
+
+    let aws = "JalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKE";
+    for (input, expected) in [
+        (format!("key +{aws}Y end"), "key [REDACTED] end"),
+        (format!("key w{aws}/ end"), "key [REDACTED] end"),
+        (format!("secret=/{aws}+"), "secret=[REDACTED]"),
+    ] {
+        assert_eq!(redact("aws_secret_access_key", input), expected);
+    }
+
+    let azure = "B".repeat(85);
+    for edge in ["a", "+", "/"] {
+        assert_eq!(
+            redact(
+                "azure_storage_account_key",
+                format!("AccountKey={edge}{azure}==;")
+            ),
+            "AccountKey=[REDACTED];"
+        );
+    }
+}
+
+#[test]
+fn credential_detectors_redact_complete_tokens_with_symbol_suffixes() {
+    for (detector, credentials) in [
+        (
+            "gcp_api_key",
+            ['-', '_', 'A']
+                .map(|suffix| format!("AIza{}{suffix}", "A".repeat(34)))
+                .to_vec(),
+        ),
+        (
+            "bearer_token",
+            ["/", "+", "-", ".", "~", "_", "=", "=="]
+                .map(|suffix| format!("Bearer abcdefghijkl{suffix}"))
+                .into_iter()
+                .chain(["Bearer abcdefghijk/".to_string()])
+                .collect(),
+        ),
+        (
+            "jwt",
+            ['-', '_', 'A']
+                .map(|suffix| format!("eyJhbGciOiJIUzM4NCJ9.eyJzdWIiOiIxIn0.abcdefghijk{suffix}"))
+                .to_vec(),
+        ),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "redact".into(),
+                detector: Some(detector.into()),
+                target_paths: vec!["/value".into()],
+                ..BuiltinBackendConfig::default()
+            },
+            None,
+        )
+        .unwrap();
+
+        for credential in credentials {
+            for (prefix, suffix) in [("", ""), ("key=", ";"), ("\"", "\""), (" ", " ")] {
+                let result = backend.sanitize_json_preorder_dfs(serde_json::json!({
+                    "value": format!("{prefix}{credential}{suffix}")
+                }));
+                assert_eq!(
+                    result["value"],
+                    format!("{prefix}[REDACTED]{suffix}"),
+                    "detector: {detector}, credential: {credential}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn phone_detector_preserves_timestamps_and_redacts_adjacent_numbers() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("phone".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for (input, expected) in [
+        ("2026-12-10", "[REDACTED]"),
+        (" 2024-02-29 ", " [REDACTED] "),
+        ("Phone: 2024-02-29", "Phone: [REDACTED]"),
+        ("2026-12-10T11:17z", "2026-12-10T11:17z"),
+        ("2026-12-10T11:17:60,250Z", "2026-12-10T11:17:60,250Z"),
+        ("2026-12-10T11:17:00Z", "2026-12-10T11:17:00Z"),
+        ("2026-12-10 11:17:00", "2026-12-10 11:17:00"),
+        (
+            "2026-12-10T11:17:00.250-04:00",
+            "2026-12-10T11:17:00.250-04:00",
+        ),
+        ("2026-12-10T11:17:00.25-0400", "2026-12-10T11:17:00.25-0400"),
+        (
+            "2026-12-10T11:17:00.250-0400",
+            "2026-12-10T11:17:00.[REDACTED]",
+        ),
+        (
+            "2026-12-10T11:17:00.250;4155550134",
+            "2026-12-10T11:17:00.250;[REDACTED]",
+        ),
+        (
+            "2026-12-10T11:17:00,250Z;4155550134",
+            "2026-12-10T11:17:00,250Z;[REDACTED]",
+        ),
+        (
+            "2026-12-10T11:17:00.123456789Z",
+            "2026-12-10T11:17:00.[REDACTED]Z",
+        ),
+        ("2026-12-10, 415-555-0134", "[REDACTED], [REDACTED]"),
+        ("2026-12-10T11:17:00 5550134", "[REDACTED]T11:17:[REDACTED]"),
+        ("2026-12-10 12 2026-12-11", "[REDACTED]"),
+        (
+            "é +1 (415) 555-0134 2026-12-10T11:17:00+05:30 +44 20 7946 0958",
+            "é [REDACTED] 2026-12-10T11:17:00+05:30 [REDACTED]",
+        ),
+        (
+            "2026-12-10T11:17:00 2026-12-11T11:17:00 4155550134",
+            "2026-12-10T11:17:00 2026-12-11T11:17:00 [REDACTED]",
+        ),
+        ("+2026-12-10", "[REDACTED]"),
+        ("2026-12-10-1234", "[REDACTED]"),
+        ("2026-13-10", "[REDACTED]"),
+        ("2026-02-29", "[REDACTED]"),
+        ("2026-12-10T25:17:00Z", "[REDACTED]T25:17:00Z"),
+        ("2026-12-10T11:17:00+25:00", "[REDACTED]T11:17:00+25:00"),
+    ] {
+        assert_eq!(
+            backend.sanitize_json_preorder_dfs(Json::from(input)),
+            Json::from(expected),
+            "{input}",
+        );
+    }
+}
+
+#[test]
+fn phone_detector_applies_timestamp_exclusions_to_each_match_action() {
+    let date = "2026-12-10T11:17:00Z";
+    let phone = "415-555-0134";
+    let input = format!("{date} {phone}");
+    for (action, expected) in [
+        ("mask", "***-***-0134".into()),
+        ("hash", hex_sha256(phone)),
+        ("regex_replace", format!("[PHONE:{phone}]")),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("phone".into()),
+                replacement: (action == "regex_replace").then(|| "[PHONE:$0]".into()),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_preorder_dfs(Json::from(input.clone())),
+            Json::from(format!("{date} {expected}")),
+            "{action}",
+        );
+    }
+}
+
+#[test]
+fn phone_detector_sanitizes_ambiguous_phone_runs_with_each_match_action() {
+    let mut cases = Vec::new();
+    for date in ["2024-02-29", "2026-12-10"] {
+        for run in [
+            format!("+44 {date} 12"),
+            format!("+44 ({date}) 12"),
+            format!("+44\t{date}\t12"),
+            format!("+44\u{00a0}{date}\u{00a0}12"),
+            format!("+44({date})12"),
+        ] {
+            cases.push(("", run));
+        }
+    }
+    cases.extend([
+        ("2026-12-10T11:17:00", "+1212 5550134".into()),
+        ("2026-12-10T11:17:00", "+1212 555-0134".into()),
+        ("2026-12-10T11:17:00-", "0415 5550134".into()),
+        ("2026-12-10T11:17:00.", "4155550134".into()),
+        ("2026-12-10T11:17:00,", "4155550134".into()),
+        ("2026-12-10T11:17:00.", "415-555-0134".into()),
+        ("2026-12-10T11:17:00,", "415 555 0134".into()),
+        ("", "2026-12-10 12".into()),
+        ("", "12 2026-12-10".into()),
+    ]);
+
+    for (action, unmasked, replacement) in [
+        ("redact", None, None),
+        ("mask", None, None),
+        ("mask", Some(0), None),
+        ("hash", None, None),
+        ("regex_replace", None, Some("[PHONE]")),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("phone".into()),
+                replacement: replacement.map(str::to_owned),
+                unmasked_prefix: unmasked,
+                unmasked_suffix: unmasked,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+
+        for (prefix, phone) in &cases {
+            let replacement = match (action, unmasked) {
+                ("redact", _) => "[REDACTED]".to_owned(),
+                ("mask", Some(0)) => "*".repeat(phone.chars().count()),
+                ("mask", _) => BuiltinDetector::Phone.default_mask(phone, "*"),
+                ("hash", _) => hex_sha256(phone),
+                ("regex_replace", _) => "[PHONE]".to_owned(),
+                _ => unreachable!(),
+            };
+            let input = format!("{prefix}{phone}");
+            assert_eq!(
+                backend.sanitize_json_preorder_dfs(Json::from(input.clone())),
+                Json::from(format!("{prefix}{replacement}")),
+                "{action}: {input}",
+            );
+        }
+    }
+}
+
+#[test]
+fn api_key_detector_supports_full_masking_and_replacement() {
+    for (action, unmasked, expected) in [
+        ("mask", None, "sk-***********5678"),
+        ("mask", Some(0), "******************"),
+        ("redact", None, "[REDACTED]"),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("api_key".into()),
+                unmasked_prefix: unmasked,
+                unmasked_suffix: unmasked,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_preorder_dfs(Json::from("Key: sk-example12345678")),
+            Json::from(format!("Key: {expected}")),
+        );
+    }
 }
 
 #[test]
@@ -358,4 +750,246 @@ fn regex_replace_expands_numbered_and_named_captures() {
         }))["value"],
         "token-[REDACTED]"
     );
+}
+
+#[test]
+fn recursive_globs_select_zero_or_more_whole_segments() {
+    use serde_json::json;
+
+    let payload = json!({
+        "text": "root",
+        "messages": {
+            "text": "direct",
+            "A": {"content": [{"text": "nested"}, {"deep": {"text": "deeper"}}]},
+            "B": {"text": "sibling"}
+        },
+        "other": {"text": "outside"}
+    });
+    let matcher = TargetPathMatcher::new(&[], &["/messages/**/text".into()]).unwrap();
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "regex_replace".into(),
+            pattern: Some(".+".into()),
+            replacement: Some("[REDACTED]".into()),
+            target_path_globs: vec!["/messages/**/text".into()],
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let sanitized = backend.sanitize_json_preorder_dfs(payload.clone());
+    assert_eq!(sanitized["text"], "root");
+    assert_eq!(sanitized["other"]["text"], "outside");
+    for pointer in [
+        "/messages/text",
+        "/messages/A/content/0/text",
+        "/messages/A/content/1/deep/text",
+        "/messages/B/text",
+    ] {
+        assert_eq!(
+            sanitized.pointer(pointer).unwrap(),
+            "[REDACTED]",
+            "{pointer}"
+        );
+    }
+    assert!(matcher.may_match_descendant(&[]));
+    assert!(matcher.may_match_descendant(&["messages".into(), "text".into()]));
+    assert!(!matcher.may_match_descendant(&["other".into()]));
+
+    for (glob, path, expected) in [
+        ("/**", "", true),
+        ("/**", "/a/b", true),
+        ("/messages/**", "/messages", true),
+        ("/messages/*/**", "/messages", false),
+        ("/messages/*/**", "/messages/A", true),
+        ("/**/text", "/text", true),
+        ("/**/text", "/context", false),
+        ("/a/**/b/**/text", "/a/b/text", true),
+        ("/a/**/b/**/text", "/a/x/b/y/z/text", true),
+        ("/a/**/**/text", "/a/text", true),
+        ("/a/**/text", "/ab/text", false),
+        ("/messages/*/text", "/messages/A/deep/text", false),
+        ("/**/a~1b/~0key", "/nested/a~1b/~0key", true),
+        ("/a/**/", "/a/", true),
+        ("/a/**/", "/a", false),
+        ("/content**", "/content**", true),
+        ("/content**", "/content", false),
+        ("/***", "/***", true),
+    ] {
+        let matcher = TargetPathMatcher::new(&[], &[glob.into()]).unwrap();
+        assert_eq!(
+            matcher.matches(&json_pointer_segments(path).unwrap()),
+            expected,
+            "{glob} vs {path}"
+        );
+    }
+    // Exact selectors retain literal `*` and `**` object keys.
+    let literal = TargetPathMatcher::new(&["/*/**".into()], &[]).unwrap();
+    assert!(literal.matches(&["*".into(), "**".into()]));
+    assert!(!literal.matches(&["a".into(), "b".into()]));
+
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            pattern: Some("direct|nested|deeper|sibling".into()),
+            target_path_globs: vec!["/messages/**/text".into()],
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        backend.sanitize_json_preorder_dfs(payload),
+        json!({
+            "text": "root",
+            "messages": {
+                "text": "[REDACTED]",
+                "A": {"content": [{"text": "[REDACTED]"}, {"deep": {"text": "[REDACTED]"}}]},
+                "B": {"text": "[REDACTED]"}
+            },
+            "other": {"text": "outside"}
+        })
+    );
+}
+
+#[test]
+fn recursive_globs_agree_with_exhaustive_reference_matching() {
+    // An independent reference explores every possible `**` length. Restrict
+    // its inputs to small patterns; the production matcher must not do this.
+    fn reference(pattern: &[&str], path: &[String], descendant: bool) -> bool {
+        if path.is_empty() {
+            return if descendant {
+                !pattern.is_empty()
+            } else {
+                pattern.iter().all(|segment| *segment == "**")
+            };
+        }
+        match pattern.split_first() {
+            None => false,
+            Some((&"**", rest)) => {
+                reference(rest, path, descendant) || reference(pattern, &path[1..], descendant)
+            }
+            Some((segment, rest)) => {
+                (*segment == "*" || *segment == path[0]) && reference(rest, &path[1..], descendant)
+            }
+        }
+    }
+    fn sequences(alphabet: &[&str], max: usize) -> Vec<Vec<String>> {
+        let mut sequences = vec![vec![]];
+        let mut level = vec![vec![]];
+        for _ in 0..max {
+            level = level
+                .iter()
+                .flat_map(|prefix| {
+                    alphabet.iter().map(|value| {
+                        let mut next = prefix.clone();
+                        next.push((*value).into());
+                        next
+                    })
+                })
+                .collect();
+            sequences.extend(level.clone());
+        }
+        sequences
+    }
+    let paths = sequences(&["a", "b", ""], 4);
+    for pattern in sequences(&["a", "b", "*", "**"], 4) {
+        let refs: Vec<_> = pattern.iter().map(String::as_str).collect();
+        let pointer = if pattern.is_empty() {
+            String::new()
+        } else {
+            format!("/{}", pattern.join("/"))
+        };
+        let matcher = TargetPathMatcher::new(&[], &[pointer]).unwrap();
+        for path in &paths {
+            assert_eq!(
+                matcher.matches(path),
+                reference(&refs, path, false),
+                "pattern={pattern:?} path={path:?}"
+            );
+            assert_eq!(
+                matcher.may_match_descendant(path),
+                reference(&refs, path, true),
+                "prefix pattern={pattern:?} path={path:?}"
+            );
+        }
+    }
+    // Many recursive segments followed by a failing suffix must finish without
+    // exploring the combinatorial number of possible segment assignments.
+    let pointer = format!("/{}/missing", ["**/a"; 64].join("/"));
+    let matcher = TargetPathMatcher::new(&[], &[pointer]).unwrap();
+    assert!(!matcher.matches(&vec!["a".into(); 256]));
+
+    // A nearly matching literal suffix after `**` exercises repeated retries,
+    // rather than only the many-globstar case above.
+    let pointer = format!("/**/{}/missing", ["a"; 64].join("/"));
+    let matcher = TargetPathMatcher::new(&[], &[pointer]).unwrap();
+    assert!(!matcher.matches(&vec!["a".into(); 512]));
+}
+
+#[test]
+fn recursive_globs_preserve_containers_only_when_excluded_from_selection() {
+    use serde_json::json;
+    for (glob, expected) in [
+        ("/messages/**", json!({"keep": 1})),
+        ("/messages/*/**", json!({"messages": {}, "keep": 1})),
+        ("/**", Json::Null),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "remove".into(),
+                target_path_globs: vec![glob.into()],
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_preorder_dfs(
+                json!({"messages": {"A": {"text": "secret"}}, "keep": 1})
+            ),
+            expected
+        );
+    }
+}
+
+#[test]
+fn anthropic_wrapped_content_uses_logical_and_stored_selectors_once() {
+    let rule = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "hash".into(),
+            target_paths: vec![
+                "/messages/0/content".into(),
+                "/messages/1/value/content/0/text".into(),
+            ],
+            target_path_globs: vec!["/messages/*/content/*/text".into()],
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let codec = build_request_codec(ProviderSurface::AnthropicMessages);
+    let request = LlmRequest {
+        headers: Default::default(),
+        content: serde_json::json!({
+            "model": "test", "max_tokens": 20,
+            "messages": [
+                {"role":"user","name":"secret","content":"secret"},
+                {"role":"assistant","meta":{"text":"secret"},"content":[{"type":"text","text":"secret"}]},
+                {"role":"user","content":[{"type":"text","text":"secret"}]}
+            ]
+        }),
+    };
+    let mut expected = request.content.clone();
+    let edited = rule
+        .sanitize_request_with_codec(codec.as_ref(), request, RequestSelection::Builtin)
+        .unwrap();
+    for path in [
+        "/messages/0/content",
+        "/messages/1/content/0/text",
+        "/messages/2/content/0/text",
+    ] {
+        *expected.pointer_mut(path).unwrap() = Json::String(hex_sha256("secret"));
+    }
+    assert_eq!(edited.content, expected);
 }

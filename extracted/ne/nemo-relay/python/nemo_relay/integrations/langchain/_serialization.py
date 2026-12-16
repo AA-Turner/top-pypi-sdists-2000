@@ -9,7 +9,8 @@ import copy
 import functools
 import importlib
 import json
-from typing import TYPE_CHECKING, Any
+from collections import Counter, deque
+from typing import TYPE_CHECKING, Any, cast
 
 from langchain.agents.middleware import ModelResponse
 from langchain_core.messages import (
@@ -27,6 +28,8 @@ from pydantic import BaseModel
 
 from nemo_relay import AnnotatedLLMRequest, AnnotatedLLMResponse, LLMRequest
 from nemo_relay.codecs import LlmCodec
+from nemo_relay.integrations._json_values import canonical, paired_items, same_json
+from nemo_relay.integrations.langchain._tool_codec import _display
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -47,10 +50,24 @@ _FINISH_REASON_MAP = {
     "stop": "complete",
     "end_turn": "complete",
     "tool_calls": "tool_use",
+    "function_call": "tool_use",
     "tool_use": "tool_use",
     "max_tokens": "length",
     "length": "length",
     "content_filter": "content_filter",
+    "refusal": "content_filter",
+    # LangChain keeps Gemini's finish reasons in their original upper case.
+    "STOP": "complete",
+    "MAX_TOKENS": "length",
+    "SAFETY": "content_filter",
+    "RECITATION": "content_filter",
+    "BLOCKLIST": "content_filter",
+    "PROHIBITED_CONTENT": "content_filter",
+    "SPII": "content_filter",
+    "LANGUAGE": "content_filter",
+    "IMAGE_SAFETY": "content_filter",
+    "IMAGE_PROHIBITED_CONTENT": "content_filter",
+    "IMAGE_RECITATION": "content_filter",
 }
 
 
@@ -61,6 +78,13 @@ def get_model_name(model: Any) -> str | None:
         if isinstance(value, str) and value:
             return value
     return None
+
+
+def _request_content(request: LLMRequest) -> JsonObject:
+    content = request.content
+    if not isinstance(content, dict):
+        raise TypeError("LangChain request content must be an object")
+    return content
 
 
 class LangChainCodec(LlmCodec):
@@ -225,12 +249,11 @@ class LangChainCodec(LlmCodec):
         original_message: BaseMessage | None = None,
     ) -> BaseMessage:
         role = message.get("role")
-        content = (
-            original_message.content
-            if original_message is not None
-            else cls._annotated_content_to_langchain(message.get("content", ""))
-        )
         name = message.get("name")
+        if original_message is not None:
+            return cls._original_message_with_edits(message, name, provider_tool_calls, original_message)
+
+        content = cls._annotated_content_to_langchain(message.get("content", ""))
 
         if role == "system":
             return SystemMessage(content=content, name=name)
@@ -247,9 +270,35 @@ class LangChainCodec(LlmCodec):
         raise ValueError(f"Unsupported annotated LangChain message role: {role!r}")
 
     @classmethod
+    def _original_message_with_edits(
+        cls,
+        message: dict[str, Any],
+        name: Any,
+        provider_tool_calls: list[dict[str, Any]] | None,
+        original_message: BaseMessage,
+    ) -> BaseMessage:
+        """Carry annotated name and tool-call edits onto an otherwise unchanged LangChain message."""
+        update: dict[str, Any] = {}
+        if message.get("role") != "tool" and name != original_message.name:
+            update["name"] = name
+        if isinstance(original_message, AIMessage):
+            annotated_tool_calls = message.get("tool_calls")
+            if annotated_tool_calls != cls._langchain_tool_calls_to_annotated(original_message.tool_calls):
+                update["tool_calls"] = cls._annotated_tool_calls_to_langchain(annotated_tool_calls) or []
+                additional_kwargs = dict(original_message.additional_kwargs)
+                if provider_tool_calls is None:
+                    additional_kwargs.pop("tool_calls", None)
+                else:
+                    additional_kwargs["tool_calls"] = provider_tool_calls
+                update["additional_kwargs"] = additional_kwargs
+        if not update:
+            return original_message
+        return original_message.model_copy(update=update)
+
+    @classmethod
     def _original_messages(cls, original: LLMRequest) -> list[tuple[dict[str, Any], BaseMessage]]:
         """Return original LangChain messages with their annotated representations."""
-        raw_messages = original.content.get("messages")
+        raw_messages = _request_content(original).get("messages")
         if not isinstance(raw_messages, list):
             return []
 
@@ -263,6 +312,13 @@ class LangChainCodec(LlmCodec):
         return all(message.get(key) == original_message.get(key) for key in ("role", "content", "tool_call_id"))
 
     @classmethod
+    def _message_matches_with_tool_calls(cls, message: dict[str, Any], original_message: dict[str, Any]) -> bool:
+        """Return whether two messages also request the same tool calls."""
+        return cls._message_content_matches(message, original_message) and (message.get("tool_calls") or []) == (
+            original_message.get("tool_calls") or []
+        )
+
+    @classmethod
     def _original_messages_for_annotated(
         cls,
         messages: list[dict[str, Any]],
@@ -272,8 +328,25 @@ class LangChainCodec(LlmCodec):
         matches: list[BaseMessage | None] = [None] * len(messages)
         matched_original_indexes: set[int] = set()
 
+        for index, message in enumerate(messages):
+            identical_original_indexes = [
+                original_index
+                for original_index, (original_annotated_message, _) in enumerate(original_messages)
+                if cls._message_matches_with_tool_calls(message, original_annotated_message)
+            ]
+            identical_message_count = sum(
+                1 for candidate in messages if cls._message_matches_with_tool_calls(candidate, message)
+            )
+            if len(identical_original_indexes) != 1 or identical_message_count != 1:
+                continue
+            original_index = identical_original_indexes[0]
+            matches[index] = original_messages[original_index][1]
+            matched_original_indexes.add(original_index)
+
         if len(messages) == len(original_messages):
             for index, message in enumerate(messages):
+                if matches[index] is not None or index in matched_original_indexes:
+                    continue
                 original_annotated_message, original_langchain_message = original_messages[index]
                 if cls._message_content_matches(message, original_annotated_message):
                     matches[index] = original_langchain_message
@@ -307,7 +380,7 @@ class LangChainCodec(LlmCodec):
     @classmethod
     def _original_provider_tool_calls(cls, original: LLMRequest) -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
         """Return assistant messages associated with their provider tool calls."""
-        raw_messages = original.content.get("messages")
+        raw_messages = _request_content(original).get("messages")
         if not isinstance(raw_messages, list):
             return []
 
@@ -349,7 +422,7 @@ class LangChainCodec(LlmCodec):
 
     def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
         """Decode a LangChain-shaped request payload into an annotated request."""
-        payload = request.content
+        payload = _request_content(request)
         raw_messages = payload.get("messages", [])
         messages: list[dict[str, Any]] = []
         if isinstance(raw_messages, list):
@@ -373,7 +446,7 @@ class LangChainCodec(LlmCodec):
 
     def encode(self, annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest:
         """Encode annotated request edits back into a LangChain-shaped payload."""
-        payload = dict(original.content)
+        payload = dict(_request_content(original))
         payload.update(annotated.extra)
         messages = annotated.messages
         original_messages = self._original_messages(original)
@@ -432,6 +505,67 @@ def _langchain_messages(raw_messages: Sequence[Json]) -> list[BaseMessage]:
     if not _are_objects(raw_messages):
         raise TypeError("LangChain messages must be objects")
     return messages_from_dict(raw_messages)
+
+
+def _projected_messages(messages: Sequence[BaseMessage]) -> list[Json]:
+    return cast("list[Json]", _display(messages_to_dict(messages)))
+
+
+def _message_positions(edited: Sequence[str], shown: Sequence[str], pairs: Sequence[int | None]) -> list[int | None]:
+    originals, edits = Counter(shown), Counter(edited)
+    ambiguous = {key for key, count in originals.items() if count > 1 and edits[key] != count}
+    free: dict[str, deque[int]] = {}
+    for position, key in enumerate(shown):
+        if key not in ambiguous:
+            free.setdefault(key, deque()).append(position)
+    exact = {index: free[key].popleft() for index, key in enumerate(edited) if free.get(key)}
+    taken = set(exact.values()) | {position for position, key in enumerate(shown) if key in ambiguous}
+    paired = [
+        exact[index] if index in exact else None if position in taken else position
+        for index, position in enumerate(pairs)
+    ]
+    taken.update(position for position in paired if position is not None)
+    unpaired = (position for position in range(len(shown)) if position not in taken)
+    return [
+        position if position is not None or edited[index] in ambiguous else next(unpaired, None)
+        for index, position in enumerate(paired)
+    ]
+
+
+def _restored_messages(raw_messages: Sequence[Json], originals: Sequence[BaseMessage]) -> list[BaseMessage]:
+    projected = _projected_messages(originals)
+    shown_keys = [canonical(item) for item in projected]
+    edited_keys = [canonical(item) for item in raw_messages]
+    if edited_keys == shown_keys:
+        return list(originals)
+    positions = _message_positions(edited_keys, shown_keys, paired_items(raw_messages, projected))
+    restored: list[BaseMessage] = []
+    for index, (raw, position) in enumerate(zip(raw_messages, positions, strict=True)):
+        if position is not None and edited_keys[index] == shown_keys[position]:
+            restored.append(originals[position])
+            continue
+        (message,) = _langchain_messages([raw])
+        edited = cast("dict[str, Any]", raw)
+        shown = cast("dict[str, Any]", projected[position]) if position is not None else {}
+        if position is None or edited["type"] != shown["type"]:
+            restored.append(message)
+            continue
+        changed = {
+            key
+            for key in edited["data"].keys() | shown["data"].keys()
+            if key not in edited["data"]
+            or key not in shown["data"]
+            or not same_json(edited["data"][key], shown["data"][key])
+        }
+        fields = type(message).model_fields
+        parsed_extra = message.__pydantic_extra__ or {}
+        merged = originals[position].model_copy(
+            update={key: getattr(message, key) for key in changed if key in fields or key in parsed_extra}
+        )
+        for key in changed - fields.keys() - parsed_extra.keys():
+            (merged.__pydantic_extra__ or {}).pop(key, None)
+        restored.append(merged)
+    return restored
 
 
 def _model_tool_schemas(tools: list[BaseTool | dict[str, Any]]) -> list[dict[str, Any]]:
@@ -556,7 +690,7 @@ def model_request_to_payload(model_name: str | None, request: ModelRequest[Any])
     messages.extend(request.messages)
 
     payload: dict[str, Any] = {
-        "messages": messages_to_dict(messages),
+        "messages": _projected_messages(messages),
     }
     if model_name:
         payload["model"] = model_name
@@ -628,17 +762,22 @@ def payload_to_model_request(
 ) -> ModelRequest[Any]:
     """Apply supported NeMo Relay request-intercept edits back to ``ModelRequest``."""
     overrides: dict[str, Any] = {}
+    payload = _request_content(llm_request)
 
-    raw_messages = llm_request.content.get("messages")
+    raw_messages = payload.get("messages")
     if isinstance(raw_messages, list) and len(raw_messages) > 0:
         try:
-            system_message, messages = split_system_message(_langchain_messages(raw_messages))
+            originals = [
+                *([original.system_message] if original.system_message is not None else []),
+                *original.messages,
+            ]
+            system_message, messages = split_system_message(_restored_messages(raw_messages, originals))
             overrides["system_message"] = system_message
             overrides["messages"] = messages
         except Exception:
             pass
 
-    model_settings = llm_request.content.get("model_settings")
+    model_settings = payload.get("model_settings")
     if isinstance(model_settings, dict):
         # Using dict() to ensure we have a copy
         model_settings_copy = dict(model_settings)
@@ -659,11 +798,11 @@ def payload_to_model_request(
         # Other providers get no Relay headers: their SDKs reject unknown request fields,
         # and failing the model call is worse than dropping observability headers.
 
-    if "tool_choice" in llm_request.content:
-        overrides["tool_choice"] = llm_request.content["tool_choice"]
+    if "tool_choice" in payload:
+        overrides["tool_choice"] = payload["tool_choice"]
 
-    if "tools" in llm_request.content:
-        tool_schemas = llm_request.content["tools"]
+    if "tools" in payload:
+        tool_schemas = payload["tools"]
         if not isinstance(tool_schemas, list) or not _are_objects(tool_schemas):
             raise ValueError("LangChain model request tools must be a list of tool schema objects")
         if tool_schemas != _model_tool_schemas(original.tools):
@@ -672,10 +811,12 @@ def payload_to_model_request(
     return original.override(**overrides) if overrides else original
 
 
-def _model_response_payload(response: ModelResponse[Any], codec: Any) -> dict[str, Any]:
+def _model_response_payload(response: ModelResponse[Any], codec: Any, attempt: int | None = None) -> dict[str, Any]:
     payload: dict[str, Any] = {
-        "messages": messages_to_dict(response.result),
+        "messages": _projected_messages(response.result),
     }
+    if attempt is not None:
+        payload["attempt"] = attempt
     if response.structured_response is not None:
         payload["structured_response"] = codec.to_json(response.structured_response)
     return payload
@@ -692,7 +833,9 @@ def _model_response_payload_from_json(payload: Any) -> dict[str, Any]:
     return response_payload
 
 
-def _model_response_from_payload(payload: Any, codec: Any) -> ModelResponse[Any] | None:
+def _model_response_from_payload(
+    payload: Any, codec: Any, produced: Sequence[ModelResponse[Any]]
+) -> ModelResponse[Any] | None:
     if not isinstance(payload, dict):
         return None
 
@@ -700,19 +843,30 @@ def _model_response_from_payload(payload: Any, codec: Any) -> ModelResponse[Any]
     if not isinstance(raw_messages, list):
         return None
 
+    attempt = payload.get("attempt")
+    selected = produced[0] if len(produced) == 1 else None
+    if type(attempt) is int and 0 <= attempt < len(produced):
+        selected = produced[attempt]
+        if same_json(payload, _model_response_payload(selected, codec, attempt)):
+            return selected
+
     structured_response = None
     if "structured_response" in payload:
-        structured_response = codec.from_json(payload["structured_response"])
+        shown = payload["structured_response"]
+        own = selected.structured_response if selected else None
+        structured_response = (
+            own if own is not None and same_json(shown, codec.to_json(own)) else codec.validated(shown)
+        )
     return ModelResponse(
-        result=messages_from_dict(raw_messages),
+        result=_restored_messages(raw_messages, selected.result if selected else []),
         structured_response=structured_response,
     )
 
 
-def model_response_to_json(response: ModelResponse[Any], codec: Any) -> Any:
+def model_response_to_json(response: ModelResponse[Any], codec: Any, attempt: int | None = None) -> Any:
     """Serialize ``ModelResponse`` without losing Python-only fields."""
     return {
-        LANGCHAIN_MODEL_RESPONSE_KEY: _model_response_payload(response, codec),
+        LANGCHAIN_MODEL_RESPONSE_KEY: _model_response_payload(response, codec, attempt),
     }
 
 
@@ -742,6 +896,9 @@ def _message_finish_reason(message: BaseMessage) -> str | dict[str, str] | None:
     for key in ("finish_reason", "stop_reason"):
         value = metadata.get(key)
         if isinstance(value, str) and value:
+            # Gemini also reports STOP when the model ends its turn with tool calls.
+            if value == "STOP" and isinstance(message, AIMessage) and message.tool_calls:
+                return "tool_use"
             return _FINISH_REASON_MAP.get(value, {"unknown": value})
     return None
 
@@ -814,10 +971,12 @@ def _model_response_to_annotated(payload: dict[str, Any]) -> AnnotatedLLMRespons
     )
 
 
-def model_response_from_json(payload: Any, codec: Any) -> ModelResponse[Any]:
+def model_response_from_json(
+    payload: Any, codec: Any, produced: Sequence[ModelResponse[Any]] = ()
+) -> ModelResponse[Any]:
     """Deserialize a ``ModelResponse`` serialized by ``best_effort_model_response_to_json``."""
     if isinstance(payload, dict) and LANGCHAIN_MODEL_RESPONSE_KEY in payload:
-        decoded = _model_response_from_payload(payload[LANGCHAIN_MODEL_RESPONSE_KEY], codec)
+        decoded = _model_response_from_payload(payload[LANGCHAIN_MODEL_RESPONSE_KEY], codec, produced)
         if decoded is not None:
             return decoded
     decoded = codec.from_json(payload)

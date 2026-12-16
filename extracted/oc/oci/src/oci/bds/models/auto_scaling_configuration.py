@@ -66,6 +66,8 @@ class AutoScalingConfiguration(object):
 
         :param node_type:
             The value to assign to the node_type property of this AutoScalingConfiguration.
+            Allowed values for this property are: "MASTER", "EDGE", "UTILITY", "WORKER", "COMPUTE_ONLY_WORKER", "KAFKA_BROKER", "BURSTING", "CLOUD_SQL", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type node_type: str
 
         :param lifecycle_state:
@@ -228,6 +230,9 @@ class AutoScalingConfiguration(object):
         **[Required]** Gets the node_type of this AutoScalingConfiguration.
         A node type that is managed by an autoscale configuration. The only supported types are WORKER and COMPUTE_ONLY_WORKER.
 
+        Allowed values for this property are: "MASTER", "EDGE", "UTILITY", "WORKER", "COMPUTE_ONLY_WORKER", "KAFKA_BROKER", "BURSTING", "CLOUD_SQL", 'UNKNOWN_ENUM_VALUE'.
+        Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
+
 
         :return: The node_type of this AutoScalingConfiguration.
         :rtype: str
@@ -244,6 +249,9 @@ class AutoScalingConfiguration(object):
         :param node_type: The node_type of this AutoScalingConfiguration.
         :type: str
         """
+        allowed_values = ["MASTER", "EDGE", "UTILITY", "WORKER", "COMPUTE_ONLY_WORKER", "KAFKA_BROKER", "BURSTING", "CLOUD_SQL"]
+        if not value_allowed_none_or_none_sentinel(node_type, allowed_values):
+            node_type = 'UNKNOWN_ENUM_VALUE'
         self._node_type = node_type
 
     @property

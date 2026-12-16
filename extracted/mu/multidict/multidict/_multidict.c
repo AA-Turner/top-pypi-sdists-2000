@@ -52,8 +52,10 @@ _multidict_extend_parse_args(mod_state* state, PyObject* args, PyObject* kwds,
             size += md_len(md);
         } else if (MultiDictProxy_CheckExact(state, *parg) ||
                    CIMultiDictProxy_CheckExact(state, *parg)) {
-            MultiDictObject* md = ((MultiDictProxyObject*)*parg)->md;
+            MultiDictObject* md =
+                get_proxy_target((MultiDictProxyObject*)*parg);
             size += md_len(md);
+            Py_DECREF(md);
         } else {
             s = PyObject_LengthHint(*parg, 0);
             if (s < 0) {
@@ -90,13 +92,9 @@ _multidict_clone_fast(mod_state* state, MultiDictObject* self, bool is_ci,
                       PyObject* arg, PyObject* kwds)
 {
     int ret = 0;
+    MultiDictObject* hold = NULL;
     if (arg != NULL && kwds == NULL) {
-        MultiDictObject* other = NULL;
-        if (AnyMultiDict_Check(state, arg)) {
-            other = (MultiDictObject*)arg;
-        } else if (AnyMultiDictProxy_Check(state, arg)) {
-            other = ((MultiDictProxyObject*)arg)->md;
-        }
+        MultiDictObject* other = resolve_any_multidict(state, arg, &hold);
         if (other != NULL && other->is_ci == is_ci) {
             int clone_ret;
             bool flush;
@@ -121,6 +119,7 @@ _multidict_clone_fast(mod_state* state, MultiDictObject* self, bool is_ci,
         }
     }
 done:
+    Py_XDECREF(hold);
     return ret;
 }
 
@@ -200,12 +199,8 @@ _multidict_vectorcall_impl(mod_state* state, MultiDictObject* self, bool is_ci,
     Py_ssize_t nkwargs = kwnames == NULL ? 0 : PyTuple_GET_SIZE(kwnames);
 
     if (arg != NULL) {
-        MultiDictObject* other = NULL;
-        if (AnyMultiDict_Check(state, arg)) {
-            other = (MultiDictObject*)arg;
-        } else if (AnyMultiDictProxy_Check(state, arg)) {
-            other = ((MultiDictProxyObject*)arg)->md;
-        }
+        MultiDictObject* hold;
+        MultiDictObject* other = resolve_any_multidict(state, arg, &hold);
         if (other != NULL) {
             if (other->is_ci == is_ci) {
                 Py_BEGIN_CRITICAL_SECTION(other);
@@ -225,6 +220,7 @@ _multidict_vectorcall_impl(mod_state* state, MultiDictObject* self, bool is_ci,
                 }
                 Py_END_CRITICAL_SECTION();
             }
+            Py_XDECREF(hold);
         } else if (PyDict_CheckExact(arg)) {
             Py_BEGIN_CRITICAL_SECTION(arg);
             ret = md_init(
@@ -313,7 +309,6 @@ multidict_tp_vectorcall(PyObject* type, PyObject* const* args, size_t nargsf,
     return (PyObject*)self;
 }
 
-/* Tail-called by the MultiDictProxy copy. */
 static PyObject*
 multidict_copy(MultiDictObject* self)
 {
@@ -335,7 +330,6 @@ multidict_copy(MultiDictObject* self)
 PyDoc_STRVAR(multidict_to_dict_doc,
              "Return a dict with lists of all values for each key.");
 
-/* Tail-called by the MultiDictProxy copy. */
 static PyObject*
 multidict_to_dict(MultiDictObject* self)
 {
@@ -555,37 +549,23 @@ multidict_tp_richcompare(MultiDictObject* self, PyObject* other, int op)
     }
 
     mod_state* state = self->state;
-    MultiDictObject* other_md = NULL;
-    if (AnyMultiDict_Check(state, other)) {
-        other_md = (MultiDictObject*)other;
-    } else if (AnyMultiDictProxy_Check(state, other)) {
-        other_md = ((MultiDictProxyObject*)other)->md;
-    }
+    MultiDictObject* other_md = multidict_proxy_target(state, other, false);
     if (other_md != NULL) {
         Py_BEGIN_CRITICAL_SECTION2(self, other_md);
         cmp = md_eq(self, other_md);
         Py_END_CRITICAL_SECTION2();
+        Py_DECREF(other_md);
+    } else if (PyDict_Check(other)) {
+        cmp = md_eq_to_mapping(self, other);
     } else {
-        bool fits = false;
-        fits = PyDict_Check(other);
-        if (!fits) {
-            PyObject* keys = PyMapping_Keys(other);
-            if (keys != NULL) {
-                Py_DECREF(keys);
-                fits = true;
-            } else if (PyErr_ExceptionMatches(PyExc_AttributeError)) {
-                // other is not a mapping (no keys()); treat as not equal
-                PyErr_Clear();
-            } else {
-                // propagate MemoryError / KeyboardInterrupt / etc.
-                return NULL;
-            }
+        int is_mapping = PyObject_IsInstance(other, state->mapping_abc);
+        if (is_mapping < 0) {
+            return NULL;
         }
-        if (fits) {
-            cmp = md_eq_to_mapping(self, other);
-        } else {
-            cmp = 0;  // e.g., multidict is not equal to a list
+        if (!is_mapping) {
+            Py_RETURN_NOTIMPLEMENTED;
         }
+        cmp = md_eq_to_mapping(self, other);
     }
     if (cmp < 0) {
         return NULL;
@@ -750,14 +730,9 @@ _multidict_bulk(MultiDictObject* self, PyObject* args, PyObject* kwds,
             goto done;
         }
     }
-    MultiDictObject* other = NULL;
-    if (arg != NULL) {
-        if (AnyMultiDict_Check(state, arg)) {
-            other = (MultiDictObject*)arg;
-        } else if (AnyMultiDictProxy_Check(state, arg)) {
-            other = ((MultiDictProxyObject*)arg)->md;
-        }
-    }
+    MultiDictObject* hold = NULL;
+    MultiDictObject* other =
+        arg != NULL ? resolve_any_multidict(state, arg, &hold) : NULL;
     bool arg_is_dict = arg != NULL && PyDict_CheckExact(arg);
     int ret;
     bool flush;
@@ -789,6 +764,7 @@ _multidict_bulk(MultiDictObject* self, PyObject* args, PyObject* kwds,
     if (st != NULL) {
         md_update_state_release(st);
     }
+    Py_XDECREF(hold);
     MD_WATCH_FLUSH_IF(self, flush);
     if (ret < 0) {
         goto fail;
@@ -1236,8 +1212,7 @@ _multidict_proxy_set_target(mod_state* state, MultiDictProxyObject* self,
     if (md == NULL) {
         return _err_proxy_target(is_ci, arg);
     }
-    Py_INCREF(md);
-    Py_XSETREF(self->md, md);
+    Py_XDECREF(swap_proxy_target(self, md));
     return 0;
 }
 
@@ -1306,16 +1281,14 @@ _multidict_proxy_new(PyTypeObject* type, PyObject* args, PyObject* kwds,
         md = (PyObject*)multidict_proxy_target(
             state, PyTuple_GET_ITEM(args, 0), is_ci);
     }
-    if (md != NULL) {
-        Py_INCREF(md);
-    } else {
+    if (md == NULL) {
         md = PyObject_CallNoArgs((PyObject*)(is_ci ? state->CIMultiDictType
                                                    : state->MultiDictType));
         if (md == NULL) {
             goto fail;
         }
     }
-    ((MultiDictProxyObject*)self)->md = (MultiDictObject*)md;
+    init_proxy_target((MultiDictProxyObject*)self, (MultiDictObject*)md);
     return self;
 fail:
     Py_DECREF(self);
@@ -1370,10 +1343,13 @@ multidict_proxy_tp_vectorcall(PyObject* type, PyObject* const* args,
     if (self == NULL) {
         return NULL;
     }
-    if (_multidict_proxy_set_target(state, self, is_ci, args[0]) < 0) {
+    MultiDictObject* md = multidict_proxy_target(state, args[0], is_ci);
+    if (md == NULL) {
         Py_DECREF(self);
+        _err_proxy_target(is_ci, args[0]);
         return NULL;
     }
+    init_proxy_target(self, md);
     return (PyObject*)self;
 }
 
@@ -1381,45 +1357,66 @@ static PyObject*
 multidict_proxy_getall(MultiDictProxyObject* self, PyObject* const* args,
                        Py_ssize_t nargs, PyObject* kwnames)
 {
-    return multidict_getall(self->md, args, nargs, kwnames);
+    MultiDictObject* md = get_proxy_target(self);
+    PyObject* ret = multidict_getall(md, args, nargs, kwnames);
+    Py_DECREF(md);
+    return ret;
 }
 
 static PyObject*
 multidict_proxy_getone(MultiDictProxyObject* self, PyObject* const* args,
                        Py_ssize_t nargs, PyObject* kwnames)
 {
-    return multidict_getone(self->md, args, nargs, kwnames);
+    MultiDictObject* md = acquire_proxy_target(self);
+    PyObject* ret = multidict_getone(md, args, nargs, kwnames);
+    release_proxy_target(md);
+    return ret;
 }
 
 static PyObject*
 multidict_proxy_get(MultiDictProxyObject* self, PyObject* const* args,
                     Py_ssize_t nargs, PyObject* kwnames)
 {
-    return multidict_get(self->md, args, nargs, kwnames);
+    MultiDictObject* md = acquire_proxy_target(self);
+    PyObject* ret = multidict_get(md, args, nargs, kwnames);
+    release_proxy_target(md);
+    return ret;
 }
 
 static PyObject*
 multidict_proxy_keys(MultiDictProxyObject* self)
 {
-    return multidict_keysview_new(self->md);
+    MultiDictObject* md = get_proxy_target(self);
+    PyObject* ret = multidict_keysview_new(md);
+    Py_DECREF(md);
+    return ret;
 }
 
 static PyObject*
 multidict_proxy_items(MultiDictProxyObject* self)
 {
-    return multidict_itemsview_new(self->md);
+    MultiDictObject* md = get_proxy_target(self);
+    PyObject* ret = multidict_itemsview_new(md);
+    Py_DECREF(md);
+    return ret;
 }
 
 static PyObject*
 multidict_proxy_values(MultiDictProxyObject* self)
 {
-    return multidict_valuesview_new(self->md);
+    MultiDictObject* md = get_proxy_target(self);
+    PyObject* ret = multidict_valuesview_new(md);
+    Py_DECREF(md);
+    return ret;
 }
 
 static PyObject*
 multidict_proxy_copy(MultiDictProxyObject* self)
 {
-    return multidict_copy(self->md);
+    MultiDictObject* md = get_proxy_target(self);
+    PyObject* ret = multidict_copy(md);
+    Py_DECREF(md);
+    return ret;
 }
 
 static PyObject*
@@ -1434,38 +1431,56 @@ multidict_proxy_reduce(MultiDictProxyObject* self)
 static PyObject*
 multidict_proxy_to_dict(MultiDictProxyObject* self)
 {
-    return multidict_to_dict(self->md);
+    MultiDictObject* md = get_proxy_target(self);
+    PyObject* ret = multidict_to_dict(md);
+    Py_DECREF(md);
+    return ret;
 }
 
 static Py_ssize_t
 multidict_proxy_mp_length(MultiDictProxyObject* self)
 {
-    return md_len(self->md);
+    MultiDictObject* md = acquire_proxy_target(self);
+    Py_ssize_t ret = md_len(md);
+    release_proxy_target(md);
+    return ret;
 }
 
 static PyObject*
 multidict_proxy_mp_subscript(MultiDictProxyObject* self, PyObject* key)
 {
-    return multidict_mp_subscript(self->md, key);
+    MultiDictObject* md = acquire_proxy_target(self);
+    PyObject* ret = multidict_mp_subscript(md, key);
+    release_proxy_target(md);
+    return ret;
 }
 
 static int
 multidict_proxy_sq_contains(MultiDictProxyObject* self, PyObject* key)
 {
-    return multidict_sq_contains(self->md, key);
+    MultiDictObject* md = acquire_proxy_target(self);
+    int ret = multidict_sq_contains(md, key);
+    release_proxy_target(md);
+    return ret;
 }
 
 static PyObject*
 multidict_proxy_tp_iter(MultiDictProxyObject* self)
 {
-    return multidict_keys_iter_new(self->md, 0);
+    MultiDictObject* md = get_proxy_target(self);
+    PyObject* ret = multidict_keys_iter_new(md, 0);
+    Py_DECREF(md);
+    return ret;
 }
 
 static PyObject*
 multidict_proxy_tp_richcompare(MultiDictProxyObject* self, PyObject* other,
                                int op)
 {
-    return multidict_tp_richcompare(self->md, other, op);
+    MultiDictObject* md = get_proxy_target(self);
+    PyObject* ret = multidict_tp_richcompare(md, other, op);
+    Py_DECREF(md);
+    return ret;
 }
 
 static void
@@ -1504,7 +1519,10 @@ multidict_proxy_tp_clear(MultiDictProxyObject* self)
 static PyObject*
 multidict_proxy_tp_repr(MultiDictProxyObject* self)
 {
-    return md_repr(self->md, (PyObject*)self, true, true);
+    MultiDictObject* md = get_proxy_target(self);
+    PyObject* ret = md_repr(md, (PyObject*)self, true, true);
+    Py_DECREF(md);
+    return ret;
 }
 
 static PyMethodDef multidict_proxy_methods[] = {
@@ -1645,16 +1663,15 @@ static PyObject*
 getversion(PyObject* self, PyObject* arg)
 {
     mod_state* state = get_mod_state(self);
-    MultiDictObject* md;
-    if (AnyMultiDict_Check(state, arg)) {
-        md = (MultiDictObject*)arg;
-    } else if (AnyMultiDictProxy_Check(state, arg)) {
-        md = ((MultiDictProxyObject*)arg)->md;
-    } else {
+    MultiDictObject* hold;
+    MultiDictObject* md = resolve_any_multidict(state, arg, &hold);
+    if (md == NULL) {
         PyErr_Format(PyExc_TypeError, "unexpected type");
         return NULL;
     }
-    return PyLong_FromUnsignedLongLong(load_version(md));
+    uint64_t version = load_version(md);
+    Py_XDECREF(hold);
+    return PyLong_FromUnsignedLongLong(version);
 }
 
 /******************** Module ********************/
@@ -1685,7 +1702,13 @@ module_traverse(PyObject* mod, visitproc visit, void* arg)
     Py_VISIT(state->str_key);
     Py_VISIT(state->str_default);
     Py_VISIT(state->str_value);
+    Py_VISIT(state->str_items);
+    Py_VISIT(state->str_keys);
     Py_VISIT(state->none);
+    Py_VISIT(state->str_get);
+    Py_VISIT(state->sentinel);
+    Py_VISIT(state->mapping_abc);
+    Py_VISIT(state->set_abc);
 
     return 0;
 }
@@ -1779,7 +1802,13 @@ module_clear(PyObject* mod)
     Py_CLEAR(state->str_key);
     Py_CLEAR(state->str_default);
     Py_CLEAR(state->str_value);
+    Py_CLEAR(state->str_items);
+    Py_CLEAR(state->str_keys);
     Py_CLEAR(state->none);
+    Py_CLEAR(state->str_get);
+    Py_CLEAR(state->sentinel);
+    Py_CLEAR(state->mapping_abc);
+    Py_CLEAR(state->set_abc);
 
     /* Plain function and context pointers, so a memset rather than a
        decref loop. No live multidict can reach a freed slot table anyway:
@@ -1848,6 +1877,9 @@ module_exec(PyObject* mod)
         {offsetof(mod_state, str_key), "key"},
         {offsetof(mod_state, str_default), "default"},
         {offsetof(mod_state, str_value), "value"},
+        {offsetof(mod_state, str_items), "items"},
+        {offsetof(mod_state, str_keys), "keys"},
+        {offsetof(mod_state, str_get), "get"},
     };
     for (size_t i = 0; i < Py_ARRAY_LENGTH(interned); i++) {
         PyObject* str = PyUnicode_InternFromString(interned[i].text);
@@ -1858,6 +1890,24 @@ module_exec(PyObject* mod)
     }
     state->none = Py_GetConstant(Py_CONSTANT_NONE);
     if (state->none == NULL) {
+        return -1;
+    }
+    state->sentinel = PyObject_CallNoArgs((PyObject*)&PyBaseObject_Type);
+    if (state->sentinel == NULL) {
+        return -1;
+    }
+    PyObject* abc = PyImport_ImportModule("collections.abc");
+    if (abc == NULL) {
+        return -1;
+    }
+    state->mapping_abc = PyObject_GetAttrString(abc, "Mapping");
+    if (state->mapping_abc == NULL) {
+        Py_DECREF(abc);
+        return -1;
+    }
+    state->set_abc = PyObject_GetAttrString(abc, "Set");
+    Py_DECREF(abc);
+    if (state->set_abc == NULL) {
         return -1;
     }
 

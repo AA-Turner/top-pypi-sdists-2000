@@ -3,7 +3,7 @@
 
 //! Anthropic Messages request-surface applier.
 
-use nemo_relay::api::llm::LlmRequest;
+use nemo_relay_runtime::api::llm::LlmRequest;
 use serde_json::{Value, json};
 
 use crate::acg::debug as acg_debug;
@@ -12,6 +12,32 @@ use crate::acg::request_surfaces::RequestSurfaceApplier;
 use crate::acg::translation::{AnthropicCacheTtl, AnthropicHintDirective, HintDirective, HintPlan};
 
 pub(crate) struct AnthropicMessages;
+
+pub(crate) fn has_caller_cache_controls(content: &Value) -> bool {
+    has_cache_control(content)
+        || has_block_cache_controls(content.get("system"))
+        || has_block_cache_controls(content.get("tools"))
+        || content
+            .get("messages")
+            .and_then(Value::as_array)
+            .is_some_and(|messages| {
+                messages.iter().any(|message| {
+                    has_cache_control(message) || has_block_cache_controls(message.get("content"))
+                })
+            })
+}
+
+fn has_cache_control(value: &Value) -> bool {
+    value
+        .get("cache_control")
+        .is_some_and(|control| !control.is_null())
+}
+
+fn has_block_cache_controls(blocks: Option<&Value>) -> bool {
+    blocks
+        .and_then(Value::as_array)
+        .is_some_and(|blocks| blocks.iter().any(has_cache_control))
+}
 
 impl RequestSurfaceApplier for AnthropicMessages {
     fn apply(

@@ -25,22 +25,24 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 
-from nemo_relay import Json
+from nemo_relay import ApplicationExecutionContext, Json
 from nemo_relay._context import ensure_scope_stack
 from nemo_relay._native import (
+    ExecutionOptions,
     ScopeHandle,
     ToolAttributes,
     ToolExecutionResult,
     ToolHandle,
+    _ToolInterruption,
+)
+from nemo_relay._native import (
+    _tool_call_execute_with_interruption as _native_tool_call_execute_with_interruption,
 )
 from nemo_relay._native import (
     tool_call as _native_tool_call,
 )
 from nemo_relay._native import (
     tool_call_end as _native_tool_call_end,
-)
-from nemo_relay._native import (
-    tool_call_execute as _native_tool_call_execute,
 )
 from nemo_relay._native import (
     tool_conditional_execution as _native_tool_conditional_execution,
@@ -142,11 +144,11 @@ def call_end(
         its middleware/subscriber chains have been queued for publication.
 
     Notes:
-        ``call_end()`` remains synchronous. Sanitize-response guardrails,
-        event sanitizers, and subscriber delivery run later on Relay's serial
-        publication path. Callback failures are logged and fail closed; they
-        cannot be raised by this call. The caller-owned ``result`` is not
-        altered.
+        ``call_end()`` runs synchronously. Relay runs sanitize-response
+        guardrails and event sanitizers in the background before it queues the
+        event for each subscriber. Relay logs failures. If a sanitizer fails,
+        Relay removes the affected fields from the event. The caller's
+        ``result`` stays the same.
         ``timestamp`` must be a timezone-aware ``datetime``; strings and naive
         datetimes are rejected.
     """
@@ -164,10 +166,12 @@ def execute(
     data: Json | None = None,
     metadata: Json | None = None,
     tool_call_id: str | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: ApplicationExecutionContext | None = None,
 ) -> Awaitable[ToolExecutionResult[Json]]:
     """Run a tool through the managed middleware pipeline.
 
-    Pipeline order:
+    Default pipeline order:
 
     1. tool conditional-execution guardrails
     2. tool request intercepts
@@ -179,6 +183,8 @@ def execute(
     Args:
         name: Tool name recorded on emitted lifecycle events.
         args: JSON-compatible arguments passed through the middleware pipeline.
+            Supports at most 128 nested containers, counting the root container
+            as level 1.
         func: Tool implementation invoked as ``func(args)`` after guardrails and
             intercepts run. It must return ``ToolExecutionResult``.
         handle: Optional parent scope handle. When omitted, the current scope
@@ -188,17 +194,34 @@ def execute(
         metadata: Optional JSON metadata recorded on the emitted start event.
         tool_call_id: Optional provider-specific tool call identifier recorded
             on the emitted start and end events.
+        execution_context: Optional structured application context (at most 16 KiB and
+            64 object/array levels, counting the root object as level 1).
+            Execution intercepts receive a defensive copy, separate from tool
+            arguments and event metadata. It grants no authority and is not
+            inherited by nested calls.
+        execution_options: Choose which middleware stages run for this call.
+            Omit this option to run all stages. Turning off conditional execution
+            skips its checks. Relay still sanitizes event data, uses codecs,
+            and handles call completion.
 
     Returns:
         ToolExecutionResult: The canonical result returned by ``func`` or an
         execution intercept.
 
     Raises:
+        ValueError: If ``args`` exceed the nesting limit or contain the reserved
+            object key ``$serde_json::private::RawValue`` at any depth.
         RuntimeError: If a guardrail rejects the call or the runtime fails.
         Exception: An exception raised by ``func`` or an execution intercept
             propagates to caller unchanged.
 
     Notes:
+        On Unix, Python-managed forks cannot reuse an async runtime initialized
+        in the parent. Calls requiring that runtime raise ``RuntimeError`` in
+        the child. Use the ``spawn`` multiprocessing start method, or fork
+        before the first Relay runtime call. Forks that bypass native fork
+        hooks are not detected by this check.
+
         Sanitize guardrails affect emitted event payloads only. They do not
         mutate the arguments passed to ``func`` or the value returned to the
         caller.
@@ -221,8 +244,7 @@ def execute(
         )
         assert result.result["count"] == 3
     """
-    ensure_scope_stack()
-    return _native_tool_call_execute(
+    return _execute_with_interruption(
         name,
         args,
         func,
@@ -231,6 +253,40 @@ def execute(
         data=data,
         metadata=metadata,
         tool_call_id=tool_call_id,
+        execution_options=execution_options,
+        execution_context=execution_context,
+        interruption=None,
+    )
+
+
+def _execute_with_interruption(
+    name: str,
+    args: Json,
+    func: Callable[[Json], ToolExecutionResult[Json] | Awaitable[ToolExecutionResult[Json]]],
+    *,
+    handle: ScopeHandle | None = None,
+    attributes: ToolAttributes | None = None,
+    data: Json | None = None,
+    metadata: Json | None = None,
+    tool_call_id: str | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: ApplicationExecutionContext | None = None,
+    interruption: _ToolInterruption | None = None,
+) -> Awaitable[ToolExecutionResult[Json]]:
+    """Run ``execute``, recording a call paused by ``interruption`` as ``UNSET``."""
+    ensure_scope_stack()
+    return _native_tool_call_execute_with_interruption(
+        name,
+        args,
+        func,
+        handle=handle,
+        attributes=attributes,
+        data=data,
+        metadata=metadata,
+        tool_call_id=tool_call_id,
+        execution_options=execution_options,
+        execution_context=execution_context,
+        interruption=interruption,
     )
 
 

@@ -23,7 +23,8 @@ class ReadReplicasAutoscalingTarget(AutoscalingTarget):
 
         :param scaling_target:
             The value to assign to the scaling_target property of this ReadReplicasAutoscalingTarget.
-            Allowed values for this property are: "READ_REPLICAS"
+            Allowed values for this property are: "READ_REPLICAS", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type scaling_target: str
 
         :param capacity:

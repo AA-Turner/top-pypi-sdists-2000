@@ -16,6 +16,8 @@
 import base64
 import builtins
 import asyncio
+import datetime
+import decimal
 import enum
 import importlib
 import json
@@ -24,6 +26,7 @@ import re
 import statistics
 import sys
 import tempfile
+from typing import Any
 from unittest import mock
 
 from google.api_core import exceptions as api_exceptions
@@ -33,6 +36,7 @@ import agentplatform
 from google.cloud.aiplatform import initializer as aiplatform_initializer
 from agentplatform import _genai
 from agentplatform._genai import _evals_builtin_tools
+from agentplatform._genai import _evals_constant
 from agentplatform._genai import _evals_data_converters
 from agentplatform._genai import _evals_metric_handlers
 from agentplatform._genai import _evals_visualization
@@ -77,6 +81,26 @@ _DONE_IMPORT_OPERATION = {
         "evaluationSet": _IMPORTED_EVALUATION_SET_NAME,
     },
 }
+_HARBOR_SERVICE_ACCOUNT = "eval-runner@my-project.iam.gserviceaccount.com"
+_HARBOR_AGENT_MODEL = (
+    "projects/my-project/locations/global/publishers/google/models/gemini-model"
+)
+_HARBOR_NETWORK = "projects/my-project/global/networks/my-network"
+_HARBOR_SUBNETWORK = "projects/my-project/regions/us-central1/subnetworks/my-subnetwork"
+_HARBOR_EVALUATION_SET = "projects/123/locations/us-central1/evaluationSets/789"
+_HARBOR_EXPERIMENT = "projects/123/locations/us-central1/evaluationExperiments/e1"
+_HARBOR_RUN_RESPONSE_BODY = json.dumps(
+    {"name": "projects/123/locations/us-central1/evaluationRuns/456"}
+)
+_HARBOR_DATASET_GCS_URI = "gs://bucket/datasets/swe-tasks"
+_KMS_KEY_NAME = "projects/my-project/locations/us-central1/keyRings/r/cryptoKeys/k"
+# Responses to the import request, the operation poll, and the run creation,
+# in order.
+_HARBOR_IMPORT_AND_RUN_RESPONSES = (
+    {"name": _IMPORT_OPERATION_NAME},
+    _DONE_IMPORT_OPERATION,
+    json.loads(_HARBOR_RUN_RESPONSE_BODY),
+)
 
 
 _evals_common = _genai.evals._evals_common
@@ -88,6 +112,36 @@ pytestmark = pytest.mark.usefixtures("google_auth_mock")
 def _http_responses(*bodies: dict[str, object]) -> list[mock.MagicMock]:
     """Returns mock HTTP responses with the given JSON bodies, in order."""
     return [mock.MagicMock(body=json.dumps(body)) for body in bodies]
+
+
+def _harbor_inference_config(
+    agent_model: str = _HARBOR_AGENT_MODEL,
+) -> agentplatform_genai_types.EvaluationRunInferenceConfig:
+    """Returns a Harbor inference config that sets only the agent and model."""
+    return agentplatform_genai_types.EvaluationRunInferenceConfig(
+        harbor_run_config=agentplatform_genai_types.HarborRunConfig(
+            coding_agent=agentplatform_genai_types.HarborCodingAgent(
+                agent="antigravity-cli", agent_model=agent_model
+            )
+        )
+    )
+
+
+def _coding_agent(request_body: dict[str, Any]) -> dict[str, Any]:
+    """Returns the coding agent of the "coding-agent" candidate in a request."""
+    return request_body["inferenceConfigs"]["coding-agent"]["harborRunConfig"][
+        "coding_agent"
+    ]
+
+
+def _harbor_data_source(
+    gcs_uri: str = _HARBOR_DATASET_GCS_URI, **kwargs: Any
+) -> agentplatform_genai_types.EvaluationRunDataSource:
+    """Returns a data source that sets a Harbor dataset and the given fields."""
+    return agentplatform_genai_types.EvaluationRunDataSource(
+        harbor_dataset=agentplatform_genai_types.HarborDataset(gcs_uri=gcs_uri),
+        **kwargs,
+    )
 
 
 class TestDropEmptyColumns:
@@ -7352,7 +7406,7 @@ class TestBuildEvaluationInstance:
                 )
             ),
             custom_context="Custom context value.",
-            extra_field_not_in_template="This should be excluded.",
+            extra_field_not_in_template="Sent even though the template omits it.",
             eval_case_id="case-123",
         )
 
@@ -7378,7 +7432,181 @@ class TestBuildEvaluationInstance:
             .text
             == "Custom context value."
         )
-        assert "extra_field_not_in_template" not in instance.other_data.map_instance
+        assert (
+            instance.other_data.map_instance["extra_field_not_in_template"]
+            .contents.contents[0]
+            .parts[0]
+            .text
+            == "Sent even though the template omits it."
+        )
+
+    def _custom_field_case(self, **fields):
+        return agentplatform_genai_types.EvalCase(
+            prompt=genai_types.Content(parts=[genai_types.Part(text="p")]),
+            responses=[
+                agentplatform_genai_types.ResponseCandidate(
+                    response=genai_types.Content(parts=[genai_types.Part(text="r")])
+                )
+            ],
+            **fields,
+        )
+
+    @staticmethod
+    def _other_data_texts(instance):
+        if not instance.other_data:
+            return {}
+        return {
+            key: value.text or value.contents.contents[0].parts[0].text
+            for key, value in instance.other_data.map_instance.items()
+        }
+
+    def test_build_evaluation_instance_sends_custom_fields_without_template(self):
+        eval_case = self._custom_field_case(
+            golden_schema="CREATE TABLE t", missing_value=float("nan")
+        )
+        instance = _evals_metric_handlers._build_evaluation_instance(
+            eval_case, eval_case.responses[0].response
+        )
+        assert self._other_data_texts(instance) == {"golden_schema": "CREATE TABLE t"}
+
+    def test_build_evaluation_instance_skips_missing_context_and_template_fields(
+        self,
+    ):
+        eval_case = self._custom_field_case(
+            context=float("nan"), missing_value=float("nan")
+        )
+        instance = _evals_metric_handlers._build_evaluation_instance(
+            eval_case,
+            eval_case.responses[0].response,
+            prompt_template="{response} {missing_value} {context}",
+        )
+        assert self._other_data_texts(instance) == {}
+
+    def test_build_evaluation_instance_encodes_array_context(self):
+        eval_case = self._custom_field_case(context=np.array(["doc1", "doc2"]))
+        instance = _evals_metric_handlers._build_evaluation_instance(
+            eval_case, eval_case.responses[0].response
+        )
+        other_data = self._other_data_texts(instance)
+        assert json.loads(other_data["context"]) == ["doc1", "doc2"]
+
+    def test_build_evaluation_instance_encodes_non_json_custom_fields(self):
+        eval_case = self._custom_field_case(
+            metadata={
+                "created_at": datetime.datetime(2026, 1, 1),
+                "price": decimal.Decimal("1.5"),
+                "count": np.int64(3),
+                "scores": np.array([1, 2]),
+            },
+            tags=np.array([1, 2, 3]),
+        )
+        instance = _evals_metric_handlers._build_evaluation_instance(
+            eval_case,
+            eval_case.responses[0].response,
+            prompt_template="Rate fluency: {response}",
+        )
+        other_data = self._other_data_texts(instance)
+        assert json.loads(other_data["metadata"]) == {
+            "created_at": "2026-01-01T00:00:00",
+            "price": "1.5",
+            "count": 3,
+            "scores": [1, 2],
+        }
+        assert json.loads(other_data["tags"]) == [1, 2, 3]
+
+    def test_build_evaluation_instance_excludes_unreferenced_schema_fields(self):
+        """Tests that schema fields are sent only when a template references them."""
+        eval_case = self._custom_field_case(
+            system_instruction=genai_types.Content(
+                parts=[genai_types.Part(text="sys")]
+            ),
+            intermediate_events=[
+                agentplatform_genai_types.evals.Event(
+                    content=genai_types.Content(parts=[genai_types.Part(text="e")])
+                )
+            ],
+            agent_info=agentplatform_genai_types.evals.AgentInfo(name="agent"),
+            rubric_groups={},
+            golden_schema="CREATE TABLE t",
+        )
+        instance = _evals_metric_handlers._build_evaluation_instance(
+            eval_case, eval_case.responses[0].response, prompt_template="{prompt}"
+        )
+        assert self._other_data_texts(instance) == {"golden_schema": "CREATE TABLE t"}
+
+    def test_build_evaluation_instance_template_paths(self):
+        """Tests dotted custom-field paths and schema-field template variables."""
+        eval_case = self._custom_field_case(
+            user_scenario=agentplatform_genai_types.evals.UserScenario(
+                starting_prompt="start", conversation_plan="plan"
+            ),
+            metadata={"user_id": "u1"},
+        )
+        instance = _evals_metric_handlers._build_evaluation_instance(
+            eval_case,
+            eval_case.responses[0].response,
+            prompt_template="{metadata.user_id} {user_scenario}",
+        )
+        other_data = self._other_data_texts(instance)
+        assert other_data["metadata"] == '{"user_id": "u1"}'
+        assert "start" in other_data["user_scenario"]
+
+    def test_custom_code_execution_metric_sends_custom_fields(self):
+        metric = agentplatform_genai_types.Metric(
+            name="code_metric",
+            remote_custom_function="def evaluate(instance):\n  return 1.0",
+        )
+        handler = _evals_metric_handlers.CustomCodeExecutionMetricHandler(
+            module=self.mock_evals_module, metric=metric
+        )
+        payload = handler._build_request_payload(
+            self._custom_field_case(golden_schema="CREATE TABLE t"), 0
+        )
+        assert self._other_data_texts(payload["instance"]) == {
+            "golden_schema": "CREATE TABLE t"
+        }
+
+    def test_registered_metric_sends_custom_fields(self):
+        metric = agentplatform_genai_types.Metric(
+            name="registered_metric",
+            metric_resource_name="projects/p/locations/l/evaluationMetrics/m",
+        )
+        handler = _evals_metric_handlers.RegisteredMetricHandler(
+            module=self.mock_evals_module, metric=metric
+        )
+        payload = handler._build_request_payload(
+            self._custom_field_case(policy="MUST_SAY_BANANA"), 0
+        )
+        assert self._other_data_texts(payload["instance"]) == {
+            "policy": "MUST_SAY_BANANA"
+        }
+
+    def test_registered_metric_sends_interactions_data_source(self):
+        metric = agentplatform_genai_types.Metric(
+            name="registered_metric",
+            metric_resource_name="projects/p/locations/l/evaluationMetrics/m",
+        )
+        handler = _evals_metric_handlers.RegisteredMetricHandler(
+            module=self.mock_evals_module, metric=metric
+        )
+        source = agentplatform_genai_types.InteractionsDataSource(
+            interaction="projects/p/locations/l/interactions/i"
+        )
+        eval_case = agentplatform_genai_types.EvalCase(
+            prompt=genai_types.Content(parts=[genai_types.Part(text="p")]),
+            intermediate_events=[
+                agentplatform_genai_types.evals.Event(
+                    content=genai_types.Content(parts=[genai_types.Part(text="e")])
+                )
+            ],
+            agent_info=agentplatform_genai_types.evals.AgentInfo(name="agent"),
+            interactions_data_source=source,
+        )
+        # Without the link these fields would produce agent_data.
+        assert _evals_metric_handlers._eval_case_to_agent_data(eval_case) is not None
+        instance = handler._build_request_payload(eval_case, 0)["instance"]
+        assert instance.interactions_data_source == source
+        assert instance.agent_data is None
 
     def test_build_evaluation_instance_various_field_types(self):
         metric = agentplatform_genai_types.LLMMetric(
@@ -7665,10 +7893,10 @@ class TestMetric:
 class TestPrebuiltMetricLoaderGroundedness:
     """Unit tests for legacy RubricMetric.GROUNDEDNESS alias to grounding_v1."""
 
-    def test_grounding_resolves_to_grounding_v1(self):
+    def test_grounding_resolves_to_latest(self):
         lazy_metric = agentplatform_genai_types.RubricMetric.GROUNDING
         assert lazy_metric.name == "GROUNDING"
-        assert lazy_metric._get_api_metric_spec_name() == "grounding_v1"
+        assert lazy_metric._get_api_metric_spec_name() == "grounding_v3"
 
     def test_groundedness_aliases_grounding_v1(self):
         lazy_metric = agentplatform_genai_types.RubricMetric.GROUNDEDNESS
@@ -7697,24 +7925,22 @@ class TestPrebuiltMetricLoaderVersionPinning:
     """Verifies version pinning and default resolution for RubricMetric properties."""
 
     @pytest.mark.parametrize(
-        "prop_name,expected_spec",
+        "prop_name,version,expected_spec",
         [
-            ("GENERAL_QUALITY", "general_quality_v1"),
-            ("TEXT_QUALITY", "text_quality_v1"),
-            ("INSTRUCTION_FOLLOWING", "instruction_following_v1"),
-            ("SAFETY", "safety_v1"),
-            ("MULTI_TURN_GENERAL_QUALITY", "multi_turn_general_quality_v1"),
-            ("MULTI_TURN_TEXT_QUALITY", "multi_turn_text_quality_v1"),
-            ("FINAL_RESPONSE_REFERENCE_FREE", "final_response_reference_free_v1"),
-            ("HALLUCINATION", "hallucination_v1"),
-            ("TOOL_USE_QUALITY", "tool_use_quality_v1"),
-            ("GECKO_TEXT2IMAGE", "gecko_text2image_v1"),
-            ("GECKO_TEXT2VIDEO", "gecko_text2video_v1"),
+            ("GENERAL_QUALITY", "v1", "general_quality_v1"),
+            ("SAFETY", "v1", "safety_v1"),
+            ("TOOL_USE_QUALITY", "v1", "tool_use_quality_v1"),
+            ("FINAL_RESPONSE_MATCH", "v2", "final_response_match_v2"),
+            ("GECKO_TEXT2IMAGE", "v2", "gecko_text2image_v2"),
         ],
     )
-    def test_predefined_property_pins_to_v1(self, prop_name, expected_spec):
-        lazy_metric = getattr(agentplatform_genai_types.RubricMetric, prop_name)
-        assert lazy_metric.version == "v1"
+    def test_predefined_property_accepts_explicit_version(
+        self, prop_name, version, expected_spec
+    ):
+        lazy_metric = getattr(agentplatform_genai_types.RubricMetric, prop_name)(
+            version=version
+        )
+        assert lazy_metric.version == version
         assert lazy_metric._get_api_metric_spec_name() == expected_spec
 
     @pytest.mark.parametrize(
@@ -7734,14 +7960,14 @@ class TestPrebuiltMetricLoaderVersionPinning:
         assert lazy_metric.version == "v1"
         assert lazy_metric._get_api_metric_spec_name() is None
 
-    def test_final_response_quality_defaults_to_v2(self):
+    def test_final_response_quality_defaults_to_latest(self):
         _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
         lazy_metric = agentplatform_genai_types.RubricMetric.FINAL_RESPONSE_QUALITY
         assert lazy_metric.version is None
-        assert lazy_metric._get_api_metric_spec_name() == "final_response_quality_v2"
+        assert lazy_metric._get_api_metric_spec_name() == "final_response_quality_v3"
         resolved = lazy_metric.resolve(api_client=mock.MagicMock())
         assert isinstance(resolved, agentplatform_genai_types.Metric)
-        assert resolved.name == "final_response_quality_v2"
+        assert resolved.name == "final_response_quality_v3"
 
     def test_final_response_quality_explicit_v1(self):
         _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
@@ -7757,12 +7983,74 @@ class TestPrebuiltMetricLoaderVersionPinning:
         _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
         api_client = mock.MagicMock()
         rubric = agentplatform_genai_types.RubricMetric
-        v2_first = rubric.FINAL_RESPONSE_QUALITY.resolve(api_client)
+        latest_first = rubric.FINAL_RESPONSE_QUALITY.resolve(api_client)
         v1_first = rubric.FINAL_RESPONSE_QUALITY(version="v1").resolve(api_client)
-        v2_second = rubric.FINAL_RESPONSE_QUALITY.resolve(api_client)
+        latest_second = rubric.FINAL_RESPONSE_QUALITY.resolve(api_client)
         v1_second = rubric.FINAL_RESPONSE_QUALITY(version="v1").resolve(api_client)
-        assert v2_first.name == v2_second.name == "final_response_quality_v2"
+        assert latest_first.name == latest_second.name == "final_response_quality_v3"
         assert v1_first.name == v1_second.name == "final_response_quality_v1"
+
+
+class TestPrebuiltMetricLatestVersion:
+    """Verifies that metrics without a version resolve to the latest specs."""
+
+    @pytest.mark.parametrize(
+        "name,expected_spec",
+        [
+            ("GENERAL_QUALITY", "general_quality_v3"),
+            ("INSTRUCTION_FOLLOWING", "instruction_following_v3"),
+            ("TEXT_QUALITY", "text_quality_v3"),
+            ("GROUNDING", "grounding_v3"),
+            ("HALLUCINATION", "hallucination_v3"),
+            ("SAFETY", "safety_v4"),
+            ("MULTI_TURN_GENERAL_QUALITY", "multi_turn_general_quality_v3"),
+            ("MULTI_TURN_TEXT_QUALITY", "multi_turn_text_quality_v3"),
+            ("MULTI_TURN_TASK_SUCCESS", "multi_turn_task_success_v2"),
+            ("MULTI_TURN_TOOL_USE_QUALITY", "multi_turn_tool_use_quality_v2"),
+            ("MULTI_TURN_TRAJECTORY_QUALITY", "multi_turn_trajectory_quality_v3"),
+            ("TOOL_USE_QUALITY", "tool_use_quality_v3"),
+            ("FINAL_RESPONSE_QUALITY", "final_response_quality_v3"),
+            ("FINAL_RESPONSE_MATCH", "final_response_match_v4"),
+            ("FINAL_RESPONSE_REFERENCE_FREE", "final_response_reference_free_v3"),
+            ("GECKO_TEXT2IMAGE", "gecko_text2image_v3"),
+            ("GECKO_TEXT2VIDEO", "gecko_text2video_v3"),
+        ],
+    )
+    def test_unversioned_metric_resolves_to_latest(self, name, expected_spec):
+        lazy_metric = _evals_metric_loaders.LazyLoadedPrebuiltMetric(name=name)
+        assert lazy_metric._get_api_metric_spec_name() == expected_spec
+        assert expected_spec in _evals_constant.SUPPORTED_PREDEFINED_METRICS
+
+    @pytest.mark.parametrize("name", sorted(_evals_constant.METRIC_LATEST_SPEC_NAME))
+    def test_rubric_metric_property_resolves_to_latest(self, name):
+        lazy_metric = getattr(agentplatform_genai_types.RubricMetric, name.upper())
+        assert lazy_metric.version is None
+        assert (
+            lazy_metric._get_api_metric_spec_name()
+            == _evals_constant.METRIC_LATEST_SPEC_NAME[name]
+        )
+
+    def test_string_metric_name_resolves_to_latest(self):
+        _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
+        resolved = _evals_common._resolve_metrics(
+            ["general_quality"], api_client=mock.MagicMock()
+        )
+        assert resolved[0].name == "general_quality_v3"
+
+    @pytest.mark.parametrize(
+        "name,version,expected_spec",
+        [
+            ("GENERAL_QUALITY", "v2", "general_quality_v2"),
+            ("SAFETY", "v3", "safety_v3"),
+            ("FINAL_RESPONSE_MATCH", "v3", "final_response_match_v3"),
+            ("MULTI_TURN_TASK_SUCCESS", "v1", "multi_turn_task_success_v1"),
+        ],
+    )
+    def test_earlier_version_can_be_pinned(self, name, version, expected_spec):
+        lazy_metric = _evals_metric_loaders.LazyLoadedPrebuiltMetric(
+            name=name, version=version
+        )
+        assert lazy_metric._get_api_metric_spec_name() == expected_spec
 
 
 class TestMergeResponseDatasets:
@@ -8781,8 +9069,9 @@ class TestPredefinedMetricHandler:
         )
         handler._build_request_payload(eval_case, response_index=0)
         mock_warning.assert_called_once_with(
-            "Metric 'tool_use_quality_v1' requires tool usage in "
+            "Metric '%s' requires tool usage in "
             "'intermediate_events' or 'agent_data', but no tool usage was found for case %s.",
+            "tool_use_quality_v1",
             "case-no-tool-call",
         )
 
@@ -9331,8 +9620,8 @@ class TestEvalsRunEvaluation:
         assert isinstance(result, agentplatform_genai_types.EvaluationResult)
         assert result.evaluation_dataset == [input_dataset]
         assert len(result.summary_metrics) == 2
-        assert result.summary_metrics[0].metric_name == "hallucination_v1"
-        assert result.summary_metrics[1].metric_name == "tool_use_quality_v1"
+        assert result.summary_metrics[0].metric_name == "hallucination_v3"
+        assert result.summary_metrics[1].metric_name == "tool_use_quality_v3"
 
     @mock.patch.object(_evals_data_converters, "get_dataset_converter")
     def test_execute_evaluation_with_openai_schema(
@@ -9862,8 +10151,6 @@ class TestEvalsRunEvaluation:
         self, mock_datetime, mock_api_client_fixture, mock_eval_dependencies
     ):
         """Tests that creation_timestamp is added to the result metadata."""
-        import datetime
-
         mock_now = datetime.datetime(
             2025, 6, 18, 12, 0, 0, tzinfo=datetime.timezone.utc
         )
@@ -12480,7 +12767,7 @@ class TestJudgeModelStepConfigs:
         )
 
         predefined_spec = resolved[0].metric_config.predefined_metric_spec
-        assert predefined_spec.metric_spec_name == "final_response_quality_v2"
+        assert predefined_spec.metric_spec_name == "final_response_quality_v3"
         assert predefined_spec.metric_spec_parameters == {"guidelines": "Be concise."}
 
     @pytest.mark.parametrize(
@@ -12734,6 +13021,34 @@ class TestStepBasedLLMMetric:
         api_metric = evals._EvaluationRunMetric_to_vertex(resolved[0])
         assert api_metric["metricConfig"]["stepBasedLlmMetricSpec"] is spec
 
+    def test_handler_accepts_interaction_only_case(self):
+        api_client = mock.MagicMock()
+        api_client.vertexai = True
+        api_client.request.return_value.body = json.dumps(
+            {"metricResults": [{"score": 4.0, "explanation": "Good delegation."}]}
+        )
+        eval_case = agentplatform_genai_types.EvalCase(
+            interactions_data_source=agentplatform_genai_types.InteractionsDataSource(
+                interaction="projects/p/locations/global/interactions/i"
+            ),
+            user_goal="Stay under budget",
+        )
+        handler = _evals_metric_handlers.get_handler_for_metric(
+            evals.Evals(api_client_=api_client), self._metric()
+        )
+
+        result = handler.get_metric_result(eval_case, response_index=0)
+
+        assert isinstance(handler, _evals_metric_handlers.StepBasedLLMMetricHandler)
+        assert result.error_message is None
+        assert result.score == 4.0
+        instance = api_client.request.call_args[0][2]["instance"]
+        assert (
+            instance["interactionsDataSource"]["interaction"]
+            == "projects/p/locations/global/interactions/i"
+        )
+        assert "agent_eval_data" not in instance
+
     def test_metric_dict_coerces_to_step_based_handler(self):
         metric = agentplatform_genai_types.Metric.model_validate(
             self._metric().model_dump(exclude_none=True)
@@ -12804,6 +13119,42 @@ class TestEvaluateInstancesInteractionsDataSource:
         data_source = request_body["instance"]["interactionsDataSource"]
         assert data_source["interaction"] == _TEST_INTERACTION
         assert data_source["gemini_agent_config"]["gemini_agent"] == _TEST_GEMINI_AGENT
+
+    def test_llm_metric_accepts_interaction_only_case(self):
+        handler = _evals_metric_handlers.get_handler_for_metric(
+            evals.Evals(api_client_=self.mock_api_client),
+            agentplatform_genai_types.LLMMetric(
+                name="trace_check", prompt_template="Grade: {agent_data}"
+            ),
+        )
+        eval_case = agentplatform_genai_types.EvalCase(
+            interactions_data_source=agentplatform_genai_types.InteractionsDataSource(
+                interaction=_TEST_INTERACTION
+            )
+        )
+
+        result = handler.get_metric_result(eval_case, response_index=0)
+
+        assert "Response content missing" not in (result.error_message or "")
+        instance = self.mock_api_client.request.call_args[0][2]["instance"]
+        assert instance["interactionsDataSource"]["interaction"] == _TEST_INTERACTION
+        assert "agent_eval_data" not in instance
+
+    def test_llm_metric_rejects_empty_interactions_data_source(self):
+        handler = _evals_metric_handlers.get_handler_for_metric(
+            evals.Evals(api_client_=self.mock_api_client),
+            agentplatform_genai_types.LLMMetric(
+                name="trace_check", prompt_template="Grade: {agent_data}"
+            ),
+        )
+        eval_case = agentplatform_genai_types.EvalCase(
+            interactions_data_source=agentplatform_genai_types.InteractionsDataSource()
+        )
+
+        result = handler.get_metric_result(eval_case, response_index=0)
+
+        assert "Response content missing" in result.error_message
+        self.mock_api_client.request.assert_not_called()
 
 
 class TestEvaluateInteractionIdDataset:
@@ -13879,14 +14230,14 @@ class TestValidateManagedAgentMetrics:
             [agentplatform_genai_types.Metric(name="final_response_quality_v2")],
         )
 
-    def test_resolved_final_response_quality_passes(self):
+    @pytest.mark.parametrize(
+        "prop_name", ["SAFETY", "FINAL_RESPONSE_QUALITY", "MULTI_TURN_TASK_SUCCESS"]
+    )
+    def test_resolved_default_metric_passes(self, prop_name):
         _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
-        resolved_metric = (
-            agentplatform_genai_types.RubricMetric.FINAL_RESPONSE_QUALITY.resolve(
-                api_client=mock.MagicMock()
-            )
-        )
-        assert resolved_metric.name == "final_response_quality_v2"
+        resolved_metric = getattr(
+            agentplatform_genai_types.RubricMetric, prop_name
+        ).resolve(api_client=mock.MagicMock())
         _evals_common._validate_managed_agent_metrics(
             self.MANAGED_AGENT,
             [resolved_metric],
@@ -15193,3 +15544,1272 @@ class TestGetEvaluationItem:
             task="task-1",
             gcs_uri="gs://bucket/dataset/task-1",
         )
+
+    @mock.patch.object(_evals_common, "_gcs_utils")
+    def test_get_evaluation_item_reads_harbor_result_from_gcs(self, mock_gcs_utils):
+        self.mock_response.body = json.dumps(
+            {
+                "name": "projects/123/locations/us-central1/evaluationItems/789",
+                "evaluationItemType": "RESULT",
+                "gcsUri": "gs://bucket/results/result_789.json",
+            }
+        )
+        mock_gcs_utils.GcsUtils.return_value.read_file_contents.return_value = (
+            json.dumps(
+                {
+                    "evaluationRun": (
+                        "projects/123/locations/us-central1/evaluationRuns/456"
+                    ),
+                    "candidateResults": [
+                        {
+                            "candidate": "coding-agent",
+                            "metric": "harbor/reward",
+                            "score": 1.0,
+                        }
+                    ],
+                    "harborTask": {
+                        "dataset": "my-org/my-dataset",
+                        "task": "task-1",
+                        "gcsUri": "gs://bucket/dataset/task-1",
+                    },
+                }
+            )
+        )
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        evaluation_item = evals_module.get_evaluation_item(
+            name="projects/123/locations/us-central1/evaluationItems/789"
+        )
+
+        assert evaluation_item.evaluation_response == (
+            agentplatform_genai_types.EvaluationItemResult(
+                evaluation_run="projects/123/locations/us-central1/evaluationRuns/456",
+                candidate_results=[
+                    agentplatform_genai_types.evals.CandidateResult(
+                        candidate="coding-agent", metric="harbor/reward", score=1.0
+                    )
+                ],
+                harbor_task=agentplatform_genai_types.HarborTask(
+                    dataset="my-org/my-dataset",
+                    task="task-1",
+                    gcs_uri="gs://bucket/dataset/task-1",
+                ),
+            )
+        )
+
+    @mock.patch.object(_evals_common, "_gcs_utils")
+    def test_get_evaluation_item_reads_harbor_errors_from_gcs(self, mock_gcs_utils):
+        self.mock_response.body = json.dumps(
+            {
+                "name": "projects/123/locations/us-central1/evaluationItems/789",
+                "evaluationItemType": "RESULT",
+                "gcsUri": "gs://bucket/results/result_789.json",
+            }
+        )
+        agent_error = {"code": 13, "message": "NonZeroAgentExitCodeError: exit 1"}
+        mock_gcs_utils.GcsUtils.return_value.read_file_contents.return_value = (
+            json.dumps(
+                {
+                    "candidateResults": [
+                        {
+                            "candidate": "coding-agent",
+                            "metric": "harbor",
+                            "error": agent_error,
+                        }
+                    ],
+                    "request": {
+                        "candidateResponses": [
+                            {"candidate": "coding-agent", "error": agent_error}
+                        ]
+                    },
+                }
+            )
+        )
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        evaluation_item = evals_module.get_evaluation_item(
+            name="projects/123/locations/us-central1/evaluationItems/789"
+        )
+
+        expected_error = genai_types.GoogleRpcStatus(
+            code=13, message="NonZeroAgentExitCodeError: exit 1"
+        )
+        result = evaluation_item.evaluation_response
+        assert result.candidate_results[0].error == expected_error
+        assert result.request.candidate_responses[0].error == expected_error
+
+
+_HARBOR_TASK = {"dataset": "swe-tasks", "task": "task-1"}
+
+
+def _harbor_item_result(
+    scores: dict[str, dict[str, float | None]],
+    *,
+    harbor_task: dict[str, str] | None = _HARBOR_TASK,
+) -> dict[str, Any]:
+    """Returns an evaluation item result with Harbor metric scores by candidate.
+
+    A None score gives a candidate result with no score, as for a failed task.
+    Without `harbor_task`, the result is not the result of a Harbor task.
+    """
+    return ({} if harbor_task is None else {"harborTask": harbor_task}) | {
+        "candidateResults": [
+            {"candidate": candidate, "metric": metric}
+            | ({} if score is None else {"score": score})
+            for candidate, metric_scores in scores.items()
+            for metric, score in metric_scores.items()
+        ],
+        "request": {
+            "candidateResponses": [{"candidate": candidate} for candidate in scores]
+        },
+    }
+
+
+class TestGetEvaluationRun:
+
+    def setup_method(self, method):
+        self.mock_api_client = mock.MagicMock()
+        self.mock_api_client.vertexai = True
+        self.mock_response = mock.MagicMock()
+        self.mock_api_client.request.return_value = self.mock_response
+
+    def test_get_evaluation_run_parses_harbor_fields(self):
+        self.mock_response.body = json.dumps(
+            {
+                "name": "projects/123/locations/us-central1/evaluationRuns/456",
+                "serviceAccount": _HARBOR_SERVICE_ACCOUNT,
+                "inferenceConfigs": {
+                    "coding-agent": {
+                        "harborRunConfig": {
+                            "codingAgent": {
+                                "agent": "antigravity-cli",
+                                "agentModel": _HARBOR_AGENT_MODEL,
+                                "agentModelConfig": {
+                                    "thinkingConfig": {"thinkingLevel": "HIGH"}
+                                },
+                            },
+                            "batchJobConfig": {
+                                "networkSpec": {
+                                    "network": _HARBOR_NETWORK,
+                                    "subnetwork": _HARBOR_SUBNETWORK,
+                                }
+                            },
+                            "harborOutputConfig": {
+                                "gcsDestination": {
+                                    "outputUriPrefix": "gs://bucket/harbor-output"
+                                }
+                            },
+                        },
+                    }
+                },
+            }
+        )
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        evaluation_run = evals_module.get_evaluation_run(
+            name="projects/123/locations/us-central1/evaluationRuns/456"
+        )
+
+        assert evaluation_run.service_account == _HARBOR_SERVICE_ACCOUNT
+        assert evaluation_run.inference_configs == {
+            "coding-agent": agentplatform_genai_types.EvaluationRunInferenceConfig(
+                harbor_run_config=agentplatform_genai_types.HarborRunConfig(
+                    coding_agent=agentplatform_genai_types.HarborCodingAgent(
+                        agent="antigravity-cli",
+                        agent_model=_HARBOR_AGENT_MODEL,
+                        agent_model_config=genai_types.GenerationConfig(
+                            thinking_config=genai_types.ThinkingConfig(
+                                thinking_level=genai_types.ThinkingLevel.HIGH
+                            )
+                        ),
+                    ),
+                    batch_job_config=agentplatform_genai_types.HarborBatchJobConfig(
+                        network_spec=agentplatform_genai_types.NetworkSpec(
+                            network=_HARBOR_NETWORK, subnetwork=_HARBOR_SUBNETWORK
+                        )
+                    ),
+                    harbor_output_config=genai_types.OutputConfig(
+                        gcs_destination=genai_types.GcsDestination(
+                            output_uri_prefix="gs://bucket/harbor-output"
+                        )
+                    ),
+                ),
+            )
+        }
+
+    def test_get_evaluation_run_drops_raw_agent_trajectory_destination(self):
+        self.mock_response.body = json.dumps(
+            {
+                "name": "projects/123/locations/us-central1/evaluationRuns/456",
+                "inferenceConfigs": {
+                    "coding-agent": {
+                        "harborRunConfig": {
+                            "codingAgent": {"agent": "antigravity-cli"}
+                        },
+                        "rawAgentTrajectoryDestination": {
+                            "gcsDestination": {"outputUriPrefix": "gs://bucket/raw"}
+                        },
+                    }
+                },
+            }
+        )
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        evaluation_run = evals_module.get_evaluation_run(
+            name="projects/123/locations/us-central1/evaluationRuns/456"
+        )
+
+        assert evaluation_run.inference_configs == {
+            "coding-agent": agentplatform_genai_types.EvaluationRunInferenceConfig(
+                harbor_run_config=agentplatform_genai_types.HarborRunConfig(
+                    coding_agent=agentplatform_genai_types.HarborCodingAgent(
+                        agent="antigravity-cli"
+                    )
+                )
+            )
+        }
+
+    def test_get_evaluation_run_drops_unknown_harbor_run_config_fields(self):
+        self.mock_response.body = json.dumps(
+            {
+                "name": "projects/123/locations/us-central1/evaluationRuns/456",
+                "inferenceConfigs": {
+                    "coding-agent": {
+                        "harborRunConfig": {
+                            "codingAgent": {
+                                "agent": "antigravity-cli",
+                                "unknownField": "value",
+                            },
+                            "unknownMessage": {"name": "value"},
+                            "unknownList": [{"name": "value"}],
+                        },
+                    }
+                },
+            }
+        )
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        evaluation_run = evals_module.get_evaluation_run(
+            name="projects/123/locations/us-central1/evaluationRuns/456"
+        )
+
+        assert evaluation_run.inference_configs == {
+            "coding-agent": agentplatform_genai_types.EvaluationRunInferenceConfig(
+                harbor_run_config=agentplatform_genai_types.HarborRunConfig(
+                    coding_agent=agentplatform_genai_types.HarborCodingAgent(
+                        agent="antigravity-cli"
+                    )
+                )
+            )
+        }
+
+    def _run_response(self, metrics: dict[str, Any]) -> mock.MagicMock:
+        return mock.MagicMock(
+            body=json.dumps(
+                {
+                    "name": "projects/123/locations/us-central1/evaluationRuns/456",
+                    "evaluationResults": {
+                        "evaluationSet": (
+                            "projects/123/locations/us-central1/evaluationSets/789"
+                        ),
+                        "summaryMetrics": {"metrics": metrics},
+                    },
+                }
+            )
+        )
+
+    def _get_evaluation_result(self) -> agentplatform_genai_types.EvaluationResult:
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+        evaluation_run = evals_module.get_evaluation_run(
+            name="projects/123/locations/us-central1/evaluationRuns/456",
+            include_evaluation_items=True,
+        )
+        return evaluation_run.evaluation_item_results
+
+    def _get_summary_metrics(
+        self, metrics: dict[str, Any]
+    ) -> list[agentplatform_genai_types.AggregatedMetricResult]:
+        """Returns the summary metrics of a run whose evaluation set is empty."""
+        self.mock_api_client.request.side_effect = [
+            self._run_response(metrics),
+            mock.MagicMock(
+                body=json.dumps(
+                    {"name": "projects/123/locations/us-central1/evaluationSets/789"}
+                )
+            ),
+        ]
+        return self._get_evaluation_result().summary_metrics
+
+    def _get_case_metric_results(
+        self, item_result: dict[str, Any], **item_fields: Any
+    ) -> dict[str, agentplatform_genai_types.EvalCaseMetricResult]:
+        """Returns the metric results of a run with one result item in GCS."""
+        item_name = "projects/123/locations/us-central1/evaluationItems/1"
+        self.mock_api_client.request.side_effect = [
+            self._run_response({}),
+            mock.MagicMock(
+                body=json.dumps(
+                    {
+                        "name": "projects/123/locations/us-central1/evaluationSets/789",
+                        "evaluationItems": [item_name],
+                    }
+                )
+            ),
+            mock.MagicMock(
+                body=json.dumps(
+                    {
+                        "name": item_name,
+                        "evaluationItemType": "RESULT",
+                        "gcsUri": "gs://bucket/results/result_1.json",
+                        **item_fields,
+                    }
+                )
+            ),
+        ]
+        with mock.patch.object(_evals_common, "_gcs_utils") as mock_gcs_utils:
+            mock_gcs_utils.GcsUtils.return_value.read_file_contents.return_value = (
+                json.dumps(item_result)
+            )
+            evaluation_result = self._get_evaluation_result()
+        case_result = evaluation_result.eval_case_results[0]
+        return case_result.response_candidate_results[0].metric_results
+
+    def test_get_evaluation_run_shows_harbor_mean_as_harbor_result_metric(self):
+        summary_metrics = self._get_summary_metrics(
+            {
+                "coding-agent/harbor": {"mean": 0.5},
+                "coding-agent/harbor_failed_items": 1,
+            }
+        )
+
+        assert summary_metrics == [
+            agentplatform_genai_types.AggregatedMetricResult(
+                metric_name="harbor_result", mean_score=0.5, num_cases_error=1
+            )
+        ]
+
+    def test_get_evaluation_run_lists_harbor_metric_before_other_metrics(self):
+        summary_metrics = self._get_summary_metrics(
+            {
+                "coding-agent/general_quality_v1/AVERAGE": 0.75,
+                "coding-agent/general_quality_v1/STANDARD_DEVIATION": 0.25,
+                "coding-agent/general_quality_v1/MAXIMUM": 1.0,
+                "coding-agent/harbor": {"mean": 0.5},
+                "coding-agent/harbor_failed_items": 0,
+            }
+        )
+
+        assert summary_metrics == [
+            agentplatform_genai_types.AggregatedMetricResult(
+                metric_name="harbor_result", mean_score=0.5, num_cases_error=0
+            ),
+            agentplatform_genai_types.AggregatedMetricResult(
+                metric_name="general_quality_v1", mean_score=0.75, stdev_score=0.25
+            ),
+        ]
+
+    def test_get_evaluation_run_shows_each_harbor_reward_name(self):
+        summary_metrics = self._get_summary_metrics(
+            {
+                "coding-agent/harbor": {"reward": 0.5, "correctness": 0.25},
+                "coding-agent/harbor_failed_items": 0,
+            }
+        )
+
+        assert summary_metrics == [
+            agentplatform_genai_types.AggregatedMetricResult(
+                metric_name="harbor_result/correctness",
+                mean_score=0.25,
+                num_cases_error=0,
+            ),
+            agentplatform_genai_types.AggregatedMetricResult(
+                metric_name="harbor_result/reward", mean_score=0.5, num_cases_error=0
+            ),
+        ]
+
+    def test_get_evaluation_run_shows_harbor_failed_items_without_dataset_metric(
+        self,
+    ):
+        summary_metrics = self._get_summary_metrics(
+            {"coding-agent/harbor_failed_items": 2}
+        )
+
+        assert summary_metrics == [
+            agentplatform_genai_types.AggregatedMetricResult(
+                metric_name="harbor_result", num_cases_error=2
+            )
+        ]
+
+    def _get_summary_metrics_with_items(
+        self, metrics: dict[str, Any], item_results: list[dict[str, Any]]
+    ) -> list[agentplatform_genai_types.AggregatedMetricResult]:
+        """Returns the summary metrics of a run with result items in GCS."""
+        item_names = [
+            f"projects/123/locations/us-central1/evaluationItems/{i}"
+            for i in range(len(item_results))
+        ]
+        self.mock_api_client.request.side_effect = [
+            self._run_response(metrics),
+            mock.MagicMock(
+                body=json.dumps(
+                    {
+                        "name": "projects/123/locations/us-central1/evaluationSets/789",
+                        "evaluationItems": item_names,
+                    }
+                )
+            ),
+        ] + [
+            mock.MagicMock(
+                body=json.dumps(
+                    {
+                        "name": item_name,
+                        "evaluationItemType": "RESULT",
+                        "gcsUri": f"gs://bucket/results/result_{i}.json",
+                    }
+                )
+            )
+            for i, item_name in enumerate(item_names)
+        ]
+        with mock.patch.object(_evals_common, "_gcs_utils") as mock_gcs_utils:
+            mock_gcs_utils.GcsUtils.return_value.read_file_contents.side_effect = [
+                json.dumps(item_result) for item_result in item_results
+            ]
+            return self._get_evaluation_result().summary_metrics
+
+    def test_get_evaluation_run_shows_harbor_reward_standard_deviation(self):
+        summary_metrics = self._get_summary_metrics_with_items(
+            {
+                "coding-agent/harbor": {"mean": 0.5},
+                "coding-agent/harbor_failed_items": 0,
+            },
+            [
+                _harbor_item_result({"coding-agent": {"harbor/reward": 1.0}}),
+                _harbor_item_result({"coding-agent": {"harbor/reward": 0.0}}),
+            ],
+        )
+
+        assert summary_metrics == [
+            agentplatform_genai_types.AggregatedMetricResult(
+                metric_name="harbor_result",
+                mean_score=0.5,
+                stdev_score=0.5,
+                num_cases_error=0,
+            )
+        ]
+
+    def test_get_evaluation_run_uses_zero_reward_of_failed_task_in_stdev(self):
+        summary_metrics = self._get_summary_metrics_with_items(
+            {
+                "coding-agent/harbor": {"mean": 0.5},
+                "coding-agent/harbor_failed_items": 1,
+            },
+            [
+                _harbor_item_result({"coding-agent": {"harbor/reward": 1.0}}),
+                _harbor_item_result({"coding-agent": {"harbor/reward": 1.0}}),
+                _harbor_item_result({"coding-agent": {"harbor": None}}),
+                _harbor_item_result({"coding-agent": {"harbor": None}}),
+            ],
+        )
+
+        assert summary_metrics[0].stdev_score == 0.5
+
+    def test_get_evaluation_run_uses_zero_reward_of_harbor_item_without_result(self):
+        summary_metrics = self._get_summary_metrics_with_items(
+            {
+                "coding-agent/harbor": {"mean": 0.5},
+                "coding-agent/harbor_failed_items": 1,
+            },
+            [
+                _harbor_item_result({"coding-agent": {"harbor/reward": 1.0}}),
+                _harbor_item_result({}),
+            ],
+        )
+
+        assert summary_metrics[0].stdev_score == 0.5
+
+    def test_get_evaluation_run_uses_zero_reward_of_candidate_without_result(self):
+        summary_metrics = self._get_summary_metrics_with_items(
+            {
+                "agent-a/harbor": {"mean": 1.0},
+                "agent-a/harbor_failed_items": 0,
+                "agent-b/harbor": {"mean": 0.5},
+                "agent-b/harbor_failed_items": 1,
+            },
+            [
+                _harbor_item_result(
+                    {
+                        "agent-a": {"harbor/reward": 1.0},
+                        "agent-b": {"harbor/reward": 1.0},
+                    }
+                ),
+                _harbor_item_result({"agent-a": {"harbor/reward": 1.0}}),
+            ],
+        )
+
+        assert [
+            (metric.metric_name, metric.mean_score, metric.stdev_score)
+            for metric in summary_metrics
+        ] == [("harbor_result", 1.0, 0.0), ("harbor_result", 0.5, 0.5)]
+
+    def test_get_evaluation_run_shows_standard_deviation_of_each_reward_name(self):
+        summary_metrics = self._get_summary_metrics_with_items(
+            {
+                "coding-agent/harbor": {"correctness": 0.5, "reward": 1.0},
+                "coding-agent/harbor_failed_items": 0,
+            },
+            [
+                _harbor_item_result(
+                    {"coding-agent": {"harbor/correctness": 1.0, "harbor/reward": 1.0}}
+                ),
+                _harbor_item_result({"coding-agent": {"harbor/reward": 1.0}}),
+            ],
+        )
+
+        assert [
+            (metric.metric_name, metric.stdev_score) for metric in summary_metrics
+        ] == [("harbor_result/correctness", 0.5), ("harbor_result/reward", 0.0)]
+
+    def test_get_evaluation_run_shows_harbor_stdev_of_each_candidate(self):
+        summary_metrics = self._get_summary_metrics_with_items(
+            {
+                "agent-a/harbor": {"mean": 1.0},
+                "agent-a/harbor_failed_items": 0,
+                "agent-b/harbor": {"mean": 0.5},
+                "agent-b/harbor_failed_items": 0,
+            },
+            [
+                _harbor_item_result(
+                    {
+                        "agent-a": {"harbor/reward": 1.0},
+                        "agent-b": {"harbor/reward": 1.0},
+                    }
+                ),
+                _harbor_item_result(
+                    {
+                        "agent-a": {"harbor/reward": 1.0},
+                        "agent-b": {"harbor/reward": 0.0},
+                    }
+                ),
+            ],
+        )
+
+        assert [
+            (metric.metric_name, metric.mean_score, metric.stdev_score)
+            for metric in summary_metrics
+        ] == [("harbor_result", 1.0, 0.0), ("harbor_result", 0.5, 0.5)]
+
+    def test_get_evaluation_run_shows_harbor_result_metric_of_item(self):
+        metric_results = self._get_case_metric_results(
+            _harbor_item_result({"coding-agent": {"harbor/reward": 1.0}})
+        )
+
+        assert metric_results == {
+            "harbor_result/reward": agentplatform_genai_types.EvalCaseMetricResult(
+                metric_name="harbor_result/reward", score=1.0
+            )
+        }
+
+    def test_get_evaluation_run_shows_harbor_result_metric_of_harbor_task_item(
+        self,
+    ):
+        metric_results = self._get_case_metric_results(
+            _harbor_item_result({"coding-agent": {"harbor": None}}, harbor_task=None),
+            harborTask=_HARBOR_TASK,
+        )
+
+        assert list(metric_results) == ["harbor_result"]
+
+    def test_get_evaluation_run_keeps_harbor_metric_name_of_non_harbor_item(self):
+        metric_results = self._get_case_metric_results(
+            _harbor_item_result(
+                {"candidate-1": {"harbor": 0.7, "harbor/quality": 0.9}},
+                harbor_task=None,
+            )
+        )
+
+        assert metric_results == {
+            "harbor": agentplatform_genai_types.EvalCaseMetricResult(
+                metric_name="harbor", score=0.7
+            ),
+            "harbor/quality": agentplatform_genai_types.EvalCaseMetricResult(
+                metric_name="harbor/quality", score=0.9
+            ),
+        }
+
+    def test_get_evaluation_run_ignores_non_harbor_items_in_harbor_stdev(self):
+        summary_metrics = self._get_summary_metrics_with_items(
+            {
+                "coding-agent/harbor": {"mean": 1.0},
+                "coding-agent/harbor_failed_items": 0,
+            },
+            [
+                _harbor_item_result({"coding-agent": {"harbor/reward": 1.0}}),
+                _harbor_item_result(
+                    {"coding-agent": {"harbor/reward": 0.0}}, harbor_task=None
+                ),
+            ],
+        )
+
+        assert [
+            (metric.metric_name, metric.mean_score, metric.stdev_score)
+            for metric in summary_metrics
+        ] == [("harbor_result", 1.0, 0.0)]
+
+    def test_get_evaluation_run_shows_candidate_error_message(self):
+        verifier_error = {"code": 4, "message": "VerifierTimeoutError: timed out"}
+
+        metric_results = self._get_case_metric_results(
+            {
+                "candidateResults": [
+                    {
+                        "candidate": "coding-agent",
+                        "metric": "harbor",
+                        "error": verifier_error,
+                    }
+                ],
+                "request": {
+                    "candidateResponses": [
+                        {"candidate": "coding-agent", "error": verifier_error}
+                    ]
+                },
+                "harborTask": _HARBOR_TASK,
+            },
+            error={"code": 9, "message": "All candidates have errors."},
+        )
+
+        assert metric_results["harbor_result"].error_message == (
+            "VerifierTimeoutError: timed out"
+        )
+
+    def test_get_evaluation_run_shows_item_error_message_without_candidate_error(
+        self,
+    ):
+        metric_results = self._get_case_metric_results(
+            {
+                "candidateResults": [
+                    {
+                        "candidate": "coding-agent",
+                        "metric": "harbor/reward",
+                        "score": 0.0,
+                    }
+                ],
+                "request": {"candidateResponses": [{"candidate": "coding-agent"}]},
+                "harborTask": _HARBOR_TASK,
+            },
+            error={"code": 13, "message": "Evaluation failed."},
+        )
+
+        assert metric_results["harbor_result/reward"].error_message == (
+            "Evaluation failed."
+        )
+
+
+class TestCreateEvaluationRunHarbor:
+
+    def setup_method(self, method):
+        self.mock_api_client = mock.MagicMock()
+        self.mock_api_client.vertexai = True
+        self.mock_api_client.project = "my-project"
+        self.mock_api_client.request.return_value = mock.MagicMock(
+            body=_HARBOR_RUN_RESPONSE_BODY
+        )
+        self.evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+    def _create_run(self, inference_configs, *, dest="gs://bucket/output", **kwargs):
+        """Creates an evaluation run and returns the request body."""
+        self.evals_module.create_evaluation_run(
+            dataset=agentplatform_genai_types.EvaluationRunDataSource(
+                evaluation_set=_HARBOR_EVALUATION_SET
+            ),
+            dest=dest,
+            inference_configs=inference_configs,
+            evaluation_experiment=_HARBOR_EXPERIMENT,
+            **kwargs,
+        )
+        return self.mock_api_client.request.call_args[0][2]
+
+    def test_create_evaluation_run_sends_harbor_config_and_service_account(self):
+        request_body = self._create_run(
+            {
+                "coding-agent": agentplatform_genai_types.EvaluationRunInferenceConfig(
+                    harbor_run_config=agentplatform_genai_types.HarborRunConfig(
+                        coding_agent=agentplatform_genai_types.HarborCodingAgent(
+                            agent="antigravity-cli",
+                            agent_model=_HARBOR_AGENT_MODEL,
+                            agent_model_config=genai_types.GenerationConfig(
+                                thinking_config=genai_types.ThinkingConfig(
+                                    thinking_level=genai_types.ThinkingLevel.HIGH
+                                )
+                            ),
+                        ),
+                        batch_job_config=agentplatform_genai_types.HarborBatchJobConfig(
+                            network_spec=agentplatform_genai_types.NetworkSpec(
+                                network=_HARBOR_NETWORK, subnetwork=_HARBOR_SUBNETWORK
+                            )
+                        ),
+                        harbor_output_config=genai_types.OutputConfig(
+                            gcs_destination=genai_types.GcsDestination(
+                                output_uri_prefix="gs://bucket/harbor-output"
+                            )
+                        ),
+                    ),
+                )
+            },
+            service_account=_HARBOR_SERVICE_ACCOUNT,
+        )
+
+        assert request_body["serviceAccount"] == _HARBOR_SERVICE_ACCOUNT
+        assert request_body["inferenceConfigs"] == {
+            "coding-agent": {
+                "harborRunConfig": {
+                    "coding_agent": {
+                        "agent": "antigravity-cli",
+                        "agent_model": _HARBOR_AGENT_MODEL,
+                        "agent_model_config": {
+                            "thinking_config": {"thinking_level": "HIGH"}
+                        },
+                    },
+                    "batch_job_config": {
+                        "network_spec": {
+                            "network": _HARBOR_NETWORK,
+                            "subnetwork": _HARBOR_SUBNETWORK,
+                        }
+                    },
+                    "harbor_output_config": {
+                        "gcs_destination": {
+                            "output_uri_prefix": "gs://bucket/harbor-output"
+                        }
+                    },
+                }
+            }
+        }
+
+    def test_create_evaluation_run_accepts_harbor_config_as_dict(self):
+        request_body = self._create_run(
+            {
+                "coding-agent": {
+                    "harbor_run_config": {
+                        "coding_agent": {
+                            "agent": "antigravity-cli",
+                            "agent_model": "gemini-model",
+                            "agent_model_config": {
+                                "thinking_config": {"thinking_level": "HIGH"}
+                            },
+                        }
+                    }
+                }
+            }
+        )
+
+        assert request_body["inferenceConfigs"] == {
+            "coding-agent": {
+                "harborRunConfig": {
+                    "coding_agent": {
+                        "agent": "antigravity-cli",
+                        "agent_model": _HARBOR_AGENT_MODEL,
+                        "agent_model_config": {
+                            "thinking_config": {"thinking_level": "HIGH"}
+                        },
+                    },
+                    "harbor_output_config": {
+                        "gcs_destination": {"output_uri_prefix": "gs://bucket/output"}
+                    },
+                }
+            }
+        }
+
+    @pytest.mark.parametrize(
+        ("agent_model", "expected_agent_model"),
+        [
+            (
+                "gemini-model",
+                "projects/my-project/locations/global/publishers/google/models/gemini-model",
+            ),
+            (
+                "claude-model",
+                "projects/my-project/locations/global/publishers/anthropic/models/claude-model",
+            ),
+            (
+                "google/gemini-model",
+                "projects/my-project/locations/global/publishers/google/models/gemini-model",
+            ),
+            (
+                "anthropic/claude-model",
+                "projects/my-project/locations/global/publishers/anthropic/models/claude-model",
+            ),
+            (
+                "publishers/google/models/gemini-model",
+                "projects/my-project/locations/global/publishers/google/models/gemini-model",
+            ),
+        ],
+    )
+    def test_create_evaluation_run_expands_short_agent_model(
+        self, agent_model, expected_agent_model
+    ):
+        request_body = self._create_run(
+            {"coding-agent": _harbor_inference_config(agent_model=agent_model)}
+        )
+
+        assert _coding_agent(request_body)["agent_model"] == expected_agent_model
+
+    @pytest.mark.parametrize(
+        "agent_model",
+        [
+            "projects/other-project/locations/us/publishers/anthropic/models/claude-model",
+            "other-model",
+            "models/gemini-model",
+        ],
+    )
+    def test_create_evaluation_run_keeps_full_or_unknown_agent_model(self, agent_model):
+        request_body = self._create_run(
+            {"coding-agent": _harbor_inference_config(agent_model=agent_model)}
+        )
+
+        assert _coding_agent(request_body)["agent_model"] == agent_model
+
+    def test_create_evaluation_run_short_agent_model_without_project_raises(self):
+        self.mock_api_client.project = None
+
+        with pytest.raises(ValueError, match="the client has no project"):
+            self._create_run(
+                {"coding-agent": _harbor_inference_config(agent_model="gemini-model")}
+            )
+
+    def test_create_evaluation_run_sends_empty_agent_model_config_if_not_set(self):
+        request_body = self._create_run({"coding-agent": _harbor_inference_config()})
+
+        assert _coding_agent(request_body)["agent_model_config"] == {}
+
+    def test_create_evaluation_run_uses_dest_for_harbor_output_if_not_set(self):
+        request_body = self._create_run(
+            {"coding-agent": _harbor_inference_config()}, dest="gs://bucket/output"
+        )
+
+        assert request_body["inferenceConfigs"]["coding-agent"] == {
+            "harborRunConfig": {
+                "coding_agent": {
+                    "agent": "antigravity-cli",
+                    "agent_model": _HARBOR_AGENT_MODEL,
+                    "agent_model_config": {},
+                },
+                "harbor_output_config": {
+                    "gcs_destination": {"output_uri_prefix": "gs://bucket/output"}
+                },
+            }
+        }
+
+    def test_create_evaluation_run_reused_inference_configs_use_new_dest(self):
+        inference_configs = {"coding-agent": _harbor_inference_config()}
+        self._create_run(inference_configs, dest="gs://bucket/first")
+
+        request_body = self._create_run(inference_configs, dest="gs://bucket/second")
+
+        assert request_body["inferenceConfigs"]["coding-agent"]["harborRunConfig"][
+            "harbor_output_config"
+        ] == {"gcs_destination": {"output_uri_prefix": "gs://bucket/second"}}
+
+    def test_create_evaluation_run_harbor_does_not_fetch_evaluation_set(self):
+        self._create_run({"coding-agent": _harbor_inference_config()})
+
+        assert [
+            call_args[0][:2]
+            for call_args in self.mock_api_client.request.call_args_list
+        ] == [("post", "evaluationRuns")]
+
+    def test_create_evaluation_run_without_metrics_sends_no_metrics(self):
+        request_body = self._create_run({"coding-agent": _harbor_inference_config()})
+
+        assert not request_body["evaluationConfig"].get("metrics")
+
+
+class TestAsyncCreateEvaluationRunHarbor:
+
+    def setup_method(self, method):
+        self.mock_api_client = mock.MagicMock()
+        self.mock_api_client.vertexai = True
+        self.mock_api_client.project = "my-project"
+        self.mock_api_client.async_request = mock.AsyncMock(
+            return_value=mock.MagicMock(body=_HARBOR_RUN_RESPONSE_BODY)
+        )
+
+    @pytest.mark.asyncio
+    async def test_async_create_evaluation_run_sends_resolved_harbor_config(self):
+        async_evals_module = evals.AsyncEvals(api_client_=self.mock_api_client)
+
+        await async_evals_module.create_evaluation_run(
+            dataset=agentplatform_genai_types.EvaluationRunDataSource(
+                evaluation_set=_HARBOR_EVALUATION_SET
+            ),
+            dest="gs://bucket/output",
+            inference_configs={
+                "coding-agent": _harbor_inference_config(agent_model="gemini-model")
+            },
+            service_account=_HARBOR_SERVICE_ACCOUNT,
+            evaluation_experiment=_HARBOR_EXPERIMENT,
+        )
+
+        request_body = self.mock_api_client.async_request.call_args[0][2]
+        assert request_body["serviceAccount"] == _HARBOR_SERVICE_ACCOUNT
+        assert request_body["inferenceConfigs"] == {
+            "coding-agent": {
+                "harborRunConfig": {
+                    "coding_agent": {
+                        "agent": "antigravity-cli",
+                        "agent_model": _HARBOR_AGENT_MODEL,
+                        "agent_model_config": {},
+                    },
+                    "harbor_output_config": {
+                        "gcs_destination": {"output_uri_prefix": "gs://bucket/output"}
+                    },
+                }
+            }
+        }
+
+
+class TestCreateEvaluationRunFromHarborDataset:
+
+    def setup_method(self, method):
+        self.mock_api_client = mock.MagicMock()
+        self.mock_api_client.vertexai = True
+        self.mock_api_client.project = "my-project"
+        self.mock_api_client.request.side_effect = _http_responses(
+            *_HARBOR_IMPORT_AND_RUN_RESPONSES
+        )
+        self.evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+    def _create_run(self, data_source, *, inference_config=None, **kwargs):
+        return self.evals_module.create_evaluation_run(
+            dataset=data_source,
+            dest="gs://bucket/output",
+            inference_configs={
+                "coding-agent": inference_config or _harbor_inference_config()
+            },
+            service_account=_HARBOR_SERVICE_ACCOUNT,
+            evaluation_experiment=_HARBOR_EXPERIMENT,
+            **kwargs,
+        )
+
+    def _request_paths(self):
+        return [call.args[:2] for call in self.mock_api_client.request.call_args_list]
+
+    def _request_body(self, path):
+        """Returns the body of the only request to `path`."""
+        [body] = [
+            call.args[2]
+            for call in self.mock_api_client.request.call_args_list
+            if call.args[1] == path
+        ]
+        return body
+
+    @pytest.mark.parametrize(
+        "gcs_uri",
+        ["gs://bucket/datasets/swe-tasks", "gs://bucket/datasets/swe-tasks/"],
+    )
+    def test_create_evaluation_run_imports_harbor_dataset_into_set_named_after_folder(
+        self, gcs_uri
+    ):
+        self._create_run(_harbor_data_source(gcs_uri=gcs_uri))
+
+        assert self._request_body("evaluationSets:import") == {
+            "evaluationSet": {"display_name": "swe-tasks"},
+            "harborDataset": {"gcs_uri": gcs_uri},
+        }
+
+    def test_create_evaluation_run_imports_harbor_dataset_with_encryption_spec(self):
+        self._create_run(
+            _harbor_data_source(),
+            encryption_spec=genai_types.EncryptionSpec(kms_key_name=_KMS_KEY_NAME),
+        )
+
+        assert self._request_body("evaluationSets:import")["evaluationSet"] == {
+            "display_name": "swe-tasks",
+            "encryption_spec": {"kms_key_name": _KMS_KEY_NAME},
+        }
+        assert self._request_body("evaluationRuns")["encryptionSpec"] == {
+            "kms_key_name": _KMS_KEY_NAME
+        }
+
+    def test_create_evaluation_run_waits_for_import_before_creating_run(self):
+        self._create_run(_harbor_data_source())
+
+        assert self._request_paths() == [
+            ("post", "evaluationSets:import"),
+            ("get", _IMPORT_OPERATION_NAME),
+            ("post", "evaluationRuns"),
+        ]
+
+    def test_create_evaluation_run_runs_on_imported_evaluation_set(self):
+        self._create_run(_harbor_data_source())
+
+        assert self._request_body("evaluationRuns")["dataSource"] == {
+            "evaluation_set": _IMPORTED_EVALUATION_SET_NAME
+        }
+
+    def test_create_evaluation_run_does_not_create_run_if_import_fails(self):
+        self.mock_api_client.request.side_effect = _http_responses(
+            {"name": _IMPORT_OPERATION_NAME},
+            {
+                "name": _IMPORT_OPERATION_NAME,
+                "done": True,
+                "error": {"code": 3, "message": "dataset.toml was not found"},
+            },
+        )
+
+        with pytest.raises(RuntimeError, match=r"dataset\.toml was not found"):
+            self._create_run(_harbor_data_source())
+
+        assert ("post", "evaluationRuns") not in self._request_paths()
+
+    @mock.patch("time.sleep", return_value=None)
+    def test_create_evaluation_run_polls_import_until_done(self, mock_sleep):
+        self.mock_api_client.request.side_effect = _http_responses(
+            {"name": _IMPORT_OPERATION_NAME},
+            {"name": _IMPORT_OPERATION_NAME},
+            *_HARBOR_IMPORT_AND_RUN_RESPONSES[1:],
+        )
+
+        self._create_run(_harbor_data_source())
+
+        mock_sleep.assert_called_once_with(5)
+        assert self._request_paths() == [
+            ("post", "evaluationSets:import"),
+            ("get", _IMPORT_OPERATION_NAME),
+            ("get", _IMPORT_OPERATION_NAME),
+            ("post", "evaluationRuns"),
+        ]
+
+    def test_create_evaluation_run_raises_if_import_has_no_evaluation_set(self):
+        self.mock_api_client.request.side_effect = _http_responses(
+            {"name": _IMPORT_OPERATION_NAME},
+            {"name": _IMPORT_OPERATION_NAME, "done": True},
+        )
+
+        with pytest.raises(RuntimeError, match="returned no evaluation set"):
+            self._create_run(_harbor_data_source())
+
+        assert ("post", "evaluationRuns") not in self._request_paths()
+
+    def test_create_evaluation_run_logs_items_that_failed_to_import(self, caplog):
+        self.mock_api_client.request.side_effect = _http_responses(
+            {"name": _IMPORT_OPERATION_NAME},
+            {
+                "name": _IMPORT_OPERATION_NAME,
+                "done": True,
+                "metadata": {
+                    "importedItemCount": "1",
+                    "failedItemCount": "1",
+                    "partialFailures": [
+                        {"code": 3, "message": "task-2 has no task.toml"}
+                    ],
+                },
+                "response": {"evaluationSet": _IMPORTED_EVALUATION_SET_NAME},
+            },
+            json.loads(_HARBOR_RUN_RESPONSE_BODY),
+        )
+
+        with caplog.at_level("WARNING", logger=_evals_common.logger.name):
+            self._create_run(_harbor_data_source())
+
+        assert "Failed to import 1 item(s)" in caplog.text
+        assert "task-2 has no task.toml" in caplog.text
+        assert self._request_body("evaluationRuns")["dataSource"] == {
+            "evaluation_set": _IMPORTED_EVALUATION_SET_NAME
+        }
+
+    @pytest.mark.parametrize(
+        "other_source",
+        [
+            {"evaluation_set": _HARBOR_EVALUATION_SET},
+            {
+                "bigquery_request_set": agentplatform_genai_types.BigQueryRequestSet(
+                    uri="bq://my-project.my_dataset.my_table"
+                )
+            },
+        ],
+    )
+    def test_create_evaluation_run_rejects_harbor_dataset_with_another_source(
+        self, other_source
+    ):
+        with pytest.raises(ValueError, match="Set only one of"):
+            self._create_run(_harbor_data_source(**other_source))
+
+        self.mock_api_client.request.assert_not_called()
+
+    def test_create_evaluation_run_harbor_dataset_without_gcs_uri_raises(self):
+        with pytest.raises(ValueError, match="`harbor_dataset.gcs_uri` must be set"):
+            self._create_run(_harbor_data_source(gcs_uri=""))
+
+        self.mock_api_client.request.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "config",
+        [
+            agentplatform_genai_types.CreateEvaluationRunConfig(
+                http_options=genai_types.HttpOptions(api_version="v1beta1")
+            ),
+            {"http_options": {"api_version": "v1beta1"}},
+        ],
+    )
+    def test_create_evaluation_run_forwards_http_options_to_import(self, config):
+        self._create_run(_harbor_data_source(), config=config)
+
+        assert [
+            call.args[3] for call in self.mock_api_client.request.call_args_list
+        ] == [genai_types.HttpOptions(api_version="v1beta1")] * 3
+
+    def test_create_evaluation_run_without_http_options_sends_none_to_import(self):
+        self._create_run(_harbor_data_source())
+
+        assert [
+            call.args[3] for call in self.mock_api_client.request.call_args_list
+        ] == [None, None, None]
+
+    def test_create_evaluation_run_does_not_send_extra_body_to_import(self):
+        http_options = genai_types.HttpOptions(
+            api_version="v1beta1", extra_body={"labels": {"team": "evals"}}
+        )
+
+        self._create_run(
+            _harbor_data_source(),
+            config=agentplatform_genai_types.CreateEvaluationRunConfig(
+                http_options=http_options
+            ),
+        )
+
+        assert [
+            call.args[3] for call in self.mock_api_client.request.call_args_list
+        ] == [
+            genai_types.HttpOptions(api_version="v1beta1"),
+            genai_types.HttpOptions(api_version="v1beta1"),
+            http_options,
+        ]
+
+    def test_create_evaluation_run_invalid_harbor_config_raises_before_import(self):
+        self.mock_api_client.project = None
+
+        with pytest.raises(ValueError, match="the client has no project"):
+            self._create_run(
+                _harbor_data_source(),
+                inference_config=_harbor_inference_config(agent_model="gemini-model"),
+            )
+
+        self.mock_api_client.request.assert_not_called()
+
+
+class TestAsyncCreateEvaluationRunFromHarborDataset:
+
+    def setup_method(self, method):
+        self.mock_api_client = mock.MagicMock()
+        self.mock_api_client.vertexai = True
+        self.mock_api_client.project = "my-project"
+        self.mock_api_client.async_request = mock.AsyncMock(
+            side_effect=_http_responses(*_HARBOR_IMPORT_AND_RUN_RESPONSES)
+        )
+
+    @pytest.mark.asyncio
+    async def test_async_create_evaluation_run_runs_on_imported_evaluation_set(self):
+        async_evals_module = evals.AsyncEvals(api_client_=self.mock_api_client)
+
+        await async_evals_module.create_evaluation_run(
+            dataset=_harbor_data_source(),
+            dest="gs://bucket/output",
+            inference_configs={"coding-agent": _harbor_inference_config()},
+            service_account=_HARBOR_SERVICE_ACCOUNT,
+            evaluation_experiment=_HARBOR_EXPERIMENT,
+        )
+
+        calls = self.mock_api_client.async_request.call_args_list
+        assert [call.args[:2] for call in calls] == [
+            ("post", "evaluationSets:import"),
+            ("get", _IMPORT_OPERATION_NAME),
+            ("post", "evaluationRuns"),
+        ]
+        assert calls[-1].args[2]["dataSource"] == {
+            "evaluation_set": _IMPORTED_EVALUATION_SET_NAME
+        }
+
+    @pytest.mark.asyncio
+    async def test_async_create_evaluation_run_imports_with_encryption_spec(self):
+        async_evals_module = evals.AsyncEvals(api_client_=self.mock_api_client)
+
+        await async_evals_module.create_evaluation_run(
+            dataset=_harbor_data_source(),
+            dest="gs://bucket/output",
+            inference_configs={"coding-agent": _harbor_inference_config()},
+            service_account=_HARBOR_SERVICE_ACCOUNT,
+            evaluation_experiment=_HARBOR_EXPERIMENT,
+            encryption_spec=genai_types.EncryptionSpec(kms_key_name=_KMS_KEY_NAME),
+        )
+
+        import_call = self.mock_api_client.async_request.call_args_list[0]
+        assert import_call.args[2]["evaluationSet"]["encryption_spec"] == {
+            "kms_key_name": _KMS_KEY_NAME
+        }
+
+    @pytest.mark.asyncio
+    async def test_async_create_evaluation_run_forwards_http_options_to_import(self):
+        async_evals_module = evals.AsyncEvals(api_client_=self.mock_api_client)
+        http_options = genai_types.HttpOptions(api_version="v1beta1")
+
+        await async_evals_module.create_evaluation_run(
+            dataset=_harbor_data_source(),
+            dest="gs://bucket/output",
+            inference_configs={"coding-agent": _harbor_inference_config()},
+            service_account=_HARBOR_SERVICE_ACCOUNT,
+            evaluation_experiment=_HARBOR_EXPERIMENT,
+            config=agentplatform_genai_types.CreateEvaluationRunConfig(
+                http_options=http_options
+            ),
+        )
+
+        assert [
+            call.args[3] for call in self.mock_api_client.async_request.call_args_list
+        ] == [http_options] * 3
+
+    @pytest.mark.asyncio
+    async def test_async_create_evaluation_run_does_not_send_extra_body_to_import(
+        self,
+    ):
+        async_evals_module = evals.AsyncEvals(api_client_=self.mock_api_client)
+        http_options = genai_types.HttpOptions(
+            api_version="v1beta1", extra_body={"labels": {"team": "evals"}}
+        )
+
+        await async_evals_module.create_evaluation_run(
+            dataset=_harbor_data_source(),
+            dest="gs://bucket/output",
+            inference_configs={"coding-agent": _harbor_inference_config()},
+            service_account=_HARBOR_SERVICE_ACCOUNT,
+            evaluation_experiment=_HARBOR_EXPERIMENT,
+            config=agentplatform_genai_types.CreateEvaluationRunConfig(
+                http_options=http_options
+            ),
+        )
+
+        assert [
+            call.args[3] for call in self.mock_api_client.async_request.call_args_list
+        ] == [
+            genai_types.HttpOptions(api_version="v1beta1"),
+            genai_types.HttpOptions(api_version="v1beta1"),
+            http_options,
+        ]
+
+    @pytest.mark.asyncio
+    async def test_async_create_evaluation_run_invalid_harbor_config_raises_before_import(
+        self,
+    ):
+        self.mock_api_client.project = None
+        async_evals_module = evals.AsyncEvals(api_client_=self.mock_api_client)
+
+        with pytest.raises(ValueError, match="the client has no project"):
+            await async_evals_module.create_evaluation_run(
+                dataset=_harbor_data_source(),
+                dest="gs://bucket/output",
+                inference_configs={
+                    "coding-agent": _harbor_inference_config(agent_model="gemini-model")
+                },
+                service_account=_HARBOR_SERVICE_ACCOUNT,
+                evaluation_experiment=_HARBOR_EXPERIMENT,
+            )
+
+        self.mock_api_client.async_request.assert_not_called()

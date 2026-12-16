@@ -19,12 +19,7 @@ QueueConflictResolution = Literal[
 
 from sqlalchemy.exc import DBAPIError, OperationalError
 
-from dbos._context import (
-    DBOSContext,
-    WorkflowStartOptions,
-    get_local_dbos_context,
-    get_workflow_start_options,
-)
+from dbos._context import DBOSContext, get_local_dbos_context
 from dbos._error import DBOSException, DBOSRecoveryError
 from dbos._logger import dbos_logger
 from dbos._shard_keys import shard_key_scope
@@ -642,18 +637,12 @@ class Queue:
                 "object. Use DBOSClient.enqueue instead."
             )
 
-    def _validate_enqueue(self, options: WorkflowStartOptions) -> None:
-        self._require_dbos_bound()
-        # Only checks needing no queue configuration: reading it would cost a round trip per enqueue.
-        if options.queue_partition_key and options.deduplication_id:
-            raise Exception("Deduplication is not supported for partitioned queues")
-
     def enqueue(
         self, func: "Callable[P, R]", *args: P.args, **kwargs: P.kwargs
     ) -> "WorkflowHandle[R]":
         from ._dbos import _get_dbos_instance
 
-        self._validate_enqueue(get_workflow_start_options())
+        self._require_dbos_bound()
         dbos = _get_dbos_instance()
         return start_workflow(
             dbos, func, args, kwargs, queue_name=self.name, execute_workflow=False
@@ -670,7 +659,7 @@ class Queue:
         # To allow safe concurrent async operations, all context management
         # must run synchronously before the first `await`.
         child_ctx = DBOSContext.create_start_workflow_child(get_local_dbos_context())
-        self._validate_enqueue(child_ctx.start_options)
+        self._require_dbos_bound()
         dbos = _get_dbos_instance()
         await self._configure_thread_pool()
         return await start_workflow_async(
@@ -726,8 +715,9 @@ def queue_worker_thread(
     while not stop_event.is_set():
         # Reload database-backed queue config once per iteration so dynamic
         # changes (concurrency, polling interval, etc.) take effect without
-        # a restart. If the row was deleted, exit the worker.
-        if queue.database_backed_queue:
+        # a restart. If the row was deleted, exit the worker. An unsharded
+        # worker reloads it in its poll below instead.
+        if queue.database_backed_queue and dbos._sys_db.sharded:
             try:
                 latest = dbos._sys_db.get_queue(queue.name)
             except Exception as e:
@@ -881,19 +871,37 @@ def queue_worker_thread(
 
         # Each scope dequeues independently; a sharded system database has one per shard key with work.
         is_latest_version: Optional[bool] = None
-        try:
-            scopes = dbos._sys_db.dequeue_scopes(queue.name)
-            # A sharded database keeps the version row under another key, so read it once per poll outside the claims.
-            if scopes and dbos._sys_db.sharded:
-                is_latest_version = dbos._sys_db._is_latest_version(
-                    GlobalParams.app_version
+        if not dbos._sys_db.sharded:
+            # One transaction reloads the config and checks for enqueued work, so an idle poll costs one commit and skips the dequeue.
+            try:
+                # The budget is checked against the reloaded config, inside the poll.
+                latest, scopes = dbos._sys_db.poll_queue(
+                    queue, has_room=lambda q: worker_budget(q, worker_load()) > 0
                 )
-        except Exception as e:
-            if not stop_event.is_set():
-                dbos.logger.warning(
-                    f"Exception finding work for queue {queue.name}: {e}"
+            except Exception as e:
+                if not stop_event.is_set():
+                    dbos.logger.warning(f"Exception polling queue {queue.name}: {e}")
+                latest, scopes = queue, []
+            if latest is None:
+                dbos.logger.info(
+                    f"Queue {queue.name} no longer exists in database, stopping worker"
                 )
-            scopes = []
+                return
+            queue = latest
+        else:
+            try:
+                scopes = dbos._sys_db.dequeue_scopes(queue.name)
+                # A sharded database keeps the version row under another key, so read it once per poll outside the claims.
+                if scopes:
+                    is_latest_version = dbos._sys_db._is_latest_version(
+                        GlobalParams.app_version
+                    )
+            except Exception as e:
+                if not stop_event.is_set():
+                    dbos.logger.warning(
+                        f"Exception finding work for queue {queue.name}: {e}"
+                    )
+                scopes = []
         random.shuffle(scopes)
         contended = False
         for scope in scopes:

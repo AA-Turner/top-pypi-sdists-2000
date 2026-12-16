@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import sqlite3
@@ -5,7 +6,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Callable, List, Optional
 
 import pytest
 import sqlalchemy as sa
@@ -14,6 +15,9 @@ from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry._logs import get_logger_provider
 from opentelemetry.instrumentation.logging.handler import LoggingHandler
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.trace import StatusCode
 from opentelemetry.trace.span import format_trace_id
 
 import dbos._logger
@@ -28,7 +32,12 @@ from dbos._dbos import WorkflowHandle
 from dbos._logger import DBOSLogTransformer, add_otlp_to_all_loggers, dbos_logger
 from dbos._schemas.system_database import SystemSchema
 from dbos._utils import GlobalParams
-from tests.conftest import TestOtelType, retry_until_success, set_workflow_status
+from tests.conftest import (
+    TestOtelType,
+    retry_until_success,
+    retry_until_success_async,
+    set_workflow_status,
+)
 
 
 @dataclass
@@ -36,6 +45,20 @@ class BasicSpan:
     content: str
     children: list["BasicSpan"] = field(default_factory=list)
     parent_id: Optional[int] = field(repr=False, compare=False, default=None)
+
+
+def finished_spans(
+    exporter: InMemorySpanExporter, name: str, count: int
+) -> Callable[[], List[ReadableSpan]]:
+    """A retry check for count finished spans named name: a polling handle sees SUCCESS
+    before the executing thread ends the workflow span."""
+
+    def check() -> List[ReadableSpan]:
+        spans = [s for s in exporter.get_finished_spans() if s.name == name]
+        assert len(spans) == count, spans
+        return spans
+
+    return check
 
 
 def test_spans(
@@ -381,10 +404,11 @@ def test_queue_span_has_queue_name(
     result = handle.get_result()
     assert result == "queued_result"
 
-    spans = exporter.get_finished_spans()
-    workflow_spans = [s for s in spans if s.name == queued_workflow.__qualname__]
-    assert len(workflow_spans) == 1
-    span = workflow_spans[0]
+    span = retry_until_success(
+        finished_spans(exporter, queued_workflow.__qualname__, 1),
+        interval=0.1,
+        max_attempts=50,
+    )[0]
     assert span.attributes is not None
     assert span.attributes["queueName"] == "test_queue"
     assert span.attributes["operationType"] == "workflow"
@@ -503,6 +527,11 @@ def test_propagate_otel_context_queued_workflow_joins_caller_trace(
     assert traced.get_result() == "done"
     assert untraced.get_result() == "done"
 
+    retry_until_success(
+        finished_spans(exporter, a_workflow.__qualname__, 2),
+        interval=0.1,
+        max_attempts=50,
+    )
     spans = exporter.get_finished_spans()
     by_workflow_id = {
         s.attributes["operationUUID"]: s
@@ -572,6 +601,11 @@ async def test_propagate_otel_context_queued_async_workflow_joins_caller_trace(
     assert (await traced.get_result()) == "done"
     assert (await untraced.get_result()) == "done"
 
+    await retry_until_success_async(
+        finished_spans(exporter, a_workflow.__qualname__, 2),
+        interval=0.1,
+        max_attempts=50,
+    )
     spans = exporter.get_finished_spans()
     by_workflow_id = {
         s.attributes["operationUUID"]: s
@@ -602,7 +636,9 @@ async def test_propagate_otel_context_queued_async_workflow_joins_caller_trace(
 
 
 def test_propagate_otel_context_survives_recovery(
-    config: DBOSConfig, setup_in_memory_otlp_collector: TestOtelType
+    config: DBOSConfig,
+    setup_in_memory_otlp_collector: TestOtelType,
+    cleanup_test_databases: None,
 ) -> None:
     """A recovered workflow re-executes in a context with no ambient trace, so it must
     rebuild its parent from the carrier persisted with the workflow."""
@@ -634,10 +670,11 @@ def test_propagate_otel_context_survives_recovery(
     assert len(recovery_handles) == 1
     assert recovery_handles[0].get_result() == "done"
 
-    recovered = [
-        s for s in exporter.get_finished_spans() if s.name == a_workflow.__qualname__
-    ]
-    assert len(recovered) == 1
+    recovered = retry_until_success(
+        finished_spans(exporter, a_workflow.__qualname__, 1),
+        interval=0.1,
+        max_attempts=50,
+    )
     assert recovered[0].context is not None
     assert recovered[0].context.trace_id == caller_ctx.trace_id
     assert recovered[0].parent is not None
@@ -729,13 +766,11 @@ def test_client_otel_context_joins_caller_trace(
     finally:
         client.destroy()
 
-    workflow_spans = [
-        s
-        for s in exporter.get_finished_spans()
-        if s.name == client_workflow.__qualname__
-    ]
-    assert len(workflow_spans) == 1
-    span = workflow_spans[0]
+    span = retry_until_success(
+        finished_spans(exporter, client_workflow.__qualname__, 1),
+        interval=0.1,
+        max_attempts=50,
+    )[0]
     assert span.context is not None
     assert span.context.trace_id == caller_ctx.trace_id
     assert span.parent is not None
@@ -1097,3 +1132,66 @@ def test_add_otlp_to_all_loggers_skips_otel_guard_loggers(
         app_logger.propagate = True
 
     assert handler not in logging.root.handlers
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+def test_durable_retry_attempt_spans(
+    config: DBOSConfig, setup_in_memory_otlp_collector: TestOtelType, is_async: bool
+) -> None:
+    exporter, _, _ = setup_in_memory_otlp_collector
+
+    DBOS.destroy(destroy_registry=True)
+    config["enable_otlp"] = True
+    DBOS(config=config)
+    DBOS.launch()
+
+    calls = 0
+
+    def attempt() -> str:
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise ValueError(f"fail {calls}")
+        return "ok"
+
+    @DBOS.step(
+        name="flaky_sync",
+        durable_retries=True,
+        retries_allowed=True,
+        interval_seconds=0,
+        max_attempts=3,
+    )
+    def flaky_sync() -> str:
+        return attempt()
+
+    @DBOS.step(
+        name="flaky_async",
+        durable_retries=True,
+        retries_allowed=True,
+        interval_seconds=0,
+        max_attempts=3,
+    )
+    async def flaky_async() -> str:
+        return attempt()
+
+    @DBOS.workflow()
+    def workflow() -> str:
+        return flaky_sync()
+
+    @DBOS.workflow()
+    async def workflow_async() -> str:
+        return await flaky_async()
+
+    exporter.clear()
+    assert (asyncio.run(workflow_async()) if is_async else workflow()) == "ok"
+
+    name = "flaky_async" if is_async else "flaky_sync"
+    spans = retry_until_success(finished_spans(exporter, name, 3))
+    spans = sorted(spans, key=lambda s: s.start_time or 0)
+    # Each retried attempt's span fails with its own error; the last one succeeds.
+    assert [s.status.status_code for s in spans] == [
+        StatusCode.ERROR,
+        StatusCode.ERROR,
+        StatusCode.OK,
+    ]
+    assert [s.status.description for s in spans[:2]] == ["fail 1", "fail 2"]

@@ -23,12 +23,14 @@ class OciWorkloadIdentityProviderConfig(WorkloadIdentityProviderConfigBase):
 
         :param provider:
             The value to assign to the provider property of this OciWorkloadIdentityProviderConfig.
-            Allowed values for this property are: "OCI"
+            Allowed values for this property are: "OCI", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type provider: str
 
         :param desired_state:
             The value to assign to the desired_state property of this OciWorkloadIdentityProviderConfig.
-            Allowed values for this property are: "ENABLED", "DISABLED"
+            Allowed values for this property are: "ENABLED", "DISABLED", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type desired_state: str
 
         """

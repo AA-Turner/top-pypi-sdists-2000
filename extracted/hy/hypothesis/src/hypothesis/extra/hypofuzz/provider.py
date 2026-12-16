@@ -27,7 +27,6 @@ from hypothesis import settings
 from hypothesis.control import current_build_context
 from hypothesis.database import BackgroundWriteDatabase
 from hypothesis.extra.hypofuzz.corpus import Behavior, Choices, Corpus
-from hypothesis.extra.hypofuzz.coverage import Branch, CoverageCollector
 from hypothesis.extra.hypofuzz.database import (
     ChoicesT,
     DatabaseEvent,
@@ -42,14 +41,13 @@ from hypothesis.extra.hypofuzz.database import (
     test_keys_key,
 )
 from hypothesis.extra.hypofuzz.detection import in_hypofuzz_run
-from hypothesis.extra.hypofuzz.mutator import BlackBoxMutator, CrossOverMutator
 from hypothesis.extra.hypofuzz.utils import lerp, process_uuid
+from hypothesis.internal.branches import TOOL_ID, Branch, Tracer
 from hypothesis.internal.conjecture.choice import (
     ChoiceConstraintsT,
+    ChoicesHolesT,
     ChoiceT,
-    ChoiceTemplate,
     ChoiceTypeT,
-    choice_permitted,
     choices_size,
 )
 from hypothesis.internal.conjecture.data import ConjectureData, Status
@@ -60,6 +58,7 @@ from hypothesis.internal.conjecture.providers import (
 from hypothesis.internal.escalation import current_pytest_item
 from hypothesis.internal.intervalsets import IntervalSet
 from hypothesis.internal.observability import (
+    Coverage,
     InfoObservation,
     ObservabilityConfig,
     TestCaseObservation,
@@ -75,22 +74,6 @@ assert time.get_clock_info("perf_counter").monotonic, (
     "HypoFuzz relies on perf_counter being monotonic. This is guaranteed on "
     "CPython. Please open an issue if you hit this assertion."
 )
-
-CHOICE_TYPES: dict[type, ChoiceTypeT] = {
-    int: "integer",
-    float: "float",
-    bool: "boolean",
-    bytes: "bytes",
-    str: "string",
-}
-
-
-# like choices_size, but handles ChoiceTemplate
-def _choices_size(choices: tuple[ChoiceT | ChoiceTemplate, ...]) -> int:
-    return sum(
-        1 if isinstance(choice, ChoiceTemplate) else choices_size([choice])
-        for choice in choices
-    )
 
 
 def _should_save_timed_report(elapsed_time: float, last_saved_at: float) -> bool:
@@ -122,7 +105,7 @@ class QueuePriority(IntEnum):
 
 @dataclass
 class State:
-    choices: ChoicesT
+    choices: ChoicesHolesT
     priority: QueuePriority | None
     start_time: float
     save_rolling_observation: bool
@@ -130,10 +113,8 @@ class State:
     # stability=None
     rolling_observation_stability: bool
 
-    data: ConjectureData
-    # how many nodes were in data before this test case started
-    nodes_start: int
-    # draws the choices which don't come from `choices`
+    # Draws the choices which don't come from `choices`. Hypothesis replays
+    # those itself, and only asks us for the others.
     fresh_provider: PrimitiveProvider
 
     branches: frozenset[Branch] | None = None
@@ -184,12 +165,9 @@ class HypofuzzProvider(PrimitiveProvider):
         self,
         conjecturedata: ConjectureData | None,
         /,
-        # allow test-time override of the coverage collector.
-        collector: CoverageCollector | None = None,
         database_key: bytes | None = None,
     ) -> None:
         super().__init__(conjecturedata)
-        self.collector = collector
 
         # These two attributes are incremented for every input executed,
         # regardless of origin. This tracks the *total* effort expended by this
@@ -211,7 +189,6 @@ class HypofuzzProvider(PrimitiveProvider):
         self.status_counts_mutated = StatusCounts()
         self.elapsed_time_mutated: float = 0.0
         self.since_new_behavior: int = 0
-        self.since_new_fingerprint: int = 0
 
         self.random = Random()
         self.phase: Phase | None = None
@@ -229,7 +206,7 @@ class HypofuzzProvider(PrimitiveProvider):
         self.db: HypofuzzDatabase | None = None
 
         self._choices_queue: SortedList[QueueElement] = SortedList(
-            key=lambda x: (x[0], _choices_size(x[1]))
+            key=lambda x: (x[0], choices_size(x[1]))
         )
         # on_event runs in the database listener's thread, and SortedList isn't
         # thread-safe, so it hands choices over through here.
@@ -271,6 +248,15 @@ class HypofuzzProvider(PrimitiveProvider):
                 "also pass @settings(database=InMemoryExampleDatabase()), which "
                 "will silence this error (but not persist discovered behaviors "
                 "across runs)."
+            )
+        if not Tracer.can_trace():
+            self._errored_in_startup = True
+            raise RuntimeError(
+                '@settings(backend="hypofuzz") cannot collect the branch coverage '
+                "which tells it when an input does something new. This happens "
+                "if another tool is using sys.monitoring tool id "
+                f"{TOOL_ID}, and before Python 3.12 on PyPy, or if a debugger or "
+                "coverage tool is using sys.settrace."
             )
         if in_hypofuzz_run():
             # we wouldn't have collected this test otherwise
@@ -314,11 +300,6 @@ class HypofuzzProvider(PrimitiveProvider):
                 self._enqueue(priority, choices, extra_data=observation)
                 self._loaded_for_replay.add(Choices(choices))
 
-        # TODO: do we need/want this?
-        # self._enqueue(
-        #     ReplayPriority.COVERING,
-        #     (ChoiceTemplate(type="simplest", count=None),),
-        # )
         for choices in self.db.corpus.fetch(self.database_key):
             self._enqueue(QueuePriority.COVERING_REPLAY, choices)
             self._loaded_for_replay.add(Choices(choices))
@@ -420,22 +401,16 @@ class HypofuzzProvider(PrimitiveProvider):
 
     @contextmanager
     def per_test_case_context_manager(self) -> Generator[None, None, None]:
-        # note that this only collects coverage during test execution, not
-        # prep_args_kwargs_from_strategies. If we want to collect coverage during
-        # input generation, we'll need a separate hypothesis-side hook.
+        # Hypothesis collects the branches for us, because we ask for them in
+        # self.observability, and we read them from the observation in
+        # after_test_case. That is called by _on_observation, since we want to
+        # wait until we know a few things about how the execution went.
         self.before_test_case()
-        try:
-            with self.collector or CoverageCollector() as collector:
-                yield
-        finally:
-            assert self._state is not None
-            self._state.branches = frozenset(collector.branches)
-            # after_test_case is called by _on_observation, since we want to wait
-            # until we know a few things about how the execution went
+        yield
 
     def _test_case_choices(
         self,
-    ) -> tuple[ChoicesT, QueuePriority | None, Any | None]:
+    ) -> tuple[ChoicesHolesT, QueuePriority | None, Any | None]:
         # return the choices for this test case. The choices might come from
         # either _choices_queue, or a mutator.
 
@@ -449,11 +424,7 @@ class HypofuzzProvider(PrimitiveProvider):
             # we checked if we had this choice sequence when we put it into the
             # replay_queue on on_event, but we check again here, since we might have
             # executed it in the interim.
-            if (
-                # Choices doesn't handle ChoiceTemplate
-                all(not isinstance(choice, ChoiceTemplate) for choice in choices)
-                and Choices(choices) in self.corpus.corpus
-            ):
+            if Choices(choices) in self.corpus.corpus:
                 continue
 
             self._start_phase(
@@ -467,24 +438,19 @@ class HypofuzzProvider(PrimitiveProvider):
             )
             return (choices, priority, extra_queue_data)
 
-        # if both the replay and choices queues were empty, we generate a new
-        # choice sequence via mutation.
-
-        # Eventually we'll want an MOpt-style adaptive weighting of all the
-        # different mutators we could use.
+        # If the queue was empty, we make a new choice sequence. As the corpus
+        # stops growing, more of them are edits to an input from the corpus, and
+        # the rest are empty, which is to draw everything afresh.
         p_mutate = (
             0
             if self.ninputs == 0
             else (self.ninputs - len(self.corpus.corpus)) / self.ninputs
         )
-        Mutator = (
-            CrossOverMutator if self.random.random() < p_mutate else BlackBoxMutator
-        )
-        mutator = Mutator(self.corpus, self.random)
-
-        choices = mutator.generate_choices()
+        mutant: ChoicesHolesT = ()
+        if self.random.random() < p_mutate:
+            mutant = self.corpus.mutant(self.random)
         self._start_phase(Phase.GENERATE)
-        return (choices, None, None)
+        return (mutant, None, None)
 
     def _should_save_rolling_observation(
         self, *, priority: QueuePriority | None
@@ -503,7 +469,16 @@ class HypofuzzProvider(PrimitiveProvider):
         if not self._started:
             self._startup()
 
-        choices, priority, extra_queue_data = self._test_case_choices()
+        data = self._cd or current_build_context().data
+        if data.prefix:
+            # Hypothesis is replaying choices of its own, as when it runs a known
+            # failure. Those are the test case, so ours can wait for the next.
+            choices: ChoicesHolesT = tuple(data.prefix)
+            priority = extra_queue_data = None
+            self._start_phase(Phase.GENERATE)
+        else:
+            choices, priority, extra_queue_data = self._test_case_choices()
+            data.set_prefix(choices, on_misalignment="fresh")
         # We're aiming for a rolling buffer of the last n observations, downsampling
         # to one per second if we're executing more than one test case per second.
         # Decide whether to save the observation before running, so that runtime
@@ -523,12 +498,8 @@ class HypofuzzProvider(PrimitiveProvider):
             or self.elapsed_time < 1
         )
         start = time.perf_counter()
-        data = self._cd or current_build_context().data
-
         self._state = State(
             choices=choices,
-            data=data,
-            nodes_start=len(data._nodes),
             fresh_provider=ConjectureData(random=self.random).provider,
             priority=priority,
             start_time=start,
@@ -539,9 +510,11 @@ class HypofuzzProvider(PrimitiveProvider):
 
     @property
     def observability(self) -> ObservabilityConfig:
-        # we need the choice sequence, and collect coverage ourselves.
+        # we need the choice sequence, and the branches which each test case covers.
         return ObservabilityConfig(
-            coverage=False, choices=True, callbacks=(self._on_observation,)
+            coverage=Coverage.BRANCHES,
+            choices=True,
+            callbacks=(self._on_observation,),
         )
 
     def _on_observation(
@@ -639,6 +612,7 @@ class HypofuzzProvider(PrimitiveProvider):
             return
 
         assert self._state is not None
+        self._state.branches = observation.metadata.coverage_branches
         assert self._state.branches is not None
         assert self.corpus is not None
         assert self.database_key is not None
@@ -685,8 +659,9 @@ class HypofuzzProvider(PrimitiveProvider):
                 QueuePriority.FAILURE_UNSHRUNK: FailureState.UNSHRUNK,
                 QueuePriority.FAILURE_FIXED: FailureState.FIXED,
             }[self._state.priority]
+            # choices from the queue never have holes in them
             self.downgrade_failure(
-                self._state.choices, failure_observation, state=state
+                cast(ChoicesT, self._state.choices), failure_observation, state=state
             )
 
         behaviors_before = len(self.corpus.behavior_counts)
@@ -749,8 +724,6 @@ class HypofuzzProvider(PrimitiveProvider):
             new_fingerprint = fingerprints_before != len(self.corpus.fingerprints)
             if new_behavior:
                 self.since_new_behavior = 0
-            if new_fingerprint:
-                self.since_new_fingerprint = 0
 
         # always consider executions for failures in the corpus, regardless of
         # stability status / replaying for stability. We still want to report
@@ -770,7 +743,6 @@ class HypofuzzProvider(PrimitiveProvider):
             assert not new_behavior
             assert not new_fingerprint
             self.since_new_behavior += 1
-            self.since_new_fingerprint += 1
             # we only consider corpus coverage in ReplayPriority.STABILITY
             assert not consider_corpus_coverage
             if (
@@ -832,32 +804,11 @@ class HypofuzzProvider(PrimitiveProvider):
         draw = getattr(self._state.fresh_provider, f"draw_{choice_type}")
         return cast(ChoiceT, draw(**constraints))
 
-    def _pop_choice(
-        self, choice_type: ChoiceTypeT, constraints: ChoiceConstraintsT
-    ) -> ChoiceT:
-        assert self._state is not None
-        # Choice sequences include forced choices, which Hypothesis never asks
-        # us for, so our position is its count of choices rather than ours.
-        # (not len(data.nodes), which copies every node into a tuple)
-        index = len(self._state.data._nodes) - self._state.nodes_start
-        if index >= len(self._state.choices):
-            # past our prefix. draw a random choice
-            return self._fresh_choice(choice_type, constraints)
-
-        choice = self._state.choices[index]
-        if choice_type != CHOICE_TYPES[type(choice)] or not choice_permitted(
-            choice, constraints
-        ):
-            # misalignment. draw a random choice
-            choice = self._fresh_choice(choice_type, constraints)
-
-        return choice
-
     def draw_boolean(
         self,
         p: float = 0.5,
     ) -> bool:
-        choice = self._pop_choice("boolean", {"p": p})
+        choice = self._fresh_choice("boolean", {"p": p})
         assert isinstance(choice, bool)
         return choice
 
@@ -870,7 +821,7 @@ class HypofuzzProvider(PrimitiveProvider):
         weights: dict[int, float] | None = None,
         shrink_towards: int = 0,
     ) -> int:
-        choice = self._pop_choice(
+        choice = self._fresh_choice(
             "integer",
             {
                 "min_value": min_value,
@@ -890,7 +841,7 @@ class HypofuzzProvider(PrimitiveProvider):
         allow_nan: bool = True,
         smallest_nonzero_magnitude: float,
     ) -> float:
-        choice = self._pop_choice(
+        choice = self._fresh_choice(
             "float",
             {
                 "min_value": min_value,
@@ -909,7 +860,7 @@ class HypofuzzProvider(PrimitiveProvider):
         min_size: int = 0,
         max_size: int = COLLECTION_DEFAULT_MAX_SIZE,
     ) -> str:
-        choice = self._pop_choice(
+        choice = self._fresh_choice(
             "string",
             {"intervals": intervals, "min_size": min_size, "max_size": max_size},
         )
@@ -921,6 +872,8 @@ class HypofuzzProvider(PrimitiveProvider):
         min_size: int = 0,
         max_size: int = COLLECTION_DEFAULT_MAX_SIZE,
     ) -> bytes:
-        choice = self._pop_choice("bytes", {"min_size": min_size, "max_size": max_size})
+        choice = self._fresh_choice(
+            "bytes", {"min_size": min_size, "max_size": max_size}
+        )
         assert isinstance(choice, bytes)
         return choice

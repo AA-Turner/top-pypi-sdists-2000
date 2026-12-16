@@ -34,9 +34,9 @@ _alpha = [chr(x) if x != 0x5c else '' for x in range(ord('A'), ord('z') + 1)]
 _nalpha = list(reversed(_alpha))
 
 RE_INT_ITER = re.compile(
-    r'([-+]?((?:0(?=\d))*)\d+)\.{2}([-+]?((?:0(?=\d))*)\d+)(?:\.{2}[-+]?(((?:0(?=\d))*)\d+))?(?=\})', re.ASCII
+    r'([-+]?((?:0(?=\d))*+)\d++)\.{2}([-+]?((?:0(?=\d))*+)\d++)(?:\.{2}[-+]?(((?:0(?=\d))*+)\d++))?(?=\})', re.ASCII
 )
-RE_CHR_ITER = re.compile(r'([A-Za-z])\.{2}([A-Za-z])(?:\.{2}[-+]?(((?:0(?=\d))*)\d+))?(?=\})', re.ASCII)
+RE_CHR_ITER = re.compile(r'([A-Za-z])\.{2}([A-Za-z])(?:\.{2}[-+]?(((?:0(?=\d))*+)\d++))?(?=\})', re.ASCII)
 RE_SEQ_SEP = re.compile(r'\.(?!\})')
 RE_SEQ_TERM = re.compile(r'(?:[-+]?\d|[A-Za-z]\.)', re.ASCII)
 RE_SEQ_TERM_END = re.compile(r'(?:[-+]?\d|[A-Za-z][.}])', re.ASCII)
@@ -97,13 +97,20 @@ def iexpand(
 class StringIter:
     """Preprocess replace tokens."""
 
-    def __init__(self, string: str) -> None:
-        """Initialize."""
+    def __init__(self, string: str, parent: StringIter | None = None, start: int = 0) -> None:
+        """
+        Initialize.
+
+        If `string` is a piece of the string in `parent`, beginning at `start`, the parent's tables are shared.
+        """
 
         self._string = string
         self._index = 0
         self._last_seq = string.rfind('..')
-        self.scan_memo = {}  # type: dict[int, tuple[int, bool]]
+        # Where this string begins in the string that the tables were built for.
+        self.offset: int = parent.offset + start if parent else 0
+        self._scan_table: tuple[list[int], list[int], list[int]] | None = parent.scan_table if parent else None
+        self._seq_table: list[int] | None = parent.seq_table if parent else None
 
     def __iter__(self) -> "StringIter":  # pragma: no cover
         """Iterate."""
@@ -134,6 +141,80 @@ class StringIter:
         """Get the index of the last `..`, or -1 if there are none."""
 
         return self._last_seq
+
+    @property
+    def scan_table(self) -> tuple[list[int], list[int], list[int]]:
+        """
+        Get, for every index, the first top level separator, comma, and `}` from that index on (or -1 if none).
+
+        Top level means not inside a `{` or `${` group that starts at or after the index. Such a group is skipped
+        as a whole, and if it is never closed, nothing after it is at the top level. A separator is a comma or a
+        `..` that is not directly followed by `}`.
+
+        The tables are built once in linear time, so looking ahead from any `{` costs the same no matter how long
+        the rest of the pattern is.
+        """
+
+        if self._scan_table is None:
+            string = self._string
+            size = len(string)
+
+            # Find the `}` that closes each `{` and `${` (stored at the index of `{` or `$`).
+            close = [-1] * size
+            stack: list[int] = []
+            index = 0
+            while index < size:
+                c = string[index]
+                if c == '\\':
+                    index += 1
+                elif c == '$' and string.startswith('{', index + 1):
+                    stack.append(index)
+                    index += 1
+                elif c == '{':
+                    stack.append(index)
+                elif c == '}' and stack:
+                    close[stack.pop()] = index
+                index += 1
+
+            # Walk backwards, so the answer for the index after a character, or after a group, is already known.
+            sep = [-1] * (size + 1)
+            comma = [-1] * (size + 1)
+            end = [-1] * (size + 1)
+            for index in range(size - 1, -1, -1):
+                c = string[index]
+                if c == '\\':
+                    nxt = index + 2
+                elif c == '{' or (c == '$' and string.startswith('{', index + 1)):
+                    nxt = close[index] + 1 if close[index] != -1 else -1
+                else:
+                    nxt = index + 1
+                if nxt == -1:
+                    # The group is never closed, so nothing after it is at the top level.
+                    continue
+                nxt = min(nxt, size)
+                if c == ',' or (c == '.' and string.startswith('..', index) and string[index + 2:index + 3] != '}'):
+                    sep[index] = index
+                else:
+                    sep[index] = sep[nxt]
+                comma[index] = index if c == ',' else comma[nxt]
+                end[index] = index if c == '}' else end[nxt]
+            self._scan_table = sep, comma, end
+
+        return self._scan_table
+
+    @property
+    def seq_table(self) -> list[int]:
+        """Get, for every index, the index of the first `..` from that index on (or -1 if there is none)."""
+
+        if self._seq_table is None:
+            string = self._string
+            size = len(string)
+            seq_table = [-1] * (size + 1)
+            for index in range(size - 2, -1, -1):
+                seq_table[index] = index if string.startswith('..', index) else seq_table[index + 1]
+            self._seq_table = seq_table
+
+        return self._seq_table
 
     @property
     def string(self) -> str:
@@ -225,67 +306,43 @@ class ExpandBrace:
         Bash only ever sees the slot a nested group is in, so when `bounded`, a top level `}` that doesn't end the
         group can only be the end of the slot, which means there is no closing `}`.
 
-        Groups nested in the one being scanned are tracked as they are passed, as their outcome (as a bounded
-        group) is known as soon as they close. These are remembered so they don't have to be scanned again.
+        Without `bounded`, a top level `}` that comes before any separator is skipped like Bash does at the top level.
+
+        Nested groups are skipped as a whole using a table built once for the whole string, so the scan doesn't
+        have to walk the rest of the pattern again for every `{`.
         """
 
-        string = i.string
-        memo = i.scan_memo
-        if bounded:
-            result = memo.get(index)
-            if result is not None:
-                return result
+        sep, comma, end = i.scan_table
+        # The tables may be for a longer string that this one is a piece of, so ignore anything past the end.
+        offset = i.offset
+        limit = offset + len(i.string)
+        index += offset
+        first_sep = sep[index]
+        if first_sep == -1 or first_sep >= limit or (bounded and end[index] != -1 and end[index] < first_sep):
+            return -1, False
+        # Once a separator is found, the next top level `}` ends the group.
+        close = end[first_sep]
+        if close == -1 or close >= limit:
+            return -1, False
+        # It is only a sequence candidate if no top level comma comes before the `}`.
+        return close - offset, comma[first_sep] == -1 or comma[first_sep] > close
 
-        # Open nested groups as `[start, found a separator, is a sequence]`, and `None` for a `${`.
-        stack = []  # type: list[list[Any] | None]
-        found = False  # A top level comma or `..` has been found, which allows a top level `}` to end the group.
-        is_seq = False
-        size = len(string)
-        while index < size:
-            c = string[index]
-            if c == '\\':
-                index += 1
-            elif c == '$' and string.startswith('{', index + 1):
-                stack.append(None)
-                index += 1
-            elif c == '{':
-                stack.append([index + 1, False, False])
-            elif c == '}':
-                if stack:
-                    nested = stack.pop()
-                    if nested is not None:
-                        memo[nested[0]] = (index, nested[2]) if nested[1] else (-1, False)
-                elif found:
-                    return index, is_seq
-                elif bounded:  # pragma: no cover
-                    # A nested group is normally already known from the scan of the group around it.
-                    break
-            elif c == ',' or (c == '.' and string.startswith('..', index) and string[index + 2:index + 3] != '}'):
-                if not stack:
-                    if c == ',' or not found:
-                        found = True
-                        is_seq = c == '.'
-                else:
-                    top = stack[-1]
-                    if top is not None and (c == ',' or not top[1]):
-                        top[1:] = [True, c == '.']
-            index += 1
-        return -1, False
-
-    def looks_like_sequence(self, group: str) -> bool:
+    def looks_like_sequence(self, i: StringIter, start: int, end: int) -> bool:
         """
-        Check whether the group (with its closing `}`) starts like a sequence.
+        Check whether the group from `start` to its closing `}` at `end` starts like a sequence.
 
         This is Bash's loose `valid_seqterm` check: both sides of the first `..` must start like the same kind
         of term (integer or letter). Whether the sequence is really valid is not considered here.
         """
 
-        index = group.find('..')
-        if index < 1 or group[0] == '.':
+        string = i.string
+        index = i.seq_table[start + i.offset] - i.offset
+        if index < 0 or index >= end or index == start or string[start] == '.':
             return False
-        left = RE_SEQ_TERM.match(group)
-        right = RE_SEQ_TERM_END.match(group, index + 2)
-        return bool(left and right and group[0].isalpha() == group[index + 2].isalpha())
+        # Match within the group without slicing it, so the check doesn't depend on the length of the group.
+        left = RE_SEQ_TERM.match(string, start, end + 1)
+        right = RE_SEQ_TERM_END.match(string, index + 2, end + 1)
+        return bool(left and right and string[start].isalpha() == string[index + 2].isalpha())
 
     def literal_text(self, text: str) -> str:
         """Resolve escapes in text that is kept literally."""
@@ -303,16 +360,16 @@ class ExpandBrace:
             return c
         return c + escaped if self.keep_escapes else escaped
 
-    def squash(self, a: Iterable[str], b: Iterable[str]) -> Iterator[str]:
+    def squash(self, *iterables: Iterable[str]) -> Iterator[str]:
         """
-        Returns a generator that squashes two iterables into one.
+        Returns a generator that squashes iterables into one.
 
         ```
         ['this', 'that'], [[' and', ' or']] => ['this and', 'this or', 'that and', 'that or']
         ```
         """
 
-        for x in itertools.product(a, b):
+        for x in itertools.product(*iterables):
             if all(i is EMPTY for i in x):
                 yield EMPTY
             else:
@@ -347,7 +404,7 @@ class ExpandBrace:
         Also gather chars between braces and commas within a group (is_expanding).
         """
 
-        result = []  # type: list[str | Iterator[str]]
+        result: list[str | Iterator[str]] = []
         word_start = 0
         is_dollar = False
         dollar_depth = 0
@@ -383,7 +440,8 @@ class ExpandBrace:
                         if expanded:
                             # Bash expands each postamble as a new word.
                             word_start = i.index
-                        count *= scount
+                        # The product never shrinks, so stop as soon as it passes the limit.
+                        count = self.account(count * scount)
                         result.append(seq)
                     except StopIteration:
                         # There are no characters after `{`
@@ -419,7 +477,7 @@ class ExpandBrace:
             if literal:
                 result.append(literal)
 
-        return result, self.account(count), has_seq
+        return result, count, has_seq
 
     def get_sequence(self, c: str, i: StringIter, depth: int, word_start: int) -> tuple[Iterator[str], int, bool]:
         """
@@ -429,7 +487,7 @@ class ExpandBrace:
         It will basically crawl to the end or find a valid series.
         """
 
-        result = []  # type: list[str | Iterator[str] | Iterable[str | Iterator[str]]]
+        result: list[str | Iterator[str] | Iterable[str | Iterator[str]]] = []
         group_start = i.index - 1  # Index of the first character within the group.
         release = self.set_expanding()
         has_comma = False  # Used to indicate validity of group (`{1..2}` are an exception).
@@ -452,7 +510,7 @@ class ExpandBrace:
         end, is_seq = self.scan_group(i, group_start, depth > 1) if i.last_seq >= group_start else (-1, False)
         if is_seq and end != -1:
             self.release_expanding(release)
-            if self.looks_like_sequence(i.string[group_start:end + 1]):
+            if self.looks_like_sequence(i, group_start, end):
                 i.advance(end + 1 - i.index)
                 return iter(['{' + self.literal_text(i.string[group_start:end]) + '}']), 1, False
             if depth == 1:
@@ -460,7 +518,7 @@ class ExpandBrace:
                 i.rewind(i.index - group_start)
                 return iter(['{']), 1, False
             # Nested groups are confined to their slot, so expand what follows the `{` on its own.
-            sub, scount = self.expand_isolated(i.string[group_start:end + 1])
+            sub, scount = self.expand_isolated(i, group_start, end + 1)
             i.advance(end + 1 - i.index)
             return self.squash(iter(['{']), sub), scount, False
 
@@ -482,31 +540,30 @@ class ExpandBrace:
                     # Sequence is not valid
                     if not has_comma:
                         count = 1
-                        temp = iter(['{'])
-                        for r in self.flatten(result):
-                            temp = self.squash(temp, [r] if isinstance(r, str) else r)
-                        temp = self.squash(temp, ['}'])
+                        temp = self.squash(
+                            ['{'],
+                            *([r] if isinstance(r, str) else r for r in self.flatten(result)),
+                            ['}']
+                        )
                         return temp, self.account(math.prod(counts, start=1)), False
 
                     # Format return for a sequence
-                    fin = iter([])  # type: Iterator[str]
+                    fin: list[Any] = []
                     start = 0
                     l = len(result)
                     for e, x in enumerate(result):
                         if not isinstance(x, str):
                             if e != start:
-                                fin = self.chain(fin, result[start:e])
+                                fin.append(result[start:e])
                             if isinstance(x, list):
-                                temp = iter([EMPTY])
-                                for y in x:
-                                    temp = self.squash(temp, [y] if isinstance(y, str) else y)
-                                fin = self.chain(fin, temp)
+                                fin.append(self.squash(*([y] if isinstance(y, str) else y for y in x)))
                             else:
-                                fin = self.chain(fin, result[e])
+                                fin.append(x)
                             start = e + 1
                     if start < l:
-                        fin = self.chain(fin, result[start:])
-                    return fin, self.account(sum(counts)), True
+                        fin.append(result[start:])
+                    # Chain once: chaining piece by piece would nest a generator for every alternative.
+                    return self.chain(*fin), self.account(sum(counts)), True
 
                 elif c == ',':
                     # Must be the first element in the list.
@@ -538,14 +595,11 @@ class ExpandBrace:
             result.append(EMPTY)
 
         # Sequence is not valid
-        temp2 = iter(['{'])  # type: Iterator[str]
-        l = len(result)
+        parts: list[Iterable[str]] = []
         for e, slot in enumerate(result):
-            member = iter([',' if e else ''])  # type: Iterator[str]
-            for r in self.flatten([slot]):
-                member = self.squash(member, [r] if isinstance(r, str) else r)
-            temp2 = self.squash(temp2, member)
-        return temp2, self.account(math.prod(counts, start=1)), False
+            parts.append([',' if e else ''])
+            parts.extend([r] if isinstance(r, str) else r for r in self.flatten([slot]))
+        return self.squash(['{'], *parts), self.account(math.prod(counts, start=1)), False
 
     def get_range(self, i: StringIter) -> tuple[Iterator[str] | None, int]:
         """
@@ -654,20 +708,18 @@ class ExpandBrace:
             r = range(first, last - 1, -inc)
         return (alpha[i] for i in r), count
 
-    def expand_isolated(self, string: str) -> tuple[Iterator[str], int]:
-        """Expand a piece of text on its own, as though it were not inside a group."""
+    def expand_isolated(self, parent: StringIter, start: int, end: int) -> tuple[Iterator[str], int]:
+        """Expand a piece of the parent's text on its own, as though it were not inside a group."""
 
         expanding = self.expanding
         self.expanding = False
         try:
-            i = StringIter(string)
+            i = StringIter(parent.string[start:end], parent, start)
             values, count, _ = self.get_literals(next(i), i, 0)
         finally:
             self.expanding = expanding
 
-        results = iter([EMPTY])  # type: Iterator[str]
-        for v in values:
-            results = self.squash(results, [v] if isinstance(v, str) else v)
+        results = self.squash(*([v] if isinstance(v, str) else v for v in values))
         return results, count
 
     def expand_str(self, string: str) -> Iterator[str]:
@@ -677,9 +729,7 @@ class ExpandBrace:
         values, _, _ = self.get_literals(next(i), i, 0)
 
         # Squash the nested list by calculating the combinations
-        results = iter([EMPTY])  # type: Iterator[str]
-        for v in values:
-            results = self.squash(results, [v] if isinstance(v, str) else v)
+        results = self.squash(*([v] if isinstance(v, str) else v for v in values))
         return results
 
     def expand(self, string: str) -> Iterator[str]:

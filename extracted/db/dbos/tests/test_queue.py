@@ -16,8 +16,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pytest
 import sqlalchemy as sa
-from psycopg import errors
 from pydantic import BaseModel
+from sqlalchemy import event as sa_event
 from sqlalchemy.exc import DBAPIError, OperationalError
 
 from dbos import (
@@ -50,6 +50,7 @@ from dbos._sys_db import DequeueStopReason, WorkflowStatusString
 from dbos._utils import INTERNAL_QUEUE_NAME, GlobalParams
 from tests.conftest import (
     default_config,
+    driver_error,
     explain_with_index_scans_only,
     imprecise_timestamps,
     queue_entries_are_cleaned_up,
@@ -807,7 +808,7 @@ def test_queue_step(dbos: DBOS) -> None:
     assert step_counter == 1
 
 
-def test_limiter(dbos: DBOS) -> None:
+def test_limiter(dbos: DBOS, client: DBOSClient) -> None:
 
     @DBOS.workflow()
     def test_workflow(var1: str, var2: str) -> None:
@@ -820,14 +821,16 @@ def test_limiter(dbos: DBOS) -> None:
 
     handles: list[WorkflowHandle[None]] = []
 
-    # Launch a number of tasks equal to three times the limit.
-    # This should lead to three "waves" of the limit tasks being
-    # executed simultaneously, followed by a wait of the period,
-    # followed by the next wave.
+    # Three times the limit, so three waves of `limit` a period apart. Enqueued in one
+    # transaction, so no poll can catch the queue part-filled and split the first wave.
     num_waves = 3
-    for _ in range(limit * num_waves):
-        h = DBOS.enqueue_workflow("test_queue", test_workflow, "abc", "123")
-        handles.append(h)
+    options: EnqueueOptions = {
+        "queue_name": "test_queue",
+        "workflow_name": test_workflow.__qualname__,
+    }
+    with client._sys_db.engine.begin() as conn:
+        for _ in range(limit * num_waves):
+            handles.append(client.enqueue_in_transaction(conn, options, "abc", "123"))
     for h in handles:
         h.get_result()
 
@@ -851,10 +854,7 @@ def test_limiter(dbos: DBOS) -> None:
     for i in range(len(dequeued_at) - limit):
         assert dequeued_at[i + limit] - dequeued_at[i] >= period_ms - 10
 
-    # ...and it spends that whole budget rather than trickling. Counted over a
-    # window rather than per wave, because nothing guarantees a wave is claimed by
-    # a single poll: an early poll can catch the enqueue loop midway and take the
-    # rest on the next one.
+    # ...and it spends that whole budget rather than trickling.
     assert sum(1 for t in dequeued_at if t < dequeued_at[0] + period_ms) == limit
 
     # And it does not stall. Deliberately loose: a wave goes out on the first poll
@@ -905,11 +905,11 @@ def test_limiter_dequeue_blocks_on_peer_claim(
     with dbos._sys_db.engine.begin() as peer:
         # A peer dequeuer holding an open claim on the whole limiter budget.
         assert [row[0] for row in peer.execute(head)] == ids[:limit]
-        with pytest.raises(OperationalError) as exc_info:
+        with pytest.raises(DBAPIError) as exc_info:
             dbos._sys_db.start_queued_workflows(
                 queue, "test-executor", parked_version, None
             )
-    assert isinstance(exc_info.value.orig, errors.LockNotAvailable)
+    assert dbos._sys_db.is_lock_conflict(exc_info.value)
 
     # Nothing was admitted behind the peer's back.
     for id in ids:
@@ -1803,6 +1803,73 @@ def test_dequeue_saturates_overflowing_timeout(
     assert deadlines[3] == maximum - 10000
 
 
+@pytest.mark.parametrize("partitioned", [False, True])
+def test_dequeue_timeout_starts_at_claim(
+    dbos: DBOS,
+    partitioned: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    skip_with_sharding: None,
+) -> None:
+    """Time a dequeue spends before claiming a workflow does not count against its timeout."""
+
+    @DBOS.workflow()
+    def noop() -> None:
+        pass
+
+    queue_name = f"claim-time-{uuid.uuid4()}"
+    queue = unpolled_queue(
+        queue_name, **({"partition_concurrency": 1} if partitioned else {})
+    )
+    wfid = f"{queue_name}-wf"
+    row = prepare_enqueued_workflow(
+        dbos,
+        noop,
+        (),
+        {},
+        queue_name=queue_name,
+        workflow_id=wfid,
+        queue_partition_key="p" if partitioned else None,
+    )
+    row["workflow_timeout_ms"] = 5000
+    dbos._sys_db.init_workflows([row])
+
+    # A fake clock that jumps ten seconds between this thread's select and its claim.
+    start = now = 4_000_000_000
+    clock = {**vars(time), "time": lambda: now}
+    monkeypatch.setattr("dbos._sys_db.time", types.SimpleNamespace(**clock))
+    test_thread = threading.current_thread()
+
+    def advance_clock() -> None:
+        nonlocal now
+        if threading.current_thread() is test_thread:
+            now = start + 10
+
+    DebugTriggers.set_debug_trigger(
+        (
+            DebugTriggers.DEBUG_TRIGGER_PARTITIONED_DEQUEUE_AFTER_CANDIDATES
+            if partitioned
+            else DebugTriggers.DEBUG_TRIGGER_FIND_AND_MARK_AFTER_SELECT
+        ),
+        DebugAction(callback=advance_clock),
+    )
+    try:
+        if partitioned:
+            claimed = dbos._sys_db.start_queued_partitioned_workflows(
+                queue, GlobalParams.executor_id, GlobalParams.app_version
+            )
+        else:
+            claimed, _ = dbos._sys_db.start_queued_workflows(
+                queue, GlobalParams.executor_id, GlobalParams.app_version, None
+            )
+    finally:
+        DebugTriggers.clear_debug_triggers()
+
+    assert claimed == [wfid]
+    status = dbos._sys_db.get_workflow_status(wfid)
+    assert status is not None
+    assert status["workflow_deadline_epoch_ms"] == (start + 10) * 1000 + 5000
+
+
 def test_timeout_queue(dbos: DBOS) -> None:
     @DBOS.workflow()
     def blocking_workflow() -> None:
@@ -2208,21 +2275,23 @@ def test_dlq_enqueued_workflows(dbos: DBOS) -> None:
     # Verify an additional recovery throws puts the workflow in the DLQ status.
     set_workflow_status(dbos._sys_db, blocked_handle.workflow_id, "PENDING")
     DBOS._recover_pending_workflows()
-    time.sleep(2)
 
-    with dbos._sys_db.engine.begin() as c:
-        query = sa.select(SystemSchema.workflow_status.c.recovery_attempts).where(
-            SystemSchema.workflow_status.c.workflow_uuid
-            == blocked_handle.get_workflow_id()
-        )
-        result = c.execute(query)
-        row = result.fetchone()
+    # Recovery re-enqueues it, so the attempt counts once the queue thread claims it again.
+    def dead_lettered() -> None:
+        with dbos._sys_db.engine.begin() as c:
+            query = sa.select(SystemSchema.workflow_status.c.recovery_attempts).where(
+                SystemSchema.workflow_status.c.workflow_uuid
+                == blocked_handle.get_workflow_id()
+            )
+            row = c.execute(query).fetchone()
         assert row is not None
         assert row[0] == max_recovery_attempts + 2
-    assert (
-        blocked_handle.get_status().status
-        == WorkflowStatusString.MAX_RECOVERY_ATTEMPTS_EXCEEDED.value
-    )
+        assert (
+            blocked_handle.get_status().status
+            == WorkflowStatusString.MAX_RECOVERY_ATTEMPTS_EXCEEDED.value
+        )
+
+    retry_until_success(dead_lettered, interval=0.1, max_attempts=300)
     # Dead-lettering keeps the workflow's queue.
     assert blocked_handle.get_status().queue_name == "test_queue"
 
@@ -2620,23 +2689,93 @@ async def test_priority_queue_async(dbos: DBOS) -> None:
     assert queue_entries_are_cleaned_up(dbos)
 
 
-@pytest.mark.asyncio
-async def test_enqueue_async_validation(dbos: DBOS) -> None:
-    """Enqueue-time validation rules. Only checks that need no queue
-    configuration run here; partitioning would cost a per-enqueue round trip."""
+def test_partitioned_queue_deduplication(
+    dbos: DBOS, client: DBOSClient, skip_with_sharding: None
+) -> None:
+    # A deduplication ID spans every partition of its queue; per-partition dedup means prefixing the partition key.
+    holder_started, holder_release = threading.Event(), threading.Event()
+    reused_started, reused_release = threading.Event(), threading.Event()
 
     @DBOS.workflow()
-    async def noop_workflow() -> None:
-        return
+    def holder_workflow() -> Optional[str]:
+        holder_started.set()
+        holder_release.wait()
+        return DBOS.workflow_id
 
-    queue = await DBOS.register_queue_async(f"async_validation_{uuid.uuid4()}")
+    @DBOS.workflow()
+    def reused_workflow() -> Optional[str]:
+        reused_started.set()
+        reused_release.wait()
+        return DBOS.workflow_id
 
-    # Deduplication is not supported for partitioned queues
-    with pytest.raises(
-        Exception, match="Deduplication is not supported for partitioned queues"
+    @DBOS.workflow()
+    def normal_workflow() -> Optional[str]:
+        return DBOS.workflow_id
+
+    queue = DBOS.register_queue(
+        f"partition_dedup_{uuid.uuid4()}", partition_concurrency=1
+    )
+    dedup_id = "partition-dedup-key"
+
+    # The holder of the key starts on partition A and blocks there.
+    with SetEnqueueOptions(queue_partition_key="dedup-a", deduplication_id=dedup_id):
+        holder = queue.enqueue(holder_workflow)
+    assert holder_started.wait(10)
+    status = holder.get_status()
+    assert status.status == WorkflowStatusString.PENDING.value
+    assert (status.queue_partition_key, status.deduplication_id) == (
+        "dedup-a",
+        dedup_id,
+    )
+
+    # The same key on a different partition collides, through every enqueue path.
+    with pytest.raises(DBOSQueueDeduplicatedError):
+        with SetEnqueueOptions(
+            queue_partition_key="dedup-b", deduplication_id=dedup_id
+        ):
+            queue.enqueue(normal_workflow)
+    options: EnqueueOptions = {
+        "queue_name": queue.name,
+        "workflow_name": normal_workflow.__qualname__,
+        "queue_partition_key": "dedup-b",
+        "deduplication_id": dedup_id,
+    }
+    with pytest.raises(DBOSQueueDeduplicatedError):
+        DBOS.enqueue_workflow_with_options(options)
+    with pytest.raises(DBOSQueueDeduplicatedError):
+        client.enqueue(options)
+
+    # Under 'return-existing', a caller on partition B is handed the partition-A holder.
+    with SetEnqueueOptions(
+        queue_partition_key="dedup-b",
+        deduplication_id=dedup_id,
+        duplication_policy="return-existing",
     ):
-        with SetEnqueueOptions(queue_partition_key="key", deduplication_id="dedupe"):
-            await queue.enqueue_async(noop_workflow)
+        existing = queue.enqueue(normal_workflow)
+    assert existing.workflow_id == holder.workflow_id
+    assert existing.get_status().queue_partition_key == "dedup-a"
+
+    # A different key on partition B is unaffected by the held key and runs to completion.
+    with SetEnqueueOptions(
+        queue_partition_key="dedup-b", deduplication_id=f"{dedup_id}-other"
+    ):
+        other = queue.enqueue(normal_workflow)
+    assert other.get_result() == other.workflow_id
+
+    # Once the holder reaches a terminal state, the key is released for any partition.
+    holder_release.set()
+    assert holder.get_result() == holder.workflow_id
+    with SetEnqueueOptions(queue_partition_key="dedup-b", deduplication_id=dedup_id):
+        reused = queue.enqueue(reused_workflow)
+    assert reused_started.wait(10)
+    assert reused.workflow_id != holder.workflow_id
+    status = reused.get_status()
+    assert (status.queue_partition_key, status.deduplication_id) == (
+        "dedup-b",
+        dedup_id,
+    )
+    reused_release.set()
+    assert reused.get_result() == reused.workflow_id
 
 
 def test_worker_concurrency_across_versions(dbos: DBOS, client: DBOSClient) -> None:
@@ -3076,9 +3215,6 @@ def test_partition_serialization_failure_skips_key(
 ) -> None:
     """A serialization failure on one partition key skips only that partition:
     the same sweep still dequeues other partitions, with no queue-wide backoff."""
-    from psycopg import errors
-    from sqlalchemy.exc import OperationalError
-
     # partition_concurrency=2 keeps this queue on the per-partition sweep loop; only partition_concurrency=1 uses the batched path.
     queue = DBOS.register_queue(
         f"serialization_skip_{uuid.uuid4().hex[:8]}",
@@ -3114,7 +3250,7 @@ def test_partition_serialization_failure_skips_key(
             and queue_arg.name == queue.name
             and queue_partition_key == poisoned_key
         ):
-            raise OperationalError("dequeue", None, errors.SerializationFailure())
+            raise OperationalError("dequeue", None, driver_error("40001"))
         return real_start(
             queue_arg,
             executor_id,
@@ -3520,7 +3656,6 @@ def test_queue_wide_limit_holds_across_executors(
 ) -> None:
     """A queue-wide limit on a partitioned queue binds the whole queue, so two executors
     sweeping different partitions cannot each spend it."""
-    from sqlalchemy.exc import OperationalError
 
     @DBOS.workflow()
     def noop() -> str:
@@ -3568,7 +3703,7 @@ def test_queue_wide_limit_holds_across_executors(
                 claimed[index], _ = dbos._sys_db.start_queued_workflows(
                     queue, f"executor-{index}", parked_version, partition, 0, 0
                 )
-            except OperationalError:
+            except DBAPIError:
                 # Losing the race is the correct outcome; admitting is not.
                 pass
 
@@ -4299,6 +4434,77 @@ def test_get_queue_partitions_query_plan(
     ), details
 
 
+def test_partitioned_dequeue_pending_probe_query_plan(
+    dbos: DBOS, skip_with_sqlite: None, skip_with_sharding: None
+) -> None:
+    """The partitioned sweep's "no PENDING workflow in this partition" check must stay one
+    index probe per partition. Planned as an anti join, Postgres may instead hash every
+    PENDING row of the queue (plus every dead index entry since the last vacuum) on each
+    sweep that sees a waiting head, and which plan it picks flips with each ANALYZE."""
+    queue = unpolled_queue(
+        f"pending-probe-plan-{uuid.uuid4().hex[:8]}", partition_concurrency=1
+    )
+    ws = SystemSchema.workflow_status
+    now = int(time.time() * 1000)
+    app = dbos._sys_db.app_name
+
+    def row(id: str, status: str, partition: str) -> dict[str, Any]:
+        return {
+            "workflow_uuid": f"{queue.name}-{id}",
+            "name": "plan_probe",
+            "status": status,
+            "created_at": now,
+            "updated_at": now,
+            "queue_name": queue.name,
+            "queue_partition_key": partition,
+            "application_name": app,
+            "application_version": GlobalParams.app_version,
+        }
+
+    # Many running partitions, and three waiting heads behind three of them.
+    rows = [row(f"running-{i}", "PENDING", f"p{i:04d}") for i in range(1000)]
+    rows += [row(f"waiting-{i}", "ENQUEUED", f"p{i:04d}") for i in range(3)]
+    with dbos._sys_db.engine.begin() as conn:
+        conn.execute(sa.insert(ws), rows)
+
+    captured: List[Any] = []
+
+    def before_cursor_execute(
+        conn: Any,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        if "recursive" in statement.lower():
+            captured.append((statement, parameters))
+
+    from sqlalchemy import event
+
+    event.listen(dbos._sys_db.engine, "before_cursor_execute", before_cursor_execute)
+    try:
+        assert (
+            dbos._sys_db.start_queued_partitioned_workflows(
+                queue, GlobalParams.executor_id, GlobalParams.app_version, 8
+            )
+            == []
+        )
+    finally:
+        event.remove(
+            dbos._sys_db.engine, "before_cursor_execute", before_cursor_execute
+        )
+    assert captured
+    statement, parameters = captured[0]
+    with dbos._sys_db.engine.begin() as conn:
+        conn.exec_driver_sql(f'ANALYZE "{dbos._sys_db.schema}".workflow_status')
+        plan = conn.exec_driver_sql(f"EXPLAIN {statement}", parameters).fetchall()
+    details = [str(r[0]) for r in plan]
+    assert not [d for d in details if "Anti Join" in d], details
+    # Postgres 17 prints the probe as "NOT EXISTS(SubPlan n)", earlier versions as "NOT (SubPlan n)".
+    assert any("NOT" in d and "SubPlan" in d for d in details), details
+
+
 def test_rate_limiter_query_plan(dbos: DBOS, skip_with_sharding: None) -> None:
     """The limiter's remaining-slots count must seek idx_workflow_status_rate_limited on
     both of its columns, else it rescans every workflow the queue ever rate-limited."""
@@ -4382,6 +4588,236 @@ def test_rate_limiter_query_plan(dbos: DBOS, skip_with_sharding: None) -> None:
         if "Index Cond" in d or "USING INDEX" in d
     )
     assert not [d for d in details if d.startswith("SCAN") or "Seq Scan" in d]
+
+
+def test_idle_queue_poll_skips_dequeue(dbos: DBOS, skip_with_sharding: None) -> None:
+    """A poll of a queue with nothing enqueued is one probe: it runs no dequeue (no version
+    read, partition walk, or claim). A workflow enqueued later still starts on a later poll.
+    """
+
+    @DBOS.workflow()
+    def workflow(x: int) -> int:
+        return x
+
+    queues = {
+        "partitioned": DBOS.register_queue(
+            f"idle-partitioned-{uuid.uuid4().hex[:8]}",
+            partition_concurrency=1,
+            polling_interval_sec=0.01,
+        ),
+        "limited": DBOS.register_queue(
+            f"idle-limited-{uuid.uuid4().hex[:8]}",
+            global_concurrency=2,
+            polling_interval_sec=0.01,
+        ),
+    }
+    threads = {f"queue-worker-{q.name}" for q in queues.values()}
+    statements: List[str] = []
+    polls: Dict[str, int] = {}
+    lock = threading.Lock()
+    poll_queue = dbos._sys_db.poll_queue
+
+    def counting_poll_queue(queue: Queue, **kwargs: Any) -> Any:
+        result = poll_queue(queue, **kwargs)
+        name = threading.current_thread().name
+        with lock:
+            polls[name] = polls.get(name, 0) + 1
+        return result
+
+    def before_cursor_execute(
+        conn: Any,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        if threading.current_thread().name in threads:
+            with lock:
+                statements.append(statement)
+
+    def each_worker_polled_idle() -> None:
+        with lock:
+            assert all(polls.get(t, 0) >= 3 for t in threads), polls
+
+    from sqlalchemy import event
+
+    event.listen(dbos._sys_db.engine, "before_cursor_execute", before_cursor_execute)
+    setattr(dbos._sys_db, "poll_queue", counting_poll_queue)
+    try:
+        retry_until_success(each_worker_polled_idle, interval=0.1, max_attempts=100)
+    finally:
+        delattr(dbos._sys_db, "poll_queue")
+        event.remove(
+            dbos._sys_db.engine, "before_cursor_execute", before_cursor_execute
+        )
+    with lock:
+        polled = list(statements)
+    dequeue_reads = ("recursive", "count(", "for update", "application_versions")
+    assert not [s for s in polled if any(r in s.lower() for r in dequeue_reads)]
+
+    with SetEnqueueOptions(queue_partition_key="p"):
+        partitioned = queues["partitioned"].enqueue(workflow, 1)
+    limited = queues["limited"].enqueue(workflow, 2)
+    assert partitioned.get_result() == 1
+    assert limited.get_result() == 2
+
+
+def test_full_worker_poll_skips_probe(
+    dbos: DBOS, monkeypatch: pytest.MonkeyPatch, skip_with_sharding: None
+) -> None:
+    """A worker at its concurrency cap reloads its config but never probes for enqueued work."""
+    started = threading.Event()
+    release = threading.Event()
+
+    @DBOS.workflow()
+    def blocked(x: int) -> int:
+        started.set()
+        release.wait()
+        return x
+
+    queue = DBOS.register_queue(
+        f"full-{uuid.uuid4().hex[:8]}", worker_concurrency=1, polling_interval_sec=0.01
+    )
+    thread = f"queue-worker-{queue.name}"
+    first = queue.enqueue(blocked, 1)
+    # Once its body runs, the first workflow counts against the worker's cap.
+    assert started.wait(timeout=10)
+    second = queue.enqueue(blocked, 2)
+
+    statements: List[str] = []
+    polls = 0
+    lock = threading.Lock()
+    poll_queue = dbos._sys_db.poll_queue
+
+    def counting_poll_queue(queue: Queue, **kwargs: Any) -> Any:
+        nonlocal polls
+        result = poll_queue(queue, **kwargs)
+        if threading.current_thread().name == thread:
+            with lock:
+                polls += 1
+        return result
+
+    def before_cursor_execute(
+        conn: Any,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        if threading.current_thread().name == thread:
+            with lock:
+                statements.append(statement)
+
+    def polled_while_full() -> None:
+        with lock:
+            assert polls >= 3, polls
+
+    sa_event.listen(dbos._sys_db.engine, "before_cursor_execute", before_cursor_execute)
+    monkeypatch.setattr(dbos._sys_db, "poll_queue", counting_poll_queue)
+    try:
+        retry_until_success(polled_while_full, interval=0.1, max_attempts=100)
+    finally:
+        monkeypatch.undo()
+        sa_event.remove(
+            dbos._sys_db.engine, "before_cursor_execute", before_cursor_execute
+        )
+    with lock:
+        polled = list(statements)
+    # Only the config reload ran; a probe or dequeue would read workflow_status.
+    assert polled and not [s for s in polled if "workflow_status" in s], polled
+    assert second.get_status().status == WorkflowStatusString.ENQUEUED.value
+
+    release.set()
+    assert first.get_result() == 1
+    assert second.get_result() == 2
+
+
+def test_idle_queue_probe_query_plan(
+    dbos: DBOS,
+    request: pytest.FixtureRequest,
+    skip_with_sqlite: None,
+    skip_with_sharding: None,
+) -> None:
+    """The idle-queue probe runs on every poll of every queue, so it must read
+    idx_workflow_status_in_flight_v2 under the default planner settings. With ENQUEUED rows
+    on other queues, a LIMIT 1 in no index order can plan a sequential scan betting on an
+    early match, which reads the whole table when this queue has none."""
+    # Held in memory only: no row to reload and no worker thread, so a poll is the probe alone.
+    idle = Queue(
+        f"probe-idle-{uuid.uuid4().hex[:8]}",
+        database_backed_queue=False,
+        token=_INTERNAL_QUEUE_CONSTRUCTION,
+    )
+    busy = f"probe-busy-{uuid.uuid4().hex[:8]}"
+    table = f'"{dbos._sys_db.schema}".workflow_status'
+    app = dbos._sys_db.app_name
+
+    def drop_probe_rows() -> None:
+        # The reset's DELETE leaves these rows' index bloat, which flips later plan tests on this worker to other indexes.
+        with dbos._sys_db.engine.begin() as conn:
+            conn.exec_driver_sql(
+                f"DELETE FROM {table} WHERE queue_name IN ('{idle.name}', '{busy}')"
+            )
+        with dbos._sys_db.engine.connect().execution_options(
+            isolation_level="AUTOCOMMIT"
+        ) as conn:
+            conn.exec_driver_sql(f"VACUUM FULL {table}")
+
+    request.addfinalizer(drop_probe_rows)
+    with dbos._sys_db.engine.begin() as conn:
+        for queue_name, status, count in [
+            (idle.name, "SUCCESS", 100_000),
+            (busy, "ENQUEUED", 30_000),
+        ]:
+            conn.exec_driver_sql(
+                f"""INSERT INTO {table} (workflow_uuid, status, name, queue_name,
+                    application_name, inputs, serialization, created_at, updated_at)
+                SELECT '{queue_name}-' || g, '{status}', 'plan_probe', '{queue_name}',
+                    '{app}', '[]', 'json', g, g
+                FROM generate_series(1, {count}) g"""
+            )
+
+    captured: List[Any] = []
+    caller = threading.current_thread()
+
+    def before_cursor_execute(
+        conn: Any,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        if threading.current_thread() is caller:
+            captured.append((statement, parameters))
+
+    from sqlalchemy import event
+
+    event.listen(dbos._sys_db.engine, "before_cursor_execute", before_cursor_execute)
+    try:
+        assert dbos._sys_db.poll_queue(idle) == (idle, [])
+    finally:
+        event.remove(
+            dbos._sys_db.engine, "before_cursor_execute", before_cursor_execute
+        )
+    assert len(captured) == 1
+    statement, parameters = captured[0]
+    with dbos._sys_db.engine.begin() as conn:
+        conn.exec_driver_sql(f"ANALYZE {table}")
+        plan = conn.exec_driver_sql(f"EXPLAIN {statement}", parameters).fetchall()
+    details = [str(r[0]) for r in plan]
+    assert any(
+        "Index Only Scan using idx_workflow_status_in_flight_v2" in d for d in details
+    ), details
+    assert not [d for d in details if "Seq Scan" in d], details
+
+    with dbos._sys_db.engine.begin() as conn:
+        conn.exec_driver_sql(
+            f"UPDATE {table} SET status = 'ENQUEUED' WHERE workflow_uuid = '{idle.name}-1'"
+        )
+    assert dbos._sys_db.poll_queue(idle) == (idle, [None])
 
 
 def test_pending_count_query_plan(
@@ -5141,18 +5577,22 @@ def test_enqueue_with_options_ambient_context(dbos: DBOS) -> None:
     assert ambient_status.priority == 5
     DBOS.cancel_workflow(ambient.get_workflow_id())
 
-    # An ambient partition key reaches the row too, where it is rejected
-    # alongside an explicit deduplication ID.
-    with pytest.raises(DBOSException):
-        with SetEnqueueOptions(queue_partition_key="tenant-1"):
-            DBOS.enqueue_workflow_with_options(
-                {
-                    "workflow_name": "with_options_ctx_target",
-                    "queue_name": "with_options_ctx_queue",
-                    "deduplication_id": "never-written",
-                },
-                4,
-            )
+    # An ambient partition key reaches the row too, alongside an explicit deduplication ID.
+    partitioned_opts: EnqueueOptions = {
+        "workflow_name": "with_options_ctx_target",
+        "queue_name": "with_options_ctx_queue",
+    }
+    partitioned_dedup = None if using_sharding() else "partitioned-dedup"
+    if partitioned_dedup is not None:
+        partitioned_opts["deduplication_id"] = partitioned_dedup
+    with SetEnqueueOptions(queue_partition_key="tenant-1", delay_seconds=3600):
+        partitioned: WorkflowHandle[int] = DBOS.enqueue_workflow_with_options(
+            partitioned_opts, 4
+        )
+    partitioned_status = partitioned.get_status()
+    assert partitioned_status.queue_partition_key == "tenant-1"
+    assert partitioned_status.deduplication_id == partitioned_dedup
+    DBOS.cancel_workflow(partitioned.get_workflow_id())
 
     # Ambient authentication is inherited when the options do not set it.
     with DBOSContextSetAuth("bob", ["auditor"]):

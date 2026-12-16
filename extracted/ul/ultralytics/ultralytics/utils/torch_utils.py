@@ -27,7 +27,7 @@ from ultralytics.utils import (
     ARM64,
     DEFAULT_CFG_DICT,
     DEFAULT_CFG_KEYS,
-    IS_COLAB,
+    IS_JUPYTER,
     LOCAL_RANK,
     LOGGER,
     MACOS,
@@ -334,8 +334,9 @@ def select_device(device="", newline=False, verbose=True):
             LOGGER.info(s)
             install = (
                 (
-                    "Enable a Colab GPU with 'Runtime > Change runtime type > T4 GPU', then rerun your notebook.\n"
-                    if IS_COLAB
+                    "Enable a GPU with 'Runtime > Change runtime type > T4 GPU' in Colab or 'Settings > Accelerator' in "
+                    "Kaggle, then rerun your notebook.\n"
+                    if IS_JUPYTER
                     else "See https://pytorch.org/get-started/locally/ for up-to-date torch install instructions if no "
                     "CUDA devices are seen by torch.\n"
                 )
@@ -729,18 +730,17 @@ def copy_attr(a, b, include=(), exclude=()):
             setattr(a, k, v)
 
 
-def intersect_dicts(da, db, exclude=()):
-    """Return a dictionary of intersecting keys with matching shapes, excluding 'exclude' keys, using da values.
+def intersect_dicts(da, db):
+    """Return da values for keys in both dictionaries whose shapes match apart from size-1 dimensions, shaped as in db.
 
     Args:
         da (dict): First dictionary.
         db (dict): Second dictionary.
-        exclude (tuple, optional): Keys to exclude.
 
     Returns:
         (dict): Dictionary of intersecting keys with matching shapes.
     """
-    return {k: v for k, v in da.items() if k in db and all(x not in k for x in exclude) and v.shape == db[k].shape}
+    return {k: v.reshape_as(db[k]) for k, v in da.items() if k in db and v.squeeze().shape == db[k].squeeze().shape}
 
 
 def is_parallel(model):

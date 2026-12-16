@@ -1,9 +1,9 @@
 Metadata-Version: 2.4
 Name: circuitbreaker
-Version: 2.2.0
+Version: 2.3.0
 Summary: Python Circuit Breaker pattern implementation
 Home-page: https://github.com/fabfuel/circuitbreaker
-Download-URL: https://github.com/fabfuel/circuitbreaker/archive/2.2.0.tar.gz
+Download-URL: https://github.com/fabfuel/circuitbreaker/archive/2.3.0.tar.gz
 Author: Fabian Fuelling
 Author-email: pypi@fabfuel.de
 License: BSD-3-Clause

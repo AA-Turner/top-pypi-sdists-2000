@@ -23,9 +23,10 @@ import json
 import logging
 import os
 import random
+import statistics
 import threading
 import time
-from typing import Any, Callable, Literal, Optional, Union, cast
+from typing import Any, Callable, Iterable, Literal, Optional, Union, cast
 import uuid
 
 from google.api_core import exceptions as api_exceptions
@@ -536,6 +537,73 @@ def _resolve_dataset(
     return dataset
 
 
+def _evaluation_set_for_harbor_dataset(
+    data_source: types.EvaluationRunDataSource,
+    encryption_spec: Optional[genai_types.EncryptionSpecOrDict] = None,
+) -> types.EvaluationSet:
+    """Returns the EvaluationSet to import the Harbor dataset of a data source into.
+
+    The service requires a display name, so the set gets the name of the
+    dataset folder. The set uses the `encryption_spec` of the run, so that a
+    CMEK run does not create a set with Google-managed keys.
+
+    Raises:
+      ValueError: If the data source also sets another source, or the Harbor
+        dataset has no `gcs_uri`.
+    """
+    if data_source.evaluation_set or data_source.bigquery_request_set:
+        raise ValueError(
+            "Set only one of `evaluation_set`, `bigquery_request_set`, and"
+            " `harbor_dataset` in the EvaluationRunDataSource."
+        )
+    harbor_dataset = data_source.harbor_dataset
+    if harbor_dataset is None or not harbor_dataset.gcs_uri:
+        raise ValueError("`harbor_dataset.gcs_uri` must be set.")
+    return types.EvaluationSet(
+        display_name=harbor_dataset.gcs_uri.rstrip("/").rsplit("/", 1)[-1],
+        encryption_spec=encryption_spec,
+    )
+
+
+def _data_source_from_harbor_import(
+    operation: types.ImportEvaluationSetOperation,
+    harbor_dataset: types.HarborDataset,
+) -> types.EvaluationRunDataSource:
+    """Returns a data source for the EvaluationSet of a completed Harbor import.
+
+    Logs the EvaluationSet name, and a warning if some items failed to import.
+
+    Raises:
+      RuntimeError: If the operation failed, or completed without an
+        EvaluationSet.
+    """
+    if operation.error:
+        raise RuntimeError(
+            f"Import operation {operation.name} failed: {operation.error}"
+        )
+    response = operation.response
+    if response is None or not response.evaluation_set:
+        raise RuntimeError(
+            "The import operation completed but returned no evaluation set:"
+            f" {operation!r}"
+        )
+    metadata = operation.metadata or {}
+    failed_item_count = int(metadata.get("failedItemCount", 0))
+    if failed_item_count:
+        logger.warning(
+            "Failed to import %d item(s) into %s. Partial failures: %s",
+            failed_item_count,
+            response.evaluation_set,
+            metadata.get("partialFailures"),
+        )
+    logger.info(
+        "Imported Harbor dataset %s into evaluation set %s.",
+        harbor_dataset.gcs_uri,
+        response.evaluation_set,
+    )
+    return types.EvaluationRunDataSource(evaluation_set=response.evaluation_set)
+
+
 def _get_default_prompt_template(
     api_client: BaseApiClient,
     inference_config: types.EvaluationRunInferenceConfigOrDict,
@@ -579,6 +647,7 @@ def _resolve_inference_configs(
         dict[str, types.EvaluationRunInferenceConfigOrDict]
     ] = None,
     parsed_agent_info: Optional[types.evals.AgentInfo] = None,
+    dest: Optional[str] = None,
 ) -> Optional[dict[str, types.EvaluationRunInferenceConfigOrDict]]:
     """Resolves inference configs for the evaluation run."""
     # Resolve agent config
@@ -607,7 +676,10 @@ def _resolve_inference_configs(
                 config.agent_configs = parsed_agent_info.agents
 
     if inference_configs:
-        for inference_config in inference_configs.values():
+        # Harbor configs are replaced with resolved copies in this new dict, so
+        # that a caller can reuse its dict with another `dest`.
+        resolved_configs = dict(inference_configs)
+        for candidate_name, inference_config in inference_configs.items():
             model_val = (
                 inference_config.get("model")
                 if isinstance(inference_config, dict)
@@ -621,6 +693,17 @@ def _resolve_inference_configs(
                     inference_config["model"] = normalized_model
                 else:
                     inference_config.model = normalized_model
+            harbor_run_config = (
+                inference_config.get("harbor_run_config")
+                if isinstance(inference_config, dict)
+                else inference_config.harbor_run_config
+            )
+            if harbor_run_config is not None:
+                # Harbor tasks have no prompt, so no prompt template applies.
+                resolved_configs[candidate_name] = _resolve_harbor_inference_config(
+                    api_client, inference_config, dest
+                )
+                continue
             prompt_template_val = (
                 inference_config.get("prompt_template")
                 if isinstance(inference_config, dict)
@@ -646,7 +729,104 @@ def _resolve_inference_configs(
                         inference_config.prompt_template = (
                             prompt_template_to_set.model_dump(exclude_none=True)
                         )
+        return resolved_configs
     return inference_configs
+
+
+def _validate_harbor_inference_configs(
+    api_client: BaseApiClient,
+    inference_configs: Optional[dict[str, types.EvaluationRunInferenceConfigOrDict]],
+) -> None:
+    """Raises the client-side errors of the Harbor inference configs.
+
+    Raises:
+      ValueError: If a Harbor inference config is not valid.
+    """
+    for inference_config in (inference_configs or {}).values():
+        harbor_run_config = (
+            inference_config.get("harbor_run_config")
+            if isinstance(inference_config, dict)
+            else inference_config.harbor_run_config
+        )
+        if harbor_run_config is not None:
+            _resolve_harbor_inference_config(api_client, inference_config, dest=None)
+
+
+def _resolve_harbor_inference_config(
+    api_client: BaseApiClient,
+    inference_config: types.EvaluationRunInferenceConfigOrDict,
+    dest: Optional[str],
+) -> types.EvaluationRunInferenceConfig:
+    """Returns a copy of a Harbor inference config with defaults filled in.
+
+    The copy has a full `agent_model` name, an `agent_model_config` (empty if
+    not set), and a `harbor_output_config` (`dest` if not set).
+    """
+    config = types.EvaluationRunInferenceConfig.model_validate(inference_config)
+    harbor_run_config = config.harbor_run_config
+    harbor_updates: dict[str, Any] = {}
+    if harbor_run_config.coding_agent:
+        coding_agent = harbor_run_config.coding_agent
+        agent_model_config = coding_agent.agent_model_config
+        if agent_model_config is None:
+            # The service requires the field. An empty config is valid for a
+            # model without thinking levels; for other models, the service
+            # error lists the levels to choose from.
+            agent_model_config = genai_types.GenerationConfig()
+        harbor_updates["coding_agent"] = coding_agent.model_copy(
+            update={
+                "agent_model": _normalize_harbor_agent_model(
+                    coding_agent.agent_model, api_client
+                ),
+                "agent_model_config": agent_model_config,
+            }
+        )
+    if harbor_run_config.harbor_output_config is None and dest:
+        harbor_updates["harbor_output_config"] = genai_types.OutputConfig(
+            gcs_destination=genai_types.GcsDestination(output_uri_prefix=dest)
+        )
+    return config.model_copy(
+        update={
+            "harbor_run_config": harbor_run_config.model_copy(update=harbor_updates)
+        }
+    )
+
+
+def _normalize_harbor_agent_model(
+    agent_model: Optional[str], api_client: BaseApiClient
+) -> Optional[str]:
+    """Expands a short Harbor agent model name to a full model resource name.
+
+    Accepts `publishers/{publisher}/models/{model}`, the Harbor form
+    `{publisher}/{model}` for the `google` and `anthropic` publishers, and a
+    model ID that starts with `gemini-` or `claude-`. The coding agent calls the
+    model in the location of the name, and all supported models serve from
+    `global`, so short names get `global`, not the client location. Other names
+    do not change: the service rejects an unsupported model and lists the
+    supported ones.
+    """
+    if not agent_model or agent_model.startswith("projects/"):
+        return agent_model
+    publisher, _, model_id = agent_model.rpartition("/")
+    if agent_model.startswith("publishers/"):
+        model_path = agent_model
+    elif publisher in ("google", "anthropic") and model_id:
+        model_path = f"publishers/{publisher}/models/{model_id}"
+    elif not publisher and model_id.startswith("gemini-"):
+        model_path = f"publishers/google/models/{model_id}"
+    elif not publisher and model_id.startswith("claude-"):
+        model_path = f"publishers/anthropic/models/{model_id}"
+    else:
+        return agent_model
+    project = getattr(api_client, "project", None)
+    if not project:
+        raise ValueError(
+            f"Cannot expand agent_model '{agent_model}' to a full model name"
+            " because the client has no project. Set the project on the"
+            " client, or pass a full name:"
+            " 'projects/{project}/locations/{location}/publishers/{publisher}/models/{model}'."
+        )
+    return f"projects/{project}/locations/global/{model_path}"
 
 
 def _is_gemini_agent_resource(agent: str) -> bool:
@@ -1609,9 +1789,12 @@ def _build_interaction_id_dataset(
 _MANAGED_AGENT_SUPPORTED_METRICS = frozenset(
     {
         "safety_v1",
+        "safety_v4",
         "final_response_quality_v1",
         "final_response_quality_v2",
+        "final_response_quality_v3",
         "multi_turn_task_success_v1",
+        "multi_turn_task_success_v2",
     }
 )
 
@@ -2936,7 +3119,8 @@ def _prebuilt_evaluation_run_metric(
 
 
 def _resolve_evaluation_run_metrics(
-    metrics: Union[list[types.EvaluationRunMetric], list[types.Metric]], api_client: Any
+    metrics: Optional[Union[list[types.EvaluationRunMetric], list[types.Metric]]],
+    api_client: Any,
 ) -> list[types.EvaluationRunMetric]:
     """Resolves a list of evaluation run metric instances, loading RubricMetric if necessary."""
     if not metrics:
@@ -3791,10 +3975,143 @@ def _convert_gcs_to_evaluation_item_request(
     return types.EvaluationItemRequest()
 
 
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _is_harbor_metric(metric: Optional[str]) -> bool:
+    return bool(metric) and (
+        metric == _evals_constant.HARBOR_SUMMARY_METRIC
+        or metric.startswith(f"{_evals_constant.HARBOR_SUMMARY_METRIC}/")
+    )
+
+
+def _is_harbor_item(eval_item: types.EvaluationItem) -> bool:
+    """Returns whether an evaluation item is the result of a Harbor task."""
+    response = eval_item.evaluation_response
+    return eval_item.harbor_task is not None or (
+        response is not None and response.harbor_task is not None
+    )
+
+
+def _get_result_metric_name(metric: Optional[str]) -> Optional[str]:
+    """Returns the name that the evaluation result shows for a Harbor metric."""
+    if not _is_harbor_metric(metric):
+        return metric
+    return (
+        _evals_constant.HARBOR_RESULT_METRIC
+        + metric[len(_evals_constant.HARBOR_SUMMARY_METRIC) :]
+    )
+
+
+def _get_harbor_rewards(
+    eval_items: list[types.EvaluationItem],
+    candidates: Iterable[str],
+) -> dict[str, list[dict[str, float]]]:
+    """Returns the Harbor rewards of each task, by candidate.
+
+    Each reward dict maps a reward name to its score. A task with no reward,
+    for example a failed task or a task with no Harbor result for the
+    candidate, has an empty dict, as in the Harbor mean and
+    `harbor_failed_items`.
+    """
+    rewards_by_candidate: dict[str, list[dict[str, float]]] = {
+        candidate: [] for candidate in candidates
+    }
+    for eval_item in eval_items:
+        if not eval_item or not _is_harbor_item(eval_item):
+            continue
+        response = eval_item.evaluation_response
+        item_rewards: dict[str, dict[str, float]] = {
+            candidate: {} for candidate in rewards_by_candidate
+        }
+        for result in (response.candidate_results if response else None) or []:
+            candidate = result.candidate or ""
+            if candidate not in item_rewards or not _is_harbor_metric(result.metric):
+                continue
+            if result.metric != _evals_constant.HARBOR_SUMMARY_METRIC and _is_number(
+                result.score
+            ):
+                item_rewards[candidate][result.metric.split("/", 1)[1]] = result.score
+        for candidate, reward in item_rewards.items():
+            rewards_by_candidate[candidate].append(reward)
+    return rewards_by_candidate
+
+
+def _population_stdev(values: list[float]) -> Optional[float]:
+    return statistics.pstdev(values) if values else None
+
+
+def _get_harbor_aggregated_metrics(
+    dataset_metric: Any,
+    failed_items: Any,
+    rewards: list[dict[str, float]],
+) -> list[types.AggregatedMetricResult]:
+    """Converts the Harbor summary metrics of one candidate.
+
+    Harbor computes the dataset metric. With one reward name, it has one key
+    that names the metric type, for example {"mean": 0.5}. With several reward
+    names, it has one key for each reward name. A "mean" key gives the
+    "harbor_result" metric. Other keys give "harbor_result/<key>" metrics, and
+    `mean_score` holds the value as Harbor computed it.
+
+    `stdev_score` is the population standard deviation of the task rewards, the
+    same as the STANDARD_DEVIATION of other metrics. Like the Harbor mean, it
+    uses 0 for a task with no reward.
+
+    Args:
+      dataset_metric: The "<candidate>/harbor" summary metric value.
+      failed_items: The "<candidate>/harbor_failed_items" summary metric value.
+      rewards: The reward dict of each task of the candidate.
+
+    Returns:
+      The aggregated metric results, sorted by metric name.
+    """
+    num_cases_error = int(failed_items) if _is_number(failed_items) else None
+    values = (
+        {key: value for key, value in dataset_metric.items() if _is_number(value)}
+        if isinstance(dataset_metric, dict)
+        else {}
+    )
+    if not values:
+        return [
+            types.AggregatedMetricResult(
+                metric_name=_evals_constant.HARBOR_RESULT_METRIC,
+                num_cases_error=num_cases_error,
+            )
+        ]
+    if list(values) == ["mean"]:
+        return [
+            types.AggregatedMetricResult(
+                metric_name=_evals_constant.HARBOR_RESULT_METRIC,
+                mean_score=values["mean"],
+                stdev_score=_population_stdev(
+                    [next(iter(reward.values()), 0) for reward in rewards]
+                ),
+                num_cases_error=num_cases_error,
+            )
+        ]
+    return [
+        types.AggregatedMetricResult(
+            metric_name=f"{_evals_constant.HARBOR_RESULT_METRIC}/{key}",
+            mean_score=value,
+            stdev_score=_population_stdev([reward.get(key, 0) for reward in rewards]),
+            num_cases_error=num_cases_error,
+        )
+        for key, value in sorted(values.items())
+    ]
+
+
 def _get_aggregated_metrics(
     results: types.EvaluationRunResults,
+    eval_items: Optional[list[types.EvaluationItem]] = None,
 ) -> list[types.AggregatedMetricResult]:
-    """Retrieves an EvaluationResult from the resource name."""
+    """Converts the summary metrics of an evaluation run.
+
+    The Harbor metrics of each candidate come first, sorted by candidate. The
+    other metrics follow, sorted by metric name. `eval_items` gives the task
+    rewards for the standard deviation of the Harbor metrics.
+    """
     if (
         not results
         or not results.summary_metrics
@@ -3802,8 +4119,16 @@ def _get_aggregated_metrics(
     ):
         return []
 
+    harbor_metrics: dict[str, dict[str, Any]] = {}
     aggregated_metrics_dict: dict[str, dict[str, Any]] = {}
     for name, value in results.summary_metrics.metrics.items():
+        candidate, _, key = name.rpartition("/")
+        if key in (
+            _evals_constant.HARBOR_SUMMARY_METRIC,
+            _evals_constant.HARBOR_FAILED_ITEMS_SUMMARY_METRIC,
+        ):
+            harbor_metrics.setdefault(candidate, {})[key] = value
+            continue
         result = name.rsplit("/", 1)
         full_metric_name = result[0]
         aggregated_metric_name = result[1]
@@ -3819,7 +4144,19 @@ def _get_aggregated_metrics(
         key=lambda item: (item[1]["sub_metric_name"], item[0]),
     )
 
-    return [
+    harbor_rewards = _get_harbor_rewards(eval_items or [], harbor_metrics)
+    harbor_results: list[types.AggregatedMetricResult] = []
+    for candidate in sorted(harbor_metrics):
+        harbor_results.extend(
+            _get_harbor_aggregated_metrics(
+                harbor_metrics[candidate].get(_evals_constant.HARBOR_SUMMARY_METRIC),
+                harbor_metrics[candidate].get(
+                    _evals_constant.HARBOR_FAILED_ITEMS_SUMMARY_METRIC
+                ),
+                harbor_rewards.get(candidate, []),
+            )
+        )
+    return harbor_results + [
         types.AggregatedMetricResult(
             metric_name=name.split("/")[-1],
             mean_score=values.get("AVERAGE"),
@@ -3839,13 +4176,22 @@ def _get_eval_case_result_from_eval_item(
         eval_item.evaluation_response
         and eval_item.evaluation_response.candidate_results
     ):
+        is_harbor_item = _is_harbor_item(eval_item)
         for candidate_result in eval_item.evaluation_response.candidate_results:
-            metric_results[candidate_result.metric] = types.EvalCaseMetricResult(
-                metric_name=candidate_result.metric,
+            # The item error is generic when a candidate has its own error, for
+            # example a Harbor verifier failure.
+            error = candidate_result.error or eval_item.error
+            metric_name = (
+                _get_result_metric_name(candidate_result.metric)
+                if is_harbor_item
+                else candidate_result.metric
+            )
+            metric_results[metric_name] = types.EvalCaseMetricResult(
+                metric_name=metric_name,
                 score=candidate_result.score,
                 explanation=candidate_result.explanation,
                 rubric_verdicts=candidate_result.rubric_verdicts,
-                error_message=(eval_item.error.message if eval_item.error else None),
+                error_message=error.message if error else None,
             )
     return types.EvalCaseResult(
         eval_case_index=index,
@@ -4034,7 +4380,7 @@ def _get_eval_result_from_eval_items(
     Returns:
       An EvaluationResult object.
     """
-    aggregated_metrics = _get_aggregated_metrics(results)
+    aggregated_metrics = _get_aggregated_metrics(results, eval_items)
     eval_case_results, eval_dfs = _get_eval_cases_eval_dfs_from_eval_items(eval_items)
     candidate_names = [eval_df.candidate_name for eval_df in eval_dfs]
     eval_result = types.EvaluationResult(

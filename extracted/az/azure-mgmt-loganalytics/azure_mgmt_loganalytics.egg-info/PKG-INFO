@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: azure-mgmt-loganalytics
-Version: 14.0.0
+Version: 14.1.0
 Summary: Microsoft Azure Loganalytics Management Client Library for Python
 Author-email: Microsoft Corporation <azpysdkhelp@microsoft.com>
 License-Expression: MIT
@@ -86,6 +86,22 @@ If you encounter any bugs or have suggestions, please file an issue in the
 section of the project. 
 
 # Release History
+
+## 14.1.0 (2026-10-09)
+
+### Features Added
+
+  - Enum `ColumnDataTypeHintEnum` added member `VECTOR16`
+  - Model `SummaryLogs` added property `identity`
+  - Model `TableProperties` added property `protection_level`
+  - Model `WorkspaceFeatures` added property `data_authorization_mode`
+  - Added model `SummaryLogsIdentity`
+  - Added enum `SummaryLogsIdentityType`
+  - Added model `SummaryLogsUserIdentityProperties`
+  - Added enum `TableProtectionLevelEnum`
+  - Added model `WorkspacePurgeLakeDataBody`
+  - Added model `WorkspacePurgeLakeDataTimeRange`
+  - Operation group `WorkspacePurgeOperations` added method `begin_purge_lake_data`
 
 ## 14.0.0 (2026-06-24)
 

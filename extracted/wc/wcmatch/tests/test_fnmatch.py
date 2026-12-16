@@ -124,7 +124,7 @@ class TestFnMatch:
         ['*(?|.)abc', '.abc', True, fnmatch.E],
         ['*(?|*)abc', '.abc', True, fnmatch.E],
         ['!(test)', '.abc', True, fnmatch.E],
-        ['!(test)', '..', False, fnmatch.E],
+        ['!(test)', '..', True, fnmatch.E],
         ['+([a.])', '.a', True, fnmatch.E],
         ['+([a.])', 'a.', True, fnmatch.E],
         ['+([a.])', 'a..', True, fnmatch.E],
@@ -221,13 +221,23 @@ class TestFnMatch:
         ['[9--]', '9', False, 0],
 
         # Escaped slashes are just slashes as they aren't treated special beyond normalization.
-        [R'a\/b', ('a/b' if util.is_case_sensitive() else 'a\\\\b'), True, 0],
+        [R'a\/b', ('a/b' if util.is_case_sensitive() else 'a\\b'), True, 0],
         [R'a\/b', 'a/b', True, fnmatch.U],
-        [R'a\/b', 'a\\\\b', True, fnmatch.W],
+        [R'a\/b', 'a/b', True, fnmatch.W],
+        [R'a\/b', 'a\\b', True, fnmatch.W],
+        [R'a\/b', 'a\\\\b', False, fnmatch.W],
 
         # Empty string cases
         ['*(a|b|c)', '', True, fnmatch.E],
-        ['', '', True, 0]
+        ['', '', True, 0],
+
+        # A trailing newline is part of the name, not the end of it
+        ['*', '.\n', True, 0],
+        ['*', '..\n', True, 0],
+        ['!(*.py)', 'test.py\n', True, fnmatch.E],
+        ['!(a)', '.\n', True, fnmatch.E],
+        ['*.py', 'test.py\n', False, 0],
+        ['!(*.py)', 'test.py', False, fnmatch.E]
     ]
 
     @classmethod
@@ -401,49 +411,49 @@ class TestFnMatchTranslate(unittest.TestCase):
         flags = self.flags | fnmatch.FORCEUNIX
 
         p1, p2 = self.split_translate('*test[a-z]?|*test2[a-z]?|!test[!a-z]|!test[!-|a-z]', flags | fnmatch.N)
-        self.assertEqual(p1, [r'^(?s:(?=.|(?<=^)$).*?test[a-z].)$', r'^(?s:(?=.|(?<=^)$).*?test2[a-z].)$'])
-        self.assertEqual(p2, [r'^(?s:test[^a-z])$', r'^(?s:test[^\-\|a-z])$'])
+        self.assertEqual(p1, [r'^(?s:(?=.|(?<=^)\Z).*?test[a-z].)\Z', r'^(?s:(?=.|(?<=^)\Z).*?test2[a-z].)\Z'])
+        self.assertEqual(p2, [r'^(?s:test[^a-z])\Z', r'^(?s:test[^\-\|a-z])\Z'])
 
         p1, p2 = self.split_translate('test[]][!][][]', flags | fnmatch.U | fnmatch.C)
-        self.assertEqual(p1, [r'^(?s:test[\]][^\][]\[\])$'])
+        self.assertEqual(p1, [r'^(?s:test[\]][^\][]\[\])\Z'])
         self.assertEqual(p2, [])
 
         p1, p2 = self.split_translate('test[!]', flags)
-        self.assertEqual(p1, [r'^(?s:test\[!\])$'])
+        self.assertEqual(p1, [r'^(?s:test\[!\])\Z'])
         self.assertEqual(p2, [])
 
         p1, p2 = self.split_translate('|test|', flags)
-        self.assertEqual(p1, [r'^(?s:)$', r'^(?s:test)$'])
+        self.assertEqual(p1, [r'^(?s:)\Z', r'^(?s:test)\Z'])
         self.assertEqual(p2, [])
 
         p1, p2 = self.split_translate('-|-test|-', flags=flags | fnmatch.N | fnmatch.M)
         self.assertEqual(p1, [])
-        self.assertEqual(p2, [r'^(?s:)$', r'^(?s:test)$'])
+        self.assertEqual(p2, [r'^(?s:)\Z', r'^(?s:test)\Z'])
 
         p1, p2 = self.split_translate('test[^chars]', flags)
-        self.assertEqual(p1, [r'^(?s:test[^chars])$'])
+        self.assertEqual(p1, [r'^(?s:test[^chars])\Z'])
         self.assertEqual(p2, [])
 
         p1 = self.split_translate(R'test[^\\-\\&]', flags=flags)[0]
-        self.assertEqual(p1, [r'^(?s:test[^\\-\\\&])$'])
+        self.assertEqual(p1, [r'^(?s:test[^\\-\\\&])\Z'])
 
         p1 = self.split_translate(R'\\*\\?\\|\\[\\]', flags=flags)[0]
-        self.assertEqual(p1, [r'^(?s:\\.*?\\.\\)$', r'^(?s:\\[\\])$'])
+        self.assertEqual(p1, [r'^(?s:\\.*?\\.\\)\Z', r'^(?s:\\[\\])\Z'])
 
         p1 = self.split_translate(R'\\u0300', flags=flags | fnmatch.R)[0]
-        self.assertEqual(p1, [r'^(?s:\\u0300)$'])
+        self.assertEqual(p1, [r'^(?s:\\u0300)\Z'])
 
         p1 = self.split_translate('test[[:upper:]|]', flags=flags)[0]
-        self.assertEqual(p1, ['^(?s:test[A-Z\\|])$'])
+        self.assertEqual(p1, ['^(?s:test[A-Z\\|])\\Z'])
 
     def test_posix_range(self):
         """Test posix range."""
 
         p = fnmatch.translate(R'[[:ascii:]-z]', flags=self.flags | fnmatch.U | fnmatch.C)
-        self.assertEqual(p, (['^(?s:[\x00-\x7f\\-z])$'], []))
+        self.assertEqual(p, (['^(?s:[\x00-\x7f\\-z])\\Z'], []))
 
         p = fnmatch.translate(R'[a-[:ascii:]-z]', flags=self.flags | fnmatch.U | fnmatch.C)
-        self.assertEqual(p, (['^(?s:[a\\-\x00-\x7f\\-z])$'], []))
+        self.assertEqual(p, (['^(?s:[a\\-\x00-\x7f\\-z])\\Z'], []))
 
     @mock.patch('wcmatch.util.is_case_sensitive')
     def test_special_escapes(self, mock__iscase_sensitive):
@@ -456,37 +466,37 @@ class TestFnMatchTranslate(unittest.TestCase):
         p1, p2 = fnmatch.translate(
             R'test\x70\u0070\U00000070\160\N{LATIN SMALL LETTER P}', flags=flags | fnmatch.R
         )
-        self.assertEqual(p1, [r'^(?s:testppppp)$'])
+        self.assertEqual(p1, [r'^(?s:testppppp)\Z'])
         self.assertEqual(p2, [])
 
         p1, p2 = fnmatch.translate(
             R'test[\x70][\u0070][\U00000070][\160][\N{LATIN SMALL LETTER P}]', flags=flags | fnmatch.R
         )
-        self.assertEqual(p1, [r'^(?s:test[p][p][p][p][p])$'])
+        self.assertEqual(p1, [r'^(?s:test[p][p][p][p][p])\Z'])
         self.assertEqual(p2, [])
 
         p1, p2 = fnmatch.translate(R'test\t\m', flags=flags | fnmatch.R)
-        self.assertEqual(p1, [r'^(?s:test\	m)$'])
+        self.assertEqual(p1, [r'^(?s:test\	m)\Z'])
         self.assertEqual(p2, [])
 
         p1, p2 = fnmatch.translate(R'test[\\]test', flags=flags | fnmatch.R)
-        self.assertEqual(p1, [r'^(?s:test[\\]test)$'])
+        self.assertEqual(p1, [r'^(?s:test[\\]test)\Z'])
         self.assertEqual(p2, [])
 
         p1, p2 = fnmatch.translate('test[\\', flags=flags)
-        self.assertEqual(p1, [r'^(?s:test\[)$'])
+        self.assertEqual(p1, [r'^(?s:test\[)\Z'])
         self.assertEqual(p2, [])
 
         p1, p2 = fnmatch.translate(R'test\44test', flags=flags | fnmatch.R)
-        self.assertEqual(p1, [r'^(?s:test\$test)$'])
+        self.assertEqual(p1, [r'^(?s:test\$test)\Z'])
         self.assertEqual(p2, [])
 
         p1, p2 = fnmatch.translate(R'test\44', flags=flags | fnmatch.R)
-        self.assertEqual(p1, [r'^(?s:test\$)$'])
+        self.assertEqual(p1, [r'^(?s:test\$)\Z'])
         self.assertEqual(p2, [])
 
         p1, p2 = fnmatch.translate(R'test\400', flags=flags | fnmatch.R)
-        self.assertEqual(p1, [r'^(?s:testĀ)$'])
+        self.assertEqual(p1, [r'^(?s:testĀ)\Z'])
         self.assertEqual(p2, [])
 
         with pytest.raises(SyntaxError):
@@ -904,6 +914,39 @@ class TestZSHNumbers(unittest.TestCase):
         self.assertFalse(fnmatch.fnmatch(f'test{tmax}.txt', f'test<{tmax}-{tmax}>.txt', flags=fnmatch.ZN))
         self.assertTrue(fnmatch.fnmatch(f'test{str(tmax)[:19]}.txt', f'test<{tmax}-{tmax}>.txt', flags=fnmatch.ZN))
 
+    def test_truncate_over_int_limit(self):
+        """Test that numbers with more digits than Python allows `int` to convert are truncated."""
+
+        huge = '9' * 5000
+        self.assertTrue(fnmatch.fnmatch('9' * 19, f'<1-{huge}>', flags=fnmatch.ZN))
+        self.assertFalse(fnmatch.fnmatch('9' * 20, f'<1-{huge}>', flags=fnmatch.ZN))
+        self.assertFalse(fnmatch.fnmatch('0', f'<1-{huge}>', flags=fnmatch.ZN))
+        self.assertTrue(fnmatch.fnmatch('9' * 19, f'<{huge}->', flags=fnmatch.ZN))
+        self.assertFalse(fnmatch.fnmatch('5', f'<{huge}->', flags=fnmatch.ZN))
+        self.assertFalse(fnmatch.fnmatch('5', f'<{huge}-9>', flags=fnmatch.ZN))
+
+    def test_many_leading_zeros(self):
+        """Test that leading zeros do not count as digits, no matter how many there are."""
+
+        zeros = '0' * 5000
+        self.assertTrue(fnmatch.fnmatch('5', f'<{zeros}5-{zeros}7>', flags=fnmatch.ZN))
+        self.assertFalse(fnmatch.fnmatch('4', f'<{zeros}5-{zeros}7>', flags=fnmatch.ZN))
+        self.assertFalse(fnmatch.fnmatch('8', f'<{zeros}5-{zeros}7>', flags=fnmatch.ZN))
+
+        # Only zeros is zero, not a missing number
+        self.assertTrue(fnmatch.fnmatch('0', f'<{zeros}-{zeros}>', flags=fnmatch.ZN))
+        self.assertFalse(fnmatch.fnmatch('1', f'<{zeros}-{zeros}>', flags=fnmatch.ZN))
+        self.assertFalse(fnmatch.fnmatch('5', f'<5-{zeros}>', flags=fnmatch.ZN))
+
+    def test_truncate_reversed(self):
+        """Test that a range that is reversed, before or after truncation, matches nothing."""
+
+        small, large = '9' * 20, '1' + '0' * 21
+        for pattern in (f'<{large}-{small}>', f'<{small}-{large}>'):
+            for name in ('1' + '0' * 18, '5' * 19, '9' * 19):
+                with self.subTest(pattern=pattern, name=name):
+                    self.assertFalse(fnmatch.fnmatch(name, pattern, flags=fnmatch.ZN))
+
 
 class TestExpansionLimit(unittest.TestCase):
     """Test expansion limits."""
@@ -1282,7 +1325,8 @@ def test_group_loop_wildcard_after_first_iteration_fnmatch(pattern):
 
     assert fnmatch.fnmatch('.a.', pattern, flags=flags)
     assert fnmatch.fnmatch('.a..', pattern, flags=flags)
-    assert not fnmatch.fnmatch('..', pattern, flags=flags)
+    # The alternative with a literal dot matches this, as `.?` does
+    assert fnmatch.fnmatch('..', pattern, flags=flags)
 
 
 @pytest.mark.parametrize(
@@ -1566,3 +1610,48 @@ def test_pathlib_bytes_pattern():
 
     with pytest.raises(TypeError):
         fnmatch.compile(b'*.txt').filter([filename])
+
+
+DOT_NAMES = ['.', '..', './', '../', './a', '../a', '.a', '...']
+
+
+@pytest.mark.parametrize('capture', [0, fnmatch.CAPTURE])
+@pytest.mark.parametrize('system', [fnmatch.FORCEUNIX, fnmatch.FORCEWIN])
+@pytest.mark.parametrize(
+    ('pattern', 'matches'),
+    [
+        ('@(?/)', ['./']),
+        ('@(?/)*', ['./', './a']),
+        ('@(*)', DOT_NAMES),
+        ('!(x)', DOT_NAMES),
+        ('?(x)*', DOT_NAMES),
+        ('*(?)', DOT_NAMES),
+        ('!(.)', [name for name in DOT_NAMES if name != '.']),
+        ('!(..)', [name for name in DOT_NAMES if name != '..'])
+    ]
+)
+def test_group_dotmatch_names(pattern, matches, system, capture):
+    """With `DOTMATCH`, groups treat `.` and `..` as any other text, just like wildcards do, as there are no paths."""
+
+    flags = fnmatch.EXTMATCH | system | capture
+    assert fnmatch.filter(DOT_NAMES, pattern, flags=flags | fnmatch.DOTMATCH) == matches
+    # A leading dot still needs `DOTMATCH`
+    assert fnmatch.filter(DOT_NAMES, pattern, flags=flags) == []
+
+
+@pytest.mark.parametrize('flags', [0, fnmatch.CAPTURE, fnmatch.DOTMATCH])
+@pytest.mark.parametrize(
+    ('pattern', 'matches'),
+    [
+        ('@(.|..)', ['.', '..']),
+        ('@(.|b)*', DOT_NAMES),
+        ('?(..)/a', ['../a']),
+        ('+(.)', ['.', '..', '...']),
+        ('?(x).', ['.']),
+        ('@(.?)', ['..', './', '.a'])
+    ]
+)
+def test_group_explicit_dot_names(pattern, matches, flags):
+    """A literal dot that starts a name matches with or without `DOTMATCH`, even in a group."""
+
+    assert fnmatch.filter(DOT_NAMES, pattern, flags=flags | fnmatch.EXTMATCH | fnmatch.FORCEUNIX) == matches

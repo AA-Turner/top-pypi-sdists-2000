@@ -3,7 +3,7 @@
 
 //! Unit tests for acg profile in the NeMo Relay adaptive crate.
 
-use nemo_relay::codec::request::{
+use nemo_relay_types::codec::request::{
     AnnotatedLlmRequest, ContentPart, FunctionDefinition, Message, MessageContent, OpenAiImageUrl,
     ToolDefinition,
 };
@@ -317,6 +317,24 @@ fn acg_profile_image_parts_contribute_stable_fingerprint_signal() {
     assert_ne!(
         learning_seed_fingerprint(&with_image_a),
         learning_seed_fingerprint(&with_image_b)
+    );
+}
+
+#[test]
+fn profile_content_rendering_retains_empty_parts_image_identity_and_tool_payloads() {
+    let content: MessageContent = serde_json::from_value(json!([
+        {"type": "text", "text": "first"},
+        {"type": "refusal", "refusal": ""},
+        {"type": "image_url", "image_url": {"url": "image-a", "detail": "high"}},
+        {"type": "tool_use", "id": "c", "name": "lookup", "input": {"q": "x"}}
+    ]))
+    .unwrap();
+    assert_eq!(
+        extract_text(&content),
+        format!(
+            "first\n\n[image:high:{}]\n{{\"type\":\"tool_use\",\"id\":\"c\",\"name\":\"lookup\",\"input\":{{\"q\":\"x\"}}}}",
+            sha256_hex("image-a")
+        )
     );
 }
 

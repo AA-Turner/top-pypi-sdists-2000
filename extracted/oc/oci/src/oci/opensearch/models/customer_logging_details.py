@@ -12,13 +12,34 @@ from oci.decorators import init_model_state_from_kwargs
 @init_model_state_from_kwargs
 class CustomerLoggingDetails(object):
     """
-    Customer logging configuration
+    Specifies customer logging status and configuration for the given resource
     """
+
+    #: A constant which can be used with the customer_logging_status property of a CustomerLoggingDetails.
+    #: This constant has a value of "ENABLED"
+    CUSTOMER_LOGGING_STATUS_ENABLED = "ENABLED"
+
+    #: A constant which can be used with the customer_logging_status property of a CustomerLoggingDetails.
+    #: This constant has a value of "PAUSED"
+    CUSTOMER_LOGGING_STATUS_PAUSED = "PAUSED"
+
+    #: A constant which can be used with the customer_logging_status property of a CustomerLoggingDetails.
+    #: This constant has a value of "DISABLED"
+    CUSTOMER_LOGGING_STATUS_DISABLED = "DISABLED"
 
     def __init__(self, **kwargs):
         """
         Initializes a new CustomerLoggingDetails object with values from keyword arguments.
         The following keyword arguments are supported (corresponding to the getters/setters of this class):
+
+        :param customer_logging_status:
+            The value to assign to the customer_logging_status property of this CustomerLoggingDetails.
+            Allowed values for this property are: "ENABLED", "PAUSED", "DISABLED"
+        :type customer_logging_status: str
+
+        :param sink_cluster_id:
+            The value to assign to the sink_cluster_id property of this CustomerLoggingDetails.
+        :type sink_cluster_id: str
 
         :param log_retention_days:
             The value to assign to the log_retention_days property of this CustomerLoggingDetails.
@@ -26,17 +47,78 @@ class CustomerLoggingDetails(object):
 
         """
         self.swagger_types = {
+            'customer_logging_status': 'str',
+            'sink_cluster_id': 'str',
             'log_retention_days': 'int'
         }
         self.attribute_map = {
+            'customer_logging_status': 'customerLoggingStatus',
+            'sink_cluster_id': 'sinkClusterId',
             'log_retention_days': 'logRetentionDays'
         }
+        self._customer_logging_status = None
+        self._sink_cluster_id = None
         self._log_retention_days = None
+
+    @property
+    def customer_logging_status(self):
+        """
+        **[Required]** Gets the customer_logging_status of this CustomerLoggingDetails.
+        The current status of customer logging for the given resource
+
+        Allowed values for this property are: "ENABLED", "PAUSED", "DISABLED"
+
+
+        :return: The customer_logging_status of this CustomerLoggingDetails.
+        :rtype: str
+        """
+        return self._customer_logging_status
+
+    @customer_logging_status.setter
+    def customer_logging_status(self, customer_logging_status):
+        """
+        Sets the customer_logging_status of this CustomerLoggingDetails.
+        The current status of customer logging for the given resource
+
+
+        :param customer_logging_status: The customer_logging_status of this CustomerLoggingDetails.
+        :type: str
+        """
+        allowed_values = ["ENABLED", "PAUSED", "DISABLED"]
+        if not value_allowed_none_or_none_sentinel(customer_logging_status, allowed_values):
+            raise ValueError(
+                f"Invalid value for `customer_logging_status`, must be None or one of {allowed_values}"
+            )
+        self._customer_logging_status = customer_logging_status
+
+    @property
+    def sink_cluster_id(self):
+        """
+        Gets the sink_cluster_id of this CustomerLoggingDetails.
+        The ocid of the sink cluster
+
+
+        :return: The sink_cluster_id of this CustomerLoggingDetails.
+        :rtype: str
+        """
+        return self._sink_cluster_id
+
+    @sink_cluster_id.setter
+    def sink_cluster_id(self, sink_cluster_id):
+        """
+        Sets the sink_cluster_id of this CustomerLoggingDetails.
+        The ocid of the sink cluster
+
+
+        :param sink_cluster_id: The sink_cluster_id of this CustomerLoggingDetails.
+        :type: str
+        """
+        self._sink_cluster_id = sink_cluster_id
 
     @property
     def log_retention_days(self):
         """
-        **[Required]** Gets the log_retention_days of this CustomerLoggingDetails.
+        Gets the log_retention_days of this CustomerLoggingDetails.
         the age of an index after which the index will get deleted by ISM policy
 
 

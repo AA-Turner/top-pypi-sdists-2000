@@ -4,29 +4,31 @@
 //! Python-facing API functions for the NeMo Relay runtime.
 //!
 //! Each `#[pyfunction]` here is registered into the `_native` module and
-//! delegates to the corresponding function in [`nemo_relay::api`].
+//! delegates to the corresponding function in [`nemo_relay_runtime::api`].
 //! The Python wrapper modules (`nemo_relay.scope`, `nemo_relay.tools`, etc.)
 //! re-export these under shorter, idiomatic names.
 
+use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet};
 use std::future::Future;
 use std::panic::resume_unwind;
 use std::sync::Arc;
 
-use nemo_relay::api::event::DataSchema;
-use nemo_relay::api::llm as core_llm_api;
-use nemo_relay::api::llm::LlmAttributes;
-use nemo_relay::api::registry as core_registry_api;
-use nemo_relay::api::resource_metrics as core_resource_metrics_api;
-use nemo_relay::api::runtime::subscriber_dispatcher::{
+use nemo_relay_plugin_host::resource_metrics as core_resource_metrics_api;
+use nemo_relay_runtime::api::event::DataSchema;
+use nemo_relay_runtime::api::llm as core_llm_api;
+use nemo_relay_runtime::api::llm::LlmAttributes;
+use nemo_relay_runtime::api::registry as core_registry_api;
+use nemo_relay_runtime::api::runtime::subscriber_dispatcher::{
     capture_nested_publication_buffer, sync_thread_publication_buffer, with_publication_context,
     with_task_nested_publication_buffer, with_task_publication_context,
 };
-use nemo_relay::api::runtime::{
+use nemo_relay_runtime::api::runtime::{
     LlmExecutionNextFn, LlmJsonStream, LlmStreamExecutionNextFn, ToolExecutionNextFn,
 };
-use nemo_relay::api::runtime::{
-    TASK_SCOPE_STACK, capture_propagation_context as capture_propagation_context_handle,
+use nemo_relay_runtime::api::runtime::{
+    MiddlewareContinuationContext, TASK_SCOPE_STACK,
+    capture_propagation_context as capture_propagation_context_handle,
     capture_propagation_context_with_root as capture_propagation_context_with_root_handle,
     capture_rootless_propagation_context as capture_rootless_propagation_context_handle,
     capture_thread_scope_stack as capture_thread_scope_stack_handle,
@@ -38,14 +40,14 @@ use nemo_relay::api::runtime::{
     scope_stack_active as scope_stack_is_active, set_thread_scope_stack as bind_thread_scope_stack,
     sync_thread_scope_stack as sync_bound_thread_scope_stack, task_scope_top,
 };
-use nemo_relay::api::scope as core_scope_api;
-use nemo_relay::api::scope::ScopeAttributes;
-use nemo_relay::api::subscriber as core_subscriber_api;
-use nemo_relay::api::tool as core_tool_api;
-use nemo_relay::api::tool::ToolAttributes;
-use nemo_relay::codec::response::AnnotatedLlmResponse;
-use nemo_relay::codec::traits::{LlmCodec, LlmResponseCodec};
-use nemo_relay::error::{FlowError, Result as FlowResult};
+use nemo_relay_runtime::api::scope as core_scope_api;
+use nemo_relay_runtime::api::scope::ScopeAttributes;
+use nemo_relay_runtime::api::subscriber as core_subscriber_api;
+use nemo_relay_runtime::api::tool as core_tool_api;
+use nemo_relay_runtime::api::tool::ToolAttributes;
+use nemo_relay_types::codec::response::AnnotatedLlmResponse;
+use nemo_relay_types::codec::traits::{LlmCodec, LlmResponseCodec};
+use nemo_relay_types::error::{FlowError, Result as FlowResult};
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
 use pyo3::types::PySet;
@@ -53,27 +55,21 @@ use tokio_stream::StreamExt;
 use uuid::Uuid;
 
 use crate::convert::{
-    flow_error_to_py_err, json_to_py, opt_py_to_json, opt_py_to_timestamp, py_to_json,
+    flow_error_to_py_err, invalid_argument_to_py_err, json_to_py, opt_py_to_json,
+    opt_py_to_timestamp, py_application_execution_context, py_to_json, py_tool_arguments_to_json,
 };
+use crate::py_attach::{attach, ensure_native_delivery, try_attach};
 use crate::py_callable;
 use crate::py_types::{
-    PyAnnotatedLLMResponse, PyAnthropicMessagesCodec, PyGeminiGenerateContentCodec,
-    PyLLMAttributes, PyLLMHandle, PyLLMRequest, PyLlmStream, PyLogSeverity, PyMetricMeasurement,
-    PyOCIGenAIChatCodec, PyOpenAIChatCodec, PyOpenAIResponsesCodec, PyPropagationContext,
-    PyScopeAttributes, PyScopeHandle, PyScopeStack, PyScopeType, PyThreadScopeStackBinding,
-    PyToolAttributes, PyToolExecutionResult, PyToolHandle,
+    PyAnnotatedLLMResponse, PyAnthropicMessagesCodec, PyExecutionOptions,
+    PyGeminiGenerateContentCodec, PyLLMAttributes, PyLLMHandle, PyLLMRequest, PyLlmStream,
+    PyLogSeverity, PyMetricMeasurement, PyOCIGenAIChatCodec, PyOpenAIChatCodec,
+    PyOpenAIResponsesCodec, PyPropagationContext, PyScopeAttributes, PyScopeHandle, PyScopeStack,
+    PyScopeType, PyThreadContextState, PyThreadScopeStackBinding, PyToolAttributes,
+    PyToolExecutionResult, PyToolHandle,
 };
 
 pub(crate) type RustJsonStream = LlmJsonStream;
-
-fn metric_to_py_err(error: FlowError) -> PyErr {
-    match error {
-        FlowError::InvalidArgument(_) => {
-            PyErr::new::<pyo3::exceptions::PyValueError, _>(error.to_string())
-        }
-        other => flow_error_to_py_err(other),
-    }
-}
 
 #[pyfunction(name = "_collect_resource_metrics")]
 fn py_collect_resource_metrics(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
@@ -83,7 +79,7 @@ fn py_collect_resource_metrics(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
             .map_err(flow_error_to_py_err)?;
         let value = serde_json::to_value(snapshot)
             .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))?;
-        Python::attach(|py| json_to_py(py, &value))
+        attach(|py| json_to_py(py, &value))
     })
 }
 
@@ -111,15 +107,11 @@ fn register_conditional_middleware_guardrail(
         kinds,
         registration_name,
         Arc::new(move |kinds, effective_name| {
-            Python::attach(|py| {
+            py_callable::conditional_middleware_guardrail_decision(|py| {
                 let python_kinds = PySet::new(py, kinds.iter().map(|kind| kind.as_str()))?;
                 guardrail
                     .call1(py, (python_kinds, effective_name))?
                     .extract::<Option<String>>(py)
-            })
-            .unwrap_or_else(|error| {
-                Python::attach(|py| error.print(py));
-                None
             })
         }),
     )
@@ -157,7 +149,7 @@ fn list_runtime_registrations(
 
 #[pyfunction(name = "_shutdown_default_logging")]
 fn py_shutdown_default_logging(py: Python<'_>) -> PyResult<()> {
-    py.detach(nemo_relay::logging::shutdown_default_logging)
+    py.detach(nemo_relay_logging::shutdown_default_logging)
         .map_err(flow_error_to_py_err)
 }
 
@@ -185,7 +177,7 @@ fn log(
     } else {
         format!("nemo_relay.python.{target}")
     };
-    nemo_relay::logging::emit_str(&level, &target, &message, fields).map_err(flow_error_to_py_err)
+    nemo_relay_logging::emit_str(&level, &target, &message, fields).map_err(flow_error_to_py_err)
 }
 
 fn python_event_loop_running(py: Python<'_>) -> PyResult<bool> {
@@ -244,10 +236,15 @@ pub(crate) fn panic_message(panic: &(dyn std::any::Any + Send)) -> &str {
     }
 }
 
-fn safe_future_into_py<'py, F>(py: Python<'py>, future: F) -> PyResult<Bound<'py, PyAny>>
+pub(crate) fn safe_future_into_py<'py, F, T>(
+    py: Python<'py>,
+    future: F,
+) -> PyResult<Bound<'py, PyAny>>
 where
-    F: Future<Output = PyResult<Py<PyAny>>> + Send + 'static,
+    F: Future<Output = PyResult<T>> + Send + 'static,
+    T: for<'a> IntoPyObject<'a> + Send + 'static,
 {
+    ensure_native_delivery()?;
     let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
     let event_loop = locals.event_loop(py).unbind();
     let python_future = event_loop.bind(py).call_method0("create_future")?.unbind();
@@ -260,7 +257,7 @@ where
         },),
     )?;
     let completion_future = python_future.clone_ref(py);
-    pyo3_async_runtimes::tokio::get_runtime().spawn(async move {
+    crate::py_runtime::get_runtime()?.spawn(async move {
         let mut task = tokio::spawn(pyo3_async_runtimes::tokio::scope(locals, future));
         let result = tokio::select! {
             result = &mut task => Some(
@@ -279,7 +276,7 @@ where
             },
         };
         let Some(result) = result else { return };
-        Python::attach(|py| {
+        try_attach(|py| {
             let loop_is_closed = event_loop
                 .bind(py)
                 .call_method0("is_closed")
@@ -292,7 +289,7 @@ where
                 "call_soon_threadsafe",
                 (SafeFutureCompleter {
                     future: completion_future,
-                    result: Some(result),
+                    result: Some(result.and_then(|value| value.into_py_any(py))),
                 },),
             );
         });
@@ -310,7 +307,8 @@ where
     F: Future<Output = FlowResult<T>> + Send,
     T: Send,
 {
-    let runtime = pyo3_async_runtimes::tokio::get_runtime();
+    let runtime =
+        crate::py_runtime::get_runtime().map_err(|error| FlowError::Internal(error.to_string()))?;
     // Poll on a Rust helper thread even outside Tokio: constructing boxed
     // child futures while polling can still exceed Python's small thread stack.
     // The caller waits synchronously, and reentrant Tokio calls stay supported.
@@ -347,7 +345,7 @@ where
             .map_err(flow_error_to_py_err)?;
         return convert(py, result).map(|value| value.into_bound(py));
     }
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+    safe_future_into_py(py, async move {
         let result = with_task_nested_publication_buffer(
             publication_buffer,
             with_task_publication_context(
@@ -357,7 +355,7 @@ where
         )
         .await
         .map_err(flow_error_to_py_err)?;
-        Python::attach(|py| convert(py, result))
+        attach(|py| convert(py, result))
     })
 }
 
@@ -447,7 +445,9 @@ pub(crate) async fn forward_stream_to_channel(
     tx: tokio::sync::mpsc::Sender<FlowResult<serde_json::Value>>,
     mut cancel: tokio::sync::watch::Receiver<bool>,
     closed: tokio::sync::watch::Sender<Option<Result<(), String>>>,
+    finalizer_error: Arc<std::sync::Mutex<Option<FlowError>>>,
 ) {
+    let mut stream_failed = false;
     loop {
         if *cancel.borrow() {
             break;
@@ -459,18 +459,22 @@ pub(crate) async fn forward_stream_to_channel(
         let Some(item) = item else {
             break;
         };
+        let failed = item.is_err();
         tokio::select! {
             _ = cancel.changed() => break,
             result = tx.send(item) => {
                 if result.is_err() {
                     break;
                 }
+                stream_failed |= failed;
             }
         }
     }
-    closed.send_replace(Some(
-        stream.close().await.map_err(|error| error.to_string()),
-    ));
+    let outcome = stream.close_outcome().await;
+    if !stream_failed {
+        *finalizer_error.lock().expect("stream finalizer error") = outcome.finalizer.err();
+    }
+    closed.send_replace(Some(outcome.cleanup.map_err(|error| error.to_string())));
 }
 
 // ---------------------------------------------------------------------------
@@ -484,8 +488,10 @@ pub fn current_scope_stack_snapshot(
     stack: Option<&PyScopeStack>,
 ) -> PyResult<Option<crate::py_types::PyScopeStackSnapshot>> {
     let snapshot = match stack {
-        Some(stack) => nemo_relay::api::runtime::scope_stack_snapshot(&stack.inner).map(Some),
-        None => nemo_relay::api::runtime::current_scope_stack_snapshot(),
+        Some(stack) => {
+            nemo_relay_runtime::api::runtime::scope_stack_snapshot(&stack.inner).map(Some)
+        }
+        None => nemo_relay_runtime::api::runtime::current_scope_stack_snapshot(),
     };
     snapshot
         .map(|snapshot| snapshot.map(|inner| crate::py_types::PyScopeStackSnapshot { inner }))
@@ -501,6 +507,90 @@ pub fn create_scope_stack() -> PyScopeStack {
     PyScopeStack {
         inner: create_scope_stack_handle(),
         publication_buffer: None,
+        execution_context: None,
+        is_explicit_fork: false,
+    }
+}
+
+/// Copy the selected active stack and its execution context without binding it.
+#[pyfunction]
+#[pyo3(signature = (stack=None))]
+pub fn fork_scope_stack(stack: Option<&PyScopeStack>) -> PyResult<PyScopeStack> {
+    if stack.is_none() && !scope_stack_is_active() {
+        return Err(pyo3::exceptions::PyRuntimeError::new_err(
+            "cannot fork scope stack without an active Relay context",
+        ));
+    }
+    let (context, publication_buffer) = match stack {
+        Some(stack) => match &stack.execution_context {
+            Some(context) => (context.clone(), stack.publication_buffer.clone()),
+            None if Arc::ptr_eq(&current_scope_stack_handle(), &stack.inner) => (
+                MiddlewareContinuationContext::capture(),
+                capture_nested_publication_buffer(),
+            ),
+            None => (
+                MiddlewareContinuationContext::from_scope_stack(stack.inner.clone()),
+                stack.publication_buffer.clone(),
+            ),
+        },
+        None => (
+            MiddlewareContinuationContext::capture(),
+            capture_nested_publication_buffer(),
+        ),
+    };
+    let context = match stack {
+        Some(stack) => context.isolated_with_scope_stack(&stack.inner),
+        None => context.isolated(),
+    }
+    .map_err(flow_error_to_py_err)?;
+    Ok(PyScopeStack {
+        inner: context.scope_stack(),
+        publication_buffer,
+        execution_context: Some(context),
+        is_explicit_fork: true,
+    })
+}
+
+thread_local! {
+    // A foreign event-loop thread can switch Python ContextVars between calls.
+    static FORK_ORIGIN: RefCell<Option<PyThreadContextState>> = const { RefCell::new(None) };
+}
+
+fn capture_python_thread_context() -> PyThreadContextState {
+    PyThreadContextState {
+        inner: capture_thread_scope_stack_handle(),
+        scope_override: nemo_relay_runtime::api::runtime::current_scope_stack_override(),
+        execution_context: MiddlewareContinuationContext::capture(),
+    }
+}
+
+fn restore_python_thread_context(state: &PyThreadContextState) {
+    state.execution_context.sync_thread_binding(false);
+    restore_thread_scope_stack_handle(state.inner.clone());
+    nemo_relay_runtime::api::runtime::scope_stack::restore_scope_stack_override(
+        state.scope_override.clone(),
+    );
+}
+
+fn synchronize_forked_context(stack: &PyScopeStack, explicit: bool) -> bool {
+    if stack.is_explicit_fork
+        && let Some(context) = &stack.execution_context
+    {
+        FORK_ORIGIN.with(|origin| {
+            let mut origin = origin.borrow_mut();
+            if origin.is_none() {
+                *origin = Some(capture_python_thread_context());
+            }
+        });
+        context.sync_thread_binding(explicit);
+        sync_thread_publication_buffer(stack.publication_buffer.clone());
+        true
+    } else {
+        let origin = FORK_ORIGIN.with(|origin| origin.borrow_mut().take());
+        if let Some(origin) = origin {
+            restore_python_thread_context(&origin);
+        }
+        false
     }
 }
 
@@ -549,6 +639,8 @@ pub fn create_scope_stack_from_propagation(
         .map(|inner| PyScopeStack {
             inner,
             publication_buffer: None,
+            execution_context: None,
+            is_explicit_fork: false,
         })
         .map_err(flow_error_to_py_err)
 }
@@ -562,31 +654,33 @@ pub fn create_scope_stack_from_propagation(
 /// Args:
 ///     stack: The ``ScopeStack`` to bind to the current thread.
 #[pyfunction]
-pub fn set_thread_scope_stack(stack: &PyScopeStack) {
+#[pyo3(signature = (stack, publication_scope=None))]
+pub fn set_thread_scope_stack(stack: &PyScopeStack, publication_scope: Option<&PyScopeStack>) {
+    if synchronize_forked_context(stack, true) {
+        return;
+    }
     bind_thread_scope_stack(stack.inner.clone());
-    sync_thread_publication_buffer(
-        stack
-            .publication_buffer
-            .clone()
-            .or_else(capture_nested_publication_buffer),
-    );
+    sync_thread_publication_buffer(match publication_scope {
+        Some(publication_scope) => publication_scope.publication_buffer.clone(),
+        None => stack.publication_buffer.clone(),
+    });
 }
 
 /// Capture the scope stack currently installed in native thread-local storage.
 #[pyfunction]
 pub fn capture_thread_scope_stack() -> PyThreadScopeStackBinding {
     PyThreadScopeStackBinding {
-        inner: capture_thread_scope_stack_handle(),
-        publication_buffer: capture_nested_publication_buffer(),
+        state: capture_python_thread_context(),
+        fork_origin: FORK_ORIGIN.with(|origin| origin.borrow().clone()),
     }
 }
 
 /// Restore a complete native thread binding captured by
-/// [`capture_thread_scope_stack`].
+/// `capture_thread_scope_stack`.
 #[pyfunction]
 pub fn restore_thread_scope_stack(binding: &PyThreadScopeStackBinding) {
-    restore_thread_scope_stack_handle(binding.inner.clone());
-    sync_thread_publication_buffer(binding.publication_buffer.clone());
+    FORK_ORIGIN.with(|origin| *origin.borrow_mut() = binding.fork_origin.clone());
+    restore_python_thread_context(&binding.state);
 }
 
 /// Sync a ``ScopeStack`` to the current thread's Rust thread-local storage
@@ -596,14 +690,16 @@ pub fn restore_thread_scope_stack(binding: &PyThreadScopeStackBinding) {
 /// thread-local in sync with the Python ``contextvars.ContextVar`` without
 /// affecting ``scope_stack_active()``.
 #[pyfunction]
-pub fn sync_thread_scope_stack(stack: &PyScopeStack) {
+#[pyo3(signature = (stack, publication_scope=None))]
+pub fn sync_thread_scope_stack(stack: &PyScopeStack, publication_scope: Option<&PyScopeStack>) {
+    if synchronize_forked_context(stack, false) {
+        return;
+    }
     sync_bound_thread_scope_stack(stack.inner.clone());
-    sync_thread_publication_buffer(
-        stack
-            .publication_buffer
-            .clone()
-            .or_else(capture_nested_publication_buffer),
-    );
+    sync_thread_publication_buffer(match publication_scope {
+        Some(publication_scope) => publication_scope.publication_buffer.clone(),
+        None => stack.publication_buffer.clone(),
+    });
 }
 
 /// Return whether the current execution context has an explicitly-initialized
@@ -852,7 +948,7 @@ fn metric(
                 .build(),
         )
     })
-    .map_err(metric_to_py_err)
+    .map_err(invalid_argument_to_py_err)
 }
 
 // ---------------------------------------------------------------------------
@@ -1006,6 +1102,13 @@ fn tool_call_end(
 ///         End events receive ``otel.status_code = "OK"`` on success, or
 ///         ``otel.status_code = "ERROR"`` and ``otel.status_description`` on error.
 ///     tool_call_id: Optional provider-specific tool-call correlation ID.
+///     execution_context: Optional ApplicationExecutionContext (at most 16 KiB),
+///         visible only to execution intercepts; not event metadata or authority.
+///         Nested calls do not inherit it.
+///     execution_options: Choose which middleware stages run for this call.
+///         Omit this option to run all stages. Relay still sanitizes event data,
+///         uses codecs, and handles call completion.
+///
 /// Returns:
 ///     An awaitable that resolves to the tool result after execution
 ///     intercepts. Sanitize guardrails do not rewrite the value returned to
@@ -1020,8 +1123,10 @@ fn tool_call_end(
     attributes: "ToolAttributes | None"=None,
     data: "object | None"=None,
     metadata: "object | None"=None,
-    tool_call_id: "str | None"=None
-) -> "object", text_signature = "(name: str, args: object, func: object, *, handle: ScopeHandle | None = None, attributes: ToolAttributes | None = None, data: object | None = None, metadata: object | None = None, tool_call_id: str | None = None) -> object")]
+    tool_call_id: "str | None"=None,
+    execution_options: "ExecutionOptions | None"=None,
+    execution_context: "ApplicationExecutionContext | None"=None
+) -> "object", text_signature = "(name: str, args: object, func: object, *, handle: ScopeHandle | None = None, attributes: ToolAttributes | None = None, data: object | None = None, metadata: object | None = None, tool_call_id: str | None = None, execution_options: ExecutionOptions | None = None, execution_context: ApplicationExecutionContext | None = None) -> object")]
 #[allow(clippy::too_many_arguments)]
 fn tool_call_execute<'py>(
     py: Python<'py>,
@@ -1033,13 +1138,70 @@ fn tool_call_execute<'py>(
     data: Option<&Bound<'py, PyAny>>,
     metadata: Option<&Bound<'py, PyAny>>,
     tool_call_id: Option<String>,
+    execution_options: Option<PyExecutionOptions>,
+    execution_context: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args_json = py_to_json(args)?;
+    tool_call_execute_with_interruption(
+        py,
+        name,
+        args,
+        func,
+        handle,
+        attributes,
+        data,
+        metadata,
+        tool_call_id,
+        execution_options,
+        execution_context,
+        None,
+    )
+}
+
+/// Execute a tool, recording a call paused by ``interruption`` as ``UNSET``.
+///
+/// Internal: used by Relay-owned integrations. Public callers use ``tool_call_execute``.
+#[pyfunction(name = "_tool_call_execute_with_interruption")]
+#[pyo3(signature = (
+    name: "str",
+    args: "object",
+    func: "object",
+    *,
+    handle: "ScopeHandle | None"=None,
+    attributes: "ToolAttributes | None"=None,
+    data: "object | None"=None,
+    metadata: "object | None"=None,
+    tool_call_id: "str | None"=None,
+    execution_options: "ExecutionOptions | None"=None,
+    execution_context: "ApplicationExecutionContext | None"=None,
+    interruption: "_ToolInterruption | None"=None
+) -> "object", text_signature = "(name: str, args: object, func: object, *, handle: ScopeHandle | None = None, attributes: ToolAttributes | None = None, data: object | None = None, metadata: object | None = None, tool_call_id: str | None = None, execution_options: ExecutionOptions | None = None, execution_context: ApplicationExecutionContext | None = None, interruption: _ToolInterruption | None = None) -> object")]
+#[allow(clippy::too_many_arguments)]
+fn tool_call_execute_with_interruption<'py>(
+    py: Python<'py>,
+    name: String,
+    args: &Bound<'py, PyAny>,
+    func: Py<PyAny>,
+    handle: Option<PyScopeHandle>,
+    attributes: Option<PyToolAttributes>,
+    data: Option<&Bound<'py, PyAny>>,
+    metadata: Option<&Bound<'py, PyAny>>,
+    tool_call_id: Option<String>,
+    execution_options: Option<PyExecutionOptions>,
+    execution_context: Option<&Bound<'py, PyAny>>,
+    interruption: Option<crate::py_types::PyToolInterruption>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let args_json = py_tool_arguments_to_json(args)?;
+    let is_interruption = interruption.map(|interruption| {
+        Arc::new(move |error: &FlowError| interruption.matches(error))
+            as core_tool_api::ToolInterruptionCheck
+    });
+    let execution_options = execution_options.map(Into::into).unwrap_or_default();
     let attrs = attributes
         .map(|a| a.inner)
         .unwrap_or(ToolAttributes::empty());
     let data_json = opt_py_to_json(data)?;
     let metadata_json = opt_py_to_json(metadata)?;
+    let execution_context_json = py_application_execution_context(execution_context)?;
     let exec_fn = py_callable::wrap_py_tool_exec_fn(func);
     let default_fn: ToolExecutionNextFn = Arc::new(move |args| exec_fn(args));
     let parent_handle = handle.map(|h| h.inner).unwrap_or_else(task_scope_top);
@@ -1053,21 +1215,24 @@ fn tool_call_execute<'py>(
             with_task_publication_context(
                 publication_context,
                 TASK_SCOPE_STACK.scope(scope_stack, async move {
-                    let result = core_tool_api::tool_call_execute(
+                    let result = core_tool_api::tool_call_execute_with_interruption(
                         core_tool_api::ToolCallExecuteParams::builder()
                             .name(name)
                             .args(args_json)
                             .func(default_fn)
+                            .execution_options(execution_options)
                             .parent(parent_handle)
                             .attributes(attrs)
                             .data_opt(data_json)
                             .metadata_opt(metadata_json)
                             .tool_call_id_opt(tool_call_id)
+                            .execution_context_opt(execution_context_json)
                             .build(),
+                        is_interruption,
                     )
                     .await
                     .map_err(flow_error_to_py_err)?;
-                    Python::attach(|py| {
+                    attach(|py| {
                         Py::new(py, PyToolExecutionResult::from_inner(py, result)?)
                             .map(Py::into_any)
                     })
@@ -1246,6 +1411,9 @@ fn llm_call_end(
 ///     codec: Optional request codec used for annotated-aware request intercepts.
 ///     response_codec: Optional response codec used to attach annotated response data
 ///         to emitted end events.
+///     execution_options: Choose which middleware stages run for this call.
+///         Omit this option to run all stages. Relay still sanitizes event data,
+///         uses codecs, and handles call completion.
 ///
 /// Returns:
 ///     An awaitable that resolves to the LLM response after execution
@@ -1263,8 +1431,10 @@ fn llm_call_end(
     metadata: "object | None"=None,
     model_name: "str | None"=None,
     codec: "object | None"=None,
-    response_codec: "object | None"=None
-) -> "object", text_signature = "(name: str, request: LlmRequest, func: object, *, handle: ScopeHandle | None = None, attributes: LlmAttributes | None = None, data: object | None = None, metadata: object | None = None, model_name: str | None = None, codec: object | None = None, response_codec: object | None = None) -> object")]
+    response_codec: "object | None"=None,
+    execution_options: "ExecutionOptions | None"=None,
+    execution_context: "object | None"=None
+) -> "object", text_signature = "(name: str, request: LlmRequest, func: object, *, handle: ScopeHandle | None = None, attributes: LlmAttributes | None = None, data: object | None = None, metadata: object | None = None, model_name: str | None = None, codec: object | None = None, response_codec: object | None = None, execution_options: ExecutionOptions | None = None, execution_context: object | None = None) -> object")]
 #[allow(clippy::too_many_arguments)]
 fn llm_call_execute<'py>(
     py: Python<'py>,
@@ -1278,7 +1448,11 @@ fn llm_call_execute<'py>(
     model_name: Option<String>,
     codec: Option<&Bound<'py, PyAny>>,
     response_codec: Option<&Bound<'py, PyAny>>,
+    execution_options: Option<PyExecutionOptions>,
+    execution_context: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
+    let execution_context = py_application_execution_context(execution_context)?;
+    let execution_options = execution_options.map(Into::into).unwrap_or_default();
     let attrs = attributes
         .map(|a| a.inner)
         .unwrap_or(LlmAttributes::empty());
@@ -1293,7 +1467,7 @@ fn llm_call_execute<'py>(
     let scope_stack = current_scope_stack_handle();
     let publication_context = py_callable::capture_python_publication_context();
     let publication_buffer = capture_nested_publication_buffer();
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+    safe_future_into_py(py, async move {
         with_task_nested_publication_buffer(
             publication_buffer,
             with_task_publication_context(
@@ -1303,6 +1477,8 @@ fn llm_call_execute<'py>(
                         .name(name)
                         .request(request.inner)
                         .func(default_fn)
+                        .execution_options(execution_options)
+                        .execution_context_opt(execution_context)
                         .parent(parent_handle)
                         .attributes(attrs)
                         .data_opt(data_json)
@@ -1316,7 +1492,7 @@ fn llm_call_execute<'py>(
                     let result = Box::pin(core_llm_api::llm_call_execute(params))
                         .await
                         .map_err(flow_error_to_py_err)?;
-                    Python::attach(|py| json_to_py(py, &result))
+                    attach(|py| json_to_py(py, &result))
                 }),
             ),
         )
@@ -1352,6 +1528,9 @@ fn llm_call_execute<'py>(
 ///
 /// Consumers that stop reading early must call ``await stream.aclose()`` to
 /// wait for producer cleanup and surface cleanup errors.
+///     execution_options: Choose which middleware stages run for this call.
+///         Omit this option to run all stages. Relay still sanitizes event data,
+///         uses codecs, and handles call completion.
 ///
 /// Returns:
 ///     An awaitable that resolves to an ``LlmStream`` async iterator of JSON chunks.
@@ -1369,8 +1548,10 @@ fn llm_call_execute<'py>(
     metadata: "object | None"=None,
     model_name: "str | None"=None,
     codec: "object | None"=None,
-    response_codec: "object | None"=None
-) -> "object", text_signature = "(name: str, request: LlmRequest, func: object, collector: object, finalizer: object, *, handle: ScopeHandle | None = None, attributes: LlmAttributes | None = None, data: object | None = None, metadata: object | None = None, model_name: str | None = None, codec: object | None = None, response_codec: object | None = None) -> object")]
+    response_codec: "object | None"=None,
+    execution_options: "ExecutionOptions | None"=None,
+    execution_context: "object | None"=None
+) -> "object", text_signature = "(name: str, request: LlmRequest, func: object, collector: object, finalizer: object, *, handle: ScopeHandle | None = None, attributes: LlmAttributes | None = None, data: object | None = None, metadata: object | None = None, model_name: str | None = None, codec: object | None = None, response_codec: object | None = None, execution_options: ExecutionOptions | None = None, execution_context: object | None = None) -> object")]
 #[allow(clippy::too_many_arguments)]
 fn llm_stream_call_execute<'py>(
     py: Python<'py>,
@@ -1386,7 +1567,11 @@ fn llm_stream_call_execute<'py>(
     model_name: Option<String>,
     codec: Option<&Bound<'py, PyAny>>,
     response_codec: Option<&Bound<'py, PyAny>>,
+    execution_options: Option<PyExecutionOptions>,
+    execution_context: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
+    let execution_context = py_application_execution_context(execution_context)?;
+    let execution_options = execution_options.map(Into::into).unwrap_or_default();
     let attrs = attributes
         .map(|a| a.inner)
         .unwrap_or(LlmAttributes::empty());
@@ -1395,7 +1580,7 @@ fn llm_stream_call_execute<'py>(
     let exec_fn = py_callable::wrap_py_llm_stream_exec_fn(func);
     let default_fn: LlmStreamExecutionNextFn = Arc::new(move |req| exec_fn(req));
     let collector_fn = py_callable::wrap_py_collector_fn(collector);
-    let (finalizer_fn, finalizer_error) = py_callable::wrap_py_finalizer_fn(finalizer);
+    let finalizer_fn = py_callable::wrap_py_finalizer_fn(finalizer);
     let parent_handle = handle.map(|h| h.inner).unwrap_or_else(task_scope_top);
     let codec_arc = py_llm_codec(codec);
     let response_codec_arc = py_llm_response_codec(response_codec);
@@ -1405,7 +1590,7 @@ fn llm_stream_call_execute<'py>(
     let stream_publication_context = publication_context.clone();
     let publication_buffer = capture_nested_publication_buffer();
     let stream_publication_buffer = publication_buffer.clone();
-    pyo3_async_runtimes::tokio::future_into_py(
+    safe_future_into_py(
         py,
         Box::pin(async move {
             with_task_nested_publication_buffer(
@@ -1417,6 +1602,8 @@ fn llm_stream_call_execute<'py>(
                             .name(name)
                             .request(request.inner)
                             .func(default_fn)
+                            .execution_options(execution_options)
+                            .execution_context_opt(execution_context)
                             .collector(collector_fn)
                             .finalizer(finalizer_fn)
                             .parent(parent_handle)
@@ -1439,11 +1626,18 @@ fn llm_stream_call_execute<'py>(
                             tokio::sync::mpsc::channel::<FlowResult<serde_json::Value>>(32);
                         let (cancel, cancel_rx) = tokio::sync::watch::channel(false);
                         let (closed, closed_rx) = tokio::sync::watch::channel(None);
+                        let finalizer_error = Arc::default();
                         py_callable::spawn_stream_pump(with_task_nested_publication_buffer(
                             stream_publication_buffer,
                             with_task_publication_context(
                                 stream_publication_context,
-                                forward_stream_to_channel(rust_stream, tx, cancel_rx, closed),
+                                forward_stream_to_channel(
+                                    rust_stream,
+                                    tx,
+                                    cancel_rx,
+                                    closed,
+                                    Arc::clone(&finalizer_error),
+                                ),
                             ),
                         ))
                         .await?;
@@ -1452,7 +1646,7 @@ fn llm_stream_call_execute<'py>(
                             receiver: Arc::new(tokio::sync::Mutex::new(rx)),
                             cancel,
                             closed: closed_rx,
-                            finalizer_error: Some(finalizer_error),
+                            finalizer_error,
                         })
                     }),
                 ),
@@ -1951,19 +2145,19 @@ fn flush_subscribers(py: Python<'_>) -> PyResult<()> {
 /// Lock dispatcher resources before a process forks.
 #[pyfunction]
 fn subscriber_dispatcher_before_fork() {
-    nemo_relay::api::runtime::subscriber_dispatcher::prepare_for_fork();
+    nemo_relay_runtime::api::runtime::subscriber_dispatcher::prepare_for_fork();
 }
 
 /// Unlock dispatcher resources in the parent after a process forks.
 #[pyfunction]
 fn subscriber_dispatcher_after_fork_parent() {
-    nemo_relay::api::runtime::subscriber_dispatcher::resume_after_fork_parent();
+    nemo_relay_runtime::api::runtime::subscriber_dispatcher::resume_after_fork_parent();
 }
 
 /// Reset inherited dispatcher resources in the child after a process forks.
 #[pyfunction]
 fn subscriber_dispatcher_after_fork_child() {
-    nemo_relay::api::runtime::subscriber_dispatcher::reset_after_fork_child();
+    nemo_relay_runtime::api::runtime::subscriber_dispatcher::reset_after_fork_child();
 }
 
 // ---------------------------------------------------------------------------
@@ -2385,6 +2579,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Scope stack creation / binding / query
     m.add_function(wrap_pyfunction!(current_scope_stack_snapshot, m)?)?;
     m.add_function(wrap_pyfunction!(create_scope_stack, m)?)?;
+    m.add_function(wrap_pyfunction!(fork_scope_stack, m)?)?;
     m.add_function(wrap_pyfunction!(capture_propagation_context, m)?)?;
     m.add_function(wrap_pyfunction!(capture_rootless_propagation_context, m)?)?;
     m.add_function(wrap_pyfunction!(capture_propagation_context_with_root, m)?)?;
@@ -2407,6 +2602,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tool_call, m)?)?;
     m.add_function(wrap_pyfunction!(tool_call_end, m)?)?;
     m.add_function(wrap_pyfunction!(tool_call_execute, m)?)?;
+    m.add_function(wrap_pyfunction!(tool_call_execute_with_interruption, m)?)?;
 
     // LLM lifecycle
     m.add_function(wrap_pyfunction!(llm_call, m)?)?;

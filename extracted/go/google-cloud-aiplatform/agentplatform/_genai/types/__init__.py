@@ -1054,9 +1054,18 @@ from .common import GoogleDriveSourceOrDict
 from .common import GoogleDriveSourceResourceId
 from .common import GoogleDriveSourceResourceIdDict
 from .common import GoogleDriveSourceResourceIdOrDict
+from .common import HarborBatchJobConfig
+from .common import HarborBatchJobConfigDict
+from .common import HarborBatchJobConfigOrDict
+from .common import HarborCodingAgent
+from .common import HarborCodingAgentDict
+from .common import HarborCodingAgentOrDict
 from .common import HarborDataset
 from .common import HarborDatasetDict
 from .common import HarborDatasetOrDict
+from .common import HarborRunConfig
+from .common import HarborRunConfigDict
+from .common import HarborRunConfigOrDict
 from .common import HarborTask
 from .common import HarborTaskDict
 from .common import HarborTaskOrDict
@@ -1451,6 +1460,9 @@ from .common import MultimodalDatasetOperation
 from .common import MultimodalDatasetOperationDict
 from .common import MultimodalDatasetOperationOrDict
 from .common import MultimodalDatasetOrDict
+from .common import NetworkSpec
+from .common import NetworkSpecDict
+from .common import NetworkSpecOrDict
 from .common import NfsMount
 from .common import NfsMountDict
 from .common import NfsMountOrDict
@@ -2471,12 +2483,12 @@ __all__ = [
     "EvaluationItemRequest",
     "EvaluationItemRequestDict",
     "EvaluationItemRequestOrDict",
-    "EvaluationItemResult",
-    "EvaluationItemResultDict",
-    "EvaluationItemResultOrDict",
     "HarborTask",
     "HarborTaskDict",
     "HarborTaskOrDict",
+    "EvaluationItemResult",
+    "EvaluationItemResultDict",
+    "EvaluationItemResultOrDict",
     "EvaluationItem",
     "EvaluationItemDict",
     "EvaluationItemOrDict",
@@ -2525,6 +2537,9 @@ __all__ = [
     "BigQueryRequestSet",
     "BigQueryRequestSetDict",
     "BigQueryRequestSetOrDict",
+    "HarborDataset",
+    "HarborDatasetDict",
+    "HarborDatasetOrDict",
     "EvaluationRunDataSource",
     "EvaluationRunDataSourceDict",
     "EvaluationRunDataSourceOrDict",
@@ -2549,6 +2564,18 @@ __all__ = [
     "AgentRunConfig",
     "AgentRunConfigDict",
     "AgentRunConfigOrDict",
+    "HarborCodingAgent",
+    "HarborCodingAgentDict",
+    "HarborCodingAgentOrDict",
+    "NetworkSpec",
+    "NetworkSpecDict",
+    "NetworkSpecOrDict",
+    "HarborBatchJobConfig",
+    "HarborBatchJobConfigDict",
+    "HarborBatchJobConfigOrDict",
+    "HarborRunConfig",
+    "HarborRunConfigDict",
+    "HarborRunConfigOrDict",
     "EvaluationRunInferenceConfig",
     "EvaluationRunInferenceConfigDict",
     "EvaluationRunInferenceConfigOrDict",
@@ -2630,9 +2657,6 @@ __all__ = [
     "CreateEvaluationSetConfig",
     "CreateEvaluationSetConfigDict",
     "CreateEvaluationSetConfigOrDict",
-    "HarborDataset",
-    "HarborDatasetDict",
-    "HarborDatasetOrDict",
     "EvaluationSet",
     "EvaluationSetDict",
     "EvaluationSetOrDict",

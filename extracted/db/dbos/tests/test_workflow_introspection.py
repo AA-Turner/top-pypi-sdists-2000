@@ -182,6 +182,8 @@ def test_list_workflow_limit(dbos: DBOS) -> None:
     for i, output in enumerate(outputs):
         assert output.workflow_id == str(num_workflows - i - 1)
 
+    assert DBOS.list_workflows(limit=0) == []
+
     # Test LIMIT 2 returns the first two
     outputs = DBOS.list_workflows(limit=2)
     assert len(outputs) == 2
@@ -727,19 +729,20 @@ def test_set_get_event(dbos: DBOS) -> None:
         assert set_get_workflow() == value
 
     wfsteps = DBOS.list_workflow_steps(wfid)
-    assert len(wfsteps) == 6
+    assert len(wfsteps) == 5
     assert wfsteps[0]["function_name"] == "DBOS.setEvent"
     assert wfsteps[1]["function_name"] == stepOne.__qualname__
     assert wfsteps[2]["function_name"] == "DBOS.getEvent"
     assert wfsteps[2]["child_workflow_id"] == None
     assert wfsteps[2]["output"] == None
     assert wfsteps[2]["error"] == None
-    assert wfsteps[3]["function_name"] == "DBOS.sleep"
-    assert wfsteps[4]["function_name"] == "DBOS.getEvent"
-    assert wfsteps[4]["child_workflow_id"] == None
-    assert wfsteps[4]["output"] == value
-    assert wfsteps[4]["error"] == None
-    assert wfsteps[5]["function_name"] == "DBOS.sleep"
+    # A zero-timeout get_event records no DBOS.sleep, but its ID stays reserved.
+    assert wfsteps[3]["function_id"] == wfsteps[2]["function_id"] + 2
+    assert wfsteps[3]["function_name"] == "DBOS.getEvent"
+    assert wfsteps[3]["child_workflow_id"] == None
+    assert wfsteps[3]["output"] == value
+    assert wfsteps[3]["error"] == None
+    assert wfsteps[4]["function_name"] == "DBOS.sleep"
 
 
 def test_callchild_first_sync(dbos: DBOS) -> None:
@@ -1704,6 +1707,45 @@ def test_step_conflict_over_child_workflow_row(dbos: DBOS) -> None:
         dbos._sys_db.record_operation_result(
             result, completed_at_epoch_ms=int(time.time() * 1000) + 3_600_000
         )
+
+    # A stream write recorded at the same step detects the conflict too, and keeps no value.
+    token = str(uuid.uuid4())
+    ws, oo, streams = (
+        SystemSchema.workflow_status,
+        SystemSchema.operation_outputs,
+        SystemSchema.streams,
+    )
+    with dbos._sys_db.engine.begin() as c:
+        c.execute(
+            sa.update(ws)
+            .where(ws.c.workflow_uuid == workflow_id)
+            .values(status="PENDING", owner_xid=token)
+        )
+        # A past completion time, so the write's own timestamp can never match it.
+        c.execute(
+            sa.update(oo)
+            .where(oo.c.workflow_uuid == workflow_id, oo.c.function_id == 10)
+            .values(completed_at_epoch_ms=1)
+        )
+    with pytest.raises(DBOSStepNondeterminismError):
+        with dbos._sys_db.engine.begin() as c:
+            dbos._sys_db._write_stream_value_txn(
+                c,
+                workflow_id,
+                10,
+                "key",
+                "value",
+                None,
+                token,
+                step={**result, "function_name": "DBOS.writeStream", "output": None},
+            )
+    with dbos._sys_db.engine.begin() as c:
+        streamed = c.execute(
+            sa.select(sa.func.count())
+            .select_from(streams)
+            .where(streams.c.workflow_uuid == workflow_id)
+        ).scalar()
+    assert streamed == 0
 
 
 def test_step_conflict_over_row_without_completion(

@@ -1225,6 +1225,10 @@ class CandidateResponse(_common.BaseModel):
       provide the full output of an agent's run, including all turns and
       events, for direct evaluation.""",
     )
+    error: Optional[genai_types.GoogleRpcStatus] = Field(
+        default=None,
+        description="""Output only. The error from the model or agent. Set when the model or agent fails to produce a response.""",
+    )
 
 
 class CandidateResponseDict(TypedDict, total=False):
@@ -1248,6 +1252,9 @@ class CandidateResponseDict(TypedDict, total=False):
       provide the full output of an agent's run, including all turns and
       events, for direct evaluation."""
 
+    error: Optional[genai_types.GoogleRpcStatus]
+    """Output only. The error from the model or agent. Set when the model or agent fails to produce a response."""
+
 
 CandidateResponseOrDict = Union[CandidateResponse, CandidateResponseDict]
 
@@ -1263,10 +1270,7 @@ class RubricGroup(_common.BaseModel):
     )
     display_name: Optional[str] = Field(
         default=None,
-        description="""Human-readable name for the group. This should be unique
-      within a given context if used for display or selection.
-      Example: "Instruction Following V1", "Content Quality - Summarization
-      Task".""",
+        description="""Human-readable name for the group. This should be unique within a given context if used for display or selection. Example: "Instruction Following V1", "Content Quality - Summarization Task".""",
     )
     rubrics: Optional[list[evals_types.Rubric]] = Field(
         default=None, description="""Rubrics that are part of this group."""
@@ -1283,10 +1287,7 @@ class RubricGroupDict(TypedDict, total=False):
     """Unique identifier for the group."""
 
     display_name: Optional[str]
-    """Human-readable name for the group. This should be unique
-      within a given context if used for display or selection.
-      Example: "Instruction Following V1", "Content Quality - Summarization
-      Task"."""
+    """Human-readable name for the group. This should be unique within a given context if used for display or selection. Example: "Instruction Following V1", "Content Quality - Summarization Task"."""
 
     rubrics: Optional[list[evals_types.Rubric]]
     """Rubrics that are part of this group."""
@@ -1340,55 +1341,6 @@ class EvaluationItemRequestDict(TypedDict, total=False):
 EvaluationItemRequestOrDict = Union[EvaluationItemRequest, EvaluationItemRequestDict]
 
 
-class EvaluationItemResult(_common.BaseModel):
-    """Represents the result of an evaluation item."""
-
-    evaluation_request: Optional[str] = Field(
-        default=None, description="""The request item that was evaluated."""
-    )
-    evaluation_run: Optional[str] = Field(
-        default=None,
-        description="""The evaluation run that was used to generate the result.""",
-    )
-    request: Optional[EvaluationItemRequest] = Field(
-        default=None, description="""The request that was evaluated."""
-    )
-    metric: Optional[str] = Field(
-        default=None, description="""The metric that was evaluated."""
-    )
-    candidate_results: Optional[list[evals_types.CandidateResult]] = Field(
-        default=None, description="""The results for the metric."""
-    )
-    metadata: Optional[dict[str, Any]] = Field(
-        default=None, description="""Metadata about the evaluation result."""
-    )
-
-
-class EvaluationItemResultDict(TypedDict, total=False):
-    """Represents the result of an evaluation item."""
-
-    evaluation_request: Optional[str]
-    """The request item that was evaluated."""
-
-    evaluation_run: Optional[str]
-    """The evaluation run that was used to generate the result."""
-
-    request: Optional[EvaluationItemRequestDict]
-    """The request that was evaluated."""
-
-    metric: Optional[str]
-    """The metric that was evaluated."""
-
-    candidate_results: Optional[list[evals_types.CandidateResult]]
-    """The results for the metric."""
-
-    metadata: Optional[dict[str, Any]]
-    """Metadata about the evaluation result."""
-
-
-EvaluationItemResultOrDict = Union[EvaluationItemResult, EvaluationItemResultDict]
-
-
 class HarborTask(_common.BaseModel):
     """Represents a Harbor task."""
 
@@ -1420,6 +1372,62 @@ class HarborTaskDict(TypedDict, total=False):
 
 
 HarborTaskOrDict = Union[HarborTask, HarborTaskDict]
+
+
+class EvaluationItemResult(_common.BaseModel):
+    """Represents the result of an evaluation item."""
+
+    evaluation_request: Optional[str] = Field(
+        default=None, description="""The request item that was evaluated."""
+    )
+    evaluation_run: Optional[str] = Field(
+        default=None,
+        description="""The evaluation run that was used to generate the result.""",
+    )
+    request: Optional[EvaluationItemRequest] = Field(
+        default=None, description="""The request that was evaluated."""
+    )
+    metric: Optional[str] = Field(
+        default=None, description="""The metric that was evaluated."""
+    )
+    candidate_results: Optional[list[evals_types.CandidateResult]] = Field(
+        default=None, description="""The results for the metric."""
+    )
+    metadata: Optional[dict[str, Any]] = Field(
+        default=None, description="""Metadata about the evaluation result."""
+    )
+    harbor_task: Optional[HarborTask] = Field(
+        default=None,
+        description="""Output only. The Harbor task that was run. Set for the results of evaluation runs over `HARBOR_TASK` items.""",
+    )
+
+
+class EvaluationItemResultDict(TypedDict, total=False):
+    """Represents the result of an evaluation item."""
+
+    evaluation_request: Optional[str]
+    """The request item that was evaluated."""
+
+    evaluation_run: Optional[str]
+    """The evaluation run that was used to generate the result."""
+
+    request: Optional[EvaluationItemRequestDict]
+    """The request that was evaluated."""
+
+    metric: Optional[str]
+    """The metric that was evaluated."""
+
+    candidate_results: Optional[list[evals_types.CandidateResult]]
+    """The results for the metric."""
+
+    metadata: Optional[dict[str, Any]]
+    """Metadata about the evaluation result."""
+
+    harbor_task: Optional[HarborTaskDict]
+    """Output only. The Harbor task that was run. Set for the results of evaluation runs over `HARBOR_TASK` items."""
+
+
+EvaluationItemResultOrDict = Union[EvaluationItemResult, EvaluationItemResultDict]
 
 
 class EvaluationItem(_common.BaseModel):
@@ -2445,12 +2453,35 @@ class BigQueryRequestSetDict(TypedDict, total=False):
 BigQueryRequestSetOrDict = Union[BigQueryRequestSet, BigQueryRequestSetDict]
 
 
+class HarborDataset(_common.BaseModel):
+    """Metadata for a Harbor dataset."""
+
+    gcs_uri: Optional[str] = Field(
+        default=None,
+        description="""Optional. The GCS folder containing the Harbor dataset, e.g. "gs://BUCKET/PATH".""",
+    )
+
+
+class HarborDatasetDict(TypedDict, total=False):
+    """Metadata for a Harbor dataset."""
+
+    gcs_uri: Optional[str]
+    """Optional. The GCS folder containing the Harbor dataset, e.g. "gs://BUCKET/PATH"."""
+
+
+HarborDatasetOrDict = Union[HarborDataset, HarborDatasetDict]
+
+
 class EvaluationRunDataSource(_common.BaseModel):
     """Represents an evaluation run data source."""
 
     evaluation_set: Optional[str] = Field(default=None, description="""""")
     bigquery_request_set: Optional[BigQueryRequestSet] = Field(
         default=None, description=""""""
+    )
+    harbor_dataset: Optional[HarborDataset] = Field(
+        default=None,
+        description="""A Harbor dataset in Cloud Storage. `create_evaluation_run` imports the dataset into a new evaluation set, waits until the import is done, and runs on that evaluation set. The SDK does not send this field to the service. Do not set it with `evaluation_set` or `bigquery_request_set`.""",
     )
 
 
@@ -2462,6 +2493,9 @@ class EvaluationRunDataSourceDict(TypedDict, total=False):
 
     bigquery_request_set: Optional[BigQueryRequestSetDict]
     """"""
+
+    harbor_dataset: Optional[HarborDatasetDict]
+    """A Harbor dataset in Cloud Storage. `create_evaluation_run` imports the dataset into a new evaluation set, waits until the import is done, and runs on that evaluation set. The SDK does not send this field to the service. Do not set it with `evaluation_set` or `bigquery_request_set`."""
 
 
 EvaluationRunDataSourceOrDict = Union[
@@ -2679,8 +2713,7 @@ class GeminiAgentConfig(_common.BaseModel):
 
     gemini_agent: Optional[str] = Field(
         default=None,
-        description="""The resource name of the Gemini Agent.
-      Format: `projects/{project}/locations/{location}/agents/{agent}`.""",
+        description="""Required. The resource name of the Gemini Agent. Format: `projects/{project}/locations/{location}/agents/{agent}`. For example: `projects/123/locations/us-central1/agents/my-agent`.""",
     )
 
 
@@ -2692,8 +2725,7 @@ class GeminiAgentConfigDict(TypedDict, total=False):
     """
 
     gemini_agent: Optional[str]
-    """The resource name of the Gemini Agent.
-      Format: `projects/{project}/locations/{location}/agents/{agent}`."""
+    """Required. The resource name of the Gemini Agent. Format: `projects/{project}/locations/{location}/agents/{agent}`. For example: `projects/123/locations/us-central1/agents/my-agent`."""
 
 
 GeminiAgentConfigOrDict = Union[GeminiAgentConfig, GeminiAgentConfigDict]
@@ -2743,6 +2775,121 @@ class AgentRunConfigDict(TypedDict, total=False):
 AgentRunConfigOrDict = Union[AgentRunConfig, AgentRunConfigDict]
 
 
+class HarborCodingAgent(_common.BaseModel):
+    """A coding agent to run on the tasks of a Harbor dataset."""
+
+    agent: Optional[str] = Field(
+        default=None, description="""The coding agent to run, e.g. "antigravity-cli"."""
+    )
+    agent_model: Optional[str] = Field(
+        default=None,
+        description="""The model that the coding agent calls. Format: `projects/{project}/locations/{location}/publishers/{publisher}/models/{model}`. `create_evaluation_run` also accepts a shorter name: `publishers/{publisher}/models/{model}`, `{publisher}/{model}`, or a model ID that starts with `gemini-` or `claude-`, for example `gemini-3.8-flash`. It adds the project of the client and the `global` location. The publisher is `google` or `anthropic`. To use a Claude model, enable it in Model Garden for the project of the evaluation run. If the model is not supported, the evaluation run is not created, and the error lists the supported models.""",
+    )
+    agent_model_config: Optional[genai_types.GenerationConfig] = Field(
+        default=None,
+        description="""Generation settings of the model that the coding agent calls. Only `thinking_config.thinking_level` is supported. If the config sets other fields, the evaluation run is not created, and the error lists those fields. If the model accepts thinking levels, set one of them. For a model that does not accept a thinking level, set an empty config. If the level is not valid for the model, the evaluation run is not created, and the error lists the levels that the model accepts. If this field is not set, `create_evaluation_run` sends an empty config.""",
+    )
+
+
+class HarborCodingAgentDict(TypedDict, total=False):
+    """A coding agent to run on the tasks of a Harbor dataset."""
+
+    agent: Optional[str]
+    """The coding agent to run, e.g. "antigravity-cli"."""
+
+    agent_model: Optional[str]
+    """The model that the coding agent calls. Format: `projects/{project}/locations/{location}/publishers/{publisher}/models/{model}`. `create_evaluation_run` also accepts a shorter name: `publishers/{publisher}/models/{model}`, `{publisher}/{model}`, or a model ID that starts with `gemini-` or `claude-`, for example `gemini-3.8-flash`. It adds the project of the client and the `global` location. The publisher is `google` or `anthropic`. To use a Claude model, enable it in Model Garden for the project of the evaluation run. If the model is not supported, the evaluation run is not created, and the error lists the supported models."""
+
+    agent_model_config: Optional[genai_types.GenerationConfig]
+    """Generation settings of the model that the coding agent calls. Only `thinking_config.thinking_level` is supported. If the config sets other fields, the evaluation run is not created, and the error lists those fields. If the model accepts thinking levels, set one of them. For a model that does not accept a thinking level, set an empty config. If the level is not valid for the model, the evaluation run is not created, and the error lists the levels that the model accepts. If this field is not set, `create_evaluation_run` sends an empty config."""
+
+
+HarborCodingAgentOrDict = Union[HarborCodingAgent, HarborCodingAgentDict]
+
+
+class NetworkSpec(_common.BaseModel):
+    """Network settings of a VM."""
+
+    enable_internet_access: Optional[bool] = Field(
+        default=None,
+        description="""Whether to enable public internet access. Default false.""",
+    )
+    network: Optional[str] = Field(
+        default=None,
+        description="""The full name of the Google Compute Engine [network](https://cloud.google.com//compute/docs/networks-and-firewalls#networks)""",
+    )
+    subnetwork: Optional[str] = Field(
+        default=None,
+        description="""The name of the subnet that this instance is in. Format: `projects/{project_id_or_number}/regions/{region}/subnetworks/{subnetwork_id}`""",
+    )
+
+
+class NetworkSpecDict(TypedDict, total=False):
+    """Network settings of a VM."""
+
+    enable_internet_access: Optional[bool]
+    """Whether to enable public internet access. Default false."""
+
+    network: Optional[str]
+    """The full name of the Google Compute Engine [network](https://cloud.google.com//compute/docs/networks-and-firewalls#networks)"""
+
+    subnetwork: Optional[str]
+    """The name of the subnet that this instance is in. Format: `projects/{project_id_or_number}/regions/{region}/subnetworks/{subnetwork_id}`"""
+
+
+NetworkSpecOrDict = Union[NetworkSpec, NetworkSpecDict]
+
+
+class HarborBatchJobConfig(_common.BaseModel):
+    """Settings of the VM that runs the Harbor tasks."""
+
+    network_spec: Optional[NetworkSpec] = Field(
+        default=None,
+        description="""Network settings of the VM. If not set, the VM uses the default network of the project and has an external IP address, so that it can reach Google APIs and the internet. To turn off internet access, set `network` and `subnetwork`, and do not set `enable_internet_access`. The subnetwork must have Private Google Access, so that the VM can reach Cloud Storage, Artifact Registry, and the Gemini platform.""",
+    )
+
+
+class HarborBatchJobConfigDict(TypedDict, total=False):
+    """Settings of the VM that runs the Harbor tasks."""
+
+    network_spec: Optional[NetworkSpecDict]
+    """Network settings of the VM. If not set, the VM uses the default network of the project and has an external IP address, so that it can reach Google APIs and the internet. To turn off internet access, set `network` and `subnetwork`, and do not set `enable_internet_access`. The subnetwork must have Private Google Access, so that the VM can reach Cloud Storage, Artifact Registry, and the Gemini platform."""
+
+
+HarborBatchJobConfigOrDict = Union[HarborBatchJobConfig, HarborBatchJobConfigDict]
+
+
+class HarborRunConfig(_common.BaseModel):
+    """Config to run an agent on Harbor tasks in a sandboxed batch environment."""
+
+    coding_agent: Optional[HarborCodingAgent] = Field(
+        default=None, description="""The coding agent to run."""
+    )
+    batch_job_config: Optional[HarborBatchJobConfig] = Field(
+        default=None, description="""Optional. Configuration for the VM."""
+    )
+    harbor_output_config: Optional[genai_types.OutputConfig] = Field(
+        default=None,
+        description="""The Cloud Storage folder that the Harbor run writes its results to: the agent trajectories in ATIF format, the rewards, the verifier output, and the run state. Required. If it is not set, `create_evaluation_run` uses its `dest` argument.""",
+    )
+
+
+class HarborRunConfigDict(TypedDict, total=False):
+    """Config to run an agent on Harbor tasks in a sandboxed batch environment."""
+
+    coding_agent: Optional[HarborCodingAgentDict]
+    """The coding agent to run."""
+
+    batch_job_config: Optional[HarborBatchJobConfigDict]
+    """Optional. Configuration for the VM."""
+
+    harbor_output_config: Optional[genai_types.OutputConfig]
+    """The Cloud Storage folder that the Harbor run writes its results to: the agent trajectories in ATIF format, the rewards, the verifier output, and the run state. Required. If it is not set, `create_evaluation_run` uses its `dest` argument."""
+
+
+HarborRunConfigOrDict = Union[HarborRunConfig, HarborRunConfigDict]
+
+
 class EvaluationRunInferenceConfig(_common.BaseModel):
     """Configuration that describes an agent."""
 
@@ -2764,6 +2911,10 @@ class EvaluationRunInferenceConfig(_common.BaseModel):
         default=None,
         description="""A map of agent IDs to their respective agent config.""",
     )
+    harbor_run_config: Optional[HarborRunConfig] = Field(
+        default=None,
+        description="""Config to run an agent on the Harbor tasks of the evaluation set. If set, the evaluation run must set `service_account`, and this config must set `harbor_output_config`. If `harbor_output_config` is not set, `create_evaluation_run` uses its `dest` argument.""",
+    )
 
 
 class EvaluationRunInferenceConfigDict(TypedDict, total=False):
@@ -2783,6 +2934,9 @@ class EvaluationRunInferenceConfigDict(TypedDict, total=False):
 
     agent_configs: Optional[dict[str, evals_types.AgentConfig]]
     """A map of agent IDs to their respective agent config."""
+
+    harbor_run_config: Optional[HarborRunConfigDict]
+    """Config to run an agent on the Harbor tasks of the evaluation set. If set, the evaluation run must set `service_account`, and this config must set `harbor_output_config`. If `harbor_output_config` is not set, `create_evaluation_run` uses its `dest` argument."""
 
 
 EvaluationRunInferenceConfigOrDict = Union[
@@ -2935,6 +3089,12 @@ class _CreateEvaluationRunParameters(_common.BaseModel):
         description="""Customer-managed encryption key spec for this EvaluationRun.
       If set, this EvaluationRun will be secured by this key.""",
     )
+    service_account: Optional[str] = Field(
+        default=None,
+        description="""The service account that the evaluation run uses to access Google
+      Cloud resources. Required if an inference config sets
+      `harbor_run_config`.""",
+    )
     config: Optional[CreateEvaluationRunConfig] = Field(
         default=None, description=""""""
     )
@@ -2972,6 +3132,11 @@ class _CreateEvaluationRunParametersDict(TypedDict, total=False):
     encryption_spec: Optional[genai_types.EncryptionSpec]
     """Customer-managed encryption key spec for this EvaluationRun.
       If set, this EvaluationRun will be secured by this key."""
+
+    service_account: Optional[str]
+    """The service account that the evaluation run uses to access Google
+      Cloud resources. Required if an inference config sets
+      `harbor_run_config`."""
 
     config: Optional[CreateEvaluationRunConfigDict]
     """"""
@@ -3081,7 +3246,7 @@ class LossTaxonomyEntry(_common.BaseModel):
 
     l1_category: Optional[str] = Field(
         default=None,
-        description="""The primary category of the loss (e.g., "Hallucination", "Tool Calling").""",
+        description="""The primary category of the loss (e.g., "Hallucination", "Tool Calling"). This field is typically required.""",
     )
     l2_category: Optional[str] = Field(
         default=None,
@@ -3089,7 +3254,7 @@ class LossTaxonomyEntry(_common.BaseModel):
     )
     description: Optional[str] = Field(
         default=None,
-        description="""A detailed description of this loss pattern. Example: "The agent verbally confirms an action without executing the tool." """,
+        description="""A detailed description of this loss pattern. Example: "The agent verbally confirms an action without executing the tool.".""",
     )
 
 
@@ -3097,13 +3262,13 @@ class LossTaxonomyEntryDict(TypedDict, total=False):
     """A specific entry in the loss pattern taxonomy."""
 
     l1_category: Optional[str]
-    """The primary category of the loss (e.g., "Hallucination", "Tool Calling")."""
+    """The primary category of the loss (e.g., "Hallucination", "Tool Calling"). This field is typically required."""
 
     l2_category: Optional[str]
     """The secondary category of the loss (e.g., "Hallucination of Action", "Incorrect Tool Selection")."""
 
     description: Optional[str]
-    """A detailed description of this loss pattern. Example: "The agent verbally confirms an action without executing the tool." """
+    """A detailed description of this loss pattern. Example: "The agent verbally confirms an action without executing the tool."."""
 
 
 LossTaxonomyEntryOrDict = Union[LossTaxonomyEntry, LossTaxonomyEntryDict]
@@ -3114,11 +3279,11 @@ class FailedRubric(_common.BaseModel):
 
     rubric_id: Optional[str] = Field(
         default=None,
-        description="""The unique ID of the rubric (if available from the metric source).""",
+        description="""The unique ID of the rubric (if available from the metric source). Clients use this ID to query the corresponding rubric verdict.""",
     )
     classification_rationale: Optional[str] = Field(
         default=None,
-        description="""The rationale provided by the Loss Analysis Classifier for why this failure maps to this specific Loss Cluster.""",
+        description="""The rationale provided by the Loss Analysis Classifier for why this failure maps to this specific Loss Cluster. e.g., "The agent claimed an action without a tool call, matching 'Hallucination of Action'.".""",
     )
 
 
@@ -3126,10 +3291,10 @@ class FailedRubricDict(TypedDict, total=False):
     """A specific failed rubric and the associated analysis."""
 
     rubric_id: Optional[str]
-    """The unique ID of the rubric (if available from the metric source)."""
+    """The unique ID of the rubric (if available from the metric source). Clients use this ID to query the corresponding rubric verdict."""
 
     classification_rationale: Optional[str]
-    """The rationale provided by the Loss Analysis Classifier for why this failure maps to this specific Loss Cluster."""
+    """The rationale provided by the Loss Analysis Classifier for why this failure maps to this specific Loss Cluster. e.g., "The agent claimed an action without a tool call, matching 'Hallucination of Action'."."""
 
 
 FailedRubricOrDict = Union[FailedRubric, FailedRubricDict]
@@ -3967,6 +4132,10 @@ class EvaluationRun(_common.BaseModel):
         description="""Customer-managed encryption key spec for this EvaluationRun.
       If set, this EvaluationRun will be secured by this key.""",
     )
+    service_account: Optional[str] = Field(
+        default=None,
+        description="""The service account that the evaluation run uses to access Google Cloud resources. Required if an inference config sets `harbor_run_config`; the Harbor tasks run as this service account.""",
+    )
 
     # TODO(b/448806531): Remove all the overridden _from_response methods once the
     # ticket is resolved and published.
@@ -3990,6 +4159,17 @@ class EvaluationRun(_common.BaseModel):
             snaked_response["evaluation_run_results"]["summary_metrics"] = (
                 evaluation_run_results["summaryMetrics"]
             )
+
+        # `_common._remove_extra_fields` does not go into the values of a dict
+        # field, and the converter copies `harbor_run_config` as is. Remove the
+        # fields that the SDK does not have, or validation fails.
+        inference_configs = snaked_response.get("inference_configs")
+        if isinstance(inference_configs, dict):
+            for inference_config in inference_configs.values():
+                if isinstance(inference_config, dict):
+                    _common._remove_extra_fields(
+                        EvaluationRunInferenceConfig, inference_config
+                    )
         result = super()._from_response(response=snaked_response, kwargs=kwargs)
         return result
 
@@ -4074,6 +4254,9 @@ class EvaluationRunDict(TypedDict, total=False):
     """Customer-managed encryption key spec for this EvaluationRun.
       If set, this EvaluationRun will be secured by this key."""
 
+    service_account: Optional[str]
+    """The service account that the evaluation run uses to access Google Cloud resources. Required if an inference config sets `harbor_run_config`; the Harbor tasks run as this service account."""
+
 
 EvaluationRunOrDict = Union[EvaluationRun, EvaluationRunDict]
 
@@ -4133,25 +4316,6 @@ class _CreateEvaluationSetParametersDict(TypedDict, total=False):
 _CreateEvaluationSetParametersOrDict = Union[
     _CreateEvaluationSetParameters, _CreateEvaluationSetParametersDict
 ]
-
-
-class HarborDataset(_common.BaseModel):
-    """Metadata for a Harbor dataset."""
-
-    gcs_uri: Optional[str] = Field(
-        default=None,
-        description="""Optional. The GCS folder containing the Harbor dataset, e.g. "gs://BUCKET/PATH".""",
-    )
-
-
-class HarborDatasetDict(TypedDict, total=False):
-    """Metadata for a Harbor dataset."""
-
-    gcs_uri: Optional[str]
-    """Optional. The GCS folder containing the Harbor dataset, e.g. "gs://BUCKET/PATH"."""
-
-
-HarborDatasetOrDict = Union[HarborDataset, HarborDatasetDict]
 
 
 class EvaluationSet(_common.BaseModel):
@@ -5302,9 +5466,7 @@ class MetricSource(_common.BaseModel):
         default=None, description="""Inline metric config."""
     )
     metric_resource_name: Optional[str] = Field(
-        default=None,
-        description="""Resource name for registered metric. Example:
-      projects/{project}/locations/{location}/evaluationMetrics/{evaluation_metric_id}""",
+        default=None, description="""Optional. Resource name for registered metric."""
     )
 
 
@@ -5315,8 +5477,7 @@ class MetricSourceDict(TypedDict, total=False):
     """Inline metric config."""
 
     metric_resource_name: Optional[str]
-    """Resource name for registered metric. Example:
-      projects/{project}/locations/{location}/evaluationMetrics/{evaluation_metric_id}"""
+    """Optional. Resource name for registered metric."""
 
 
 MetricSourceOrDict = Union[MetricSource, MetricSourceDict]
@@ -5442,14 +5603,15 @@ class MetricResult(_common.BaseModel):
 
     score: Optional[float] = Field(
         default=None,
-        description="""The score for the metric. Please refer to each metric's documentation for the meaning of the score.""",
+        description="""Output only. The score for the metric. Please refer to each metric's documentation for the meaning of the score.""",
     )
     rubric_verdicts: Optional[list[evals_types.RubricVerdict]] = Field(
         default=None,
         description="""For rubric-based metrics, the verdicts for each rubric.""",
     )
     explanation: Optional[str] = Field(
-        default=None, description="""The explanation for the metric result."""
+        default=None,
+        description="""Output only. The explanation for the metric result.""",
     )
     error: Optional[genai_types.GoogleRpcStatus] = Field(
         default=None, description="""The error status for the metric result."""
@@ -5460,13 +5622,13 @@ class MetricResultDict(TypedDict, total=False):
     """Result for a single metric on a single instance."""
 
     score: Optional[float]
-    """The score for the metric. Please refer to each metric's documentation for the meaning of the score."""
+    """Output only. The score for the metric. Please refer to each metric's documentation for the meaning of the score."""
 
     rubric_verdicts: Optional[list[evals_types.RubricVerdict]]
     """For rubric-based metrics, the verdicts for each rubric."""
 
     explanation: Optional[str]
-    """The explanation for the metric result."""
+    """Output only. The explanation for the metric result."""
 
     error: Optional[genai_types.GoogleRpcStatus]
     """The error status for the metric result."""
@@ -5935,7 +6097,8 @@ class GenerateUserScenariosResponse(_common.BaseModel):
     """Response message for DataFoundryService.GenerateUserScenarios."""
 
     user_scenarios: Optional[list[evals_types.UserScenario]] = Field(
-        default=None, description=""""""
+        default=None,
+        description="""The generated user scenarios used to simulate multi-turn agent running results and agent evaluation.""",
     )
 
 
@@ -5943,7 +6106,7 @@ class GenerateUserScenariosResponseDict(TypedDict, total=False):
     """Response message for DataFoundryService.GenerateUserScenarios."""
 
     user_scenarios: Optional[list[evals_types.UserScenario]]
-    """"""
+    """The generated user scenarios used to simulate multi-turn agent running results and agent evaluation."""
 
 
 GenerateUserScenariosResponseOrDict = Union[
@@ -6811,11 +6974,12 @@ class ListEvaluationExperimentsResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None, description="""A token to retrieve the next page of results."""
+    )
     evaluation_experiments: Optional[list[EvaluationExperiment]] = Field(
         default=None,
-        description="""List of evaluation experiments.
-      """,
+        description="""List of EvaluationExperiments in the requested page.""",
     )
 
 
@@ -6826,11 +6990,10 @@ class ListEvaluationExperimentsResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """A token to retrieve the next page of results."""
 
     evaluation_experiments: Optional[list[EvaluationExperimentDict]]
-    """List of evaluation experiments.
-      """
+    """List of EvaluationExperiments in the requested page."""
 
 
 ListEvaluationExperimentsResponseOrDict = Union[
@@ -6916,11 +7079,11 @@ class ListEvaluationMetricsResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None, description="""A token to retrieve the next page of results."""
+    )
     evaluation_metrics: Optional[list[EvaluationMetric]] = Field(
-        default=None,
-        description="""List of evaluation metrics.
-      """,
+        default=None, description="""List of EvaluationMetrics in the requested page."""
     )
 
 
@@ -6931,11 +7094,10 @@ class ListEvaluationMetricsResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """A token to retrieve the next page of results."""
 
     evaluation_metrics: Optional[list[EvaluationMetricDict]]
-    """List of evaluation metrics.
-      """
+    """List of EvaluationMetrics in the requested page."""
 
 
 ListEvaluationMetricsResponseOrDict = Union[
@@ -7019,11 +7181,11 @@ class ListEvaluationSetsResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None, description="""A token to retrieve the next page of results."""
+    )
     evaluation_sets: Optional[list[EvaluationSet]] = Field(
-        default=None,
-        description="""List of evaluation sets.
-      """,
+        default=None, description="""List of EvaluationSets in the requested page."""
     )
 
 
@@ -7034,11 +7196,10 @@ class ListEvaluationSetsResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """A token to retrieve the next page of results."""
 
     evaluation_sets: Optional[list[EvaluationSetDict]]
-    """List of evaluation sets.
-      """
+    """List of EvaluationSets in the requested page."""
 
 
 ListEvaluationSetsResponseOrDict = Union[
@@ -8537,7 +8698,7 @@ MemoryGenerationTriggerConfigGenerationTriggerRuleOrDict = Union[
 
 
 class MemoryGenerationTriggerConfig(_common.BaseModel):
-    """The configuration for triggering memory generation for ingested events."""
+    """Represents configuration for triggering generation."""
 
     generation_rule: Optional[MemoryGenerationTriggerConfigGenerationTriggerRule] = (
         Field(
@@ -8548,7 +8709,7 @@ class MemoryGenerationTriggerConfig(_common.BaseModel):
 
 
 class MemoryGenerationTriggerConfigDict(TypedDict, total=False):
-    """The configuration for triggering memory generation for ingested events."""
+    """Represents configuration for triggering generation."""
 
     generation_rule: Optional[MemoryGenerationTriggerConfigGenerationTriggerRuleDict]
     """Optional. Represents the active rule that determines when to flush the buffer. If not set, then the stream will be force flushed immediately."""
@@ -9011,7 +9172,7 @@ KeepAliveProbeHttpGetOrDict = Union[KeepAliveProbeHttpGet, KeepAliveProbeHttpGet
 
 
 class KeepAliveProbe(_common.BaseModel):
-    """Represents the configuration for keep-alive probe. Contains configuration on a specified endpoint that a deployment host should use to keep the container alive based on the probe settings."""
+    """Represents the configuration for keep-alive probe. Contains configuration on a specified endpoint that a deployment host should use to keep the container alive based on the probe settings. For `ContainerSpec` or Dockerfile (`SourceCodeSpec.ImageSpec`) deployments, specify `http_get` (and optionally `max_seconds`, which defaults to 900 seconds). For managed `AdkApp` (`agent_framework = "google-adk"`) deployments (or `SourceCodeSpec.ImageSpec` deployments running `AdkApp`), pass an empty `KeepAliveProbe` (`{}`) to enable the default keep-alive probe with `max_seconds = 3600` (other managed frameworks do not support the default probe)."""
 
     http_get: Optional[KeepAliveProbeHttpGet] = Field(
         default=None,
@@ -9019,18 +9180,18 @@ class KeepAliveProbe(_common.BaseModel):
     )
     max_seconds: Optional[int] = Field(
         default=None,
-        description="""Optional. Specifies the maximum duration (in seconds) to keep the instance alive via this probe. Can be a maximum of 3600 seconds (1 hour).""",
+        description="""Optional. Specifies the maximum duration (in seconds) to keep the instance alive via this probe after the last request completes. Can be between 900 and 3600 seconds (15 minutes to 1 hour). Defaults to 900 seconds when `http_get` is specified, or 3600 seconds when an empty `KeepAliveProbe` (`{}`) is used.""",
     )
 
 
 class KeepAliveProbeDict(TypedDict, total=False):
-    """Represents the configuration for keep-alive probe. Contains configuration on a specified endpoint that a deployment host should use to keep the container alive based on the probe settings."""
+    """Represents the configuration for keep-alive probe. Contains configuration on a specified endpoint that a deployment host should use to keep the container alive based on the probe settings. For `ContainerSpec` or Dockerfile (`SourceCodeSpec.ImageSpec`) deployments, specify `http_get` (and optionally `max_seconds`, which defaults to 900 seconds). For managed `AdkApp` (`agent_framework = "google-adk"`) deployments (or `SourceCodeSpec.ImageSpec` deployments running `AdkApp`), pass an empty `KeepAliveProbe` (`{}`) to enable the default keep-alive probe with `max_seconds = 3600` (other managed frameworks do not support the default probe)."""
 
     http_get: Optional[KeepAliveProbeHttpGetDict]
     """Optional. Specifies the HTTP GET configuration for the probe."""
 
     max_seconds: Optional[int]
-    """Optional. Specifies the maximum duration (in seconds) to keep the instance alive via this probe. Can be a maximum of 3600 seconds (1 hour)."""
+    """Optional. Specifies the maximum duration (in seconds) to keep the instance alive via this probe after the last request completes. Can be between 900 and 3600 seconds (15 minutes to 1 hour). Defaults to 900 seconds when `http_get` is specified, or 3600 seconds when an empty `KeepAliveProbe` (`{}`) is used."""
 
 
 KeepAliveProbeOrDict = Union[KeepAliveProbe, KeepAliveProbeDict]
@@ -9077,7 +9238,7 @@ class ReasoningEngineSpecDeploymentSpec(_common.BaseModel):
     )
     keep_alive_probe: Optional[KeepAliveProbe] = Field(
         default=None,
-        description="""Optional. Specifies the configuration for keep-alive probe. Contains configuration on a specified endpoint that a deployment host should use to keep the container alive based on the probe settings.""",
+        description="""Optional. Specifies the configuration for keep-alive probe. Contains configuration on a specified endpoint that a deployment host should use to keep the container alive based on the probe settings. Pass an empty message (`{}`) to use the default keep-alive probe (`max_seconds = 3600`), which is supported for `AdkApp` (`agent_framework = "google-adk"`) deployments. Custom `http_get` and `max_seconds` settings are only supported when deploying via `ContainerSpec` or `SourceCodeSpec.ImageSpec`.""",
     )
 
 
@@ -9114,7 +9275,7 @@ class ReasoningEngineSpecDeploymentSpecDict(TypedDict, total=False):
     """Optional. Agent Gateway configuration for the Reasoning Engine deployment."""
 
     keep_alive_probe: Optional[KeepAliveProbeDict]
-    """Optional. Specifies the configuration for keep-alive probe. Contains configuration on a specified endpoint that a deployment host should use to keep the container alive based on the probe settings."""
+    """Optional. Specifies the configuration for keep-alive probe. Contains configuration on a specified endpoint that a deployment host should use to keep the container alive based on the probe settings. Pass an empty message (`{}`) to use the default keep-alive probe (`max_seconds = 3600`), which is supported for `AdkApp` (`agent_framework = "google-adk"`) deployments. Custom `http_get` and `max_seconds` settings are only supported when deploying via `ContainerSpec` or `SourceCodeSpec.ImageSpec`."""
 
 
 ReasoningEngineSpecDeploymentSpecOrDict = Union[
@@ -9534,7 +9695,7 @@ class ReasoningEngineSpec(_common.BaseModel):
     )
     agent_framework: Optional[str] = Field(
         default=None,
-        description="""Optional. The OSS agent framework used to develop the agent. Currently supported values: "google-adk", "langchain", "langgraph", "ag2", "llama-index", "custom".""",
+        description="""Optional. The OSS agent framework used to develop the agent. Currently supported values: "google-adk", "langchain", "langgraph", "ag2", "llama-index", "custom", "claude-sdk", "openai-sdk".""",
     )
     class_methods: Optional[list[dict[str, Any]]] = Field(
         default=None,
@@ -9581,7 +9742,7 @@ class ReasoningEngineSpecDict(TypedDict, total=False):
     """Optional. The A2A Agent Card for the agent (if available). It follows the specification at https://a2a-protocol.org/latest/specification/#5-agent-discovery-the-agent-card."""
 
     agent_framework: Optional[str]
-    """Optional. The OSS agent framework used to develop the agent. Currently supported values: "google-adk", "langchain", "langgraph", "ag2", "llama-index", "custom"."""
+    """Optional. The OSS agent framework used to develop the agent. Currently supported values: "google-adk", "langchain", "langgraph", "ag2", "llama-index", "custom", "claude-sdk", "openai-sdk"."""
 
     class_methods: Optional[list[dict[str, Any]]]
     """Optional. Declarations for object class methods in OpenAPI specification format."""
@@ -10459,11 +10620,12 @@ class ListReasoningEnginesResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
-    reasoning_engines: Optional[list[ReasoningEngine]] = Field(
+    next_page_token: Optional[str] = Field(
         default=None,
-        description="""List of agent engines.
-      """,
+        description="""A token to retrieve the next page of results. Pass to ListReasoningEnginesRequest.page_token to obtain that page.""",
+    )
+    reasoning_engines: Optional[list[ReasoningEngine]] = Field(
+        default=None, description="""List of ReasoningEngines in the requested page."""
     )
 
 
@@ -10474,11 +10636,10 @@ class ListReasoningEnginesResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """A token to retrieve the next page of results. Pass to ListReasoningEnginesRequest.page_token to obtain that page."""
 
     reasoning_engines: Optional[list[ReasoningEngineDict]]
-    """List of agent engines.
-      """
+    """List of ReasoningEngines in the requested page."""
 
 
 ListReasoningEnginesResponseOrDict = Union[
@@ -13343,9 +13504,12 @@ class ListMemoriesResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None,
+        description="""A token to retrieve the next page of results. Pass to ListMemoriesRequest.page_token to obtain that page.""",
+    )
     memories: Optional[list[Memory]] = Field(
-        default=None, description="""List of memories."""
+        default=None, description="""List of Memories in the requested page."""
     )
 
 
@@ -13356,10 +13520,10 @@ class ListMemoriesResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """A token to retrieve the next page of results. Pass to ListMemoriesRequest.page_token to obtain that page."""
 
     memories: Optional[list[MemoryDict]]
-    """List of memories."""
+    """List of Memories in the requested page."""
 
 
 ListMemoriesResponseOrDict = Union[ListMemoriesResponse, ListMemoriesResponseDict]
@@ -13826,10 +13990,7 @@ class RetrieveProfilesResponse(_common.BaseModel):
 
     profiles: Optional[dict[str, MemoryProfile]] = Field(
         default=None,
-        description="""The retrieved structured profiles, which match the schemas under the
-      requested scope. The key is the ID of the schema that the profile is
-      linked with, which corresponds to the `schema_id` defined inside the
-      `SchemaConfig`, under `StructuredMemoryCustomizationConfig`.""",
+        description="""The retrieved structured profiles, which match the schemas under the requested scope. The key is the ID of the schema that the profile is linked with, which corresponds to the `schema_id` defined inside the `SchemaConfig`, under `StructuredMemoryCustomizationConfig`.""",
     )
 
 
@@ -13837,10 +13998,7 @@ class RetrieveProfilesResponseDict(TypedDict, total=False):
     """The response for retrieving memory profiles."""
 
     profiles: Optional[dict[str, MemoryProfileDict]]
-    """The retrieved structured profiles, which match the schemas under the
-      requested scope. The key is the ID of the schema that the profile is
-      linked with, which corresponds to the `schema_id` defined inside the
-      `SchemaConfig`, under `StructuredMemoryCustomizationConfig`."""
+    """The retrieved structured profiles, which match the schemas under the requested scope. The key is the ID of the schema that the profile is linked with, which corresponds to the `schema_id` defined inside the `SchemaConfig`, under `StructuredMemoryCustomizationConfig`."""
 
 
 RetrieveProfilesResponseOrDict = Union[
@@ -14476,9 +14634,13 @@ class ListMemoryRevisionsResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None,
+        description="""A token, which can be sent as `page_token` to retrieve the next page. If this field is omitted, there are no subsequent pages.""",
+    )
     memory_revisions: Optional[list[MemoryRevision]] = Field(
-        default=None, description="""List of memory revisions."""
+        default=None,
+        description="""The list of Memory Revisions in the request page.""",
     )
 
 
@@ -14489,10 +14651,10 @@ class ListMemoryRevisionsResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """A token, which can be sent as `page_token` to retrieve the next page. If this field is omitted, there are no subsequent pages."""
 
     memory_revisions: Optional[list[MemoryRevisionDict]]
-    """List of memory revisions."""
+    """The list of Memory Revisions in the request page."""
 
 
 ListMemoryRevisionsResponseOrDict = Union[
@@ -15640,9 +15802,12 @@ class ListRagCorporaResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None,
+        description="""A token to retrieve the next page of results. Pass to ListRagCorporaRequest.page_token to obtain that page.""",
+    )
     rag_corpora: Optional[list[RagCorpus]] = Field(
-        default=None, description="""List of RagCorpus instances."""
+        default=None, description="""List of RagCorpora in the requested page."""
     )
 
 
@@ -15653,10 +15818,10 @@ class ListRagCorporaResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """A token to retrieve the next page of results. Pass to ListRagCorporaRequest.page_token to obtain that page."""
 
     rag_corpora: Optional[list[RagCorpusDict]]
-    """List of RagCorpus instances."""
+    """List of RagCorpora in the requested page."""
 
 
 ListRagCorporaResponseOrDict = Union[ListRagCorporaResponse, ListRagCorporaResponseDict]
@@ -16178,9 +16343,12 @@ class ListRagFilesResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None,
+        description="""A token to retrieve the next page of results. Pass to ListRagFilesRequest.page_token to obtain that page.""",
+    )
     rag_files: Optional[list[RagFile]] = Field(
-        default=None, description="""List of RagFile instances within a RagCorpus."""
+        default=None, description="""List of RagFiles in the requested page."""
     )
 
 
@@ -16191,10 +16359,10 @@ class ListRagFilesResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """A token to retrieve the next page of results. Pass to ListRagFilesRequest.page_token to obtain that page."""
 
     rag_files: Optional[list[RagFileDict]]
-    """List of RagFile instances within a RagCorpus."""
+    """List of RagFiles in the requested page."""
 
 
 ListRagFilesResponseOrDict = Union[ListRagFilesResponse, ListRagFilesResponseDict]
@@ -17875,8 +18043,7 @@ class SandboxEnvironment(_common.BaseModel):
 
     expire_time: Optional[datetime.datetime] = Field(
         default=None,
-        description="""Expiration time of the sandbox environment.
-      """,
+        description="""Optional. Timestamp in UTC of when this SandboxEnvironment is considered expired. This is *always* provided on output, regardless of what `expiration` was sent on input.""",
     )
     connection_info: Optional[SandboxEnvironmentConnectionInfo] = Field(
         default=None,
@@ -17931,8 +18098,7 @@ class SandboxEnvironmentDict(TypedDict, total=False):
     """A sandbox environment."""
 
     expire_time: Optional[datetime.datetime]
-    """Expiration time of the sandbox environment.
-      """
+    """Optional. Timestamp in UTC of when this SandboxEnvironment is considered expired. This is *always* provided on output, regardless of what `expiration` was sent on input."""
 
     connection_info: Optional[SandboxEnvironmentConnectionInfoDict]
     """Output only. The connection information of the SandboxEnvironment."""
@@ -19355,9 +19521,13 @@ class ListSandboxEnvironmentTemplatesResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None,
+        description="""A token, which can be sent as ListSandboxEnvironmentTemplatesRequest.page_token to retrieve the next page. Absence of this field indicates there are no subsequent pages.""",
+    )
     sandbox_environment_templates: Optional[list[SandboxEnvironmentTemplate]] = Field(
-        default=None, description="""List of sandbox templates."""
+        default=None,
+        description="""The SandboxEnvironmentTemplates matching the request.""",
     )
 
 
@@ -19368,10 +19538,10 @@ class ListSandboxEnvironmentTemplatesResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """A token, which can be sent as ListSandboxEnvironmentTemplatesRequest.page_token to retrieve the next page. Absence of this field indicates there are no subsequent pages."""
 
     sandbox_environment_templates: Optional[list[SandboxEnvironmentTemplateDict]]
-    """List of sandbox templates."""
+    """The SandboxEnvironmentTemplates matching the request."""
 
 
 ListSandboxEnvironmentTemplatesResponseOrDict = Union[
@@ -19488,8 +19658,7 @@ class SandboxEnvironmentSnapshot(_common.BaseModel):
     )
     expire_time: Optional[datetime.datetime] = Field(
         default=None,
-        description="""Expiration time of the sandbox environment snapshot.
-      """,
+        description="""Optional. Timestamp in UTC of when this SandboxEnvironmentSnapshot is considered expired. This is *always* provided on output, regardless of what `expiration` was sent on input.""",
     )
     create_time: Optional[datetime.datetime] = Field(
         default=None,
@@ -19540,8 +19709,7 @@ class SandboxEnvironmentSnapshotDict(TypedDict, total=False):
     """The display name of the sandbox environment snapshot."""
 
     expire_time: Optional[datetime.datetime]
-    """Expiration time of the sandbox environment snapshot.
-      """
+    """Optional. Timestamp in UTC of when this SandboxEnvironmentSnapshot is considered expired. This is *always* provided on output, regardless of what `expiration` was sent on input."""
 
     create_time: Optional[datetime.datetime]
     """Output only. The timestamp when this SandboxEnvironmentSnapshot was created."""
@@ -19834,9 +20002,13 @@ class ListSandboxEnvironmentSnapshotsResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None,
+        description="""A token, which can be sent as ListSandboxEnvironmentSnapshotsRequest.page_token to retrieve the next page. Absence of this field indicates there are no subsequent pages.""",
+    )
     sandbox_environment_snapshots: Optional[list[SandboxEnvironmentSnapshot]] = Field(
-        default=None, description="""List of sandbox environment snapshots."""
+        default=None,
+        description="""The SandboxEnvironmentSnapshots matching the request.""",
     )
 
 
@@ -19847,10 +20019,10 @@ class ListSandboxEnvironmentSnapshotsResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """A token, which can be sent as ListSandboxEnvironmentSnapshotsRequest.page_token to retrieve the next page. Absence of this field indicates there are no subsequent pages."""
 
     sandbox_environment_snapshots: Optional[list[SandboxEnvironmentSnapshotDict]]
-    """List of sandbox environment snapshots."""
+    """The SandboxEnvironmentSnapshots matching the request."""
 
 
 ListSandboxEnvironmentSnapshotsResponseOrDict = Union[
@@ -20900,7 +21072,8 @@ class GeminiExample(_common.BaseModel):
     """Represents a Gemini example."""
 
     model: Optional[str] = Field(
-        default=None, description="""The model used to generate the Gemini example."""
+        default=None,
+        description="""Optional. The fully qualified name of the publisher model or tuned model endpoint to use. Publisher model format: `projects/{project}/locations/{location}/publishers/&#42;/models/*` Tuned model endpoint format: `projects/{project}/locations/{location}/endpoints/{endpoint}`""",
     )
     contents: Optional[list[genai_types.Content]] = Field(
         default=None, description="""Contents of the Gemini example."""
@@ -20909,7 +21082,8 @@ class GeminiExample(_common.BaseModel):
         default=None, description="""System instruction for the Gemini example."""
     )
     cached_content: Optional[str] = Field(
-        default=None, description="""Cached content for the Gemini example."""
+        default=None,
+        description="""Optional. The name of the cached content used as context to serve the prediction. Note: only used in explicit caching, where users can have control over caching (e.g. what content to cache) and enjoy guaranteed cost savings. Format: `projects/{project}/locations/{location}/cachedContents/{cachedContent}`""",
     )
     tools: Optional[list[genai_types.Tool]] = Field(
         default=None, description="""Tools for the Gemini example."""
@@ -20933,7 +21107,7 @@ class GeminiExampleDict(TypedDict, total=False):
     """Represents a Gemini example."""
 
     model: Optional[str]
-    """The model used to generate the Gemini example."""
+    """Optional. The fully qualified name of the publisher model or tuned model endpoint to use. Publisher model format: `projects/{project}/locations/{location}/publishers/&#42;/models/*` Tuned model endpoint format: `projects/{project}/locations/{location}/endpoints/{endpoint}`"""
 
     contents: Optional[list[genai_types.Content]]
     """Contents of the Gemini example."""
@@ -20942,7 +21116,7 @@ class GeminiExampleDict(TypedDict, total=False):
     """System instruction for the Gemini example."""
 
     cached_content: Optional[str]
-    """Cached content for the Gemini example."""
+    """Optional. The name of the cached content used as context to serve the prediction. Note: only used in explicit caching, where users can have control over caching (e.g. what content to cache) and enjoy guaranteed cost savings. Format: `projects/{project}/locations/{location}/cachedContents/{cachedContent}`"""
 
     tools: Optional[list[genai_types.Tool]]
     """Tools for the Gemini example."""
@@ -20997,7 +21171,7 @@ class GeminiRequestReadConfig(_common.BaseModel):
     )
     assembled_request_column_name: Optional[str] = Field(
         default=None,
-        description="""Column name in the underlying BigQuery table that contains already fully assembled Gemini requests.""",
+        description="""Optional. Column name in the dataset table that contains already fully assembled Gemini requests.""",
     )
 
     @classmethod
@@ -21094,7 +21268,7 @@ class GeminiRequestReadConfigDict(TypedDict, total=False):
     """Gemini request template with placeholders."""
 
     assembled_request_column_name: Optional[str]
-    """Column name in the underlying BigQuery table that contains already fully assembled Gemini requests."""
+    """Optional. Column name in the dataset table that contains already fully assembled Gemini requests."""
 
 
 GeminiRequestReadConfigOrDict = Union[
@@ -21373,7 +21547,7 @@ class SchemaTablesDatasetMetadataBigQuerySource(_common.BaseModel):
 
     uri: Optional[str] = Field(
         default=None,
-        description="""The URI of the BigQuery table. This accepts the table name with or without the bq:// prefix.""",
+        description="""The URI of a BigQuery table. e.g. bq://projectId.bqDatasetId.bqTableId""",
     )
 
 
@@ -21381,7 +21555,7 @@ class SchemaTablesDatasetMetadataBigQuerySourceDict(TypedDict, total=False):
     """Represents the BigQuery source for multimodal dataset metadata."""
 
     uri: Optional[str]
-    """The URI of the BigQuery table. This accepts the table name with or without the bq:// prefix."""
+    """The URI of a BigQuery table. e.g. bq://projectId.bqDatasetId.bqTableId"""
 
 
 SchemaTablesDatasetMetadataBigQuerySourceOrDict = Union[
@@ -22000,7 +22174,7 @@ SchemaPromptSpecPartListOrDict = Union[
 
 
 class SchemaPromptInstanceVariableValue(_common.BaseModel):
-    """Represents a prompt instance variable."""
+    """The value of a variable in prompt."""
 
     part_list: Optional[SchemaPromptSpecPartList] = Field(
         default=None, description="""The parts of the variable value."""
@@ -22008,7 +22182,7 @@ class SchemaPromptInstanceVariableValue(_common.BaseModel):
 
 
 class SchemaPromptInstanceVariableValueDict(TypedDict, total=False):
-    """Represents a prompt instance variable."""
+    """The value of a variable in prompt."""
 
     part_list: Optional[SchemaPromptSpecPartListDict]
     """The parts of the variable value."""
@@ -23384,11 +23558,12 @@ class ListDatasetsResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None, description="""The standard List next-page token."""
+    )
     datasets: Optional[list[Dataset]] = Field(
         default=None,
-        description="""List of datasets for the project.
-      """,
+        description="""A list of Datasets that matches the specified filter in the request.""",
     )
 
     # TODO(b/448806531): Remove all the overridden _from_response methods once the
@@ -23414,11 +23589,10 @@ class ListDatasetsResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """The standard List next-page token."""
 
     datasets: Optional[list[DatasetDict]]
-    """List of datasets for the project.
-      """
+    """A list of Datasets that matches the specified filter in the request."""
 
 
 ListDatasetsResponseOrDict = Union[ListDatasetsResponse, ListDatasetsResponseDict]
@@ -23456,11 +23630,12 @@ class ListDatasetVersionsResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None, description="""The standard List next-page token."""
+    )
     dataset_versions: Optional[list[DatasetVersion]] = Field(
         default=None,
-        description="""List of datasets for the project.
-      """,
+        description="""A list of DatasetVersions that matches the specified filter in the request.""",
     )
 
     # TODO(b/448806531): Remove all the overridden _from_response methods once the
@@ -23486,11 +23661,10 @@ class ListDatasetVersionsResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """The standard List next-page token."""
 
     dataset_versions: Optional[list[DatasetVersionDict]]
-    """List of datasets for the project.
-      """
+    """A list of DatasetVersions that matches the specified filter in the request."""
 
 
 ListDatasetVersionsResponseOrDict = Union[
@@ -24383,10 +24557,11 @@ class ListSkillsResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
-    skills: Optional[list[Skill]] = Field(
-        default=None, description="""List of Skills."""
+    next_page_token: Optional[str] = Field(
+        default=None,
+        description="""A token, which can be sent as ListSkillsRequest.page_token to retrieve the next page. If this field is omitted, there are no subsequent pages.""",
     )
+    skills: Optional[list[Skill]] = Field(default=None, description="""The Skills.""")
 
 
 class ListSkillsResponseDict(TypedDict, total=False):
@@ -24396,10 +24571,10 @@ class ListSkillsResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """A token, which can be sent as ListSkillsRequest.page_token to retrieve the next page. If this field is omitted, there are no subsequent pages."""
 
     skills: Optional[list[SkillDict]]
-    """List of Skills."""
+    """The Skills."""
 
 
 ListSkillsResponseOrDict = Union[ListSkillsResponse, ListSkillsResponseDict]
@@ -24680,9 +24855,12 @@ class ListSkillRevisionsResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None,
+        description="""A token, which can be sent as `page_token` to retrieve the next page. If this field is omitted, there are no subsequent pages.""",
+    )
     skill_revisions: Optional[list[SkillRevision]] = Field(
-        default=None, description="""List of Skill Revisions."""
+        default=None, description="""The list of Skill Revisions in the request page."""
     )
 
 
@@ -24693,10 +24871,10 @@ class ListSkillRevisionsResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """A token, which can be sent as `page_token` to retrieve the next page. If this field is omitted, there are no subsequent pages."""
 
     skill_revisions: Optional[list[SkillRevisionDict]]
-    """List of Skill Revisions."""
+    """The list of Skill Revisions in the request page."""
 
 
 ListSkillRevisionsResponseOrDict = Union[
@@ -26242,38 +26420,25 @@ _ExportPublisherModelRequestParametersOrDict = Union[
 
 
 class ExportPublisherModelResponse(_common.BaseModel):
-    """Response for the ``ExportPublisherModel`` RPC.
-
-    Fields are re-declared as ``SdkFieldPatch`` (both are already in the
-    discovery-generated class) so the SDK's dependency on ``destination_uri``
-    is visible in one place and proto drift is caught at codegen time
-    instead of at first user call.
-    """
+    """Response message for ModelGardenService.ExportPublisherModel."""
 
     destination_uri: Optional[str] = Field(
-        default=None,
-        description="""Cloud Storage URI where the exported weights were written.""",
+        default=None, description="""The destination uri of the model weights."""
     )
     publisher_model: Optional[str] = Field(
         default=None,
-        description="""Resource name of the publisher model that was exported.""",
+        description="""The name of the PublisherModel resource. Format: `publishers/{publisher}/models/{publisher_model}@{version_id}`""",
     )
 
 
 class ExportPublisherModelResponseDict(TypedDict, total=False):
-    """Response for the ``ExportPublisherModel`` RPC.
-
-    Fields are re-declared as ``SdkFieldPatch`` (both are already in the
-    discovery-generated class) so the SDK's dependency on ``destination_uri``
-    is visible in one place and proto drift is caught at codegen time
-    instead of at first user call.
-    """
+    """Response message for ModelGardenService.ExportPublisherModel."""
 
     destination_uri: Optional[str]
-    """Cloud Storage URI where the exported weights were written."""
+    """The destination uri of the model weights."""
 
     publisher_model: Optional[str]
-    """Resource name of the publisher model that was exported."""
+    """The name of the PublisherModel resource. Format: `publishers/{publisher}/models/{publisher_model}@{version_id}`"""
 
 
 ExportPublisherModelResponseOrDict = Union[
@@ -31404,9 +31569,12 @@ class ListServingProfilesResponse(_common.BaseModel):
     sdk_http_response: Optional[genai_types.HttpResponse] = Field(
         default=None, description="""Used to retain the full HTTP response."""
     )
-    next_page_token: Optional[str] = Field(default=None, description="""""")
+    next_page_token: Optional[str] = Field(
+        default=None,
+        description="""Output only. A token to retrieve the next page of results.""",
+    )
     serving_profiles: Optional[list[ServingProfile]] = Field(
-        default=None, description="""List of ServingProfiles."""
+        default=None, description="""Output only. A list of ServingProfiles."""
     )
 
 
@@ -31417,10 +31585,10 @@ class ListServingProfilesResponseDict(TypedDict, total=False):
     """Used to retain the full HTTP response."""
 
     next_page_token: Optional[str]
-    """"""
+    """Output only. A token to retrieve the next page of results."""
 
     serving_profiles: Optional[list[ServingProfileDict]]
-    """List of ServingProfiles."""
+    """Output only. A list of ServingProfiles."""
 
 
 ListServingProfilesResponseOrDict = Union[

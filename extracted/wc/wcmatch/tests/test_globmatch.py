@@ -1821,6 +1821,51 @@ class TestGlobMatchSpecial(unittest.TestCase):
             self.assertTrue(glob.globmatch(x + '(a|B', x + '(a|B', flags=flags))
             self.assertFalse(glob.globmatch(x + '(a|B', 'B', flags=flags))
 
+    def test_trailing_newline_names(self):
+        """Test that a trailing newline in a name is not treated as the end of the path."""
+
+        flags = self.flags | glob.FORCEUNIX
+        for name in ('.\n', '..\n', 'd/.\n', 'd/..\n', '.\n/x', '..\n/x'):
+            for extra in (glob.DOTMATCH, glob.DOTMATCH | glob.NODOTDIR):
+                with self.subTest(name=name, extra=extra):
+                    pattern = '*/*' if '/' in name else '*'
+                    self.assertTrue(glob.globmatch(name, pattern, flags=flags | extra))
+                    self.assertTrue(glob.globmatch(name, '**', flags=flags | extra))
+                    self.assertTrue(glob.globmatch(name.encode(), pattern.encode(), flags=flags | extra))
+        self.assertTrue(glob.globmatch('d/test.py\n', 'd/!(*.py)', flags=flags))
+        self.assertTrue(glob.globmatch('test.py\n', '!(*.py)', flags=flags | glob.MATCHBASE))
+        self.assertFalse(glob.globmatch('d/test.py', 'd/!(*.py)', flags=flags))
+        self.assertFalse(glob.globmatch('d/test.py\n', 'd/*.py', flags=flags))
+
+    def test_nodir_newline(self):
+        """Test that `NODIR` recognizes a directory if its path contains a newline."""
+
+        for flag in (glob.FORCEUNIX, glob.FORCEWIN):
+            flags = glob.GLOBSTAR | glob.DOTMATCH | glob.NODIR | flag
+            for name, expected in (
+                ('a\n', True),
+                ('a\nb', True),
+                ('a\nb/c', True),
+                ('a\n/', False),
+                ('a\nb/', False),
+                ('a\nb/c/', False),
+                ('a\nb/.', False),
+                ('a\nb/..', False),
+                ('a\nb/.\n', True)
+            ):
+                with self.subTest(name=name, flag=flag):
+                    self.assertEqual(glob.globmatch(name, '**', flags=flags), expected)
+                    self.assertEqual(glob.globmatch(name.encode(), b'**', flags=flags), expected)
+
+    def test_translate_trailing_newline(self):
+        """Test that translated patterns do not ignore a trailing newline when used with `match`."""
+
+        for pattern in ('*.py', 'test.py', '**/*.py', '!(a)y'):
+            with self.subTest(pattern=pattern):
+                regex = re.compile(glob.translate(pattern, flags=self.flags | glob.FORCEUNIX | glob.EXTGLOB)[0][0])
+                self.assertIsNotNone(regex.match('test.py'))
+                self.assertIsNone(regex.match('test.py\n'))
+
     def test_empty_pattern_lists(self):
         """Test empty pattern lists."""
 
@@ -1973,7 +2018,7 @@ class TestGlobMatchSpecial(unittest.TestCase):
         value = (
             [
                 '^(?s:(?:(?!(?:[/]|^)\\.).)*?(?:^|[/]+)' +
-                '(?![/.])[\x00-\x7f][/]+stuff[/]+(?=[^/.])[^/]*?[/]*?)$'
+                '(?![/.])[\x00-\x7f][/]+stuff[/]+(?=[^/.])[^/]*?[/]*?)\\Z'
             ],
             []
         )
@@ -1990,7 +2035,7 @@ class TestGlobMatchSpecial(unittest.TestCase):
         flags |= glob.FORCEUNIX
 
         value = (
-            ['^(?s:(?>(?=[^/.]|(?<=^)$)[^/]*?test)[^/]*?[/]*?)$'],
+            ['^(?s:(?>(?=[^/.]|(?<=^)\\Z)[^/]*?test)[^/]*?[/]*?)\\Z'],
             []
         )
         self.assertEqual(
@@ -2036,16 +2081,16 @@ class TestGlobMatchSpecial(unittest.TestCase):
         self.assertFalse(glob.globmatch('abcd', '*@(abcd|b)*e*', flags=flags))
 
     def test_atomic_stars_translate_with_extglob(self):
-        """Test that only segments without extended groups are made atomic."""
+        """Test that segments with extended groups of variable length are not made atomic."""
 
         flags = self.flags | glob.FORCEUNIX | glob.NEGATE
 
         def translate(pattern):
             return glob.translate(pattern, flags=flags)[0][0]
 
-        # The first segment contains an extended group, so it is left alone (the leading star is where the
+        # The first segment contains a group of variable length, so it is left alone (the leading star is where the
         # atomic group would begin), but the following segment is still atomic.
-        for pattern in ('*@(abcd|b)*c*', '*?(ab)*b*', '*+(ab|a)*b*', '*!(a)*b*c'):
+        for pattern in ('*@(abcd|b)*c*', '*x?(ab)y*b*', '*+(ab|a)*b*', '*!(a)*b*c'):
             with self.subTest(pattern=pattern):
                 regex = translate(pattern)
                 self.assertNotIn('(?>(?=', regex)
@@ -2056,8 +2101,8 @@ class TestGlobMatchSpecial(unittest.TestCase):
         self.assertEqual(translate('*c*d*e@(a|b)').count('(?>'), 2)
 
         # Segments without extended groups are still atomic, even if another segment has one.
-        self.assertEqual(translate('*a*@(b|c)*d*e').count('(?>'), 2)
-        self.assertIn('(?>(?=', translate('*a*b*@(b|c)*d*e'))
+        self.assertEqual(translate('*a*@(b|cc)*d*e').count('(?>'), 2)
+        self.assertIn('(?>(?=', translate('*a*b*@(b|cc)*d*e'))
 
         # Stars inside extended groups are never atomic.
         self.assertNotIn('(?>', translate('@(*a*b*c)'))
@@ -2076,6 +2121,173 @@ class TestGlobMatchSpecial(unittest.TestCase):
         ):
             with self.subTest(pattern=pattern, path=path):
                 self.assertEqual(glob.globmatch(path, pattern, flags=flags), expected)
+
+    def test_atomic_stars_translate_with_fixed_width_groups(self):
+        """Test that `@` groups that always match the same number of characters do not prevent atomic stars."""
+
+        flags = self.flags | glob.FORCEUNIX
+
+        def translate(pattern):
+            return glob.translate(pattern, flags=flags)[0][0]
+
+        for pattern in (
+            '*@(a|b)*@(a|b)*c',
+            '*@(ab|cd)*b*c',
+            '*@(a|@(b|c))*b*c',
+            '*@(?[ab]|\\a.)*b*c',
+            '*x@(a|b)y*b*c'
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertIn('(?>(?=', translate(pattern))
+
+        for pattern in (
+            '*@(a|aa)*b*c',
+            '*@(a|)*b*c',
+            '*@(a|*)*b*c',
+            '*@(a|?(b))*b*c',
+            '*@(a|+(b))*b*c',
+            '*@(a|!(b))*b*c',
+            '*@(a|b/c)*b*c'
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertNotIn('(?>(?=', translate(pattern))
+
+    def test_atomic_stars_fixed_width_groups_equivalence(self):
+        """Test patterns with fixed width groups match and capture the same as the unoptimized expression."""
+
+        flags = self.flags | glob.FORCEUNIX
+        paths = [''.join(p) for n in range(8) for p in itertools.product('ab.', repeat=n)]
+
+        def result(regex, path):
+            m = regex.match(path)
+            return None if m is None else (m.span(), m.groups())
+
+        for pattern in (
+            '*@(a|b)*@(a|b)*b',
+            '*@(ab|ba)*a*b',
+            '*@(a|@(b|.))a*@(?b|a[!a])*',
+            'a*@(\\.|b)?*@(a)*a'
+        ):
+            for extra in (0, glob.DOTGLOB, _wcparse.CAPTURE):
+                with self.subTest(pattern=pattern, flags=extra):
+                    regex = glob.translate(pattern, flags=flags | extra)[0][0]
+                    self.assertIn('(?>', regex)
+                    atomic = re.compile(regex)
+                    plain = re.compile(regex.replace('(?>', '(?:'))
+                    self.assertEqual([p for p in paths if result(atomic, p) != result(plain, p)], [])
+
+    def test_atomic_stars_translate_with_repeated_groups(self):
+        """Test that a `+` group next to a star only has to match once, if every repeat has the same length."""
+
+        flags = self.flags | glob.FORCEUNIX
+
+        def translate(pattern, extra=0):
+            return glob.translate(pattern, flags=flags | extra)[0][0]
+
+        # A star before or after the group can match the other repeats
+        for pattern in ('*+(a)*+(a)*c', '*+(a|b)*b*c', '*+(ab|cd)x*b*c', '*x+(a)*b*c', '*x+(@(a|b)c)*b*c'):
+            with self.subTest(pattern=pattern):
+                regex = translate(pattern)
+                self.assertIn('(?>(?=', regex)
+                self.assertNotIn(')+', regex)
+
+        self.assertNotIn(')+', translate('+(a)*c'))
+
+        # There is no star next to the group, the repeats differ in length, or one holds a separator
+        for pattern in ('*x+(a)y*b*c', '*+(a|aa)*b*c', '*+(a|)*b*c', '*+(a|*)*b*c', '*+(a/b)*b*c', 'x+(a)y*c'):
+            with self.subTest(pattern=pattern):
+                regex = translate(pattern)
+                self.assertNotIn('(?>(?=', regex)
+                self.assertIn(')+', regex)
+
+        # What is captured must not change
+        self.assertIn(')+', translate('*+(a)*b*c', _wcparse.CAPTURE))
+        self.assertEqual(re.match(translate('x*+(a)', _wcparse.CAPTURE), 'xaaa').groups(), ('aaa',))
+
+    def test_atomic_stars_repeated_groups_equivalence(self):
+        """Test patterns with repeated groups match the same as when every repeat is kept."""
+
+        flags = self.flags | glob.FORCEUNIX
+        paths = [''.join(p) for n in range(8) for p in itertools.product('ab./', repeat=n)]
+
+        for pattern in (
+            '*+(a)*+(a)*b',
+            '*+(ab|ba)*a',
+            '+(a|.)*+(b|.)*',
+            'a*+(\\.)a*+([!a])*',
+            '*b+(a)*/+(.)*+(a)'
+        ):
+            for extra in (0, glob.DOTGLOB):
+                with self.subTest(pattern=pattern, flags=extra):
+                    regex = glob.translate(pattern, flags=flags | extra)[0][0]
+                    self.assertNotIn(')+', regex)
+                    once = re.compile(regex)
+                    # Every repeat is kept when capturing
+                    repeated = re.compile(glob.translate(pattern, flags=flags | extra | _wcparse.CAPTURE)[0][0])
+                    self.assertEqual([p for p in paths if bool(once.match(p)) != bool(repeated.match(p))], [])
+
+    def test_atomic_stars_translate_with_dropped_groups(self):
+        """Test that `*` and `?` groups next to a star are dropped, as the star can match whatever they would."""
+
+        flags = self.flags | glob.FORCEUNIX
+
+        def translate(pattern, extra=0):
+            return glob.translate(pattern, flags=flags | extra)[0][0]
+
+        def dropped(regex):
+            return ')*' not in regex and ')?' not in regex
+
+        for pattern in (
+            '**(a)**(a)*c',
+            '*?(a)*?(a)*c',
+            '**(a|aa)*b*c',
+            '*x?(a)*b*c',
+            '*?(a)x*b*c',
+            '*?(a)?(b)*b*c',
+            # A group that can match a leading dot is not at the start of the name after a star
+            '*x?(.a)*b*c'
+        ):
+            with self.subTest(pattern=pattern):
+                regex = translate(pattern)
+                self.assertTrue(dropped(regex), regex)
+                self.assertIn('(?>(?=', regex)
+
+        # Before a star, a group that can match a leading dot is kept, as the star cannot match one
+        for pattern in ('?(.a)*c', 'x*/*(.a)*c', '*x?(a)y*b*c'):
+            with self.subTest(pattern=pattern):
+                self.assertFalse(dropped(translate(pattern)))
+
+        self.assertTrue(dropped(translate('?(.a)*c', glob.DOTGLOB)))
+        self.assertTrue(glob.globmatch('.abc', '?(.a)*c', flags=flags))
+
+        # What is captured must not change
+        self.assertFalse(dropped(translate('**(a)*b*c', _wcparse.CAPTURE)))
+        self.assertEqual(re.match(translate('x**(a)', _wcparse.CAPTURE), 'xaaa').groups(), ('aaa',))
+
+    def test_atomic_stars_dropped_groups_equivalence(self):
+        """Test patterns with dropped groups match the same as when the groups are kept."""
+
+        flags = self.flags | glob.FORCEUNIX
+        paths = [''.join(p) for n in range(8) for p in itertools.product('ab./', repeat=n)]
+
+        for pattern in (
+            '**(a)**(a)*b',
+            '*?(ab|a)*a',
+            '*(.a)*b',
+            '?(.)*(a)*',
+            'a*?(.)a**(.b|a)*',
+            '*b?(.a)*/*(.)*a',
+            '?(a)*?(.a)*/?(.)*'
+        ):
+            for extra in (0, glob.DOTGLOB):
+                with self.subTest(pattern=pattern, flags=extra):
+                    regex = glob.translate(pattern, flags=flags | extra)[0][0]
+                    reduced = re.compile(regex)
+                    # Every group is kept when capturing
+                    capture = glob.translate(pattern, flags=flags | extra | _wcparse.CAPTURE)[0][0]
+                    self.assertNotEqual(regex, capture)
+                    kept = re.compile(capture)
+                    self.assertEqual([p for p in paths if bool(reduced.match(p)) != bool(kept.match(p))], [])
 
     def test_atomic_stars_number_ranges(self):
         """Test that atomic stars do not cause lost matches with number ranges in paths."""
@@ -2129,7 +2341,7 @@ class TestGlobMatchSpecial(unittest.TestCase):
         """Test that a name at the start of a path component requires a character, unless the path is empty."""
 
         flags = self.flags | glob.FORCEUNIX | glob.EXTGLOB
-        first = '(?=[^/]|(?<=^)$)'
+        first = '(?=[^/]|(?<=^)\\Z)'
         other = '(?=[^/])'
 
         def translate(pattern, extra=0):
@@ -2143,7 +2355,7 @@ class TestGlobMatchSpecial(unittest.TestCase):
                     self.assertEqual(regex.count(first), 1)
                     self.assertEqual(regex.count(other), 0)
                 win = glob.translate(pattern, flags=self.flags | glob.EXTGLOB | glob.FORCEWIN)[0][0]
-                self.assertEqual(win.count(r'(?=[^\\/]|(?<=^)$)'), 1)
+                self.assertEqual(win.count(r'(?=[^\\/]|(?<=^)\Z)'), 1)
 
         # A group that starts a later path component cannot, as there is at least a separator before it, and neither
         # can one after a `globstar`, or one when the pattern is matched against the base name of a path
@@ -2161,19 +2373,19 @@ class TestGlobMatchSpecial(unittest.TestCase):
         for pattern in ('a*(b)', 'src/a?(b)', 'src/!(a)', '**/!(a)'):
             with self.subTest(pattern=pattern):
                 self.assertNotIn(first, translate(pattern))
-        self.assertIn('(?=[^/.]|(?<=^)$)', translate('!(a)'))
-        self.assertNotIn('(?<=^)$', translate('src/!(a)'))
+        self.assertIn('(?=[^/.]|(?<=^)\\Z)', translate('!(a)'))
+        self.assertNotIn('(?<=^)\\Z', translate('src/!(a)'))
 
         # Stars follow the same rules
         for pattern in ('*', '*.py', '*a*b'):
             with self.subTest(pattern=pattern):
-                self.assertIn('(?=[^/.]|(?<=^)$)', translate(pattern))
-                self.assertIn('(?=[^/]|(?<=^)$)', translate(pattern, glob.DOTMATCH))
+                self.assertIn('(?=[^/.]|(?<=^)\\Z)', translate(pattern))
+                self.assertIn('(?=[^/]|(?<=^)\\Z)', translate(pattern, glob.DOTMATCH))
         for pattern in ('src/*', '**/*', '/*'):
             with self.subTest(pattern=pattern):
-                self.assertNotIn('(?<=^)$', translate(pattern))
-        self.assertNotIn('(?<=^)$', translate('*', glob.MATCHBASE))
-        self.assertEqual(translate('*/*.py').count('(?<=^)$'), 1)
+                self.assertNotIn('(?<=^)\\Z', translate(pattern))
+        self.assertNotIn('(?<=^)\\Z', translate('*', glob.MATCHBASE))
+        self.assertEqual(translate('*/*.py').count('(?<=^)\\Z'), 1)
 
     def test_atomic_globstars_translate(self):
         """Test that a `globstar` followed by another `globstar` is atomic along with the text between them."""
@@ -2284,7 +2496,7 @@ class TestGlobMatchSpecial(unittest.TestCase):
 
         # The `globstar`s that are atomic do not wrap the pieces of the text that follows the last one.
         regex = glob.translate('**/src/**/test/**/*.py', flags=flags)[0][0]
-        self.assertTrue(regex.endswith('(?:^|[/]+)(?=[^/.])[^/]*?\\.py[/]*?)$'))
+        self.assertTrue(regex.endswith('(?:^|[/]+)(?=[^/.])[^/]*?\\.py[/]*?)\\Z'))
         self.assertEqual(regex.count('(?>'), 2)
 
     def test_atomic_globstars_equivalence(self):
@@ -3717,3 +3929,36 @@ def test_globstar_directory_separator_before_ignored_escape(windows, as_bytes):
     for filename, expected in [('dir/file.txt', False), ('dir/sub/', True)]:
         value = filename.encode('ascii') if as_bytes else filename
         assert glob.globmatch(value, pattern, flags=flags) == expected
+
+
+@pytest.mark.parametrize('encode', [str, os.fsencode], ids=['str', 'bytes'])
+@pytest.mark.parametrize(
+    ('pattern', 'matches', 'excludes'),
+    [
+        (r'\/a/b/c', ['/a/b/c', R'\a\b\c'], []),
+        (r'\/a\/b\/*', ['/a/b/c', R'\a\b\c'], []),
+        (r'a\/b', ['a/b', R'a\b'], []),
+        (r'c:\/a\/b', ['c:/a/b', R'c:\a\b'], ['/a/b']),
+        # Two leading separators are still a UNC path
+        (r'\/\/server\/share\/*', ['//server/share/a', R'\\server\share\a'], ['/server/share/a'])
+    ]
+)
+def test_windows_escaped_slash_is_one_separator(pattern, matches, excludes, encode):
+    """An escaped slash is a single path separator on Windows, so it does not turn a root into a UNC path."""
+
+    for name in matches:
+        assert glob.globmatch(encode(name), encode(pattern), flags=glob.FORCEWIN), (pattern, name)
+    for name in excludes:
+        assert not glob.globmatch(encode(name), encode(pattern), flags=glob.FORCEWIN), (pattern, name)
+
+
+@pytest.mark.parametrize('system', [glob.FORCEUNIX, glob.FORCEWIN], ids=['unix', 'windows'])
+@pytest.mark.parametrize('encode', [str, os.fsencode], ids=['str', 'bytes'])
+@pytest.mark.parametrize('pattern', ['a//b', r'a\/b', r'a\/\/b', r'a/\/b', r'a\//b', r'a\/\/\/b', r'a//**\/\/b'])
+def test_repeated_escaped_slashes_are_one_separator(pattern, encode, system):
+    """Repeated slashes count as one separator whether they are escaped or not."""
+
+    flags = glob.GLOBSTAR | system
+    assert glob.globmatch(encode('a/b'), encode(pattern), flags=flags)
+    assert glob.globmatch(encode('a//b'), encode(pattern), flags=flags)
+    assert not glob.globmatch(encode('ab'), encode(pattern), flags=flags)

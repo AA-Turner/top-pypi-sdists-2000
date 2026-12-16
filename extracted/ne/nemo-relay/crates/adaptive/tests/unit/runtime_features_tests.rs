@@ -12,38 +12,45 @@ use crate::acg::prompt_ir::SpanId;
 use crate::acg::stability::StabilityAnalysisResult;
 use crate::config::{BackendSpec, StateConfig};
 use crate::intercepts::AGENT_HINTS_HEADER_KEY;
-use crate::response_cache::config::ToolCacheConfig;
 use crate::trie::accumulator::AccumulatorState;
 use crate::trie::serialization::TrieEnvelope;
 use crate::types::metadata::{AgentHints, MetadataEnvelope, ParallelHint};
 use crate::types::plan::{ExecutionPlan, ParallelGroup};
 use crate::types::records::RunRecord;
-use nemo_relay::api::event::{BaseEvent, EventCategory, ScopeCategory, ScopeEvent};
-use nemo_relay::api::llm::{
+use nemo_relay_runtime::api::event::{BaseEvent, EventCategory, ScopeCategory, ScopeEvent};
+use nemo_relay_runtime::api::llm::{
     LlmCallExecuteParams, LlmRequest, LlmStreamCallExecuteParams, llm_call_execute,
     llm_request_intercepts, llm_stream_call_execute,
 };
-use nemo_relay::api::registry::{
+use nemo_relay_runtime::api::registry::{
     deregister_llm_execution_intercept, deregister_llm_request_intercept,
     deregister_llm_stream_execution_intercept, deregister_tool_execution_intercept,
     register_llm_execution_intercept, register_llm_request_intercept,
     register_llm_stream_execution_intercept, register_tool_execution_intercept,
     scope_deregister_llm_request_intercept, scope_register_llm_request_intercept,
 };
-use nemo_relay::api::runtime::ToolExecutionNextFn;
-use nemo_relay::api::runtime::global_context;
-use nemo_relay::api::runtime::{
+use nemo_relay_runtime::api::runtime::ToolExecutionNextFn;
+use nemo_relay_runtime::api::runtime::global_context;
+use nemo_relay_runtime::api::runtime::{
     LlmExecutionNextFn, LlmStreamExecutionNextFn, NemoRelayContextState,
 };
-use nemo_relay::api::runtime::{LlmJsonStream, create_scope_stack, set_thread_scope_stack};
-use nemo_relay::api::scope::{PopScopeParams, PushScopeParams, ScopeType, pop_scope, push_scope};
-use nemo_relay::api::subscriber::{deregister_subscriber, register_subscriber};
-use nemo_relay::api::tool::tool_call_execute;
-use nemo_relay::error::FlowError;
-use nemo_relay::plugin::{ConfigPolicy, DiagnosticLevel, UnsupportedBehavior};
-use nemo_relay::plugin::{rollback_registrations, test_close_plugin_host};
+use nemo_relay_runtime::api::runtime::{LlmJsonStream, create_scope_stack, set_thread_scope_stack};
+use nemo_relay_runtime::api::scope::{
+    PopScopeParams, PushScopeParams, ScopeType, pop_scope, push_scope,
+};
+use nemo_relay_runtime::api::subscriber::{deregister_subscriber, register_subscriber};
+use nemo_relay_runtime::api::tool::tool_call_execute;
+use nemo_relay_types::error::FlowError;
 use serde_json::json;
 use tokio_stream::StreamExt;
+use {
+    crate::test_support::plugin_host::test_close_plugin_host,
+    nemo_relay_plugin_host::rollback_registrations,
+};
+use {
+    nemo_relay_plugin_host::ConfigPolicy, nemo_relay_plugin_host::DiagnosticLevel,
+    nemo_relay_plugin_host::UnsupportedBehavior,
+};
 
 fn reset_global() {
     test_close_plugin_host().expect("test plugin host must close");
@@ -114,8 +121,8 @@ fn layered_acg_request() -> LlmRequest {
 
 fn layered_acg_stability_result(observation_count: u32) -> StabilityAnalysisResult {
     let request = layered_acg_request();
-    let annotated_request = nemo_relay::codec::resolve::request_codec(
-        nemo_relay::codec::resolve::ProviderSurface::AnthropicMessages,
+    let annotated_request = nemo_relay_codecs::resolve::request_codec(
+        nemo_relay_codecs::resolve::ProviderSurface::AnthropicMessages,
     )
     .decode(&request)
     .expect("fixture request should decode");
@@ -155,7 +162,7 @@ fn layered_acg_stability_result(observation_count: u32) -> StabilityAnalysisResu
     }
 }
 
-fn assert_already_registered(result: nemo_relay::error::Result<()>, name: &str) {
+fn assert_already_registered(result: nemo_relay_types::error::Result<()>, name: &str) {
     match result {
         Err(FlowError::AlreadyExists(message)) => assert!(message.contains(name)),
         other => panic!("expected {name} to be registered, got {other:?}"),
@@ -179,9 +186,11 @@ fn assert_llm_request_intercept_registered(name: &str) {
             false,
             Arc::new(|_name, request, annotated| {
                 Box::pin(async move {
-                    Ok(nemo_relay::api::llm::LlmRequestInterceptOutcome::new(
-                        request, annotated,
-                    ))
+                    Ok(
+                        nemo_relay_runtime::api::llm::LlmRequestInterceptOutcome::new(
+                            request, annotated,
+                        ),
+                    )
                 })
             }),
         ),
@@ -196,9 +205,11 @@ fn assert_llm_request_intercept_absent(name: &str) {
         false,
         Arc::new(|_name, request, annotated| {
             Box::pin(async move {
-                Ok(nemo_relay::api::llm::LlmRequestInterceptOutcome::new(
-                    request, annotated,
-                ))
+                Ok(
+                    nemo_relay_runtime::api::llm::LlmRequestInterceptOutcome::new(
+                        request, annotated,
+                    ),
+                )
             })
         }),
     )
@@ -352,6 +363,7 @@ impl AdaptiveFeature for PartiallyFailingFeature {
 #[test]
 fn build_learners_filters_unknown_entries() {
     let learners = build_learners(
+        &AcgDiagnostics::default(),
         "agent-a",
         &["latency_sensitivity".to_string(), "unknown".to_string()],
         None,
@@ -523,6 +535,7 @@ async fn telemetry_feature_registers_subscriber_and_starts_drain_task() {
     .await
     .unwrap();
     let mut feature = TelemetryFeature::new(
+        &AcgDiagnostics::default(),
         TelemetryComponentConfig {
             subscriber_name: Some("adaptive_feature_test_subscriber".into()),
             learners: vec!["latency_sensitivity".into()],
@@ -564,6 +577,7 @@ async fn telemetry_feature_requires_backend() {
         .await
         .unwrap();
     let mut feature = TelemetryFeature::new(
+        &AcgDiagnostics::default(),
         TelemetryComponentConfig::default(),
         "agent-telemetry".into(),
         Uuid::now_v7(),
@@ -668,7 +682,7 @@ async fn tool_parallelism_feature_registers_execution_intercept() {
 
     let next: ToolExecutionNextFn = Arc::new(|args| Box::pin(async move { Ok(args.into()) }));
     let result = tool_call_execute(
-        nemo_relay::api::tool::ToolCallExecuteParams::builder()
+        nemo_relay_runtime::api::tool::ToolCallExecuteParams::builder()
             .name("search")
             .args(json!({"query": "coverage"}))
             .func(next)
@@ -700,6 +714,8 @@ async fn adaptive_runtime_register_survives_hot_cache_seed_failures() {
     let report = validate_config(&config);
     let (event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel();
     let mut runtime = AdaptiveRuntime {
+        diagnostic_context: Diagnostics::default(),
+        diagnostics: AcgDiagnostics::default(),
         config,
         report,
         registered_agent_id: None,
@@ -797,9 +813,11 @@ async fn registration_context_registers_all_supported_callback_types() {
         false,
         Arc::new(|_name, request, annotated| {
             Box::pin(async move {
-                Ok(nemo_relay::api::llm::LlmRequestInterceptOutcome::new(
-                    request, annotated,
-                ))
+                Ok(
+                    nemo_relay_runtime::api::llm::LlmRequestInterceptOutcome::new(
+                        request, annotated,
+                    ),
+                )
             })
         }),
     )
@@ -859,6 +877,7 @@ async fn adaptive_runtime_helper_methods_cover_report_wait_for_idle_and_feature_
     assert_eq!(runtime_without_backend.pending_features("agent-a").len(), 2);
     assert_eq!(
         build_learners(
+            &AcgDiagnostics::default(),
             "agent-a",
             &["tool_parallelism".to_string(), "acg".to_string()],
             config.acg.as_ref(),
@@ -1066,185 +1085,6 @@ async fn adaptive_runtime_register_feature_rolls_back_partial_registrations_and_
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn response_cache_feature_registers_llm_stream_and_enabled_tool_intercepts() {
-    let _lock = crate::TEST_GLOBAL_CONTEXT_MUTEX.lock().await;
-    reset_global();
-
-    let mut runtime = AdaptiveRuntime::new(AdaptiveConfig::default())
-        .await
-        .unwrap();
-    let mut feature = ResponseCacheFeature::new(
-        ResponseCacheConfig {
-            namespace: "response-cache-feature-registration".into(),
-            priority: 17,
-            tools: Some(ToolCacheConfig {
-                enabled: true,
-                priority: 19,
-                ..ToolCacheConfig::default()
-            }),
-            ..ResponseCacheConfig::default()
-        },
-        Uuid::now_v7(),
-    );
-    let execution_name = feature.name.clone();
-    let stream_name = feature.stream_name.clone();
-    let tool_name = feature.tool_name.clone();
-
-    let mut ctx = RegistrationContext::new(&mut runtime);
-    feature.register(&mut ctx).await.unwrap();
-
-    assert_llm_execution_intercept_registered(&execution_name);
-    assert_llm_stream_execution_intercept_registered(&stream_name);
-    assert_tool_execution_intercept_registered(&tool_name);
-
-    let mut registrations = ctx.finish();
-    rollback_registrations(&mut registrations);
-    assert_llm_execution_intercept_absent(&execution_name);
-    assert_llm_stream_execution_intercept_absent(&stream_name);
-    assert_tool_execution_intercept_absent(&tool_name);
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn response_cache_feature_propagates_invalid_store_configuration() {
-    let _lock = crate::TEST_GLOBAL_CONTEXT_MUTEX.lock().await;
-    reset_global();
-
-    let mut config = ResponseCacheConfig {
-        namespace: "response-cache-invalid-store".into(),
-        ..ResponseCacheConfig::default()
-    };
-    config.backend.kind = "unsupported-store".into();
-    let mut feature = ResponseCacheFeature::new(config, Uuid::now_v7());
-    let mut runtime = AdaptiveRuntime::new(AdaptiveConfig::default())
-        .await
-        .unwrap();
-
-    let error = {
-        let mut ctx = RegistrationContext::new(&mut runtime);
-        feature.register(&mut ctx).await.unwrap_err()
-    };
-    assert!(matches!(
-        error,
-        AdaptiveError::InvalidConfig(message)
-            if message.contains("unknown backend kind 'unsupported-store'")
-    ));
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn response_cache_feature_cleans_up_when_llm_registration_conflicts() {
-    let _lock = crate::TEST_GLOBAL_CONTEXT_MUTEX.lock().await;
-    reset_global();
-
-    let mut runtime = AdaptiveRuntime::new(AdaptiveConfig::default())
-        .await
-        .unwrap();
-    let mut feature = ResponseCacheFeature::new(
-        ResponseCacheConfig {
-            namespace: "response-cache-execution-conflict".into(),
-            ..ResponseCacheConfig::default()
-        },
-        Uuid::now_v7(),
-    );
-    let name = feature.name.clone();
-    register_llm_execution_intercept(
-        &name,
-        1,
-        Arc::new(|_name, request, _context, next| next(request)),
-    )
-    .unwrap();
-
-    let error = {
-        let mut ctx = RegistrationContext::new(&mut runtime);
-        let error = feature.register(&mut ctx).await.unwrap_err();
-        let mut registrations = ctx.finish();
-        rollback_registrations(&mut registrations);
-        error
-    };
-    assert!(error.to_string().contains(&name));
-    deregister_llm_execution_intercept(&name).unwrap();
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn response_cache_feature_cleans_up_when_stream_registration_conflicts() {
-    let _lock = crate::TEST_GLOBAL_CONTEXT_MUTEX.lock().await;
-    reset_global();
-
-    let mut runtime = AdaptiveRuntime::new(AdaptiveConfig::default())
-        .await
-        .unwrap();
-    let mut feature = ResponseCacheFeature::new(
-        ResponseCacheConfig {
-            namespace: "response-cache-stream-conflict".into(),
-            ..ResponseCacheConfig::default()
-        },
-        Uuid::now_v7(),
-    );
-    let execution_name = feature.name.clone();
-    let stream_name = feature.stream_name.clone();
-    register_llm_stream_execution_intercept(
-        &stream_name,
-        1,
-        Arc::new(|_name, request, _context, next| next(request)),
-    )
-    .unwrap();
-
-    let error = {
-        let mut ctx = RegistrationContext::new(&mut runtime);
-        let error = feature.register(&mut ctx).await.unwrap_err();
-        let mut registrations = ctx.finish();
-        rollback_registrations(&mut registrations);
-        error
-    };
-    assert!(error.to_string().contains(&stream_name));
-    assert_llm_execution_intercept_absent(&execution_name);
-    deregister_llm_stream_execution_intercept(&stream_name).unwrap();
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn response_cache_feature_cleans_up_when_tool_registration_conflicts() {
-    let _lock = crate::TEST_GLOBAL_CONTEXT_MUTEX.lock().await;
-    reset_global();
-
-    let mut runtime = AdaptiveRuntime::new(AdaptiveConfig::default())
-        .await
-        .unwrap();
-    let mut feature = ResponseCacheFeature::new(
-        ResponseCacheConfig {
-            namespace: "response-cache-tool-conflict".into(),
-            tools: Some(ToolCacheConfig {
-                enabled: true,
-                ..ToolCacheConfig::default()
-            }),
-            ..ResponseCacheConfig::default()
-        },
-        Uuid::now_v7(),
-    );
-    let execution_name = feature.name.clone();
-    let stream_name = feature.stream_name.clone();
-    let tool_name = feature.tool_name.clone();
-    register_tool_execution_intercept(
-        &tool_name,
-        1,
-        Arc::new(|context, next| {
-            Box::pin(async move { next(context.into_args()).await.map(Into::into) })
-        }),
-    )
-    .unwrap();
-
-    let error = {
-        let mut ctx = RegistrationContext::new(&mut runtime);
-        let error = feature.register(&mut ctx).await.unwrap_err();
-        let mut registrations = ctx.finish();
-        rollback_registrations(&mut registrations);
-        error
-    };
-    assert!(error.to_string().contains(&tool_name));
-    assert_llm_execution_intercept_absent(&execution_name);
-    assert_llm_stream_execution_intercept_absent(&stream_name);
-    deregister_tool_execution_intercept(&tool_name).unwrap();
-}
-
-#[tokio::test(flavor = "current_thread")]
 async fn bind_scope_requires_an_agent_id_and_acg_configuration_after_registration() {
     let _lock = crate::TEST_GLOBAL_CONTEXT_MUTEX.lock().await;
     reset_global();
@@ -1301,9 +1141,11 @@ async fn bind_scope_reports_duplicate_scope_intercept_registration() {
         false,
         Arc::new(|_name, request, annotated| {
             Box::pin(async move {
-                Ok(nemo_relay::api::llm::LlmRequestInterceptOutcome::new(
-                    request, annotated,
-                ))
+                Ok(
+                    nemo_relay_runtime::api::llm::LlmRequestInterceptOutcome::new(
+                        request, annotated,
+                    ),
+                )
             })
         }),
     )
@@ -1318,39 +1160,6 @@ async fn bind_scope_reports_duplicate_scope_intercept_registration() {
 
     assert!(scope_deregister_llm_request_intercept(&scope.uuid, &name).unwrap());
     pop_scope(PopScopeParams::builder().handle_uuid(&scope.uuid).build()).unwrap();
-}
-
-#[cfg(feature = "redis-backend")]
-#[tokio::test(flavor = "current_thread")]
-async fn response_cache_store_initialization_failure_fails_open() {
-    let _lock = crate::TEST_GLOBAL_CONTEXT_MUTEX.lock().await;
-    reset_global();
-    enable_warning_logs();
-
-    let mut response_cache = ResponseCacheConfig {
-        namespace: "fail-open-test".into(),
-        ..ResponseCacheConfig::default()
-    };
-    response_cache.backend.kind = "redis".into();
-    response_cache
-        .backend
-        .config
-        .insert("url".into(), json!("not-a-redis-url"));
-
-    let mut runtime = AdaptiveRuntime::new(AdaptiveConfig {
-        response_cache: Some(response_cache),
-        ..AdaptiveConfig::default()
-    })
-    .await
-    .unwrap();
-
-    runtime.register().await.unwrap();
-
-    assert!(runtime.registered);
-    assert!(
-        runtime.registrations.is_empty(),
-        "an unavailable optional cache must not install intercepts"
-    );
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1506,4 +1315,158 @@ fn queue_completed_agent_run(runtime: &mut AdaptiveRuntime) {
         tx.send(event).unwrap();
     }
     drop(tx);
+}
+
+fn acg_diagnostics_context(max_components: usize, max_extensions: usize) -> Diagnostics {
+    use nemo_relay_diagnostics::{DiagnosticLimits, DiagnosticsSettings};
+    Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            limits: DiagnosticLimits {
+                max_components,
+                max_extensions,
+                ..Default::default()
+            },
+        },
+    )
+    .unwrap()
+}
+
+fn acg_snapshot(context: &Diagnostics) -> nemo_relay_diagnostics::DiagnosticSnapshot {
+    context
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn acg_diagnostics_register_on_first_healthy_request_facts() {
+    let context = acg_diagnostics_context(1, 4);
+    let runtime = AdaptiveRuntime::new_with_diagnostics(AdaptiveConfig::default(), Some(&context))
+        .await
+        .unwrap();
+    assert!(acg_snapshot(&context).components.is_empty());
+    assert!(
+        runtime
+            .build_cache_request_facts("agent", "openai", &Default::default())
+            .is_some()
+    );
+    let snapshot = acg_snapshot(&context);
+    assert!(snapshot.events.is_empty());
+    assert_eq!(snapshot.coverage.loss.components_rejected.value.get(), 0);
+    assert_eq!(snapshot.components.len(), 1);
+    let row = &snapshot.components[0];
+    assert_eq!(row.identity.key, "adaptive.acg");
+    assert!(row.closed_at.is_none());
+    drop(runtime);
+    assert!(acg_snapshot(&context).components[0].closed_at.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn acg_diagnostics_request_facts_retry_after_component_capacity_recovers() {
+    let context = acg_diagnostics_context(1, 4);
+    let blocker = context
+        .register_component(nemo_relay_diagnostics::ComponentRegistration::new(
+            "busy",
+            &[],
+        ))
+        .unwrap();
+    let runtime = AdaptiveRuntime::new_with_diagnostics(AdaptiveConfig::default(), Some(&context))
+        .await
+        .unwrap();
+    let facts = || runtime.build_cache_request_facts("agent", "openai", &Default::default());
+    assert!(facts().is_some());
+    assert!(
+        std::panic::catch_unwind(|| {
+            let _guard = runtime.hot_cache.write().unwrap();
+            panic!("poison hot cache");
+        })
+        .is_err()
+    );
+    for _ in 0..8 {
+        assert!(facts().is_none());
+    }
+    let snapshot = acg_snapshot(&context);
+    assert_eq!(snapshot.coverage.loss.components_rejected.value.get(), 1);
+    assert!(snapshot.events.is_empty());
+
+    drop(blocker);
+    tokio::time::advance(Duration::from_millis(999)).await;
+    assert!(facts().is_none());
+    assert!(acg_snapshot(&context).events.is_empty());
+    tokio::time::advance(Duration::from_millis(1)).await;
+    assert!(facts().is_none());
+    let snapshot = acg_snapshot(&context);
+    assert_eq!(snapshot.components.len(), 1);
+    assert_eq!(snapshot.components[0].identity.key, "adaptive.acg");
+    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(snapshot.events[0].code(), "acg.request_facts_failed");
+}
+
+#[tokio::test(start_paused = true)]
+async fn acg_diagnostics_retry_missing_codes_and_preserve_admitted_evidence() {
+    use nemo_relay_diagnostics::{DiagnosticOutcome, ExtensionRegistration, FailureClass};
+    let context = acg_diagnostics_context(2, 4);
+    let blocker = context
+        .register_component(nemo_relay_diagnostics::ComponentRegistration::new(
+            "busy",
+            &[],
+        ))
+        .unwrap();
+    blocker
+        .register_extension(ExtensionRegistration {
+            namespace: "busy",
+            name: "occupied",
+            description: "Occupy one extension",
+            allowed_classes: &[FailureClass::ExecutionFailed],
+            outcome: DiagnosticOutcome::Failure,
+        })
+        .unwrap()
+        .unwrap();
+    let diagnostics = AcgDiagnostics::new(Some(&context), true);
+    diagnostics.record(Operation::RequestFacts, Failure::BuildPromptIr);
+    let initial = acg_snapshot(&context);
+    assert_eq!(initial.events.len(), 1);
+    assert_eq!(initial.coverage.loss.keys_rejected.value.get(), 1);
+    drop(blocker);
+    diagnostics.record(Operation::Learn, Failure::PersistLearningState);
+    assert_eq!(acg_snapshot(&context).events.len(), 1);
+    tokio::time::advance(Duration::from_secs(1)).await;
+    diagnostics.record(Operation::Learn, Failure::PersistLearningState);
+    let snapshot = acg_snapshot(&context);
+    assert_eq!(snapshot.events.len(), 2);
+    assert!(
+        snapshot
+            .events
+            .iter()
+            .any(|e| e.code() == "acg.learning_failed")
+    );
+    assert!(
+        snapshot
+            .events
+            .iter()
+            .all(|e| e.component == initial.events[0].component)
+    );
+    assert_eq!(snapshot.coverage.loss.keys_rejected.value.get(), 1);
+}
+
+#[test]
+fn acg_diagnostics_concurrent_first_failures_share_one_recorder() {
+    let context = acg_diagnostics_context(1, 4);
+    let diagnostics = AcgDiagnostics::new(Some(&context), false);
+    let start = std::sync::Barrier::new(8);
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                start.wait();
+                diagnostics.record(Operation::RequestFacts, Failure::BuildPromptIr);
+            });
+        }
+    });
+    let snapshot = acg_snapshot(&context);
+    assert_eq!(snapshot.events.len(), 8);
+    assert_eq!(snapshot.components.len(), 1);
+    assert_eq!(snapshot.coverage.loss.components_rejected.value.get(), 0);
 }

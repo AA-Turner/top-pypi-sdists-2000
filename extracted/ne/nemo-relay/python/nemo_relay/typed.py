@@ -45,8 +45,17 @@ import pickle
 import typing
 from typing import AsyncIterator, Awaitable, Callable, Generic, Iterable, Protocol, TypeVar, cast, overload
 
-from nemo_relay import Json, llm, tools
-from nemo_relay._native import LLMAttributes, LLMRequest, LlmStream, ScopeHandle, ToolAttributes, ToolExecutionResult
+from nemo_relay import ApplicationExecutionContext, Json, llm, tools
+from nemo_relay._native import (
+    ExecutionOptions,
+    LLMAttributes,
+    LLMRequest,
+    LlmStream,
+    ScopeHandle,
+    ToolAttributes,
+    ToolExecutionResult,
+    _ToolInterruption,
+)
 from nemo_relay._tool_result import TOOL_RESULT_SCHEMA, projected_tool_result
 from nemo_relay.codecs import LlmCodec, LlmResponseCodec
 
@@ -72,6 +81,65 @@ class _SupportsModelValidate(Protocol[T]):
 
 
 _NO_RECONSTRUCTION = object()
+
+
+def _safe_str(value: object) -> str:
+    """Return a string or the value's type name if conversion fails."""
+    try:
+        return str(value)
+    except Exception:
+        return f"<{type(value).__qualname__}>"
+
+
+def _coerce_json_leaf(value: object) -> object:
+    """Convert a non-JSON leaf with a list, ``tolist()``, or ``str()``."""
+    if isinstance(value, (set, frozenset)):
+        try:
+            return sorted(value)
+        except Exception:
+            return list(value)
+    try:
+        tolist = getattr(value, "tolist", None)
+        if callable(tolist):
+            return tolist()
+    except Exception:
+        pass
+    return _safe_str(value)
+
+
+def _is_json(data: object) -> bool:
+    """Return whether ``data`` can be encoded as JSON without coercion."""
+    try:
+        json.dumps(data)
+        return True
+    except (TypeError, ValueError, RecursionError):
+        return False
+
+
+def _json_safe_dataclass_data(data: Json) -> tuple[Json | None, bool]:
+    """Return JSON-safe dataclass data and whether non-JSON leaves were coerced."""
+    if _is_json(data):
+        return data, False
+    try:
+        return cast(Json, json.loads(json.dumps(data, default=_coerce_json_leaf))), True
+    except Exception:
+        return None, True
+
+
+def _has_plain_json_types(value: object) -> bool:
+    """Check that JSON can preserve the types of all values and dictionary keys."""
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if type(item) is list:
+            pending.extend(item)
+        elif type(item) is dict:
+            if any(type(key) is not str for key in item):
+                return False
+            pending.extend(item.values())
+        elif item is not None and type(item) not in (str, bool, int, float):
+            return False
+    return True
 
 
 class _RestrictedUnpickler(pickle.Unpickler):
@@ -313,6 +381,10 @@ class BestEffortAnyCodec(Codec[object]):
             ``tool_result=True``.
 
         The codec first tries Pydantic ``model_dump()``, then dataclass fields.
+        If dataclass field data is not JSON, the codec normalizes it: sets become
+        lists, and other leaves use ``tolist()`` when available, then ``str()``.
+        Such values are not replayable. If normalization fails, the dataclass
+        uses a tagged string; failed ``str()`` uses the type name.
         For other values, it tries JSON, then pickle, then ``str()``. Dataclass,
         Pydantic, pickle, and string fallback values use ``__nv_*__`` tags.
         Plain JSON values stay untagged.
@@ -324,7 +396,7 @@ class BestEffortAnyCodec(Codec[object]):
         the original. Unsupported or changed values and string fallbacks are
         marked non-replayable so the cache runs the tool again.
         """
-        encoded = self._encode_value(value)
+        encoded, coerced = self._encode_value(value)
         if not self._tool_result or projected_tool_result(encoded) is not None:
             return encoded
         content: Json = None
@@ -340,11 +412,13 @@ class BestEffortAnyCodec(Codec[object]):
             "content": content,
             "is_error": False,
             "result": encoded,
-            "cache": {"replayable": self._is_replayable_value(value, encoded)},
+            "cache": {"replayable": self._is_replayable_value(value, encoded, coerced)},
         }
 
-    def _is_replayable_value(self, value: object, encoded: Json) -> bool:
+    def _is_replayable_value(self, value: object, encoded: Json, coerced: bool) -> bool:
         """Require tagged values to round-trip with their original type and value."""
+        if coerced:
+            return False
         if not isinstance(encoded, dict) or "data" not in encoded:
             return True
         if any(tag in encoded for tag in ("__nv_pydantic__", "__nv_dataclass__", "__nv_pickle__")):
@@ -357,43 +431,68 @@ class BestEffortAnyCodec(Codec[object]):
                 return False
         return "__nv_fallback_str__" not in encoded
 
-    def _encode_value(self, value: object) -> Json:
-        """Encode the value before adding any tool-result wrapper."""
+    def _encode_value(self, value: object) -> tuple[Json, bool]:
+        """Encode the value and report whether replay would use coerced data."""
         try:
             if hasattr(value, "model_dump"):
                 dumped = cast(_SupportsModelDump, value).model_dump(mode="json")
-                return {
-                    "__nv_pydantic__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
-                    "data": dumped,
-                }
+                return (
+                    {
+                        "__nv_pydantic__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
+                        "data": dumped,
+                    },
+                    False,
+                )
         except Exception:
             pass  # Intentional: fall through to the next encoding strategy
 
         # Dataclass
         if dataclasses.is_dataclass(value) and not isinstance(value, type):
-            return {
-                "__nv_dataclass__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
-                "data": _serialize_dataclass_instance(cast(DataclassInstance, value)),
-            }
+            try:
+                data, coerced = _json_safe_dataclass_data(_serialize_dataclass_instance(cast(DataclassInstance, value)))
+            except Exception:
+                data, coerced = None, True
+            if data is not None:
+                return (
+                    {
+                        "__nv_dataclass__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
+                        "data": data,
+                    },
+                    coerced,
+                )
+            return (
+                {
+                    "__nv_fallback_str__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
+                    "data": _safe_str(value),
+                },
+                coerced,
+            )
 
         # Try JSON encoding directly
         try:
-            return cast(Json, json.loads(json.dumps(value)))
+            encoded = cast(Json, json.loads(json.dumps(value)))
+            return encoded, self._tool_result and not _has_plain_json_types(value)
         except Exception:
             # Fallback: pickle
             try:
                 pickled = pickle.dumps(value)
                 encoded = base64.b64encode(pickled).decode("ascii")
-                return {
-                    "__nv_pickle__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
-                    "data": encoded,
-                }
+                return (
+                    {
+                        "__nv_pickle__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
+                        "data": encoded,
+                    },
+                    False,
+                )
             except Exception:
                 # As last resort, do string (may be lossy, but not error)
-                return {
-                    "__nv_fallback_str__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
-                    "data": str(value),
-                }
+                return (
+                    {
+                        "__nv_fallback_str__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
+                        "data": str(value),
+                    },
+                    False,
+                )
 
     def _resolve_tagged_type(self, data: dict[str, Json], tag: str) -> type[object] | None:
         name = data.get(tag)
@@ -515,6 +614,8 @@ async def tool_execute(
     data: Json | None = None,
     metadata: Json | None = None,
     tool_call_id: str | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: ApplicationExecutionContext | None = None,
 ) -> ToolExecutionResult[TResult]: ...
 
 
@@ -531,6 +632,8 @@ async def tool_execute(
     data: Json | None = None,
     metadata: Json | None = None,
     tool_call_id: str | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: ApplicationExecutionContext | None = None,
 ) -> ToolExecutionResult[TResult]: ...
 
 
@@ -546,6 +649,8 @@ async def tool_execute(
     data: Json | None = None,
     metadata: Json | None = None,
     tool_call_id: str | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: ApplicationExecutionContext | None = None,
 ) -> ToolExecutionResult[TResult]:
     """Run ``nemo_relay.tools.execute`` with typed arguments and results.
 
@@ -564,6 +669,14 @@ async def tool_execute(
         metadata: Optional JSON metadata recorded on the emitted start event.
         tool_call_id: Optional provider-specific tool call identifier recorded
             on the emitted start and end events.
+        execution_context: Optional structured application context (at most 16 KiB).
+            Execution intercepts receive a defensive copy, separate from tool
+            arguments and event metadata. It grants no authority and is not
+            inherited by nested calls.
+        execution_options: Choose which middleware stages run for this call.
+            Omit this option to run all stages. Turning off conditional execution
+            skips its checks. Relay still sanitizes event data, uses codecs,
+            and handles call completion.
 
     Returns:
         ToolExecutionResult[TResult]: The decoded typed result and its opaque
@@ -599,6 +712,39 @@ async def tool_execute(
             metadata={"request_id": "req-1"},
         )
     """
+    return await _tool_execute(
+        name,
+        args,
+        func,
+        args_codec,
+        result_codec,
+        handle=handle,
+        attributes=attributes,
+        data=data,
+        metadata=metadata,
+        tool_call_id=tool_call_id,
+        execution_options=execution_options,
+        execution_context=execution_context,
+    )
+
+
+async def _tool_execute(
+    name: str,
+    args: TArgs,
+    func: Callable[[TArgs], ToolExecutionResult[TResult]] | Callable[[TArgs], Awaitable[ToolExecutionResult[TResult]]],
+    args_codec: Codec[TArgs],
+    result_codec: Codec[TResult],
+    *,
+    handle: ScopeHandle | None = None,
+    attributes: ToolAttributes | None = None,
+    data: Json | None = None,
+    metadata: Json | None = None,
+    tool_call_id: str | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: ApplicationExecutionContext | None = None,
+    interruption: _ToolInterruption | None = None,
+) -> ToolExecutionResult[TResult]:
+    """Run ``tool_execute``, recording a call paused by ``interruption`` as ``UNSET``."""
     json_args = args_codec.to_json(args)
 
     async def _json_func(json_args_inner: Json) -> ToolExecutionResult[Json]:
@@ -610,7 +756,7 @@ async def tool_execute(
             raise TypeError("typed tool callback must return ToolExecutionResult")
         return ToolExecutionResult(result_codec.to_json(result.result), result.annotation)
 
-    json_result = await tools.execute(
+    json_result = await tools._execute_with_interruption(
         name,
         json_args,
         _json_func,
@@ -619,6 +765,9 @@ async def tool_execute(
         data=data,
         metadata=metadata,
         tool_call_id=tool_call_id,
+        execution_options=execution_options,
+        execution_context=execution_context,
+        interruption=interruption,
     )
     return ToolExecutionResult(result_codec.from_json(json_result.result), json_result.annotation)
 
@@ -637,6 +786,8 @@ async def llm_execute(
     model_name: str | None = None,
     codec: LlmCodec | None = None,
     response_codec: LlmResponseCodec | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: llm.LlmApplicationExecutionContext | None = None,
 ) -> TResponse: ...
 
 
@@ -654,6 +805,8 @@ async def llm_execute(
     model_name: str | None = None,
     codec: LlmCodec | None = None,
     response_codec: LlmResponseCodec | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: llm.LlmApplicationExecutionContext | None = None,
 ) -> TResponse: ...
 
 
@@ -670,6 +823,8 @@ async def llm_execute(
     model_name: str | None = None,
     codec: LlmCodec | None = None,
     response_codec: LlmResponseCodec | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: llm.LlmApplicationExecutionContext | None = None,
 ) -> TResponse:
     """Run ``nemo_relay.llm.execute`` and decode the returned response type.
 
@@ -691,6 +846,13 @@ async def llm_execute(
             request intercepts.
         response_codec: Optional observability codec used to attach an
             annotated response to the emitted ``LLMEnd`` event.
+        execution_context: Optional LLM application envelope exposed only to execution
+            intercepts. Limited to 16 KiB and 64 container levels; not inherited
+            by nested calls or automatically recorded in events.
+        execution_options: Choose which middleware stages run for this call.
+            Omit this option to run all stages. Turning off conditional execution
+            skips its checks. Relay still sanitizes event data, uses codecs,
+            and handles call completion.
 
     Returns:
         TResponse: The decoded typed response produced by ``func``.
@@ -740,6 +902,8 @@ async def llm_execute(
         model_name=model_name,
         codec=codec,
         response_codec=response_codec,
+        execution_options=execution_options,
+        execution_context=execution_context,
     )
     return response_json_codec.from_json(json_result)
 
@@ -749,8 +913,8 @@ async def llm_stream_execute(
     name: str,
     request: LLMRequest,
     func: Callable[[LLMRequest], AsyncIterator[TResponseChunk]],
-    collector: Callable[[TResponseChunk], None],
-    finalizer: Callable[[], TResponse],
+    collector: Callable[[TResponseChunk], None | Awaitable[None]],
+    finalizer: Callable[[], TResponse | Awaitable[TResponse]],
     chunk_json_codec: Codec[TResponseChunk],
     response_json_codec: Codec[TResponse],
     *,
@@ -761,6 +925,8 @@ async def llm_stream_execute(
     model_name: str | None = None,
     codec: LlmCodec | None = None,
     response_codec: LlmResponseCodec | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: llm.LlmApplicationExecutionContext | None = None,
 ) -> LlmStream:  # SONAR_IGNORE_STOP
     """Run ``nemo_relay.llm.stream_execute`` with typed chunks and final output.
 
@@ -787,6 +953,13 @@ async def llm_stream_execute(
             request intercepts.
         response_codec: Optional observability codec used to attach an
             annotated response to the emitted ``LLMEnd`` event.
+        execution_context: Optional LLM application envelope exposed only to execution
+            intercepts. Limited to 16 KiB and 64 container levels; not inherited
+            by nested calls or automatically recorded in events.
+        execution_options: Choose which middleware stages run for this call.
+            Omit this option to run all stages. Turning off conditional execution
+            skips its checks. Relay still sanitizes event data, uses codecs,
+            and handles call completion.
 
     Returns:
         LlmStream: Async iterator that yields the streamed JSON chunks.
@@ -794,6 +967,8 @@ async def llm_stream_execute(
     Notes:
         ``collector`` receives typed chunks, but the returned stream still
         yields the raw JSON chunk values produced by the underlying runtime.
+        Collectors and finalizers may return awaitables, which are awaited before
+        yielding the chunk or encoding the final response, respectively.
 
         When stopping early, await ``stream.aclose()`` to finish cleanup.
         If the source iterator provides ``aclose()``, the wrapper awaits it
@@ -855,11 +1030,14 @@ async def llm_stream_execute(
             if close_source_iterator is not None:
                 await close_source_iterator()
 
-    def _json_collector(json_chunk: Json) -> None:
-        collector(chunk_json_codec.from_json(json_chunk))
+    def _json_collector(json_chunk: Json) -> None | Awaitable[None]:
+        return collector(chunk_json_codec.from_json(json_chunk))
 
-    def _json_finalizer() -> Json:
-        return response_json_codec.to_json(finalizer())
+    async def _json_finalizer() -> Json:
+        response = finalizer()
+        if inspect.isawaitable(response):
+            response = await response
+        return response_json_codec.to_json(response)
 
     return await llm.stream_execute(
         name,
@@ -874,6 +1052,8 @@ async def llm_stream_execute(
         model_name=model_name,
         codec=codec,
         response_codec=response_codec,
+        execution_options=execution_options,
+        execution_context=execution_context,
     )
 
 

@@ -64,6 +64,9 @@ from nemo_relay._native import (
     AtofStreamSinkConfig as AtofStreamSinkConfig,
 )
 from nemo_relay._native import (
+    ExecutionOptions as ExecutionOptions,
+)
+from nemo_relay._native import (
     ExporterRuntimeDiagnostic as ExporterRuntimeDiagnostic,
 )
 from nemo_relay._native import (
@@ -235,6 +238,17 @@ def error(message: str, *, target: str = "", fields: JsonObject | None = None) -
     """Emit an error record through Relay."""
     ...
 
+class ApplicationExecutionContext(TypedDict, total=False):
+    """Concrete invocation context with optional application-owned JSON data.
+
+    Relay reserves the outer fields for its API. Application-specific fields
+    belong inside ``data`` and are interpreted and validated by middleware.
+    The complete context is limited to 16 KiB and 64 object/array levels.
+    Supplying context does not establish authorization.
+    """
+
+    data: dict[str, Json]
+
 class DataSchema(TypedDict):
     """Schema identifier attached to an event's opaque data payload."""
 
@@ -352,6 +366,12 @@ Arguments:
 Return:
     JSON payload passed to later request intercepts and tool execution.
 """
+
+class LlmApplicationExecutionContext(TypedDict, total=False):
+    """Optional application data for the execution intercepts of one LLM call."""
+
+    data: dict[str, Json]
+
 ToolExecutionIntercept: TypeAlias = Callable[
     [ToolExecutionContext, Callable[[Json], Awaitable[ToolExecutionResult[Json]]]],
     ToolExecutionInterceptOutcome | Awaitable[ToolExecutionInterceptOutcome],
@@ -502,6 +522,10 @@ def capture_rootless_propagation_context() -> PropagationContext: ...
 def capture_propagation_context_with_root(root_uuid: str | None) -> PropagationContext: ...
 def capture_traceparent() -> str: ...
 def create_scope_stack_from_propagation(context: PropagationContext) -> ScopeStack: ...
+def fork_scope_stack() -> ScopeStack:
+    """Return an unbound copy preserving scope identity and execution context."""
+    ...
+
 def fork_asyncio_context() -> contextvars.Context:
     """Create a child asyncio context with an isolated Relay scope stack.
 

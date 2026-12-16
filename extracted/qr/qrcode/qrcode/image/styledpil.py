@@ -1,7 +1,12 @@
-import qrcode.image.base
+from __future__ import annotations
+
+import warnings
+
 from PIL import Image
+
+import qrcode.image.base
 from qrcode.image.styles.colormasks import QRColorMask, SolidFillColorMask
-from qrcode.image.styles.moduledrawers import SquareModuleDrawer
+from qrcode.image.styles.moduledrawers.pil import SquareModuleDrawer
 
 
 class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
@@ -41,13 +46,29 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
 
     def __init__(self, *args, **kwargs):
         self.color_mask = kwargs.get("color_mask", SolidFillColorMask())
+
+        if kwargs.get("embeded_image_path") or kwargs.get("embeded_image"):
+            warnings.warn(
+                "The 'embeded_*' parameters are deprecated. Use 'embedded_image_path' "
+                "or 'embedded_image' instead. The 'embeded_*' parameters will be "
+                "removed in v9.0.",
+                category=DeprecationWarning,
+                stacklevel=2,
+            )
+
+        if "fill_color" in kwargs or "back_color" in kwargs:
+            warnings.warn(
+                "StyledPilImage ignores 'fill_color' and 'back_color'. Use "
+                "'color_mask' instead, such as "
+                "SolidFillColorMask(front_color=(255, 0, 0)).",
+                stacklevel=3,
+            )
+
         # allow embeded_ parameters with typos for backwards compatibility
         embedded_image_path = kwargs.get(
-            "embedded_image_path", kwargs.get("embeded_image_path", None)
+            "embedded_image_path", kwargs.get("embeded_image_path")
         )
-        self.embedded_image = kwargs.get(
-            "embedded_image", kwargs.get("embeded_image", None)
-        )
+        self.embedded_image = kwargs.get("embedded_image", kwargs.get("embeded_image"))
         self.embedded_image_ratio = kwargs.get(
             "embedded_image_ratio", kwargs.get("embeded_image_ratio", 0.25)
         )
@@ -63,7 +84,11 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
         # are replaced by a newly-calculated color
         self.paint_color = tuple(0 for i in self.color_mask.back_color)
         if self.color_mask.has_transparency:
-            self.paint_color = tuple([*self.color_mask.back_color[:3], 255])
+            self.paint_color = (*self.color_mask.back_color[:3], 255)
+        # Modules must be distinguishable from the background.
+        if self.paint_color == tuple(self.color_mask.back_color):
+            inverted = (255 - c for c in self.color_mask.back_color[:3])
+            self.paint_color = (*inverted, *self.paint_color[3:])
 
         super().__init__(*args, **kwargs)
 
@@ -100,10 +125,15 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
             int((int(total_width / 2) - int(logo_width_ish / 2)) / self.box_size)
             * self.box_size
         )  # round the offset to the nearest module
-        logo_position = (logo_offset, logo_offset)
         logo_width = total_width - logo_offset * 2
         region = self.embedded_image
-        region = region.resize((logo_width, logo_width), self.embedded_image_resample)
+        width = height = logo_width
+        if region.width > region.height:
+            height = max(1, round(width * region.height / region.width))
+        elif region.height > region.width:
+            width = max(1, round(height * region.width / region.height))
+        region = region.resize((width, height), self.embedded_image_resample)
+        logo_position = ((total_width - width) // 2, (total_width - height) // 2)
         if "A" in region.getbands():
             self._img.alpha_composite(region, logo_position)
         else:
@@ -112,8 +142,7 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
     def save(self, stream, format=None, **kwargs):
         if format is None:
             format = kwargs.get("kind", self.kind)
-        if "kind" in kwargs:
-            del kwargs["kind"]
+        kwargs.pop("kind", None)
         self._img.save(stream, format=format, **kwargs)
 
     def __getattr__(self, name):

@@ -321,7 +321,8 @@ class ConfigPolicy:
     """Policy for unsupported plugin configuration.
 
     Args:
-        unknown_component: How to handle unknown component kinds.
+        unknown_component: Policy available to plugin validators for unknown kinds.
+            The host always rejects enabled unregistered kinds and skips disabled ones.
         unknown_field: How to handle unknown fields inside known components.
         unsupported_value: How to handle known fields with unsupported values.
 
@@ -429,7 +430,11 @@ class PluginHostActivation:
         return self._native.is_active
 
     async def close(self) -> None:
-        """Clear callbacks and unload plugins; repeated calls are safe."""
+        """Clear callbacks and unload plugins; repeated calls are safe.
+
+        Raises ``RuntimeError`` before starting teardown if the async runtime
+        was inherited through a Python-managed fork.
+        """
         await self._native.close()
 
     async def __aenter__(self) -> Self:

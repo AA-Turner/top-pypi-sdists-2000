@@ -26,11 +26,11 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 
-use nemo_relay::api::runtime::subscriber_dispatcher::{
+use nemo_relay_runtime::api::runtime::subscriber_dispatcher::{
     PublicationBuffer, PublicationContext, capture_nested_publication_buffer, publication_context,
 };
-use nemo_relay::api::runtime::{
-    EventMetadataInjectorFn, EventSanitizeFn, EventSubscriberFn, LlmConditionalFn,
+use nemo_relay_runtime::api::runtime::{
+    EventMetadataInjectorFn, EventSanitizeFn, EventSubscriberFn, LlmCollector, LlmConditionalFn,
     LlmExecutionContext, LlmExecutionFn, LlmExecutionNextFn, LlmFinalizer, LlmJsonStream,
     LlmRequestInterceptFn, LlmSanitizeRequestContext, LlmSanitizeRequestFn,
     LlmSanitizeResponseContext, LlmSanitizeResponseFn, LlmStreamExecutionFn,
@@ -39,7 +39,8 @@ use nemo_relay::api::runtime::{
     ToolInterceptFn, ToolSanitizeFn, capture_propagation_context, capture_traceparent,
     current_scope_stack,
 };
-use nemo_relay::error::{FlowError, Result as FlowResult};
+use nemo_relay_types::error::{FlowError, Result as FlowResult};
+use pyo3::BoundObject;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
@@ -48,14 +49,16 @@ use serde_json::Value as Json;
 use tokio_stream::Stream;
 use tokio_stream::wrappers::ReceiverStream;
 
-use nemo_relay::api::event::{Event, EventSanitizeFields};
-use nemo_relay::api::llm::LlmRequest;
-use nemo_relay::api::tool::{ToolExecutionInterceptOutcome, ToolExecutionResult};
-use nemo_relay::codec::request::AnnotatedLlmRequest as AnnotatedLLMRequest;
-use nemo_relay::codec::response::AnnotatedLlmResponse as AnnotatedLLMResponse;
-use nemo_relay::codec::traits::{LlmCodec, LlmResponseCodec};
+use nemo_relay_runtime::api::event::{Event, EventSanitizeFields};
+use nemo_relay_runtime::api::llm::LlmRequest;
+use nemo_relay_runtime::api::tool::{ToolExecutionInterceptOutcome, ToolExecutionResult};
+use nemo_relay_types::codec::redaction::{LlmRequestRedaction, NormalizedEdits};
+use nemo_relay_types::codec::request::AnnotatedLlmRequest as AnnotatedLLMRequest;
+use nemo_relay_types::codec::response::AnnotatedLlmResponse as AnnotatedLLMResponse;
+use nemo_relay_types::codec::traits::{LlmCodec, LlmResponseCodec};
 
 use crate::convert::{flow_error_to_py_err, json_to_py, py_to_json};
+use crate::py_attach::{InterpreterShutdown, attach, try_attach};
 use crate::py_types::{
     PyAnnotatedLLMRequest, PyAnnotatedLLMResponse, PyLLMRequest, PyLLMRequestInterceptOutcome,
     PyLlmExecutionContext, PyLlmSanitizeRequestContext, PyLlmSanitizeResponseContext, PyScopeStack,
@@ -66,15 +69,23 @@ use crate::py_types::{
 type PyValueFuture = Pin<Box<dyn Future<Output = PyResult<Py<PyAny>>> + Send>>;
 
 fn python_callback_error(error: PyErr) -> FlowError {
-    let exception_type = Python::attach(|py| {
-        error
+    let Some((message, exception_type)) = try_attach(|py| {
+        let message = error
+            .value(py)
+            .str()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| "<exception message unavailable>".to_string());
+        let exception_type = error
             .get_type(py)
             .getattr("__name__")
             .and_then(|name| name.extract::<String>())
-            .unwrap_or_else(|_| "Exception".to_string())
-    });
+            .unwrap_or_else(|_| "Exception".to_string());
+        (message, exception_type)
+    }) else {
+        return InterpreterShutdown.into();
+    };
     FlowError::CallbackException {
-        message: error.to_string(),
+        message,
         exception_type,
         source: Some(Arc::new(error)),
     }
@@ -86,6 +97,12 @@ fn tool_execution_callback_result_error(error: impl std::fmt::Display) -> FlowEr
     ))
 }
 
+fn llm_execution_callback_result_error(error: PyErr) -> FlowError {
+    FlowError::InvalidArgument(format!(
+        "LLM provider callback must return a JSON-compatible value: {error}"
+    ))
+}
+
 fn tool_execution_intercept_outcome_error(error: impl std::fmt::Display) -> FlowError {
     FlowError::InvalidArgument(format!(
         "tool execution intercept must return ToolExecutionInterceptOutcome; after await next(args), return ToolExecutionInterceptOutcome(result=downstream.result, annotation=downstream.annotation): {error}"
@@ -93,14 +110,18 @@ fn tool_execution_intercept_outcome_error(error: impl std::fmt::Display) -> Flow
 }
 
 fn tool_execution_intercept_callback_error(error: PyErr) -> FlowError {
-    if error
-        .to_string()
-        .contains(TOOL_EXECUTION_INTERCEPT_RESULT_ERROR)
-    {
-        tool_execution_intercept_outcome_error(error)
-    } else {
-        python_callback_error(error)
+    match try_attach(|_| error.to_string()) {
+        Some(message) if message.contains(TOOL_EXECUTION_INTERCEPT_RESULT_ERROR) => {
+            tool_execution_intercept_outcome_error(message)
+        }
+        Some(_) => python_callback_error(error),
+        None => InterpreterShutdown.into(),
     }
+}
+
+fn python_internal_error(error: PyErr) -> FlowError {
+    try_attach(|_| FlowError::Internal(error.to_string()))
+        .unwrap_or_else(|| InterpreterShutdown.into())
 }
 
 struct CancellablePyFuture {
@@ -131,7 +152,7 @@ impl Drop for CancellablePyFuture {
             scheduled.task.take()
         };
         let Some(task) = task else { return };
-        Python::attach(|py| {
+        try_attach(|py| {
             let _ = cancel_python_task(py, &task, &self.scheduled);
         });
     }
@@ -143,10 +164,15 @@ struct ScheduledAwaitable {
     cancelled: bool,
 }
 
+struct ScheduledTask {
+    task: Py<PyAny>,
+    result: PyValueFuture,
+}
+
 #[pyclass]
 struct SchedulePythonAwaitable {
     awaitable: Option<Py<PyAny>>,
-    sender: Option<tokio::sync::oneshot::Sender<PyResult<Py<PyAny>>>>,
+    sender: Option<tokio::sync::oneshot::Sender<PyResult<ScheduledTask>>>,
     scheduled: Arc<Mutex<ScheduledAwaitable>>,
 }
 
@@ -181,6 +207,9 @@ impl SchedulePythonAwaitable {
             }
         }
 
+        let result = result.and_then(|task| {
+            crate::py_async::task_result(task.bind(py)).map(|result| ScheduledTask { task, result })
+        });
         if let Some(sender) = self.sender.take() {
             let _ = sender.send(result);
         }
@@ -192,7 +221,7 @@ impl Drop for SchedulePythonAwaitable {
         let Some(awaitable) = self.awaitable.take() else {
             return;
         };
-        Python::attach(|py| {
+        try_attach(|py| {
             let _ = awaitable.bind(py).call_method0("close");
         });
     }
@@ -207,7 +236,7 @@ fn schedule_python_awaitable(
     awaitable: Py<PyAny>,
     task_locals: &TaskLocals,
 ) -> PyResult<(
-    tokio::sync::oneshot::Receiver<PyResult<Py<PyAny>>>,
+    tokio::sync::oneshot::Receiver<PyResult<ScheduledTask>>,
     Arc<Mutex<ScheduledAwaitable>>,
 )> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -261,28 +290,19 @@ fn cancel_python_task(
     Ok(())
 }
 
-fn cancellable_future_with_locals(
+pub(crate) fn cancellable_future_with_locals(
     py: Python<'_>,
     result: Py<PyAny>,
     task_locals: &TaskLocals,
 ) -> FlowResult<PyValueFuture> {
     let (receiver, scheduled) = schedule_python_awaitable(py, result, task_locals)
         .map_err(|error| FlowError::Internal(error.to_string()))?;
-    let task_locals = task_locals.clone();
     let inner = async move {
-        let task = receiver
+        receiver
             .await
-            .map_err(|_| PyRuntimeError::new_err("Python awaitable scheduling was cancelled"))??;
-        Python::attach(|py| {
-            let task = task.into_bound(py);
-            if crate::py_async::on_event_loop(py, &task_locals.event_loop(py)) {
-                crate::py_async::task_result(&task)
-            } else {
-                pyo3_async_runtimes::into_future_with_locals(&task_locals, task)
-                    .map(|future| Box::pin(future) as PyValueFuture)
-            }
-        })?
-        .await
+            .map_err(|_| PyRuntimeError::new_err("Python awaitable scheduling was cancelled"))??
+            .result
+            .await
     };
     Ok(Box::pin(CancellablePyFuture {
         inner: Box::pin(inner),
@@ -304,7 +324,7 @@ fn reject_awaitable_from_sync_caller(result: &Bound<'_, PyAny>) -> FlowResult<()
 }
 
 fn validate_python_llm_sanitizer_signature(py_fn: &Py<PyAny>) -> PyResult<()> {
-    Python::attach(|py| {
+    attach(|py| {
         let inspect = py.import("inspect")?;
         let signature = inspect.call_method1("signature", (py_fn.bind(py),)).map_err(|_| {
             pyo3::exceptions::PyTypeError::new_err(
@@ -327,35 +347,35 @@ fn split_json_or_future_with_locals(
     py: Python<'_>,
     result: Py<PyAny>,
     task_locals: Option<&TaskLocals>,
+    conversion_error: fn(PyErr) -> FlowError,
 ) -> FlowResult<Result<Json, PyValueFuture>> {
     let bound = result.bind(py);
     if bound.getattr("__await__").is_ok() {
         reject_awaitable_from_sync_caller(bound)?;
-        let future: PyValueFuture = match task_locals {
+        let future = match task_locals {
             Some(locals) => cancellable_future_with_locals(py, result, locals)?,
-            None => Box::pin(
-                pyo3_async_runtimes::tokio::into_future(result.into_bound(py))
-                    .map_err(|error| FlowError::Internal(error.to_string()))?,
-            ),
+            None => {
+                let locals = pyo3_async_runtimes::tokio::get_current_locals(py)
+                    .map_err(|error| FlowError::Internal(error.to_string()))?;
+                cancellable_future_with_locals(py, result, &locals)?
+            }
         };
         Ok(Err(future))
     } else {
-        let json = py_to_json(bound).map_err(|error| FlowError::Internal(error.to_string()))?;
+        let json = py_to_json(bound).map_err(conversion_error)?;
         Ok(Ok(json))
     }
 }
 
 async fn resolve_json_or_future(
     outcome: FlowResult<Result<Json, PyValueFuture>>,
+    conversion_error: fn(PyErr) -> FlowError,
 ) -> FlowResult<Json> {
     match outcome? {
         Ok(json) => Ok(json),
         Err(future) => {
             let py_result = future.await.map_err(python_callback_error)?;
-            Python::attach(|py| {
-                py_to_json(py_result.bind(py))
-                    .map_err(|e: PyErr| FlowError::Internal(e.to_string()))
-            })
+            attach(|py| py_to_json(py_result.bind(py)).map_err(conversion_error))
         }
     }
 }
@@ -369,33 +389,14 @@ fn split_py_object_or_future_with_locals(
     let bound = result.bind(py);
     if bound.getattr("__await__").is_ok() {
         reject_awaitable_from_sync_caller(bound)?;
-        let future: PyValueFuture = match task_locals {
+        let future = match task_locals {
             Some(locals) => cancellable_future_with_locals(py, result, locals)?,
-            None => {
-                let invocation_context = invocation_context.map(|context| context.clone().unbind());
-                Box::pin(async move {
-                    tokio::task::spawn_blocking(move || {
-                        Python::attach(|py| {
-                            let coroutine = py
-                                .import("nemo_relay._event_sanitizer_context")
-                                .and_then(|module| module.getattr("await_result"))
-                                .and_then(|await_result| await_result.call1((result.bind(py),)))?;
-                            let asyncio_run = py
-                                .import("asyncio")
-                                .and_then(|asyncio| asyncio.getattr("run"))?;
-                            match invocation_context {
-                                Some(context) => context
-                                    .bind(py)
-                                    .call_method1("run", (asyncio_run, coroutine))
-                                    .map(Bound::unbind),
-                                None => asyncio_run.call1((coroutine,)).map(Bound::unbind),
-                            }
-                        })
-                    })
-                    .await
-                    .map_err(|error| PyRuntimeError::new_err(error.to_string()))?
-                })
-            }
+            None => py
+                .import("nemo_relay._event_sanitizer_context")
+                .and_then(|module| module.getattr("run_detached"))
+                .and_then(|run_detached| run_detached.call1((bound, invocation_context)))
+                .and_then(|detached| crate::py_async::task_result(&detached))
+                .map_err(|error| FlowError::Internal(error.to_string()))?,
         };
         Ok(Err(future))
     } else {
@@ -404,7 +405,7 @@ fn split_py_object_or_future_with_locals(
 }
 
 fn capture_python_task_locals() -> Option<TaskLocals> {
-    Python::attach(|py| pyo3_async_runtimes::tokio::get_current_locals(py).ok())
+    attach(pyo3_async_runtimes::tokio::get_current_locals).ok()
 }
 
 struct PythonPublicationContext {
@@ -413,7 +414,7 @@ struct PythonPublicationContext {
 }
 
 pub(crate) fn capture_python_publication_context() -> Option<PublicationContext> {
-    Python::attach(|py| {
+    try_attach(|py| {
         let context = py
             .import("contextvars")
             .and_then(|module| module.call_method0("copy_context"))
@@ -424,10 +425,11 @@ pub(crate) fn capture_python_publication_context() -> Option<PublicationContext>
             context,
         }) as PublicationContext)
     })
+    .flatten()
 }
 
 fn running_task_locals(locals: TaskLocals) -> Option<TaskLocals> {
-    let live = Python::attach(|py| {
+    let live = try_attach(|py| {
         let event_loop = locals.event_loop(py);
         let running = event_loop
             .call_method0("is_running")
@@ -439,15 +441,16 @@ fn running_task_locals(locals: TaskLocals) -> Option<TaskLocals> {
             .unwrap_or(true);
         running && !closed
     });
-    live.then_some(locals)
+    (live == Some(true)).then_some(locals)
 }
 
 fn fresh_running_task_locals(locals: TaskLocals) -> Option<TaskLocals> {
     let locals = running_task_locals(locals)?;
-    Python::attach(|py| {
+    try_attach(|py| {
         let context = locals.context(py).call_method0("copy").ok()?;
         Some(TaskLocals::new(locals.event_loop(py)).with_context(context))
     })
+    .flatten()
 }
 
 fn task_locals_with_running_loop(registered: Option<&TaskLocals>) -> Option<TaskLocals> {
@@ -487,12 +490,23 @@ fn copy_publication_invocation_with_buffer<'py>(
         PyScopeStack {
             inner: scope_stack,
             publication_buffer,
+            execution_context: Some(MiddlewareContinuationContext::capture()),
+            is_explicit_fork: false,
         },
     )?;
     let nemo_relay = py.import("nemo_relay")?;
     if let Ok(scope_stack_var) = nemo_relay.getattr("_scope_stack_var") {
-        invocation_context.call_method1("run", (scope_stack_var.getattr("set")?, scope_stack))?;
+        invocation_context.call_method1("run", (scope_stack_var.getattr("set")?, &scope_stack))?;
     }
+    invocation_context.call_method1(
+        "run",
+        (
+            nemo_relay
+                .getattr("_publication_scope_var")?
+                .getattr("set")?,
+            &scope_stack,
+        ),
+    )?;
     let task_locals = context
         .task_locals
         .clone()
@@ -608,6 +622,101 @@ fn loop_affine_callback(
         .map(Bound::unbind)
 }
 
+struct PythonExecutionCallback {
+    python_callback: Arc<Py<PyAny>>,
+    registered_task_locals: Option<TaskLocals>,
+}
+
+impl PythonExecutionCallback {
+    fn new(python_callback: Py<PyAny>) -> Self {
+        Self {
+            python_callback: Arc::new(python_callback),
+            registered_task_locals: capture_python_task_locals(),
+        }
+    }
+
+    fn invoke<
+        Arguments,
+        ImmediateResult,
+        ResolvedResult,
+        PrepareArguments,
+        SplitResult,
+        ResolveResult,
+        ResolutionFuture,
+    >(
+        &self,
+        prepare_arguments: PrepareArguments,
+        split_result: SplitResult,
+        resolve_result: ResolveResult,
+    ) -> impl Future<Output = FlowResult<ResolvedResult>>
+    + Send
+    + use<
+        Arguments,
+        ImmediateResult,
+        ResolvedResult,
+        PrepareArguments,
+        SplitResult,
+        ResolveResult,
+        ResolutionFuture,
+    >
+    where
+        Arguments: for<'python> IntoPyObject<'python, Target = PyTuple>,
+        ImmediateResult: Send,
+        PrepareArguments: for<'python> FnOnce(Python<'python>) -> FlowResult<Arguments> + Send,
+        SplitResult: for<'python> FnOnce(
+                Python<'python>,
+                Py<PyAny>,
+                Option<&TaskLocals>,
+                Option<&Bound<'python, PyAny>>,
+            ) -> FlowResult<Result<ImmediateResult, PyValueFuture>>
+            + Send,
+        ResolveResult:
+            FnOnce(FlowResult<Result<ImmediateResult, PyValueFuture>>) -> ResolutionFuture + Send,
+        ResolutionFuture: Future<Output = FlowResult<ResolvedResult>> + Send,
+    {
+        let python_callback = Arc::clone(&self.python_callback);
+        // Select the caller's loop before the future moves to Rust's executor.
+        let selected_task_locals =
+            task_locals_with_running_loop(self.registered_task_locals.as_ref());
+        async move {
+            let outcome = attach(|python| {
+                let (invocation_context, task_locals) =
+                    copy_middleware_invocation(python, selected_task_locals)
+                        .map_err(|error| FlowError::Internal(error.to_string()))?;
+                let arguments = prepare_arguments(python)?
+                    .into_pyobject(python)
+                    .map_err(|error| python_callback_error(error.into()))?
+                    .into_bound();
+                let loop_callback = loop_affine_callback(
+                    python,
+                    python_callback.bind(python),
+                    task_locals.as_ref(),
+                    false,
+                )
+                .map_err(|error| FlowError::Internal(error.to_string()))?;
+                let result = match invocation_context.as_ref() {
+                    Some(context) => {
+                        let mut context_arguments = Vec::with_capacity(arguments.len() + 1);
+                        context_arguments.push(loop_callback.bind(python).clone());
+                        context_arguments.extend(arguments.iter());
+                        PyTuple::new(python, context_arguments)
+                            .and_then(|args| context.call_method1("run", args))
+                    }
+                    None => loop_callback.bind(python).call1(arguments),
+                }
+                .map_err(python_callback_error)?;
+                split_result(
+                    python,
+                    result.unbind(),
+                    task_locals.as_ref(),
+                    invocation_context.as_ref(),
+                )
+            });
+            resolve_result(outcome).await
+        }
+    }
+}
+
 async fn resolve_py_object_or_future(
     outcome: FlowResult<Result<Py<PyAny>, PyValueFuture>>,
 ) -> FlowResult<Py<PyAny>> {
@@ -629,7 +738,7 @@ async fn resolve_py_tool_execution_intercept_outcome(
 }
 
 fn next_async_iter_coro(async_iter: &Arc<Py<PyAny>>) -> FlowResult<Option<Py<PyAny>>> {
-    Python::attach(|py| {
+    attach(|py| {
         let next = py
             .import("nemo_relay._event_sanitizer_context")
             .and_then(|module| module.getattr("async_iter_next"))
@@ -640,20 +749,21 @@ fn next_async_iter_coro(async_iter: &Arc<Py<PyAny>>) -> FlowResult<Option<Py<PyA
     })
 }
 
-async fn schedule_async_iter_task(coro: Py<PyAny>) -> FlowResult<Py<PyAny>> {
-    let receiver = Python::attach(|py| {
-        let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
-        schedule_python_awaitable(py, coro, &locals).map(|(receiver, _)| receiver)
-    })
-    .map_err(|error| FlowError::Internal(error.to_string()))?;
+async fn schedule_async_iter_task(coro: Py<PyAny>) -> FlowResult<ScheduledTask> {
+    let receiver = attach(|py| {
+        pyo3_async_runtimes::tokio::get_current_locals(py)
+            .and_then(|locals| schedule_python_awaitable(py, coro, &locals))
+            .map(|(receiver, _)| receiver)
+            .map_err(|error| FlowError::Internal(error.to_string()))
+    })?;
     receiver
         .await
         .map_err(|_| FlowError::Internal("Python awaitable scheduling was cancelled".into()))?
-        .map_err(|error| FlowError::Internal(error.to_string()))
+        .map_err(python_internal_error)
 }
 
 fn cancel_async_iter_task(task: &Py<PyAny>) -> FlowResult<()> {
-    Python::attach(|py| {
+    attach(|py| {
         pyo3_async_runtimes::tokio::get_current_locals(py)
             .and_then(|locals| {
                 let cancel = task.bind(py).getattr("cancel")?;
@@ -672,25 +782,14 @@ enum AsyncIterTaskResult {
     Cancelled(PyErr),
 }
 
-async fn await_async_iter_task_result(task: Py<PyAny>) -> FlowResult<AsyncIterTaskResult> {
-    let future = Python::attach(|py| {
-        let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
-        if crate::py_async::on_event_loop(py, &locals.event_loop(py)) {
-            crate::py_async::task_result(task.bind(py))
-        } else {
-            pyo3_async_runtimes::tokio::into_future(task.into_bound(py))
-                .map(|future| Box::pin(future) as PyValueFuture)
-        }
-    })
-    .map_err(|e| FlowError::Internal(e.to_string()))?;
-
-    match future.await {
-        Ok(result) => Python::attach(|py| {
+async fn await_async_iter_task_result(result: PyValueFuture) -> FlowResult<AsyncIterTaskResult> {
+    match result.await {
+        Ok(result) => attach(|py| {
             py_to_json(result.bind(py))
                 .map(AsyncIterTaskResult::Item)
                 .map_err(|e| FlowError::Internal(e.to_string()))
         }),
-        Err(error) => Python::attach(|py| {
+        Err(error) => attach(|py| {
             let cancelled_error = py
                 .import("asyncio")
                 .and_then(|asyncio| asyncio.getattr("CancelledError"))
@@ -707,8 +806,8 @@ async fn await_async_iter_task_result(task: Py<PyAny>) -> FlowResult<AsyncIterTa
 }
 
 #[cfg(test)]
-async fn await_async_iter_task(task: Py<PyAny>) -> FlowResult<Option<Json>> {
-    match await_async_iter_task_result(task).await? {
+async fn await_async_iter_task(result: PyValueFuture) -> FlowResult<Option<Json>> {
+    match await_async_iter_task_result(result).await? {
         AsyncIterTaskResult::Item(value) => Ok(Some(value)),
         AsyncIterTaskResult::End => Ok(None),
         AsyncIterTaskResult::Cancelled(error) => Err(python_callback_error(error)),
@@ -717,11 +816,11 @@ async fn await_async_iter_task(task: Py<PyAny>) -> FlowResult<Option<Json>> {
 
 #[cfg(test)]
 async fn await_async_iter_value(coro: Py<PyAny>) -> FlowResult<Option<Json>> {
-    await_async_iter_task(schedule_async_iter_task(coro).await?).await
+    await_async_iter_task(schedule_async_iter_task(coro).await?.result).await
 }
 
 async fn close_async_iter(async_iter: &Arc<Py<PyAny>>) -> FlowResult<()> {
-    let close = Python::attach(|py| {
+    let close = attach(|py| {
         py.import("nemo_relay._event_sanitizer_context")
             .and_then(|module| module.getattr("async_iter_close"))
             .and_then(|close| close.call1((async_iter.bind(py),)))
@@ -729,20 +828,11 @@ async fn close_async_iter(async_iter: &Arc<Py<PyAny>>) -> FlowResult<()> {
             .map_err(|error| FlowError::Internal(error.to_string()))
     });
     let close = close?;
-    let task = schedule_async_iter_task(close).await?;
-    let future = Python::attach(|py| {
-        let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
-        if crate::py_async::on_event_loop(py, &locals.event_loop(py)) {
-            crate::py_async::task_result(task.bind(py))
-        } else {
-            pyo3_async_runtimes::tokio::into_future(task.into_bound(py))
-                .map(|future| Box::pin(future) as PyValueFuture)
-        }
-    })
-    .map_err(|error| FlowError::Internal(error.to_string()))?;
-    future
+    schedule_async_iter_task(close)
+        .await?
+        .result
         .await
-        .map_err(|error| FlowError::Internal(error.to_string()))?;
+        .map_err(python_internal_error)?;
     Ok(())
 }
 
@@ -816,9 +906,8 @@ async fn forward_async_iter(
         let next_value = match next_async_iter_coro(&async_iter) {
             Ok(None) => break Ok(()),
             Ok(Some(coro)) => match schedule_async_iter_task(coro).await {
-                Ok(task) => {
-                    let task_for_future = Python::attach(|py| task.clone_ref(py));
-                    let mut next_value = Box::pin(await_async_iter_task_result(task_for_future));
+                Ok(ScheduledTask { task, result }) => {
+                    let mut next_value = Box::pin(await_async_iter_task_result(result));
                     tokio::select! {
                         _ = cancel.changed() => {
                             let _ = cancel_async_iter_task(&task);
@@ -897,7 +986,7 @@ fn stream_from_async_iter(
     let (tx, rx) = tokio::sync::mpsc::channel::<FlowResult<Json>>(32);
     let task_locals = match task_locals {
         Some(locals) => locals,
-        None => Python::attach(|py| {
+        None => attach(|py| {
             pyo3_async_runtimes::tokio::get_current_locals(py)
                 .map_err(|e: pyo3::PyErr| FlowError::Internal(e.to_string()))
         })?,
@@ -909,15 +998,14 @@ fn stream_from_async_iter(
     let future = pyo3_async_runtimes::tokio::scope(task_locals.clone(), async move {
         forward_async_iter(async_iter, tx, cancel_rx, closed).await;
     });
-    Python::attach(|py| {
-        let coroutine =
-            crate::py_async::future_into_py_with_locals(py, task_locals.clone(), async move {
-                future.await;
-                Ok(())
-            })?;
-        schedule_python_awaitable(py, coroutine.unbind(), &task_locals)
-    })
-    .map_err(|error| FlowError::Internal(error.to_string()))?;
+    attach(|py| {
+        crate::py_async::future_into_py_with_locals(py, task_locals.clone(), async move {
+            future.await;
+            Ok(())
+        })
+        .and_then(|coroutine| schedule_python_awaitable(py, coroutine.unbind(), &task_locals))
+        .map_err(|error| FlowError::Internal(error.to_string()))
+    })?;
 
     let stream = PythonAsyncIteratorStream {
         receiver: ReceiverStream::new(rx),
@@ -934,7 +1022,7 @@ pub(crate) async fn spawn_stream_pump<F>(future: F) -> PyResult<()>
 where
     F: Future<Output = ()> + Send + 'static,
 {
-    let receiver = Python::attach(|py| {
+    let receiver = attach(|py| {
         let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
         let coroutine = crate::py_async::future_into_py(py, async move {
             future.await;
@@ -957,9 +1045,10 @@ pub fn wrap_py_tool_fn(py_fn: Py<PyAny>) -> ToolSanitizeFn {
         let task_locals = task_locals_with_running_loop(task_locals.as_ref());
         let publication_context = publication_context::<PythonPublicationContext>();
         let publication_buffer = capture_nested_publication_buffer();
-        let publication = nemo_relay::api::runtime::subscriber_dispatcher::in_dispatcher_callback();
+        let publication =
+            nemo_relay_runtime::api::runtime::subscriber_dispatcher::in_dispatcher_callback();
         Box::pin(async move {
-            let result = resolve_py_object_or_future(Python::attach(|py| {
+            let result = resolve_py_object_or_future(attach(|py| {
                 let (invocation_context, task_locals) = match publication_context.as_ref() {
                     Some(context) => {
                         let (context, publication_task_locals) =
@@ -1007,7 +1096,7 @@ pub fn wrap_py_tool_fn(py_fn: Py<PyAny>) -> ToolSanitizeFn {
             }))
             .await
             .and_then(|result| {
-                Python::attach(|py| {
+                attach(|py| {
                     py_to_json(result.bind(py))
                         .map_err(|e| FlowError::Internal(format!("tool py_to_json failed: {e}")))
                 })
@@ -1028,7 +1117,7 @@ pub fn wrap_py_tool_conditional_fn(py_fn: Py<PyAny>) -> ToolConditionalFn {
         let py_fn = py_fn.clone();
         let task_locals = task_locals_with_running_loop(task_locals.as_ref());
         Box::pin(async move {
-            let result = resolve_py_object_or_future(Python::attach(|py| {
+            let result = resolve_py_object_or_future(attach(|py| {
                 let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
                     .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let py_args =
@@ -1051,7 +1140,7 @@ pub fn wrap_py_tool_conditional_fn(py_fn: Py<PyAny>) -> ToolConditionalFn {
                 )
             }))
             .await?;
-            Python::attach(|py| {
+            attach(|py| {
                 let bound = result.bind(py);
                 if bound.is_none() {
                     Ok(None)
@@ -1075,7 +1164,7 @@ pub fn wrap_py_tool_request_intercept_fn(py_fn: Py<PyAny>) -> ToolInterceptFn {
         let py_fn = py_fn.clone();
         let task_locals = task_locals_with_running_loop(task_locals.as_ref());
         Box::pin(async move {
-            resolve_json_or_future(Python::attach(|py| {
+            let outcome = attach(|py| {
                 let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
                     .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let py_args =
@@ -1090,9 +1179,14 @@ pub fn wrap_py_tool_request_intercept_fn(py_fn: Py<PyAny>) -> ToolInterceptFn {
                     None => callback.bind(py).call1((name, py_args)),
                 }
                 .map_err(python_callback_error)?;
-                split_json_or_future_with_locals(py, result.unbind(), task_locals.as_ref())
-            }))
-            .await
+                split_json_or_future_with_locals(
+                    py,
+                    result.unbind(),
+                    task_locals.as_ref(),
+                    |error| FlowError::Internal(error.to_string()),
+                )
+            });
+            resolve_json_or_future(outcome, |error| FlowError::Internal(error.to_string())).await
         })
     })
 }
@@ -1107,41 +1201,26 @@ pub fn wrap_py_tool_exec_fn(
         + Send
         + Sync,
 > {
-    let py_fn = std::sync::Arc::new(py_fn);
-    let registered_task_locals = capture_python_task_locals();
-    Box::new(move |args: Json| {
-        let py_fn = py_fn.clone();
-        let task_locals = task_locals_with_running_loop(registered_task_locals.as_ref());
-        Box::pin(async move {
-            let result = resolve_py_object_or_future(Python::attach(|py| {
-                let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
-                    .map_err(|error| FlowError::Internal(error.to_string()))?;
-                let py_args =
-                    json_to_py(py, &args).map_err(|e: PyErr| FlowError::Internal(e.to_string()))?;
-                let callback =
-                    loop_affine_callback(py, py_fn.bind(py), task_locals.as_ref(), false)
-                        .map_err(|error| FlowError::Internal(error.to_string()))?;
-                let result = match invocation_context.as_ref() {
-                    Some(context) => context.call_method1("run", (callback.bind(py), py_args)),
-                    None => callback.bind(py).call1((py_args,)),
-                }
-                .map_err(python_callback_error)?;
-                split_py_object_or_future_with_locals(
-                    py,
-                    result.unbind(),
-                    task_locals.as_ref(),
-                    invocation_context.as_ref(),
-                )
-            }))
-            .await?;
-            Python::attach(|py| {
-                result
-                    .extract::<PyToolExecutionResult>(py)
-                    .map_err(tool_execution_callback_result_error)?
-                    .to_inner(py)
+    let callback = PythonExecutionCallback::new(py_fn);
+    Box::new(move |arguments: Json| {
+        Box::pin(callback.invoke(
+            move |python| {
+                json_to_py(python, &arguments)
+                    .map(|argument| (argument,))
                     .map_err(|error| FlowError::Internal(error.to_string()))
-            })
-        })
+            },
+            split_py_object_or_future_with_locals,
+            |outcome| async move {
+                let result = resolve_py_object_or_future(outcome).await?;
+                attach(|python| {
+                    result
+                        .extract::<PyToolExecutionResult>(python)
+                        .map_err(tool_execution_callback_result_error)?
+                        .to_inner(python)
+                        .map_err(|error| FlowError::Internal(error.to_string()))
+                })
+            },
+        ))
     })
 }
 
@@ -1201,12 +1280,12 @@ impl PyToolNextFn {
         let next = self.inner.clone();
         let context = isolated_python_continuation_context(py, &self.context)?;
         let json_args = py_to_json(args)?;
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::py_api::safe_future_into_py(py, async move {
             let result = context
                 .invoke(move || next(json_args))
                 .await
                 .map_err(flow_error_to_py_err)?;
-            Python::attach(|py| PyToolExecutionResult::from_inner(py, result))
+            attach(|py| PyToolExecutionResult::from_inner(py, result))
         })
     }
 }
@@ -1224,12 +1303,12 @@ impl PyLlmNextFn {
     fn __call__<'py>(&self, py: Python<'py>, request: PyLLMRequest) -> PyResult<Bound<'py, PyAny>> {
         let next = self.inner.clone();
         let context = isolated_python_continuation_context(py, &self.context)?;
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::py_api::safe_future_into_py(py, async move {
             let result = context
                 .invoke(move || next(request.inner))
                 .await
                 .map_err(flow_error_to_py_err)?;
-            Python::attach(|py| json_to_py(py, &result))
+            attach(|py| json_to_py(py, &result))
         })
     }
 }
@@ -1247,7 +1326,7 @@ impl PyLlmStreamNextFn {
     fn __call__<'py>(&self, py: Python<'py>, request: PyLLMRequest) -> PyResult<Bound<'py, PyAny>> {
         let next = self.inner.clone();
         let context = isolated_python_continuation_context(py, &self.context)?;
-        pyo3_async_runtimes::tokio::future_into_py(
+        crate::py_api::safe_future_into_py(
             py,
             Box::pin(async move {
                 let rust_stream = context
@@ -1259,6 +1338,8 @@ impl PyLlmStreamNextFn {
                 let (tx, rx) = tokio::sync::mpsc::channel::<FlowResult<Json>>(32);
                 let (cancel, cancel_rx) = tokio::sync::watch::channel(false);
                 let (closed, closed_rx) = tokio::sync::watch::channel(None);
+                let finalizer_error = Arc::default();
+                let pump_finalizer_error = Arc::clone(&finalizer_error);
                 spawn_stream_pump(async move {
                     context
                         .run(crate::py_api::forward_stream_to_channel(
@@ -1266,6 +1347,7 @@ impl PyLlmStreamNextFn {
                             tx,
                             cancel_rx,
                             closed,
+                            pump_finalizer_error,
                         ))
                         .await;
                 })
@@ -1275,7 +1357,7 @@ impl PyLlmStreamNextFn {
                     receiver: Arc::new(tokio::sync::Mutex::new(rx)),
                     cancel,
                     closed: closed_rx,
-                    finalizer_error: None,
+                    finalizer_error,
                 })
             }),
         )
@@ -1298,7 +1380,7 @@ async fn call_py_tool_exec_intercept<F>(
 where
     F: for<'py> FnOnce(Python<'py>) -> FlowResult<Vec<Bound<'py, PyAny>>>,
 {
-    let result = resolve_py_tool_execution_intercept_outcome(Python::attach(|py| {
+    let result = resolve_py_tool_execution_intercept_outcome(attach(|py| {
         let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
             .map_err(|error| FlowError::Internal(error.to_string()))?;
         let mut call_args = leading(py)?;
@@ -1338,7 +1420,7 @@ where
         )
     }))
     .await?;
-    Python::attach(|py| {
+    attach(|py| {
         result
             .extract::<PyToolExecutionInterceptOutcome>(py)
             .map(|value| value.inner)
@@ -1350,10 +1432,11 @@ where
 /// for tool execution intercepts.
 ///
 /// The callback receives a `ToolExecutionContext` carrying the tool name, the
-/// arguments entering this intercept, and the managed `tool_call_id`.
+/// arguments entering this intercept, the managed `tool_call_id`, and optional
+/// invocation-local host `execution_context` separate from arguments and events.
 pub fn wrap_py_tool_exec_intercept_fn(
     py_fn: Py<PyAny>,
-) -> nemo_relay::api::runtime::ToolExecutionFn {
+) -> nemo_relay_runtime::api::runtime::ToolExecutionFn {
     let py_fn = Arc::new(py_fn);
     let task_locals = capture_python_task_locals();
     Arc::new(
@@ -1389,7 +1472,7 @@ pub fn wrap_py_llm_exec_intercept_fn(py_fn: Py<PyAny>) -> LlmExecutionFn {
             let name = name.to_string();
             let task_locals = task_locals_with_running_loop(task_locals.as_ref());
             Box::pin(async move {
-                let result = resolve_py_object_or_future(Python::attach(|py| {
+                let result = resolve_py_object_or_future(attach(|py| {
                     let (invocation_context, task_locals) =
                         copy_middleware_invocation(py, task_locals)
                             .map_err(|error| FlowError::Internal(error.to_string()))?;
@@ -1428,7 +1511,7 @@ pub fn wrap_py_llm_exec_intercept_fn(py_fn: Py<PyAny>) -> LlmExecutionFn {
                     )
                 }))
                 .await?;
-                Python::attach(|py| {
+                attach(|py| {
                     py_to_json(result.bind(py))
                         .map_err(|e: PyErr| FlowError::Internal(e.to_string()))
                 })
@@ -1455,7 +1538,7 @@ pub fn wrap_py_llm_stream_exec_intercept_fn(py_fn: Py<PyAny>) -> LlmStreamExecut
             let name = name.to_string();
             let task_locals = task_locals_with_running_loop(task_locals.as_ref());
             Box::pin(async move {
-                let (outcome, invocation_task_locals) = Python::attach(|py| {
+                let (outcome, invocation_task_locals) = attach(|py| {
                     let (invocation_context, task_locals) =
                         copy_middleware_invocation(py, task_locals)
                             .map_err(|error| FlowError::Internal(error.to_string()))?;
@@ -1513,9 +1596,9 @@ fn wrap_py_llm_sanitize_request_callback(py_fn: Py<PyAny>) -> LlmSanitizeRequest
             let publication_context = publication_context::<PythonPublicationContext>();
             let publication_buffer = capture_nested_publication_buffer();
             let publication =
-                nemo_relay::api::runtime::subscriber_dispatcher::in_dispatcher_callback();
+                nemo_relay_runtime::api::runtime::subscriber_dispatcher::in_dispatcher_callback();
             Box::pin(async move {
-                let result = resolve_py_object_or_future(Python::attach(|py| {
+                let result = resolve_py_object_or_future(attach(|py| {
                     let (invocation_context, task_locals) = match publication_context.as_ref() {
                         Some(context) => {
                             let (context, publication_task_locals) =
@@ -1568,7 +1651,7 @@ fn wrap_py_llm_sanitize_request_callback(py_fn: Py<PyAny>) -> LlmSanitizeRequest
                 }))
                 .await
                 .and_then(|result| {
-                    Python::attach(|py| {
+                    attach(|py| {
                         if result.is_none(py) {
                             Ok(None)
                         } else {
@@ -1600,7 +1683,7 @@ pub fn wrap_py_llm_conditional_fn(py_fn: Py<PyAny>) -> LlmConditionalFn {
         let py_fn = py_fn.clone();
         let task_locals = task_locals_with_running_loop(task_locals.as_ref());
         Box::pin(async move {
-            let result = resolve_py_object_or_future(Python::attach(|py| {
+            let result = resolve_py_object_or_future(attach(|py| {
                 let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
                     .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let request = PyLLMRequest { inner: request };
@@ -1620,7 +1703,7 @@ pub fn wrap_py_llm_conditional_fn(py_fn: Py<PyAny>) -> LlmConditionalFn {
                 )
             }))
             .await?;
-            Python::attach(|py| {
+            attach(|py| {
                 let bound = result.bind(py);
                 if bound.is_none() {
                     Ok(None)
@@ -1650,7 +1733,7 @@ pub fn wrap_py_llm_request_intercept_fn(py_fn: Py<PyAny>) -> LlmRequestIntercept
             let py_fn = py_fn.clone();
             let task_locals = task_locals_with_running_loop(task_locals.as_ref());
             Box::pin(async move {
-                let result = resolve_py_object_or_future(Python::attach(|py| {
+                let result = resolve_py_object_or_future(attach(|py| {
                     let (invocation_context, task_locals) =
                         copy_middleware_invocation(py, task_locals)
                             .map_err(|error| FlowError::Internal(error.to_string()))?;
@@ -1689,7 +1772,7 @@ pub fn wrap_py_llm_request_intercept_fn(py_fn: Py<PyAny>) -> LlmRequestIntercept
                     )
                 }))
                 .await?;
-                Python::attach(|py| {
+                attach(|py| {
                     result
                         .extract::<PyLLMRequestInterceptOutcome>(py)
                         .map(|value| value.inner)
@@ -1704,34 +1787,26 @@ pub fn wrap_py_llm_request_intercept_fn(py_fn: Py<PyAny>) -> LlmRequestIntercept
     )
 }
 
-/// Wrap a Python callable `(LlmRequest) -> dict` for LLM execution.
+/// Wrap a Python callable `(LlmRequest) -> Json` for LLM execution.
 /// Supports both sync and async Python callables.
 pub fn wrap_py_llm_exec_fn(
     py_fn: Py<PyAny>,
 ) -> Box<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = FlowResult<Json>> + Send>> + Send + Sync>
 {
-    let py_fn = std::sync::Arc::new(py_fn);
-    let registered_task_locals = capture_python_task_locals();
+    let callback = PythonExecutionCallback::new(py_fn);
     Box::new(move |request: LlmRequest| {
-        let py_fn = py_fn.clone();
-        let task_locals = task_locals_with_running_loop(registered_task_locals.as_ref());
-        Box::pin(async move {
-            resolve_json_or_future(Python::attach(|py| {
-                let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
-                    .map_err(|error| FlowError::Internal(error.to_string()))?;
-                let py_req = PyLLMRequest { inner: request };
-                let callback =
-                    loop_affine_callback(py, py_fn.bind(py), task_locals.as_ref(), false)
-                        .map_err(|error| FlowError::Internal(error.to_string()))?;
-                let result = match invocation_context.as_ref() {
-                    Some(context) => context.call_method1("run", (callback.bind(py), py_req)),
-                    None => callback.bind(py).call1((py_req,)),
-                }
-                .map_err(python_callback_error)?;
-                split_json_or_future_with_locals(py, result.unbind(), task_locals.as_ref())
-            }))
-            .await
-        })
+        Box::pin(callback.invoke(
+            move |_| Ok((PyLLMRequest { inner: request },)),
+            |python, result, task_locals, _invocation_context| {
+                split_json_or_future_with_locals(
+                    python,
+                    result,
+                    task_locals,
+                    llm_execution_callback_result_error,
+                )
+            },
+            |outcome| resolve_json_or_future(outcome, llm_execution_callback_result_error),
+        ))
     })
 }
 
@@ -1754,7 +1829,7 @@ pub fn wrap_py_llm_stream_exec_fn(
         let py_fn = py_fn.clone();
         let task_locals = task_locals_with_running_loop(registered_task_locals.as_ref());
         Box::pin(async move {
-            let (outcome, invocation_task_locals) = Python::attach(|py| {
+            let (outcome, invocation_task_locals) = attach(|py| {
                 let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
                     .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let py_req = PyLLMRequest { inner: request };
@@ -1780,7 +1855,7 @@ pub fn wrap_py_llm_stream_exec_fn(
     })
 }
 
-/// Wrap a Python callable `(Any) -> None` as a collector for streaming LLM calls.
+/// Wrap a sync or async Python callable as a collector for streaming LLM calls.
 ///
 /// The collector is invoked with each intercepted chunk (after stream response
 /// intercepts have been applied). It receives a single JSON-converted Python
@@ -1788,46 +1863,39 @@ pub fn wrap_py_llm_stream_exec_fn(
 /// to a `FlowError::CallbackException` and returned as `Err`, which terminates the
 /// stream. If the callable returns normally (including `None`), the collector
 /// returns `Ok(())`.
-pub fn wrap_py_collector_fn(
-    py_fn: Py<PyAny>,
-) -> Box<dyn FnMut(Json) -> std::result::Result<(), FlowError> + Send> {
-    Box::new(move |chunk: Json| {
-        Python::attach(|py| {
-            let py_chunk = json_to_py(py, &chunk)
-                .map_err(|e| FlowError::Internal(format!("collector json_to_py failed: {e}")))?;
-            py_fn
-                .call1(py, (py_chunk,))
-                .map_err(python_callback_error)?;
-            Ok(())
-        })
+pub fn wrap_py_collector_fn(py_fn: Py<PyAny>) -> LlmCollector {
+    let callback = PythonExecutionCallback::new(py_fn);
+    LlmCollector::new_async(move |chunk: Json| {
+        callback.invoke(
+            move |python| {
+                json_to_py(python, &chunk)
+                    .map(|chunk| (chunk,))
+                    .map_err(|error| {
+                        FlowError::Internal(format!("collector json_to_py failed: {error}"))
+                    })
+            },
+            split_py_object_or_future_with_locals,
+            |outcome| async move { resolve_py_object_or_future(outcome).await.map(|_| ()) },
+        )
     })
 }
 
-/// Wrap a Python callable `() -> Any` as a finalizer for streaming LLM calls.
+/// Wrap a sync or async Python callable taking no arguments as a finalizer.
 ///
-/// The finalizer is called once when the stream is fully consumed or explicitly
-/// closed. Its return value is converted from a Python object to
-/// `serde_json::Value` (Json) and used as the aggregated response.
-pub fn wrap_py_finalizer_fn(
-    python_callable: Py<PyAny>,
-) -> (LlmFinalizer, Arc<Mutex<Option<FlowError>>>) {
-    let finalizer_error = Arc::new(Mutex::new(None));
-    let retained_finalizer_error = Arc::clone(&finalizer_error);
-    let finalizer = LlmFinalizer::Fallible(Box::new(move || {
-        let finalizer_result = Python::attach(|python| {
-            let response = python_callable
-                .call0(python)
-                .map_err(python_callback_error)?;
-            py_to_json(response.bind(python)).map_err(python_callback_error)
-        });
-        if let Err(error) = &finalizer_result {
-            *retained_finalizer_error
-                .lock()
-                .expect("stream finalizer error") = Some(error.clone());
-        }
-        finalizer_result
-    }));
-    (finalizer, finalizer_error)
+/// Called once at completion or explicit close. Await its result before JSON
+/// conversion.
+pub fn wrap_py_finalizer_fn(python_callable: Py<PyAny>) -> LlmFinalizer {
+    let callback = PythonExecutionCallback::new(python_callable);
+    LlmFinalizer::new_async(move || {
+        callback.invoke(
+            |python| Ok(PyTuple::empty(python).unbind()),
+            split_py_object_or_future_with_locals,
+            |outcome| async move {
+                let response = resolve_py_object_or_future(outcome).await?;
+                attach(|python| py_to_json(response.bind(python)).map_err(python_callback_error))
+            },
+        )
+    })
 }
 
 /// Wrap a Python callable `(Json, LlmSanitizeResponseContext) -> Optional[Json]`.
@@ -1839,9 +1907,10 @@ fn wrap_py_llm_sanitize_response_callback(py_fn: Py<PyAny>) -> LlmSanitizeRespon
         let task_locals = task_locals_with_running_loop(task_locals.as_ref());
         let publication_context = publication_context::<PythonPublicationContext>();
         let publication_buffer = capture_nested_publication_buffer();
-        let publication = nemo_relay::api::runtime::subscriber_dispatcher::in_dispatcher_callback();
+        let publication =
+            nemo_relay_runtime::api::runtime::subscriber_dispatcher::in_dispatcher_callback();
         Box::pin(async move {
-            let result = resolve_py_object_or_future(Python::attach(|py| {
+            let result = resolve_py_object_or_future(attach(|py| {
                 let (invocation_context, task_locals) = match publication_context.as_ref() {
                     Some(context) => {
                         let (context, publication_task_locals) =
@@ -1895,7 +1964,7 @@ fn wrap_py_llm_sanitize_response_callback(py_fn: Py<PyAny>) -> LlmSanitizeRespon
             }))
             .await
             .and_then(|result| {
-                Python::attach(|py| {
+                attach(|py| {
                     if result.is_none(py) {
                         Ok(None)
                     } else {
@@ -1928,7 +1997,7 @@ pub fn wrap_py_llm_sanitize_response_fn(py_fn: Py<PyAny>) -> PyResult<LlmSanitiz
 /// Wrap a Python callable `(Event) -> None` for event subscribers.
 pub fn wrap_py_event_subscriber(py_fn: Py<PyAny>) -> EventSubscriberFn {
     Arc::new(move |event: &Event| {
-        Python::attach(|py| {
+        try_attach(|py| {
             let result = match event {
                 Event::Scope(inner) => py_fn.call1(
                     py,
@@ -1946,7 +2015,25 @@ pub fn wrap_py_event_subscriber(py_fn: Py<PyAny>) -> EventSubscriberFn {
             if let Err(e) = result {
                 eprintln!("Event subscriber error: {e}");
             }
+        });
+    })
+}
+
+pub(crate) fn conditional_middleware_guardrail_decision<F>(decide: F) -> Option<String>
+where
+    F: for<'py> FnOnce(Python<'py>) -> PyResult<Option<String>>,
+{
+    try_attach(|py| {
+        decide(py).unwrap_or_else(|error| {
+            error.print(py);
+            None
         })
+    })
+    .unwrap_or_else(|| {
+        eprintln!(
+            "nemo_relay: Python conditional middleware guardrail failed open: {InterpreterShutdown}"
+        );
+        None
     })
 }
 
@@ -2069,7 +2156,7 @@ pub fn wrap_py_event_sanitize_fn(py_fn: Py<PyAny>) -> EventSanitizeFn {
         let publication_context = publication_context::<PythonPublicationContext>();
         let publication_buffer = capture_nested_publication_buffer();
         Box::pin(async move {
-            let result = Python::attach(|py| {
+            let result = attach(|py| {
                 start_py_event_sanitizer(
                     py,
                     py_fn.as_ref(),
@@ -2083,7 +2170,7 @@ pub fn wrap_py_event_sanitize_fn(py_fn: Py<PyAny>) -> EventSanitizeFn {
             let result = resolve_py_object_or_future(result)
                 .await
                 .and_then(|result| {
-                    Python::attach(|py| {
+                    attach(|py| {
                         py_to_json(result.bind(py))
                             .map_err(|error| FlowError::Internal(error.to_string()))
                             .and_then(|value| {
@@ -2172,7 +2259,7 @@ pub fn wrap_py_event_metadata_injector_fn(py_fn: Py<PyAny>) -> EventMetadataInje
         let publication_context = publication_context::<PythonPublicationContext>();
         let publication_buffer = capture_nested_publication_buffer();
         Box::pin(async move {
-            let result = Python::attach(|py| {
+            let result = attach(|py| {
                 start_py_event_metadata_injector(
                     py,
                     py_fn.as_ref(),
@@ -2185,7 +2272,7 @@ pub fn wrap_py_event_metadata_injector_fn(py_fn: Py<PyAny>) -> EventMetadataInje
             let result = resolve_py_object_or_future(result)
                 .await
                 .and_then(|result| {
-                    Python::attach(|py| {
+                    attach(|py| {
                         py_to_json(result.bind(py))
                             .map_err(|error| FlowError::Internal(error.to_string()))
                             .and_then(|value| {
@@ -2225,9 +2312,38 @@ pub(crate) struct PyLlmCodecWrapper {
 unsafe impl Send for PyLlmCodecWrapper {}
 unsafe impl Sync for PyLlmCodecWrapper {}
 
+impl LlmRequestRedaction for PyLlmCodecWrapper {
+    fn covers_normalized_input(&self, _original: &LlmRequest) -> bool {
+        // The wrapper exposes this capability only for codecs that opt in.
+        // edit_request still verifies that the encoder represented the edit.
+        true
+    }
+
+    fn edit_request(
+        &self,
+        original: &LlmRequest,
+        edits: NormalizedEdits<'_>,
+    ) -> FlowResult<Option<LlmRequest>> {
+        Ok(nemo_relay_codecs::edit_normalized_request(
+            self, original, edits,
+        ))
+    }
+}
+
 impl LlmCodec for PyLlmCodecWrapper {
+    fn redaction(&self) -> Option<&dyn LlmRequestRedaction> {
+        let enabled = attach(|py| {
+            self.py_codec
+                .bind(py)
+                .getattr("supports_request_redaction")
+                .and_then(|value| value.extract::<bool>())
+        })
+        .unwrap_or(false);
+        enabled.then_some(self)
+    }
+
     fn decode(&self, request: &LlmRequest) -> FlowResult<AnnotatedLLMRequest> {
-        Python::attach(|py| {
+        attach(|py| {
             let py_req = PyLLMRequest {
                 inner: request.clone(),
             };
@@ -2251,7 +2367,7 @@ impl LlmCodec for PyLlmCodecWrapper {
         annotated: &AnnotatedLLMRequest,
         original: &LlmRequest,
     ) -> FlowResult<LlmRequest> {
-        Python::attach(|py| {
+        attach(|py| {
             let py_ann = PyAnnotatedLLMRequest {
                 inner: annotated.clone(),
             };
@@ -2293,7 +2409,7 @@ unsafe impl Sync for PyLlmResponseCodecWrapper {}
 
 impl LlmResponseCodec for PyLlmResponseCodecWrapper {
     fn decode_response(&self, response: &Json) -> FlowResult<AnnotatedLLMResponse> {
-        Python::attach(|py| {
+        attach(|py| {
             let py_resp = json_to_py(py, response).map_err(|e| {
                 FlowError::Internal(format!(
                     "Response codec: failed to convert JSON to Python: {e}"

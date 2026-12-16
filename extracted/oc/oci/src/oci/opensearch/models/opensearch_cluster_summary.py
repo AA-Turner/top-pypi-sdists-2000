@@ -82,6 +82,8 @@ class OpensearchClusterSummary(object):
 
         :param lifecycle_state:
             The value to assign to the lifecycle_state property of this OpensearchClusterSummary.
+            Allowed values for this property are: "ACTIVE", "CREATING", "UPDATING", "DELETING", "DELETED", "FAILED", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type lifecycle_state: str
 
         :param availability_domains:
@@ -110,6 +112,10 @@ class OpensearchClusterSummary(object):
             The value to assign to the remote_reindex_trust_config property of this OpensearchClusterSummary.
         :type remote_reindex_trust_config: oci.opensearch.models.RemoteReindexTrustConfig
 
+        :param logging_config:
+            The value to assign to the logging_config property of this OpensearchClusterSummary.
+        :type logging_config: oci.opensearch.models.LoggingConfig
+
         """
         self.swagger_types = {
             'id': 'str',
@@ -130,7 +136,8 @@ class OpensearchClusterSummary(object):
             'backup_policy': 'BackupPolicy',
             'outbound_cluster_config': 'OutboundClusterConfig',
             'load_balancer_config': 'LoadBalancerConfig',
-            'remote_reindex_trust_config': 'RemoteReindexTrustConfig'
+            'remote_reindex_trust_config': 'RemoteReindexTrustConfig',
+            'logging_config': 'LoggingConfig'
         }
         self.attribute_map = {
             'id': 'id',
@@ -151,7 +158,8 @@ class OpensearchClusterSummary(object):
             'backup_policy': 'backupPolicy',
             'outbound_cluster_config': 'outboundClusterConfig',
             'load_balancer_config': 'loadBalancerConfig',
-            'remote_reindex_trust_config': 'remoteReindexTrustConfig'
+            'remote_reindex_trust_config': 'remoteReindexTrustConfig',
+            'logging_config': 'loggingConfig'
         }
         self._id = None
         self._display_name = None
@@ -172,6 +180,7 @@ class OpensearchClusterSummary(object):
         self._outbound_cluster_config = None
         self._load_balancer_config = None
         self._remote_reindex_trust_config = None
+        self._logging_config = None
 
     @property
     def id(self):
@@ -495,6 +504,9 @@ class OpensearchClusterSummary(object):
         Gets the lifecycle_state of this OpensearchClusterSummary.
         The current state of the cluster.
 
+        Allowed values for this property are: "ACTIVE", "CREATING", "UPDATING", "DELETING", "DELETED", "FAILED", 'UNKNOWN_ENUM_VALUE'.
+        Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
+
 
         :return: The lifecycle_state of this OpensearchClusterSummary.
         :rtype: str
@@ -511,6 +523,9 @@ class OpensearchClusterSummary(object):
         :param lifecycle_state: The lifecycle_state of this OpensearchClusterSummary.
         :type: str
         """
+        allowed_values = ["ACTIVE", "CREATING", "UPDATING", "DELETING", "DELETED", "FAILED"]
+        if not value_allowed_none_or_none_sentinel(lifecycle_state, allowed_values):
+            lifecycle_state = 'UNKNOWN_ENUM_VALUE'
         self._lifecycle_state = lifecycle_state
 
     @property
@@ -646,6 +661,26 @@ class OpensearchClusterSummary(object):
         :type: oci.opensearch.models.RemoteReindexTrustConfig
         """
         self._remote_reindex_trust_config = remote_reindex_trust_config
+
+    @property
+    def logging_config(self):
+        """
+        Gets the logging_config of this OpensearchClusterSummary.
+
+        :return: The logging_config of this OpensearchClusterSummary.
+        :rtype: oci.opensearch.models.LoggingConfig
+        """
+        return self._logging_config
+
+    @logging_config.setter
+    def logging_config(self, logging_config):
+        """
+        Sets the logging_config of this OpensearchClusterSummary.
+
+        :param logging_config: The logging_config of this OpensearchClusterSummary.
+        :type: oci.opensearch.models.LoggingConfig
+        """
+        self._logging_config = logging_config
 
     def __repr__(self):
         return formatted_flat_dict(self)

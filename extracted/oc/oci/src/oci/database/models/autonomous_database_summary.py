@@ -884,6 +884,8 @@ class AutonomousDatabaseSummary(object):
 
         :param local_disaster_recovery_type:
             The value to assign to the local_disaster_recovery_type property of this AutonomousDatabaseSummary.
+            Allowed values for this property are: "ADG", "BACKUP_BASED", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type local_disaster_recovery_type: str
 
         :param disaster_recovery_region_type:
@@ -4885,6 +4887,9 @@ class AutonomousDatabaseSummary(object):
         Autonomous Data Guard (ADG) DR type provides business critical DR with a faster recovery time objective (RTO) during failover or switchover.
         Backup-based DR type provides lower cost DR with a slower RTO during failover or switchover.
 
+        Allowed values for this property are: "ADG", "BACKUP_BASED", 'UNKNOWN_ENUM_VALUE'.
+        Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
+
 
         :return: The local_disaster_recovery_type of this AutonomousDatabaseSummary.
         :rtype: str
@@ -4903,6 +4908,9 @@ class AutonomousDatabaseSummary(object):
         :param local_disaster_recovery_type: The local_disaster_recovery_type of this AutonomousDatabaseSummary.
         :type: str
         """
+        allowed_values = ["ADG", "BACKUP_BASED"]
+        if not value_allowed_none_or_none_sentinel(local_disaster_recovery_type, allowed_values):
+            local_disaster_recovery_type = 'UNKNOWN_ENUM_VALUE'
         self._local_disaster_recovery_type = local_disaster_recovery_type
 
     @property

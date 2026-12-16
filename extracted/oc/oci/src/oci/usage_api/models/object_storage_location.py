@@ -12,7 +12,7 @@ from oci.decorators import init_model_state_from_kwargs
 @init_model_state_from_kwargs
 class ObjectStorageLocation(ResultLocation):
     """
-    The object storage location where usage or cost CSVs will be uploaded.
+    The Object Storage destination where generated report files are uploaded.
     """
 
     def __init__(self, **kwargs):
@@ -23,7 +23,8 @@ class ObjectStorageLocation(ResultLocation):
 
         :param location_type:
             The value to assign to the location_type property of this ObjectStorageLocation.
-            Allowed values for this property are: "OBJECT_STORAGE"
+            Allowed values for this property are: "OBJECT_STORAGE", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type location_type: str
 
         :param region:
@@ -109,7 +110,7 @@ class ObjectStorageLocation(ResultLocation):
     def bucket_name(self):
         """
         **[Required]** Gets the bucket_name of this ObjectStorageLocation.
-        The bucket name where usage or cost CSVs will be uploaded.
+        The name of the bucket where generated report files are uploaded.
 
 
         :return: The bucket_name of this ObjectStorageLocation.
@@ -121,7 +122,7 @@ class ObjectStorageLocation(ResultLocation):
     def bucket_name(self, bucket_name):
         """
         Sets the bucket_name of this ObjectStorageLocation.
-        The bucket name where usage or cost CSVs will be uploaded.
+        The name of the bucket where generated report files are uploaded.
 
 
         :param bucket_name: The bucket_name of this ObjectStorageLocation.

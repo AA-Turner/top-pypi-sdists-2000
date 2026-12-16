@@ -9,7 +9,7 @@ use chrono::Utc;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::acg::capability::{CapabilityRegistry, ModelFamilyCapabilities};
+use crate::acg::capability::CapabilityRegistry;
 use crate::acg::debug as acg_debug;
 use crate::acg::plugin::PluginInput;
 use crate::acg::prompt_ir::PromptBlock;
@@ -54,18 +54,6 @@ impl AnthropicHintTranslator {
         }
     }
 
-    fn resolve_model_capabilities(&self, model_name: &str) -> Option<ModelFamilyCapabilities> {
-        let backend = self.registry.get_backend("anthropic")?;
-        backend.model_families.get(model_name).cloned().or_else(|| {
-            backend
-                .model_families
-                .iter()
-                .filter(|(family, _)| model_name.starts_with(family.as_str()))
-                .max_by_key(|(family, _)| family.len())
-                .map(|(_, capabilities)| capabilities.clone())
-        })
-    }
-
     fn build_translation_context(&self, input: &PluginInput<'_>) -> AnthropicTranslationContext {
         let model_name = input
             .rewritten_request
@@ -74,21 +62,21 @@ impl AnthropicHintTranslator {
             .and_then(serde_json::Value::as_str)
             .unwrap_or("unknown")
             .to_string();
-        let model_capabilities = self.resolve_model_capabilities(&model_name);
+        let model_capabilities = self
+            .registry
+            .get_backend("anthropic")
+            .and_then(|backend| backend.resolve_anthropic_model(&model_name));
+        let resolved_model_family = model_capabilities.map(|caps| caps.model_family.clone());
 
         AnthropicTranslationContext {
-            model_name,
-            resolved_model_family: model_capabilities
-                .as_ref()
-                .map(|capabilities| capabilities.model_family.clone()),
+            resolved_model_family,
             max_cache_breakpoints: model_capabilities
-                .as_ref()
                 .and_then(|capabilities| capabilities.max_cache_breakpoints)
                 .unwrap_or(DEFAULT_MAX_CACHE_BREAKPOINTS),
             min_cacheable_tokens: model_capabilities
-                .as_ref()
                 .and_then(|capabilities| capabilities.min_cacheable_tokens)
                 .unwrap_or(DEFAULT_MIN_CACHEABLE_TOKENS),
+            model_name,
         }
     }
 }
@@ -211,7 +199,17 @@ fn handle_cache_stability_intent(
     let end_index = cache_stability
         .stable_prefix_end
         .min(input.prompt_ir.blocks.len());
-    let token_estimate = estimate_prefix_tokens(input.prompt_ir.blocks.iter().take(end_index));
+    let Some(token_estimate) =
+        estimate_prefix_tokens(input.prompt_ir.blocks.iter().take(end_index))
+    else {
+        outcomes.push(new_intent_outcome(
+            IntentType::CacheStability,
+            TranslationStatus::Degraded,
+            ReasonCode::InsufficientEvidence,
+            Some("token count unavailable for media or opaque prefix content".into()),
+        ));
+        return;
+    };
 
     if token_estimate.cumulative_tokens < context.min_cacheable_tokens {
         acg_debug::emit(
@@ -352,28 +350,20 @@ fn new_intent_outcome(
 
 fn estimate_prefix_tokens<'a>(
     blocks: impl Iterator<Item = &'a PromptBlock>,
-) -> PrefixTokenEstimate {
-    let mut cumulative_tokens = 0;
+) -> Option<PrefixTokenEstimate> {
+    let mut cumulative_tokens = 0_u32;
     let mut used_fallback = false;
 
     for block in blocks {
-        let (tokens, fallback) = estimate_block_tokens(block);
-        cumulative_tokens += tokens;
+        let (tokens, fallback) = block.estimated_tokens()?;
+        cumulative_tokens = cumulative_tokens.saturating_add(tokens);
         used_fallback |= fallback;
     }
 
-    PrefixTokenEstimate {
+    Some(PrefixTokenEstimate {
         cumulative_tokens,
         used_fallback,
-    }
-}
-
-fn estimate_block_tokens(block: &PromptBlock) -> (u32, bool) {
-    if let Some(ref metadata) = block.token_metadata {
-        (metadata.token_count, false)
-    } else {
-        ((block.content.len() as u32) / 4, true)
-    }
+    })
 }
 
 fn format_scope(scope: &crate::acg::types::SharingScope) -> &'static str {

@@ -30,6 +30,7 @@ import pandas as pd
 
 from . import _evals_common
 from . import _evals_utils
+from . import _operations_utils
 from . import _transformers as t
 from . import types
 from .types import evals as evals_types
@@ -229,6 +230,9 @@ def _CreateEvaluationRunParameters_to_vertex(
 
     if getv(from_object, ["encryption_spec"]) is not None:
         setv(to_object, ["encryptionSpec"], getv(from_object, ["encryption_spec"]))
+
+    if getv(from_object, ["service_account"]) is not None:
+        setv(to_object, ["serviceAccount"], getv(from_object, ["service_account"]))
 
     if getv(from_object, ["config"]) is not None:
         setv(to_object, ["config"], getv(from_object, ["config"]))
@@ -633,6 +637,9 @@ def _EvaluationRunInferenceConfig_from_vertex(
     if getv(from_object, ["agents"]) is not None:
         setv(to_object, ["agent_configs"], getv(from_object, ["agents"]))
 
+    if getv(from_object, ["harborRunConfig"]) is not None:
+        setv(to_object, ["harbor_run_config"], getv(from_object, ["harborRunConfig"]))
+
     return to_object
 
 
@@ -661,6 +668,9 @@ def _EvaluationRunInferenceConfig_to_vertex(
 
     if getv(from_object, ["agent_configs"]) is not None:
         setv(to_object, ["agents"], getv(from_object, ["agent_configs"]))
+
+    if getv(from_object, ["harbor_run_config"]) is not None:
+        setv(to_object, ["harborRunConfig"], getv(from_object, ["harbor_run_config"]))
 
     return to_object
 
@@ -789,6 +799,9 @@ def _EvaluationRun_from_vertex(
 
     if getv(from_object, ["encryptionSpec"]) is not None:
         setv(to_object, ["encryption_spec"], getv(from_object, ["encryptionSpec"]))
+
+    if getv(from_object, ["serviceAccount"]) is not None:
+        setv(to_object, ["service_account"], getv(from_object, ["serviceAccount"]))
 
     return to_object
 
@@ -1672,6 +1685,7 @@ class Evals(_api_module.BaseModule):
         analysis_configs: Optional[list[types.AnalysisConfigOrDict]] = None,
         evaluation_experiment: Optional[str] = None,
         encryption_spec: Optional[genai_types.EncryptionSpecOrDict] = None,
+        service_account: Optional[str] = None,
         config: Optional[types.CreateEvaluationRunConfigOrDict] = None,
     ) -> types.EvaluationRun:
         """
@@ -1688,6 +1702,7 @@ class Evals(_api_module.BaseModule):
             analysis_configs=analysis_configs,
             evaluation_experiment=evaluation_experiment,
             encryption_spec=encryption_spec,
+            service_account=service_account,
             config=config,
         )
 
@@ -3244,6 +3259,10 @@ class Evals(_api_module.BaseModule):
         self._api_client._verify_response(return_value)
         return return_value
 
+    # Polling for the Harbor dataset import in `create_evaluation_run`.
+    _IMPORT_EVALUATION_SET_POLL_INTERVAL_SECONDS = 5
+    _IMPORT_EVALUATION_SET_TIMEOUT_SECONDS = 30 * 60
+
     def evaluate_instances(
         self,
         *,
@@ -3778,7 +3797,7 @@ class Evals(_api_module.BaseModule):
         *,
         dataset: Union[types.EvaluationRunDataSource, types.EvaluationDataset],
         dest: str,
-        metrics: list[types.EvaluationRunMetricOrDict],
+        metrics: Optional[list[types.EvaluationRunMetricOrDict]] = None,
         name: Optional[str] = None,
         display_name: Optional[str] = None,
         evaluation_experiment: Optional[str] = None,
@@ -3793,14 +3812,26 @@ class Evals(_api_module.BaseModule):
         loss_analysis_configs: Optional[list[types.LossAnalysisConfigOrDict]] = None,
         red_teaming_config: Optional[types.RedTeamingAnalysisConfigOrDict] = None,
         encryption_spec: Optional[genai_types.EncryptionSpecOrDict] = None,
+        service_account: Optional[str] = None,
         config: Optional[types.CreateEvaluationRunConfigOrDict] = None,
     ) -> types.EvaluationRun:
         """Creates an EvaluationRun.
 
         Args:
            dataset: The dataset to evaluate. Either an EvaluationRunDataSource or an EvaluationDataset.
-           dest: The GCS URI prefix to write the evaluation results to.
-           metrics: The list of metrics to evaluate.
+               If the EvaluationRunDataSource sets `harbor_dataset`, this method
+               first imports the Harbor dataset into a new evaluation set and waits
+               until the import is done. The new set uses `encryption_spec`. If the
+               import fails, it raises an error and does not create the run. To run
+               on the imported tasks again, pass `data_source.evaluation_set` of the
+               returned run in `evaluation_set`.
+           dest: The GCS URI prefix to write the evaluation results to. Inference
+               configs that set `harbor_run_config` without
+               `harbor_run_config.harbor_output_config` also write their Harbor
+               output there.
+           metrics: The list of metrics to evaluate. If not set, the run only runs
+               inference, for example to run a coding agent on Harbor tasks. The
+               service requires metrics if `dataset` sets `bigquery_request_set`.
            name: The name of the evaluation run.
            display_name: The display name of the evaluation run.
            evaluation_experiment: The resource name of an existing
@@ -3836,6 +3867,13 @@ class Evals(_api_module.BaseModule):
                name.
                Example:
                {"candidate-1": types.EvaluationRunInferenceConfig(model="gemini-flash-latest")}
+               To run a coding agent on the Harbor tasks of an evaluation set, set
+               `harbor_run_config` and `service_account`. This method expands a
+               short `coding_agent.agent_model`, for example `gemini-3.8-flash`,
+               with the client's project and the `global` location. If
+               `coding_agent.agent_model_config` is not set, it sends an empty
+               config. If `harbor_run_config.harbor_output_config` is not set, it
+               uses `dest`.
            labels: The labels to apply to the evaluation run.
            loss_analysis_metrics: This field is experimental and may change in future
                versions. Optional list of metrics to run loss analysis on. The
@@ -3858,6 +3896,11 @@ class Evals(_api_module.BaseModule):
                advanced options like ``predefined_taxonomy`` and
               ``max_top_cluster_count``. Mutually exclusive with
               ``loss_analysis_metrics``.
+           service_account: The service account that the evaluation run uses to
+               access Google Cloud resources. Required if an inference config sets
+               `harbor_run_config`: the Harbor tasks run as this service account.
+               The caller needs the `iam.serviceAccounts.actAs` permission on it,
+               for example through the `roles/iam.serviceAccountUser` role.
           config: The configuration for the evaluation run.
             - allow_cross_region_model: Allows the evaluation run to use cross
               region models. When this flag is set, the service may route traffic to
@@ -3942,7 +3985,47 @@ class Evals(_api_module.BaseModule):
         # Validate metrics are supported for Managed Agent evaluation.
         # Pass metrics directly; _validate_managed_agent_metrics handles both
         # EvaluationRunMetric (.metric field) and Metric (.name field).
-        _evals_common._validate_managed_agent_metrics(agent, metrics)
+        _evals_common._validate_managed_agent_metrics(agent, metrics or [])
+        if (
+            isinstance(dataset, types.EvaluationRunDataSource)
+            and dataset.harbor_dataset is not None
+        ):
+            # Raise config errors before the import creates an evaluation set.
+            _evals_common._validate_harbor_inference_configs(
+                self._api_client, inference_configs
+            )
+            # The service reads Harbor tasks only from an evaluation set.
+            # The API client adds `extra_body` to the body of each request.
+            # It holds fields of the CreateEvaluationRun request, so the
+            # import and its polls do not send it.
+            http_options = (
+                config.http_options.model_copy(update={"extra_body": None})
+                if config.http_options is not None
+                else None
+            )
+            import_operation = self.import_evaluation_set(
+                evaluation_set=_evals_common._evaluation_set_for_harbor_dataset(
+                    dataset, encryption_spec
+                ),
+                harbor_dataset=dataset.harbor_dataset,
+                config=types.ImportEvaluationSetConfig(http_options=http_options),
+            )
+            import_operation = _operations_utils.await_operation(
+                operation_name=import_operation.name,
+                get_operation_fn=lambda operation_name: (
+                    self.get_import_evaluation_set_operation(
+                        operation_name=operation_name,
+                        config=types.GetImportEvaluationSetOperationConfig(
+                            http_options=http_options
+                        ),
+                    )
+                ),
+                poll_interval=Evals._IMPORT_EVALUATION_SET_POLL_INTERVAL_SECONDS,
+                timeout_seconds=Evals._IMPORT_EVALUATION_SET_TIMEOUT_SECONDS,
+            )
+            dataset = _evals_common._data_source_from_harbor_import(
+                import_operation, dataset.harbor_dataset
+            )
         resolved_dataset = _evals_common._resolve_dataset(
             self._api_client, dataset, dest, parsed_agent_info
         )
@@ -3967,7 +4050,11 @@ class Evals(_api_module.BaseModule):
             allow_cross_region_model=getattr(config, "allow_cross_region_model", None),
         )
         resolved_inference_configs = _evals_common._resolve_inference_configs(
-            self._api_client, resolved_dataset, inference_configs, parsed_agent_info
+            self._api_client,
+            resolved_dataset,
+            inference_configs,
+            parsed_agent_info,
+            dest=dest,
         )
         resolved_labels = _evals_common._add_evaluation_run_labels(labels, agent)
         resolved_display_name = display_name or name or f"evaluation_run_{uuid.uuid4()}"
@@ -3992,6 +4079,7 @@ class Evals(_api_module.BaseModule):
             analysis_configs=resolved_analysis_configs,
             labels=resolved_labels,
             encryption_spec=encryption_spec,
+            service_account=service_account,
             config=config,
         )
 
@@ -4361,7 +4449,8 @@ class Evals(_api_module.BaseModule):
         Available candidate names can be found in
         ``eval_result.metadata.candidate_names``.
 
-        Note: This API is only available in the ``global`` region.
+        Loss analysis runs in the client's location, and its judge stays in
+        that location or its US/EU multi-region.
 
         Args:
             eval_result: The EvaluationResult object returned from
@@ -4796,6 +4885,7 @@ class AsyncEvals(_api_module.BaseModule):
         analysis_configs: Optional[list[types.AnalysisConfigOrDict]] = None,
         evaluation_experiment: Optional[str] = None,
         encryption_spec: Optional[genai_types.EncryptionSpecOrDict] = None,
+        service_account: Optional[str] = None,
         config: Optional[types.CreateEvaluationRunConfigOrDict] = None,
     ) -> types.EvaluationRun:
         """
@@ -4812,6 +4902,7 @@ class AsyncEvals(_api_module.BaseModule):
             analysis_configs=analysis_configs,
             evaluation_experiment=evaluation_experiment,
             encryption_spec=encryption_spec,
+            service_account=service_account,
             config=config,
         )
 
@@ -6542,7 +6633,7 @@ class AsyncEvals(_api_module.BaseModule):
         *,
         dataset: Union[types.EvaluationRunDataSource, types.EvaluationDataset],
         dest: str,
-        metrics: list[types.EvaluationRunMetricOrDict],
+        metrics: Optional[list[types.EvaluationRunMetricOrDict]] = None,
         name: Optional[str] = None,
         display_name: Optional[str] = None,
         evaluation_experiment: Optional[str] = None,
@@ -6557,14 +6648,26 @@ class AsyncEvals(_api_module.BaseModule):
         loss_analysis_metrics: Optional[list[Union[str, types.MetricOrDict]]] = None,
         loss_analysis_configs: Optional[list[types.LossAnalysisConfigOrDict]] = None,
         encryption_spec: Optional[genai_types.EncryptionSpecOrDict] = None,
+        service_account: Optional[str] = None,
         config: Optional[types.CreateEvaluationRunConfigOrDict] = None,
     ) -> types.EvaluationRun:
         """Creates an EvaluationRun.
 
         Args:
           dataset: The dataset to evaluate. Either an EvaluationRunDataSource or an EvaluationDataset.
-          dest: The GCS URI prefix to write the evaluation results to.
-          metrics: The list of metrics to evaluate.
+              If the EvaluationRunDataSource sets `harbor_dataset`, this method
+              first imports the Harbor dataset into a new evaluation set and waits
+              until the import is done. The new set uses `encryption_spec`. If the
+              import fails, it raises an error and does not create the run. To run
+              on the imported tasks again, pass `data_source.evaluation_set` of the
+              returned run in `evaluation_set`.
+          dest: The GCS URI prefix to write the evaluation results to. Inference
+              configs that set `harbor_run_config` without
+              `harbor_run_config.harbor_output_config` also write their Harbor
+              output there.
+          metrics: The list of metrics to evaluate. If not set, the run only runs
+              inference, for example to run a coding agent on Harbor tasks. The
+              service requires metrics if `dataset` sets `bigquery_request_set`.
           name: The name of the evaluation run.
           display_name: The display name of the evaluation run.
           evaluation_experiment: The resource name of an existing
@@ -6600,6 +6703,13 @@ class AsyncEvals(_api_module.BaseModule):
               name.
               Example:
               {"candidate-1": types.EvaluationRunInferenceConfig(model="gemini-flash-latest")}
+              To run a coding agent on the Harbor tasks of an evaluation set, set
+              `harbor_run_config` and `service_account`. This method expands a
+              short `coding_agent.agent_model`, for example `gemini-3.8-flash`,
+              with the client's project and the `global` location. If
+              `coding_agent.agent_model_config` is not set, it sends an empty
+              config. If `harbor_run_config.harbor_output_config` is not set, it
+              uses `dest`.
           red_teaming_config: This field is experimental and may change in future
               versions. Optional configuration for automated Agent Red Teaming
               analysis. Specifies attack categories and vulnerable tools to
@@ -6627,6 +6737,11 @@ class AsyncEvals(_api_module.BaseModule):
               advanced options like ``predefined_taxonomy`` and
               ``max_top_cluster_count``. Mutually exclusive with
               ``loss_analysis_metrics``.
+          service_account: The service account that the evaluation run uses to
+              access Google Cloud resources. Required if an inference config sets
+              `harbor_run_config`: the Harbor tasks run as this service account.
+              The caller needs the `iam.serviceAccounts.actAs` permission on it,
+              for example through the `roles/iam.serviceAccountUser` role.
           config: The configuration for the evaluation run.
             - allow_cross_region_model: Opt-in flag to authorize cross-region
               routing for model inference. Applies to both scraping and evaluation.
@@ -6706,7 +6821,47 @@ class AsyncEvals(_api_module.BaseModule):
         # Validate metrics are supported for Managed Agent evaluation.
         # Pass metrics directly; _validate_managed_agent_metrics handles both
         # EvaluationRunMetric (.metric field) and Metric (.name field).
-        _evals_common._validate_managed_agent_metrics(agent, metrics)
+        _evals_common._validate_managed_agent_metrics(agent, metrics or [])
+        if (
+            isinstance(dataset, types.EvaluationRunDataSource)
+            and dataset.harbor_dataset is not None
+        ):
+            # Raise config errors before the import creates an evaluation set.
+            _evals_common._validate_harbor_inference_configs(
+                self._api_client, inference_configs
+            )
+            # The service reads Harbor tasks only from an evaluation set.
+            # The API client adds `extra_body` to the body of each request.
+            # It holds fields of the CreateEvaluationRun request, so the
+            # import and its polls do not send it.
+            http_options = (
+                config.http_options.model_copy(update={"extra_body": None})
+                if config.http_options is not None
+                else None
+            )
+            import_operation = await self.import_evaluation_set(
+                evaluation_set=_evals_common._evaluation_set_for_harbor_dataset(
+                    dataset, encryption_spec
+                ),
+                harbor_dataset=dataset.harbor_dataset,
+                config=types.ImportEvaluationSetConfig(http_options=http_options),
+            )
+            import_operation = await _operations_utils.await_operation_async(
+                operation_name=import_operation.name,
+                get_operation_fn=lambda operation_name: (
+                    self.get_import_evaluation_set_operation(
+                        operation_name=operation_name,
+                        config=types.GetImportEvaluationSetOperationConfig(
+                            http_options=http_options
+                        ),
+                    )
+                ),
+                poll_interval=Evals._IMPORT_EVALUATION_SET_POLL_INTERVAL_SECONDS,
+                timeout_seconds=Evals._IMPORT_EVALUATION_SET_TIMEOUT_SECONDS,
+            )
+            dataset = _evals_common._data_source_from_harbor_import(
+                import_operation, dataset.harbor_dataset
+            )
         resolved_dataset = _evals_common._resolve_dataset(
             self._api_client, dataset, dest, parsed_agent_info
         )
@@ -6731,7 +6886,11 @@ class AsyncEvals(_api_module.BaseModule):
             allow_cross_region_model=getattr(config, "allow_cross_region_model", None),
         )
         resolved_inference_configs = _evals_common._resolve_inference_configs(
-            self._api_client, resolved_dataset, inference_configs, parsed_agent_info
+            self._api_client,
+            resolved_dataset,
+            inference_configs,
+            parsed_agent_info,
+            dest=dest,
         )
         resolved_labels = _evals_common._add_evaluation_run_labels(labels, agent)
         resolved_display_name = display_name or name or f"evaluation_run_{uuid.uuid4()}"
@@ -6757,6 +6916,7 @@ class AsyncEvals(_api_module.BaseModule):
             analysis_configs=resolved_analysis_configs,
             labels=resolved_labels,
             encryption_spec=encryption_spec,
+            service_account=service_account,
             config=config,
         )
 
@@ -7101,7 +7261,8 @@ class AsyncEvals(_api_module.BaseModule):
         Available candidate names can be found in
         ``eval_result.metadata.candidate_names``.
 
-        Note: This API is only available in the ``global`` region.
+        Loss analysis runs in the client's location, and its judge stays in
+        that location or its US/EU multi-region.
 
         Args:
             eval_result: The EvaluationResult object returned from

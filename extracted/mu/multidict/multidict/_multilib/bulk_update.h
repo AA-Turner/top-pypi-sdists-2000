@@ -122,7 +122,8 @@ _md_update(md_update_state_t* st, Py_hash_t hash, PyObject* identity,
                     continue;
                 }
                 if (found) {
-                    if (UNLIKELY(update_marks_doom(marks, iter.index, entry) <
+                    if (UNLIKELY(update_marks_doom(
+                                     marks, iter.index, iter.slot, entry) <
                                  0)) {
                         return -1;
                     }
@@ -158,7 +159,8 @@ _md_update(md_update_state_t* st, Py_hash_t hash, PyObject* identity,
                     continue;
                 }
                 if (found) {
-                    if (update_marks_doom(marks, iter.index, entry) < 0) {
+                    if (update_marks_doom(
+                            marks, iter.index, iter.slot, entry) < 0) {
                         return -1;
                     }
                 } else {
@@ -191,7 +193,8 @@ _md_update(md_update_state_t* st, Py_hash_t hash, PyObject* identity,
                 continue;
             }
             if (found) {
-                if (update_marks_doom(marks, iter.index, entry) < 0) {
+                if (update_marks_doom(marks, iter.index, iter.slot, entry) <
+                    0) {
                     return -1;
                 }
             } else {
@@ -313,16 +316,23 @@ _md_post_update_take(update_marks_t* marks, htkeys_t* keys, Py_ssize_t i)
 }
 
 /* The slot of the live doomed entry at `pos` of md's table `keys`, its
-   delete recorded for the watchers. */
+   delete recorded for the watchers. `hint` is the slot it was doomed in
+   (see doomed_entry_t), taken if it still holds `pos`. */
 static inline size_t
 _md_post_update_slot(MultiDictObject* md, htkeys_t* keys, Py_ssize_t pos,
-                     entry_t* entry, PyObject* identity, Py_hash_t hash)
+                     size_t hint, entry_t* entry, PyObject* identity,
+                     Py_hash_t hash)
 {
-    htkeysiter_t iter;
-    HTKEYSITER_INIT(&iter, keys, hash);
-    while (iter.index != pos) {
-        assert(iter.index != DKIX_EMPTY);
-        HTKEYSITER_NEXT(&iter);
+    size_t slot = hint;
+    if (slot >= (size_t)htkeys_nslots(keys) ||
+        HTKEYS_GET_INDEX(keys, keys->log2_size, (Py_ssize_t)slot) != pos) {
+        htkeysiter_t iter;
+        HTKEYSITER_INIT(&iter, keys, hash);
+        while (iter.index != pos) {
+            assert(iter.index != DKIX_EMPTY);
+            HTKEYSITER_NEXT(&iter);
+        }
+        slot = iter.slot;
     }
     MD_WATCH_RECORD(md,
                     MultiDict_EVENT_DELETED,
@@ -331,7 +341,7 @@ _md_post_update_slot(MultiDictObject* md, htkeys_t* keys, Py_ssize_t pos,
                     entry->key,
                     entry->value,
                     NULL);
-    return iter.slot;
+    return slot;
 }
 
 /* After a failed delete: -1, or _MD_POST_UPDATE_RESTART if it moved the
@@ -364,6 +374,7 @@ _md_post_update_failed(MultiDictObject* md, htkeys_t* keys, uint64_t version)
                 _md_post_update_slot(md,                                     \
                                      keys,                                   \
                                      pos,                                    \
+                                     marks->doomed[i].slot,                  \
                                      entry,                                  \
                                      compact_key_identity_##sfx(entry->key), \
                                      compact_key_hash_##sfx(entry->key));    \
@@ -408,8 +419,13 @@ _md_post_update_pass(md_update_state_t* st)
             load_value(&entry->base) != marks->doomed[i].value) {
             continue;
         }
-        size_t slot = _md_post_update_slot(
-            md, keys, pos, &entry->base, entry->identity, entry->hash);
+        size_t slot = _md_post_update_slot(md,
+                                           keys,
+                                           pos,
+                                           marks->doomed[i].slot,
+                                           &entry->base,
+                                           entry->identity,
+                                           entry->hash);
         if (UNLIKELY(md_del_at_deferred_anystr(md, slot, entry, &st->defer) <
                      0)) {
             ret = _md_post_update_failed(md, keys, version);
@@ -436,6 +452,7 @@ _md_post_update_deleted(md_update_state_t* st)
         if (UNLIKELY(update_marks_sync(&st->marks, st->md) < 0)) {
             return -1;
         }
+        update_marks_refresh_slots(&st->marks, st->md);
         pass = _md_post_update_pass(st);
         if (pass != 0) {
             ret = -1;
@@ -873,23 +890,88 @@ typedef struct {
     PyObject* value;
 } seq_item_t;
 
+/* The list a mapping's items() or keys() method returns, NULL with no
+   exception set when seq has no such method. Looked up without raising, so
+   that a generator, the usual non-mapping, reaches the sequence protocol
+   without building an AttributeError. */
+static PyObject*
+_md_call_as_list(PyObject* seq, PyObject* name)
+{
+    PyObject* meth;
+    if (PyObject_GetOptionalAttr(seq, name, &meth) <= 0) {
+        return NULL;
+    }
+    PyObject* res = PyObject_CallNoArgs(meth);
+    Py_DECREF(meth);
+    if (res == NULL || PyList_CheckExact(res)) {
+        return res;
+    }
+    PyObject* list = PySequence_List(res);
+    Py_DECREF(res);
+    return list;
+}
+
+/* keys() and __getitem__(), all the mapping protocol requires; dict()
+   reads a mapping without items() the same way. COLD: such mappings are
+   rare, and an inlined copy cost GIL add() 1.7% by letting GCC inline
+   more into md_add_with_hash(). */
+COLD static PyObject*
+_md_items_from_keys(PyObject* seq, PyObject* keys)
+{
+    PyObject* items = PyList_New(0);
+    if (UNLIKELY(items == NULL)) {
+        Py_DECREF(keys);
+        return NULL;
+    }
+    /* __getitem__() can shrink the list keys() handed out. */
+    for (Py_ssize_t i = 0; i < PyList_GET_SIZE(keys); ++i) {
+        PyObject* key = list_getitem_ref(keys, i);
+        if (LIST_ITEM_GONE(key)) {
+            Py_CLEAR(items);
+            break;
+        }
+        PyObject* value = PyObject_GetItem(seq, key);
+        PyObject* pair = value == NULL ? NULL : PyTuple_Pack(2, key, value);
+        Py_XDECREF(value);
+        Py_DECREF(key);
+        if (UNLIKELY(pair == NULL) ||
+            UNLIKELY(PyList_Append(items, pair) < 0)) {
+            Py_XDECREF(pair);
+            Py_CLEAR(items);
+            break;
+        }
+        Py_DECREF(pair);
+    }
+    Py_DECREF(keys);
+    return items;
+}
+
+/* The pairs of a mapping, NULL with no exception set when seq is not one. */
+static PyObject*
+_md_mapping_items(mod_state* state, PyObject* seq)
+{
+    PyObject* items = _md_call_as_list(seq, state->str_items);
+    if (items != NULL || PyErr_Occurred()) {
+        return items;
+    }
+    PyObject* keys = _md_call_as_list(seq, state->str_keys);
+    if (keys == NULL) {
+        return NULL;
+    }
+    return _md_items_from_keys(seq, keys);
+}
+
 static int
-_md_seq_prepare(PyObject* seq, seq_iter_t* it)
+_md_seq_prepare(mod_state* state, PyObject* seq, seq_iter_t* it)
 {
     PyObject* items = NULL;
 
     if (!PyList_CheckExact(seq) && !PyTuple_CheckExact(seq)) {
-        items = PyMapping_Items(seq);
+        items = _md_mapping_items(state, seq);
         if (items != NULL) {
             seq = items;
-        } else {
-            if (!PyErr_ExceptionMatches(PyExc_AttributeError) &&
-                !PyErr_ExceptionMatches(PyExc_TypeError)) {
-                // propagate MemoryError / KeyboardInterrupt / etc.
-                return -1;
-            }
-            // seq is not a mapping; fall back to treating it as a sequence
-            PyErr_Clear();
+        } else if (PyErr_Occurred()) {
+            return -1;
         }
     }
 
@@ -968,7 +1050,7 @@ _md_seq_walk(MultiDictObject* md, md_update_state_t* st, PyObject* seq)
     seq_item_t item;
     int ret;
 
-    if (UNLIKELY(_md_seq_prepare(seq, &it) < 0)) {
+    if (UNLIKELY(_md_seq_prepare(md->state, seq, &it) < 0)) {
         return -1;
     }
     for (Py_ssize_t i = 0;; ++i) {

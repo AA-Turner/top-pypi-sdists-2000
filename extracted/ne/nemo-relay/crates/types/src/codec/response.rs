@@ -3,7 +3,7 @@
 
 //! Normalized LLM response types produced by response codecs.
 //!
-//! This module defines [`AnnotatedLlmResponse`] and its supporting types
+//! This module defines [`AnnotatedLlmResponse`](crate::codec::response::AnnotatedLlmResponse) and its supporting types
 //! for structured, API-agnostic access to LLM response data.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -17,6 +17,16 @@ use super::request::MessageContent;
 // ---------------------------------------------------------------------------
 // AnnotatedLlmResponse type hierarchy
 // ---------------------------------------------------------------------------
+
+/// One provider-disclosed reasoning part, in response order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "text", rename_all = "snake_case")]
+pub enum ReasoningPart {
+    /// Explicit reasoning text returned by the provider.
+    Text(String),
+    /// A provider-supplied summary of reasoning.
+    Summary(String),
+}
 
 /// Structured view of an LLM response, produced by a response codec from
 /// raw JSON API output.
@@ -36,6 +46,11 @@ pub struct AnnotatedLlmResponse {
     /// The assistant's response content, reusing [`MessageContent`] from request types.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<MessageContent>,
+
+    /// Ordered disclosed reasoning and summaries. The separate wire name
+    /// preserves historical provider extras named `reasoning`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reasoning_parts: Vec<ReasoningPart>,
 
     /// Tool calls requested by the model, normalized across APIs.
     ///
@@ -88,12 +103,11 @@ pub struct Usage {
     /// Tokens served from prompt cache (read).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cache_read_tokens: Option<u64>,
-    /// Tokens written to prompt cache.
+    /// Tokens written to prompt cache, one entry per cache duration.
+    ///
+    /// Use [`Usage::cache_write_total`] for the combined count.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_write_tokens: Option<u64>,
-    /// The subset of prompt-cache write tokens retained for one hour.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_write_1h_tokens: Option<u64>,
+    pub cache_write_tokens: Option<Vec<CacheWriteTokenCounts>>,
     /// Input tokens that were neither served from nor written to a provider
     /// prompt cache.
     ///
@@ -104,6 +118,67 @@ pub struct Usage {
     /// Optional cost reported by provider data or estimated from Relay model pricing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost: Option<CostEstimate>,
+}
+
+/// Prompt-cache write tokens retained for one cache duration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct CacheWriteTokenCounts {
+    /// Tokens written to the cache for this duration.
+    pub count: u64,
+    /// Cache duration in seconds, or `None` when the provider does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<u64>,
+}
+
+/// One-hour prompt-cache duration, in seconds.
+pub const CACHE_WRITE_ONE_HOUR_SECONDS: u64 = 3_600;
+
+impl CacheWriteTokenCounts {
+    /// Build entries from a cache-write total and its one-hour subset, the
+    /// shape Anthropic reports.
+    ///
+    /// The rest of the total gets `rest_duration`, and a one-hour count above
+    /// the total is capped to it. Returns `None` without a total.
+    #[must_use]
+    pub fn from_total_and_one_hour(
+        total: Option<u64>,
+        one_hour: Option<u64>,
+        rest_duration: Option<u64>,
+    ) -> Option<Vec<Self>> {
+        // Without a total there is nothing to split. The total is authoritative,
+        // so a one-hour subset above it is capped.
+        let total = total?;
+        let one_hour = one_hour
+            .map(|count| count.min(total))
+            .filter(|count| *count > 0);
+        let mut writes = Vec::new();
+        let rest = total.saturating_sub(one_hour.unwrap_or(0));
+        if rest > 0 || one_hour.is_none() {
+            writes.push(Self {
+                count: rest,
+                duration: rest_duration,
+            });
+        }
+        if let Some(count) = one_hour {
+            writes.push(Self {
+                count,
+                duration: Some(CACHE_WRITE_ONE_HOUR_SECONDS),
+            });
+        }
+        Some(writes)
+    }
+}
+
+impl Usage {
+    /// Total prompt-cache write tokens across every cache duration.
+    #[must_use]
+    pub fn cache_write_total(&self) -> Option<u64> {
+        self.cache_write_tokens.as_ref().map(|writes| {
+            writes
+                .iter()
+                .fold(0_u64, |total, write| total.saturating_add(write.count))
+        })
+    }
 }
 
 /// Source of a normalized cost value.
@@ -428,25 +503,18 @@ where
 // ---------------------------------------------------------------------------
 
 impl AnnotatedLlmResponse {
-    /// Extract the text content of the response message.
+    /// Inspect current normalized content followed by separate tool calls.
     ///
-    /// For [`MessageContent::Text`], returns the string directly.
-    /// For [`MessageContent::Parts`], returns the text of the first
-    /// [`super::request::ContentPart::Text`] part.
-    /// Returns `None` if `message` is `None`.
+    /// This does not reconstruct provider ordering between those fields.
     #[must_use]
-    pub fn response_text(&self) -> Option<&str> {
-        match self.message.as_ref()? {
-            MessageContent::Text(s) => Some(s.as_str()),
-            MessageContent::Parts(parts) => parts.iter().find_map(|p| match p {
-                crate::codec::request::ContentPart::Text { text, .. } => Some(text.as_str()),
-                crate::codec::request::ContentPart::ProviderNative { value, .. } => value
-                    .get("text")
-                    .and_then(crate::Json::as_str)
-                    .or_else(|| value.get("refusal").and_then(crate::Json::as_str)),
-                _ => None,
-            }),
-        }
+    pub fn output(&self) -> super::content::MessageView<'_> {
+        super::content::MessageView::response(self)
+    }
+
+    /// Join all explicit text/refusals in the current output, excluding tools.
+    #[must_use]
+    pub fn response_text(&self) -> Option<std::borrow::Cow<'_, str>> {
+        self.output().text()
     }
 
     /// Check if the response contains any tool calls.
@@ -463,3 +531,7 @@ impl AnnotatedLlmResponse {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+#[cfg(test)]
+#[path = "../../tests/unit/codec/response_tests.rs"]
+mod tests;

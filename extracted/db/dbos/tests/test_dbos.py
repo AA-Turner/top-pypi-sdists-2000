@@ -59,10 +59,10 @@ from dbos._error import (
     DBOSStepTimeoutError,
 )
 from dbos._schemas.system_database import SystemSchema
-from dbos._serialization import DefaultSerializer
+from dbos._serialization import DBOSPortableJSON, DefaultSerializer
 from dbos._shard_keys import bind_shard_keys, shard_key_scope
 from dbos._sys_db import SystemDatabase, _dbos_null_topic, advisory_lock_key
-from dbos._utils import INTERNAL_QUEUE_NAME, GlobalParams
+from dbos._utils import INTERNAL_QUEUE_NAME, GlobalParams, duration_to_ms
 from dbos._workflow_commands import (
     BACKGROUND_JOBS_THREAD_NAME,
     BackgroundLease,
@@ -2709,6 +2709,98 @@ def test_timeout_sweep_cancels_unowned_workflows(dbos: DBOS) -> None:
     dbos._sys_db.cancel_timed_out_workflows = real_sweep  # type: ignore[method-assign]
 
 
+def test_sweeps_never_fire_early(dbos: DBOS, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A delay or deadline stored truncated to the millisecond fires only once that millisecond is over."""
+
+    @DBOS.workflow()
+    def noop_workflow() -> None:
+        pass
+
+    delayed_id, timed_out_id = str(uuid.uuid4()), str(uuid.uuid4())
+    for wfid in (delayed_id, timed_out_id):
+        with SetWorkflowID(wfid):
+            noop_workflow()
+
+    # Far ahead of the real clock, so only a sweep on the fake clock can fire.
+    stored_ms = 4_000_000_000_000
+    ws = SystemSchema.workflow_status
+    with dbos._sys_db.engine.begin() as c:
+        c.execute(
+            sa.update(ws)
+            .where(ws.c.workflow_uuid == delayed_id)
+            .values(
+                status="DELAYED",
+                queue_name="unpolled-queue",
+                delay_until_epoch_ms=stored_ms,
+            )
+        )
+        c.execute(
+            sa.update(ws)
+            .where(ws.c.workflow_uuid == timed_out_id)
+            .values(
+                status="PENDING",
+                executor_id="dead-executor",
+                workflow_deadline_epoch_ms=stored_ms,
+            )
+        )
+
+    def statuses_at(now_ms: float) -> List[Optional[str]]:
+        clock = types.SimpleNamespace(**{**vars(time), "time": lambda: now_ms / 1000})
+        sys_db = dbos._sys_db
+        # Sharding overrides a sweep in a module with its own clock.
+        for sweep in (
+            sys_db.transition_delayed_workflows,
+            sys_db.cancel_timed_out_workflows,
+        ):
+            monkeypatch.setattr(sys.modules[sweep.__module__], "time", clock)
+        sys_db.transition_delayed_workflows()
+        sys_db.cancel_timed_out_workflows(10)
+        rows = [
+            dbos._sys_db.get_workflow_status(id) for id in (delayed_id, timed_out_id)
+        ]
+        return [row["status"] if row else None for row in rows]
+
+    # The time asked may be anywhere in the stored millisecond.
+    assert statuses_at(stored_ms) == ["DELAYED", "PENDING"]
+    assert statuses_at(stored_ms + 0.9) == ["DELAYED", "PENDING"]
+
+    def fired() -> None:
+        assert statuses_at(stored_ms + 1.1) == ["ENQUEUED", "CANCELLED"]
+
+    # Retried, as a background sweep may hold the rows.
+    retry_until_success(fired, interval=0.1, max_attempts=50)
+
+
+def test_timeouts_round_up(dbos: DBOS, client: DBOSClient) -> None:
+    @DBOS.workflow()
+    def noop_workflow() -> None:
+        pass
+
+    # 1.001 * 1000 is just under 1001, and 1.1 * 1000 just over 1100.
+    for seconds, expected in [(1.001, 1001), (1.1, 1100), (0.0005, 1), (2, 2000)]:
+        assert duration_to_ms(seconds) == expected
+
+    # Also just under a whole millisecond, but long enough not to time out.
+    with SetWorkflowTimeout(32.001):
+        handle = DBOS.start_workflow(noop_workflow)
+    handle.get_result()
+    assert handle.get_status().workflow_timeout_ms == 32001
+
+    enqueued: WorkflowHandle[None] = client.enqueue(
+        {
+            "queue_name": "unpolled-queue",
+            "workflow_name": noop_workflow.__qualname__,
+            "workflow_timeout": 1.001,
+        }
+    )
+    assert enqueued.get_status().workflow_timeout_ms == 1001
+
+    forked = DBOS.fork_workflow(
+        handle.workflow_id, 0, queue_name="unpolled-queue", timeout_seconds=1.001
+    )
+    assert forked.get_status().workflow_timeout_ms == 1001
+
+
 def test_timeout_sweep_query_plan(dbos: DBOS, skip_with_sharding: None) -> None:
     """The sweep runs every poll, so it must reach expired rows through idx_workflow_status_deadline_v2."""
     from sqlalchemy import event
@@ -2728,7 +2820,7 @@ def test_timeout_sweep_query_plan(dbos: DBOS, skip_with_sharding: None) -> None:
         if (
             threading.current_thread() is test_thread
             and statement.strip().startswith("UPDATE")
-            and "deadline_epoch_ms <=" in statement
+            and "deadline_epoch_ms <" in statement
         ):
             captured.append((statement, parameters))
 
@@ -4107,6 +4199,97 @@ def test_recv_timeout(dbos: DBOS) -> None:
     assert handle.get_result() is None
     forked_handle = DBOS.fork_workflow(handle.workflow_id, 5)
     assert forked_handle.get_result() is None
+
+
+def test_zero_timeout_waits_record_no_sleep(dbos: DBOS) -> None:
+    """recv and get_event with no timeout poll once: they checkpoint no DBOS.sleep, but
+    still reserve its ID, so the steps after them keep the IDs they had before."""
+
+    @DBOS.step()
+    def after() -> str:
+        return "after"
+
+    @DBOS.workflow()
+    def workflow() -> Tuple[Any, Any, Any, str]:
+        DBOS.recv("go", timeout_seconds=60)
+        return (
+            DBOS.recv("data", timeout_seconds=0),
+            DBOS.recv("data", timeout_seconds=0),
+            DBOS.get_event(cast(str, DBOS.workflow_id), "key", timeout_seconds=0),
+            after(),
+        )
+
+    handle = DBOS.start_workflow(workflow)
+    DBOS.send(handle.workflow_id, "hello", "data")
+    DBOS.send(handle.workflow_id, None, "go")
+    assert handle.get_result() == ("hello", None, None, "after")
+
+    steps = [
+        (s["function_id"], s["function_name"])
+        for s in DBOS.list_workflow_steps(handle.workflow_id)
+    ]
+    first = steps[0][0]
+    assert steps == [
+        (first, "DBOS.recv"),
+        (first + 1, "DBOS.sleep"),
+        (first + 2, "DBOS.recv"),
+        (first + 4, "DBOS.recv"),
+        (first + 6, "DBOS.getEvent"),
+        (first + 8, after.__qualname__),
+    ]
+
+    # Replay returns the recorded results.
+    forked = DBOS.fork_workflow(handle.workflow_id, first + 8)
+    assert forked.get_result() == ("hello", None, None, "after")
+
+
+def test_zero_timeout_recv_replays_earlier_layout(dbos: DBOS) -> None:
+    """Earlier versions checkpointed a DBOS.sleep for a zero-timeout recv before consuming
+    its message. With such a sleep row already at the reserved ID, the recv ignores it,
+    consumes the message, and the next step keeps its ID."""
+
+    @DBOS.step()
+    def after() -> str:
+        return "after"
+
+    @DBOS.workflow()
+    def workflow() -> Tuple[Any, str]:
+        DBOS.recv("go", timeout_seconds=60)
+        return DBOS.recv("data", timeout_seconds=0), after()
+
+    handle = DBOS.start_workflow(workflow)
+    wfid = handle.workflow_id
+
+    def waiting_sleep_id() -> int:
+        steps = DBOS.list_workflow_steps(wfid)
+        assert [s["function_name"] for s in steps] == ["DBOS.sleep"]
+        return steps[0]["function_id"]
+
+    first_sleep = retry_until_success(waiting_sleep_id, interval=0.05, max_attempts=100)
+    recv_id = first_sleep + 1
+    dbos._sys_db.record_operation_result(
+        {
+            "workflow_uuid": wfid,
+            "function_id": recv_id + 1,
+            "function_name": "DBOS.sleep",
+            "started_at_epoch_ms": int(time.time() * 1000),
+            "output": DBOSPortableJSON.serialize(time.time()),
+            "error": None,
+            "serialization": DBOSPortableJSON.name(),
+            "child_workflow_id": None,
+        }
+    )
+    DBOS.send(wfid, "hello", "data")
+    DBOS.send(wfid, None, "go")
+    assert handle.get_result() == ("hello", "after")
+    steps = [
+        (s["function_id"], s["function_name"]) for s in DBOS.list_workflow_steps(wfid)
+    ]
+    assert steps[-3:] == [
+        (recv_id, "DBOS.recv"),
+        (recv_id + 1, "DBOS.sleep"),
+        (recv_id + 2, after.__qualname__),
+    ]
 
 
 def test_notification_fallback_polling(dbos: DBOS) -> None:

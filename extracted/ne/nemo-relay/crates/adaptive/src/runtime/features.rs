@@ -12,18 +12,20 @@ use std::sync::{
 use std::time::Duration;
 
 use crate::acg::CacheRequestFacts;
-use nemo_relay::api::event::Event;
-use nemo_relay::api::registry::{
+use crate::acg_diagnostics::{AcgDiagnostics, Failure, Operation};
+use nemo_relay_diagnostics::Diagnostics;
+use nemo_relay_plugin_host::{
+    ConfigReport, DiagnosticLevel, HostPluginRegistrationContext as HostedRegistrationContext,
+    PluginError, PluginRegistration as ComponentRegistration, rollback_registrations,
+};
+use nemo_relay_runtime::api::event::Event;
+use nemo_relay_runtime::api::registry::{
     scope_deregister_llm_request_intercept, scope_register_llm_request_intercept,
 };
-use nemo_relay::api::runtime::{
+use nemo_relay_runtime::api::runtime::{
     EventSubscriberFn, LlmExecutionFn, LlmRequestInterceptFn, LlmStreamExecutionFn, ToolExecutionFn,
 };
-use nemo_relay::codec::request::AnnotatedLlmRequest;
-use nemo_relay::plugin::{
-    ConfigReport, DiagnosticLevel, PluginError, PluginRegistration as ComponentRegistration,
-    PluginRegistrationContext as HostedRegistrationContext, rollback_registrations,
-};
+use nemo_relay_types::codec::request::AnnotatedLlmRequest;
 use uuid::Uuid;
 
 use crate::acg_component::{
@@ -34,17 +36,14 @@ use crate::acg_learner::AcgLearner;
 use crate::adaptive_hints_intercept::AdaptiveHintsIntercept;
 use crate::cache_diagnostics::{self, CacheDiagnosticsTracker};
 use crate::config::{
-    AcgComponentConfig, AdaptiveConfig, AdaptiveHintsComponentConfig, ResponseCacheConfig,
-    TelemetryComponentConfig, ToolParallelismComponentConfig,
+    AcgComponentConfig, AdaptiveConfig, AdaptiveHintsComponentConfig, TelemetryComponentConfig,
+    ToolParallelismComponentConfig,
 };
 use crate::context_helpers::resolve_agent_id;
 use crate::error::{AdaptiveError, Result};
 use crate::intercepts::create_tool_execution_intercept_with_mode;
 use crate::learner::latency::LatencySensitivityLearner;
 use crate::learner::traits::Learner;
-use crate::response_cache::{
-    build_store, make_intercept, make_stream_intercept, make_tool_intercept,
-};
 use crate::runtime::backend::build_backend;
 use crate::runtime::validation::validate_config;
 use crate::storage::traits::StorageBackendDyn;
@@ -65,6 +64,8 @@ pub struct AdaptiveRuntime {
     registered_agent_id: Option<String>,
     backend: Option<Arc<dyn StorageBackendDyn + Send + Sync>>,
     hot_cache: Arc<RwLock<HotCache>>,
+    diagnostic_context: Diagnostics,
+    diagnostics: AcgDiagnostics,
     cache_diagnostics_tracker: Arc<RwLock<CacheDiagnosticsTracker>>,
     pending_events: Arc<AtomicUsize>,
     event_tx: Option<tokio::sync::mpsc::UnboundedSender<Event>>,
@@ -97,9 +98,11 @@ struct RegistrationContext<'a> {
 
 impl<'a> RegistrationContext<'a> {
     fn new(runtime: &'a mut AdaptiveRuntime) -> Self {
+        let registrations =
+            HostedRegistrationContext::with_diagnostics(&runtime.diagnostic_context);
         Self {
             runtime,
-            registrations: HostedRegistrationContext::new(),
+            registrations,
         }
     }
 
@@ -195,6 +198,13 @@ impl AdaptiveRuntime {
     /// or any backend-construction error produced while building the configured
     /// state backend.
     pub async fn new(config: AdaptiveConfig) -> Result<Self> {
+        Self::new_with_diagnostics(config, Diagnostics::selected_process_default()).await
+    }
+
+    pub(crate) async fn new_with_diagnostics(
+        config: AdaptiveConfig,
+        context: Option<&Diagnostics>,
+    ) -> Result<Self> {
         let report = validate_config(&config);
         if report.has_errors() {
             let joined = report
@@ -214,6 +224,8 @@ impl AdaptiveRuntime {
         let (event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel();
 
         Ok(Self {
+            diagnostic_context: context.cloned().unwrap_or_default(),
+            diagnostics: AcgDiagnostics::new(context, config.acg.is_some()),
             config,
             report,
             registered_agent_id: None,
@@ -248,6 +260,26 @@ impl AdaptiveRuntime {
     /// A [`ConfigReport`] containing validation diagnostics.
     pub fn validate_config(config: &AdaptiveConfig) -> ConfigReport {
         validate_config(config)
+    }
+
+    /// Parse and validate an adaptive config document from a binding or FFI caller.
+    ///
+    /// Unlike deserializing into [`AdaptiveConfig`] directly, this reports the
+    /// former `response_cache` section as the `adaptive.response_cache_moved`
+    /// error instead of silently dropping it.
+    ///
+    /// # Errors
+    /// Returns the deserialization error when the document is not an adaptive config.
+    pub fn validate_document(
+        document: serde_json::Value,
+    ) -> serde_json::Result<(AdaptiveConfig, ConfigReport)> {
+        let moved = document
+            .as_object()
+            .and_then(crate::plugin_component::response_cache_moved);
+        let config: AdaptiveConfig = serde_json::from_value(document)?;
+        let mut report = validate_config(&config);
+        report.diagnostics.splice(0..0, moved);
+        Ok((config, report))
     }
 
     /// Return the configuration report captured during construction.
@@ -289,12 +321,14 @@ impl AdaptiveRuntime {
         provider: &str,
         annotated_request: &AnnotatedLlmRequest,
     ) -> Option<CacheRequestFacts> {
-        cache_diagnostics::build_cache_request_facts(
+        self.diagnostics.register_for_request_facts();
+        cache_diagnostics::build_cache_request_facts_with_diagnostics(
             agent_id,
             provider,
             annotated_request,
             &self.hot_cache,
             &self.cache_diagnostics_tracker,
+            &self.diagnostics,
         )
     }
 
@@ -351,6 +385,7 @@ impl AdaptiveRuntime {
             priority,
             false,
             create_acg_llm_request_intercept(
+                self.diagnostics.clone(),
                 self.hot_cache.clone(),
                 agent_id.to_string(),
                 provider.clone(),
@@ -406,8 +441,13 @@ impl AdaptiveRuntime {
 
         if self.config.acg.is_some()
             && let Some(backend) = self.backend.as_ref()
-            && let Err(_) =
-                load_persisted_acg_state(&agent_id, backend.as_ref(), &self.hot_cache).await
+            && let Err(_) = load_persisted_acg_state(
+                &self.diagnostics,
+                &agent_id,
+                backend.as_ref(),
+                &self.hot_cache,
+            )
+            .await
         {
             log::warn!(
                 target: "nemo_relay.runtime",
@@ -463,6 +503,7 @@ impl AdaptiveRuntime {
             && self.backend.is_some()
         {
             pending.push(Box::new(TelemetryFeature::new(
+                &self.diagnostics,
                 config,
                 agent_id.to_string(),
                 self.runtime_id,
@@ -494,12 +535,6 @@ impl AdaptiveRuntime {
                 agent_id.to_string(),
                 self.runtime_id,
             )));
-        }
-        // The response cache is independent of the learning-state backend: it has
-        // its own CacheStore and installs buffered and streaming LLM execution
-        // intercepts plus an opt-in tool execution intercept.
-        if let Some(config) = self.config.response_cache.clone() {
-            pending.push(Box::new(ResponseCacheFeature::new(config, self.runtime_id)));
         }
         pending
     }
@@ -614,6 +649,7 @@ struct TelemetryFeature {
 
 impl TelemetryFeature {
     fn new(
+        diagnostics: &AcgDiagnostics,
         config: TelemetryComponentConfig,
         agent_id: String,
         runtime_id: Uuid,
@@ -623,7 +659,12 @@ impl TelemetryFeature {
             .subscriber_name
             .unwrap_or_else(|| format!("adaptive_{runtime_id}_subscriber"));
         Self {
-            learners: build_learners(&agent_id, &config.learners, acg_config.as_ref()),
+            learners: build_learners(
+                diagnostics,
+                &agent_id,
+                &config.learners,
+                acg_config.as_ref(),
+            ),
             agent_id,
             subscriber_name,
         }
@@ -794,6 +835,17 @@ impl AcgFeature {
     }
 }
 
+/// A poisoned scope registry cannot tell the hosted intercept whether a scope owns the rewrite.
+fn skip_hosted_acg(bound_scopes: &RwLock<HashSet<Uuid>>, diagnostics: &AcgDiagnostics) -> bool {
+    match bound_scopes.read() {
+        Ok(scopes) => !scopes.is_empty(),
+        Err(_) => {
+            diagnostics.record(Operation::Rewrite, Failure::BoundScopesPoisoned);
+            true
+        }
+    }
+}
+
 impl AdaptiveFeature for AcgFeature {
     fn register<'a>(
         &'a mut self,
@@ -802,25 +854,24 @@ impl AdaptiveFeature for AcgFeature {
         Box::pin(async move {
             let plugin = build_provider_plugin(&self.provider)?;
             let execution_intercept = create_acg_llm_execution_intercept(
+                ctx.runtime.diagnostics.clone(),
                 self.hot_cache.clone(),
                 self.agent_id.clone(),
                 self.provider.clone(),
                 plugin.clone(),
             );
             let bound_scopes = self.bound_scopes.clone();
+            let diagnostics = ctx.runtime.diagnostics.clone();
             ctx.register_llm_execution_intercept(
                 &self.execution_name,
                 self.priority,
                 Arc::new(move |name, request, context, next| {
                     let execution_intercept = execution_intercept.clone();
                     let bound_scopes = bound_scopes.clone();
+                    let diagnostics = diagnostics.clone();
                     let name = name.to_string();
                     Box::pin(async move {
-                        let has_bound_scopes = bound_scopes
-                            .read()
-                            .map(|guard| !guard.is_empty())
-                            .unwrap_or(false);
-                        if has_bound_scopes {
+                        if skip_hosted_acg(&bound_scopes, &diagnostics) {
                             return next(request).await;
                         }
                         execution_intercept(&name, request, context, next).await
@@ -828,25 +879,24 @@ impl AdaptiveFeature for AcgFeature {
                 }),
             )?;
             let stream_intercept = create_acg_llm_stream_execution_intercept(
+                ctx.runtime.diagnostics.clone(),
                 self.hot_cache.clone(),
                 self.agent_id.clone(),
                 self.provider.clone(),
                 plugin,
             );
             let bound_scopes = self.bound_scopes.clone();
+            let diagnostics = ctx.runtime.diagnostics.clone();
             ctx.register_llm_stream_execution_intercept(
                 &self.stream_name,
                 self.priority,
                 Arc::new(move |name, request, context, next| {
                     let stream_intercept = stream_intercept.clone();
                     let bound_scopes = bound_scopes.clone();
+                    let diagnostics = diagnostics.clone();
                     let name = name.to_string();
                     Box::pin(async move {
-                        let has_bound_scopes = bound_scopes
-                            .read()
-                            .map(|guard| !guard.is_empty())
-                            .unwrap_or(false);
-                        if has_bound_scopes {
+                        if skip_hosted_acg(&bound_scopes, &diagnostics) {
                             return next(request).await;
                         }
                         stream_intercept(&name, request, context, next).await
@@ -857,70 +907,8 @@ impl AdaptiveFeature for AcgFeature {
     }
 }
 
-struct ResponseCacheFeature {
-    name: String,
-    stream_name: String,
-    tool_name: String,
-    priority: i32,
-    config: ResponseCacheConfig,
-}
-
-impl ResponseCacheFeature {
-    fn new(config: ResponseCacheConfig, runtime_id: Uuid) -> Self {
-        Self {
-            name: format!("adaptive_{runtime_id}_response_cache_llm_execution"),
-            stream_name: format!("adaptive_{runtime_id}_response_cache_llm_stream_execution"),
-            tool_name: format!("adaptive_{runtime_id}_response_cache_tool_execution"),
-            priority: config.priority,
-            config,
-        }
-    }
-}
-
-impl AdaptiveFeature for ResponseCacheFeature {
-    fn register<'a>(
-        &'a mut self,
-        ctx: &'a mut RegistrationContext<'_>,
-    ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>> {
-        Box::pin(async move {
-            let store = match build_store(&self.config).await {
-                Ok(store) => store,
-                Err(AdaptiveError::Storage(error)) => {
-                    log::warn!(
-                        target: "nemo_relay.runtime",
-                        event = "adaptive_response_cache_store_init_failed";
-                        "Adaptive runtime could not initialize the optional response cache; \
-                         managed LLM and tool calls will run live: {error}"
-                    );
-                    return Ok(());
-                }
-                Err(error) => return Err(error),
-            };
-            let config = Arc::new(self.config.clone());
-            ctx.register_llm_execution_intercept(
-                &self.name,
-                self.priority,
-                make_intercept(store.clone(), config.clone()),
-            )?;
-            ctx.register_llm_stream_execution_intercept(
-                &self.stream_name,
-                self.priority,
-                make_stream_intercept(store.clone(), config.clone()),
-            )?;
-            if let Some(tools) = self.config.tools.clone().filter(|tools| tools.enabled) {
-                let priority = tools.priority;
-                ctx.register_tool_execution_intercept(
-                    &self.tool_name,
-                    priority,
-                    make_tool_intercept(store, config, Arc::new(tools)),
-                )?;
-            }
-            Ok(())
-        })
-    }
-}
-
 fn build_learners(
+    diagnostics: &AcgDiagnostics,
     agent_id: &str,
     learners: &[String],
     acg_config: Option<&AcgComponentConfig>,
@@ -935,11 +923,14 @@ fn build_learners(
             "tool_parallelism" => built.push(Box::new(ToolParallelismLearner::new(agent_id))),
             "acg" => {
                 if let Some(config) = acg_config {
-                    built.push(Box::new(AcgLearner::new(
-                        agent_id,
-                        config.observation_window,
-                        config.stability_thresholds.clone(),
-                    )));
+                    built.push(Box::new(
+                        AcgLearner::new(
+                            agent_id,
+                            config.observation_window,
+                            config.stability_thresholds.clone(),
+                        )
+                        .with_diagnostics(diagnostics.clone()),
+                    ));
                 }
             }
             _ => {}

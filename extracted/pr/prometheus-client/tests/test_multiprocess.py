@@ -1,8 +1,11 @@
 import glob
+import math
 import os
 import shutil
+import struct
 import tempfile
 import unittest
+from unittest import mock
 import warnings
 
 from prometheus_client import mmap_dict, values
@@ -12,6 +15,8 @@ from prometheus_client.core import (
 from prometheus_client.multiprocess import (
     mark_process_dead, MultiProcessCollector,
 )
+from prometheus_client.openmetrics.exposition import \
+    generate_latest as openmetrics_generate_latest
 from prometheus_client.values import (
     get_value_class, MultiProcessValue, MutexValue,
 )
@@ -49,6 +54,11 @@ class TestMultiProcessDeprecation(unittest.TestCase):
         os.environ['prometheus_multiproc_dir'] = self.tempdir
         # Just test that this does not raise with a lowercase env var. The
         # logic is tested elsewhere.
+        mark_process_dead(123)
+
+    def test_mark_process_dead_noop_when_path_unset(self):
+        os.environ.pop('prometheus_multiproc_dir', None)
+        os.environ.pop('PROMETHEUS_MULTIPROC_DIR', None)
         mark_process_dead(123)
 
 
@@ -102,6 +112,37 @@ class TestMultiProcess(unittest.TestCase):
         self.assertEqual(2, self.registry.get_sample_value('h_count'))
         self.assertEqual(3, self.registry.get_sample_value('h_sum'))
         self.assertEqual(2, self.registry.get_sample_value('h_bucket', {'le': '5.0'}))
+
+    def test_histogram_nan(self):
+        h1 = Histogram('h', 'help', registry=None)
+        values.ValueClass = MultiProcessValue(lambda: 456)
+        h2 = Histogram('h', 'help', registry=None)
+        h1.observe(float('nan'))
+        h2.observe(2)
+
+        self.assertEqual(1, self.registry.get_sample_value('h_bucket', {'le': '5.0'}))
+        self.assertEqual(2, self.registry.get_sample_value('h_bucket', {'le': '+Inf'}))
+        self.assertEqual(2, self.registry.get_sample_value('h_count'))
+        self.assertTrue(math.isnan(self.registry.get_sample_value('h_sum')))
+
+    def test_histogram_negative_buckets(self):
+        h1 = Histogram('h', 'help', labelnames=['l'], buckets=[-1, 0, 1], registry=None)
+        values.ValueClass = MultiProcessValue(lambda: 456)
+        h2 = Histogram('h', 'help', labelnames=['l'], buckets=[-1, 0, 1], registry=None)
+        h1.labels('x').observe(-0.5)
+        h2.labels('x').observe(2)
+
+        self.assertEqual(1, self.registry.get_sample_value('h_bucket', {'l': 'x', 'le': '0.0'}))
+        self.assertEqual(2, self.registry.get_sample_value('h_bucket', {'l': 'x', 'le': '+Inf'}))
+        self.assertEqual(2, self.registry.get_sample_value('h_count', {'l': 'x'}))
+        self.assertEqual(1.5, self.registry.get_sample_value('h_sum', {'l': 'x'}))
+        # OpenMetrics 1.0 doesn't allow _sum with negative buckets, or _count without _sum. 2.0 has both.
+        om_1_0 = openmetrics_generate_latest(self.registry, version='1.0.0')
+        self.assertNotIn(b'h_sum', om_1_0)
+        self.assertNotIn(b'h_count', om_1_0)
+        om_2_0 = openmetrics_generate_latest(self.registry, version='2.0.0')
+        self.assertIn(b'h_sum{l="x"} 1.5', om_2_0)
+        self.assertIn(b'h_count{l="x"} 2.0', om_2_0)
 
     def test_gauge_all(self):
         g1 = Gauge('g', 'help', registry=None)
@@ -200,8 +241,11 @@ class TestMultiProcess(unittest.TestCase):
         g1 = Gauge('g', 'help', registry=None, multiprocess_mode='mostrecent')
         values.ValueClass = MultiProcessValue(lambda: 456)
         g2 = Gauge('g', 'help', registry=None, multiprocess_mode='mostrecent')
-        g2.set(2)
-        g1.set(1)
+        # Give each set() a distinct timestamp so the result doesn't depend on
+        # clock resolution or the order the .db files are read in.
+        with mock.patch('prometheus_client.metrics.time.time', side_effect=[1.0, 2.0]):
+            g2.set(2)
+            g1.set(1)
         self.assertEqual(1, self.registry.get_sample_value('g'))
         values.close_all_multiprocess_files()
         mark_process_dead(123, os.environ['PROMETHEUS_MULTIPROC_DIR'])
@@ -211,12 +255,25 @@ class TestMultiProcess(unittest.TestCase):
         g1 = Gauge('g', 'help', registry=None, multiprocess_mode='livemostrecent')
         values.ValueClass = MultiProcessValue(lambda: 456)
         g2 = Gauge('g', 'help', registry=None, multiprocess_mode='livemostrecent')
-        g2.set(2)
-        g1.set(1)
+        # Give each set() a distinct timestamp so the result doesn't depend on
+        # clock resolution or the order the .db files are read in.
+        with mock.patch('prometheus_client.metrics.time.time', side_effect=[1.0, 2.0]):
+            g2.set(2)
+            g1.set(1)
         self.assertEqual(1, self.registry.get_sample_value('g'))
         values.close_all_multiprocess_files()
         mark_process_dead(123, os.environ['PROMETHEUS_MULTIPROC_DIR'])
         self.assertEqual(2, self.registry.get_sample_value('g'))
+
+    def test_gauge_mostrecent_never_set(self):
+        # A child created but never set() has a stored timestamp of 0. It must
+        # still be reported as 0, like every other gauge mode, rather than
+        # dropped from collection because 0 is not strictly greater than the
+        # default timestamp of 0.
+        Gauge('g', 'help', registry=None, multiprocess_mode='mostrecent')
+        values.ValueClass = MultiProcessValue(lambda: 456)
+        Gauge('g', 'help', registry=None, multiprocess_mode='mostrecent')
+        self.assertEqual(0, self.registry.get_sample_value('g'))
 
     def test_namespace_subsystem(self):
         c1 = Counter('c', 'help', registry=None, namespace='ns', subsystem='ss')
@@ -477,6 +534,48 @@ class TestMultiProcess(unittest.TestCase):
             os.path.join(self.tempdir, 'gauge_livesum_9999999.db'),
         ]))
 
+    def test_uninitialized_file_during_merge(self):
+        # This file exists but is still zero bytes, just like a file created by
+        # MmapedDict.__init__ that has not been truncated to its initial size
+        # yet, or one left behind by a process that died in that window.
+        # This should not raise and return no metrics
+        empty_file = os.path.join(self.tempdir, 'counter_9999999.db')
+        open(empty_file, 'wb').close()
+
+        self.assertFalse(self.collector.merge([empty_file]))
+
+    def test_uninitialized_file_does_not_hide_other_metrics(self):
+        # A single unreadable file must not take the whole collection with it,
+        # as an empty file can be left behind indefinitely: it is named after a
+        # pid that never comes back, so nothing cleans it up.
+        c = Counter('c', 'help', registry=None)
+        c.inc(1)
+        open(os.path.join(self.tempdir, 'counter_9999999.db'), 'wb').close()
+
+        self.assertEqual(1, self.registry.get_sample_value('c_total'))
+
+    def test_collect_ignores_foreign_db_files(self):
+        pid = 0
+        values.ValueClass = MultiProcessValue(lambda: pid)
+        c = Counter('c', 'help', registry=None)
+        g = Gauge('g', 'help', registry=None, multiprocess_mode='livesum')
+        c.inc(1)
+        g.set(2)
+        # Process identifiers do not have to be integers.
+        pid = 'worker_1'
+        c.inc(1)
+        g.set(3)
+
+        # Other .db files in the directory, some named like metric files.
+        # None of them can be parsed as a metric file.
+        sqlite_header = b'SQLite format 3\x00' + b'\x00' * 4080
+        for name in ('app.db', 'cache_0.db', 'counter.db', 'gauge_unknown_0.db'):
+            with open(os.path.join(self.tempdir, name), 'wb') as f:
+                f.write(sqlite_header)
+
+        self.assertEqual(2, self.registry.get_sample_value('c_total'))
+        self.assertEqual(5, self.registry.get_sample_value('g'))
+
     def test_remove_clear_warning(self):
         os.environ['PROMETHEUS_MULTIPROC_DIR'] = self.tempdir
         with warnings.catch_warnings(record=True) as w:
@@ -637,6 +736,32 @@ class TestMmapedDict(unittest.TestCase):
         self.d._m[8:16] = b'somejunk'
         with self.assertRaises(RuntimeError):
             list(self.d.read_all_values())
+
+    def test_read_all_values_from_empty_file(self):
+        # A reader can observe the file in the window between __init__ creating
+        # it and truncating it to _INITIAL_MMAP_SIZE, and a process dying in
+        # that window leaves it empty for good. Either way it holds no values,
+        # so it should read as empty rather than failing to unpack a header
+        # that was never written.
+        fd, empty_file = tempfile.mkstemp()
+        os.close(fd)
+        try:
+            self.assertEqual([], list(mmap_dict.MmapedDict.read_all_values_from_file(empty_file)))
+        finally:
+            os.unlink(empty_file)
+
+    def test_read_all_values_from_file_with_truncated_contents(self):
+        # Only a wholly empty file is tolerated: a file claiming to hold more
+        # than it does is corrupt, and should still be reported as such.
+        fd, short_file = tempfile.mkstemp()
+        os.close(fd)
+        try:
+            with open(short_file, 'wb') as outfp:
+                outfp.write(mmap_dict._pack_integer_func(100))
+            with self.assertRaises(struct.error):
+                list(mmap_dict.MmapedDict.read_all_values_from_file(short_file))
+        finally:
+            os.unlink(short_file)
 
     def tearDown(self):
         self.d.close()

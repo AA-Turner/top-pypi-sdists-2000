@@ -17,13 +17,19 @@ Example::
 
     class DemoCodec(LlmCodec):
         def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
+            content = request.content
+            if not isinstance(content, dict):
+                raise TypeError("Demo codec request content must be an object")
             return AnnotatedLLMRequest(
-                request.content.get("messages", []),
-                model=request.content.get("model"),
+                content.get("messages", []),
+                model=content.get("model"),
             )
 
         def encode(self, annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest:
-            content = {**original.content, "messages": annotated.messages}
+            content = original.content
+            if not isinstance(content, dict):
+                raise TypeError("Demo codec request content must be an object")
+            content = {**content, "messages": annotated.messages}
             if annotated.model is not None:
                 content["model"] = annotated.model
             return LLMRequest(original.headers, content)
@@ -47,11 +53,18 @@ from nemo_relay import Json
 from nemo_relay._native import (
     AnnotatedLLMRequest,
     AnthropicMessagesCodec,
+    ContentEntry,
+    ContentIterator,
+    ContentLocation,
     GeminiGenerateContentCodec,
     LLMRequest,
+    MessageView,
     OCIGenAIChatCodec,
     OpenAIChatCodec,
     OpenAIResponsesCodec,
+    PayloadView,
+    ToolCallView,
+    ToolResultView,
 )
 
 if TYPE_CHECKING:
@@ -67,6 +80,9 @@ class LlmCodec(Protocol):
     structure. ``encode()`` merges any annotated edits back into the original
     raw payload before the provider callback is invoked.
 
+    A codec whose encoder preserves source positions can set
+    ``supports_request_redaction = True`` to accept verified normalized PII request edits.
+
     Notes:
         ``encode()`` should preserve unknown provider-specific fields whenever
         possible instead of rebuilding the payload from scratch. That keeps
@@ -80,9 +96,12 @@ class LlmCodec(Protocol):
 
         class DemoCodec(LlmCodec):
             def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
+                content = request.content
+                if not isinstance(content, dict):
+                    raise TypeError("Demo codec request content must be an object")
                 return AnnotatedLLMRequest(
-                    request.content.get("messages", []),
-                    model=request.content.get("model"),
+                    content.get("messages", []),
+                    model=content.get("model"),
                 )
 
             def encode(
@@ -90,7 +109,10 @@ class LlmCodec(Protocol):
                 annotated: AnnotatedLLMRequest,
                 original: LLMRequest,
             ) -> LLMRequest:
-                content = {**original.content, "messages": annotated.messages}
+                content = original.content
+                if not isinstance(content, dict):
+                    raise TypeError("Demo codec request content must be an object")
+                content = {**content, "messages": annotated.messages}
                 if annotated.model is not None:
                     content["model"] = annotated.model
                 return LLMRequest(original.headers, content)
@@ -161,6 +183,13 @@ class LlmResponseCodec(Protocol):
 
 
 __all__ = [
+    "MessageView",
+    "ContentIterator",
+    "ContentEntry",
+    "ContentLocation",
+    "ToolCallView",
+    "ToolResultView",
+    "PayloadView",
     "AnnotatedLLMRequest",
     "AnthropicMessagesCodec",
     "GeminiGenerateContentCodec",

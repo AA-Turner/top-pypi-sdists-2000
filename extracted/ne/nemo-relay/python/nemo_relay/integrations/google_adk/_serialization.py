@@ -1360,30 +1360,47 @@ def _call_key(part: JsonObject) -> str | None:
     return _identifier(call, field="ADK function_call") or _name(call, field="ADK function_call")
 
 
-def _keep_call_fields(contents: Sequence[JsonObject], originals: Sequence[JsonObject]) -> None:
+def _original_call_fields(
+    originals: Sequence[JsonObject], retained: set[int]
+) -> tuple[dict[str, JsonObject | None], set[str]]:
+    found: dict[str, JsonObject | None] = {}
+    unclaimed_fields: set[str] = set()
+    for content in originals:
+        for part in _objects(content.get("parts"), field="ADK content parts"):
+            if (key := _call_key(part)) is not None:
+                found[key] = None if key in found else part
+                if id(content) not in retained and part.keys() - {"function_call"}:
+                    unclaimed_fields.add(key)
+    return found, unclaimed_fields
+
+
+def _keep_call_fields(contents: Sequence[JsonObject], originals: Sequence[JsonObject], unaligned: set[int]) -> None:
     """Merge each call part over original part with same call key.
 
-    Merge only when key is unique among both edited and original calls. Call key: its id, or its name when it has no id.
+    Merge by a unique id or name. Reject ambiguous copies of source part metadata into newly rebuilt turns.
     """
-    found: dict[str, JsonObject | None] = {}
-    for part in (part for content in originals for part in _objects(content.get("parts"), field="ADK content parts")):
-        if (key := _call_key(part)) is not None:
-            found[key] = None if key in found else part
+    # Unchanged turns are reused verbatim. Their signatures already have an owner.
+    retained = {id(content) for content in contents}
+    found, unclaimed_fields = _original_call_fields(originals, retained)
     counts = Counter(
         key
         for content in contents
         for part in _objects(content.get("parts"), field="ADK content parts")
         if (key := _call_key(part)) is not None
     )
-    for content in contents:
+    for index, content in enumerate(contents):
         parts = _objects(content.get("parts"), field="ADK content parts")
         restored = False
         for position, part in enumerate(parts):
-            if (key := _call_key(part)) is None or counts[key] != 1:
+            key = _call_key(part)
+            if key is None or key not in found:
                 continue
-            if (original := found.get(key)) is not None:
+            original = found[key]
+            if counts[key] == 1 and original is not None:
                 parts[position] = {**original, **part}
                 restored = True
+            elif index in unaligned and key in unclaimed_fields:
+                raise ValueError("Cannot preserve ADK part metadata for an ambiguous repeated function call")
         if restored:
             content["parts"] = [*parts]
 
@@ -1412,6 +1429,7 @@ def _patched_contents(
     contents: list[JsonObject] = []
     responses: list[Json] = []
     written: set[int] = set()
+    unaligned: set[int] = set()
     index = 0
     while index < len(edited):
         message, match = edited[index], aligned[index]
@@ -1423,6 +1441,7 @@ def _patched_contents(
             contents.append({"role": "user", "parts": responses})
             responses = []
         if match is None:
+            unaligned.add(len(contents))
             contents.append(_content(message, names_by_id))
             index += 1
             continue
@@ -1452,7 +1471,7 @@ def _patched_contents(
         index = end
     if responses:
         contents.append({"role": "user", "parts": responses})
-    _keep_call_fields(contents, originals)
+    _keep_call_fields(contents, originals, unaligned)
     return contents
 
 
@@ -1729,7 +1748,7 @@ def _decode(payload: JsonObject) -> AnnotatedLLMRequest:
 class Normalized:
     """Usage, cost, and `api_specific` an API variant reads from an ADK response dump, plus keys it consumed."""
 
-    usage: dict[str, int]
+    usage: Mapping[str, Json]
     cost: Annotated[Json, "Cost provider reported, or None."]
     api_specific: JsonObject
     usage_keys: Annotated[AbstractSet[str], "`usage_metadata` keys variant consumed."]
@@ -1743,22 +1762,31 @@ class ApiVariant(Protocol):
     def __call__(self, response: JsonObject, recorded: JsonObject, usage_metadata: JsonObject, /) -> Normalized: ...
 
 
+def request_content(request: LLMRequest) -> JsonObject:
+    content = request.content
+    if not isinstance(content, dict):
+        raise TypeError("ADK request content must be an object")
+    return content
+
+
 class AdkCodec(LlmCodec, LlmResponseCodec):
     """Translate plain dumps of ADK's `LlmRequest` and `LlmResponse` for intercepts and events.
 
     `variant` reads each response by its provider API's usage semantics.
     """
 
+    supports_request_redaction = True
+
     def __init__(self, variant: ApiVariant) -> None:
         self._variant = variant
 
     @override
     def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
-        return _decode(request.content)
+        return _decode(request_content(request))
 
     @override
     def encode(self, annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest:
-        payload = original.content
+        payload = request_content(original)
         baseline = _decode(payload)
         config = object_field(payload.get("config"), field="ADK config")
         messages, baseline_messages = annotated.messages, baseline.messages
@@ -1842,6 +1870,14 @@ def with_uncached(counts: Mapping[str, int]) -> dict[str, int]:
     if prompt is not None and cached is not None and cached <= prompt:
         usage["uncached_input_tokens"] = prompt - cached
     return usage
+
+
+def with_cache_write_list(usage: dict[str, int]) -> JsonObject:
+    """Return usage with its cache-write count as Relay's per-duration list; ADK reports no duration."""
+    normalized: JsonObject = {key: value for key, value in usage.items() if key != "cache_write_tokens"}
+    if (written := usage.get("cache_write_tokens")) is not None:
+        normalized["cache_write_tokens"] = [{"count": written}]
+    return normalized
 
 
 def without_cache(prompt: int, cached: int | None, written: int | None, *, folded: str) -> int:

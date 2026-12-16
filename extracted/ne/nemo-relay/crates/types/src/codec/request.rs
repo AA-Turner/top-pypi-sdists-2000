@@ -3,8 +3,8 @@
 
 //! LLM request codec types and trait.
 //!
-//! This module defines the [`AnnotatedLlmRequest`] type system for structured
-//! LLM request representation and the [`crate::codec::traits::LlmCodec`] trait
+//! This module defines the [`AnnotatedLlmRequest`](crate::codec::request::AnnotatedLlmRequest) type system for structured
+//! LLM request representation and the `LlmCodec` trait
 //! for bidirectional translation between opaque [`crate::api::llm::LlmRequest`]
 //! payloads and typed form.
 
@@ -596,40 +596,25 @@ pub struct GenerationParams {
 // ---------------------------------------------------------------------------
 
 impl AnnotatedLlmRequest {
-    /// Extract the text content of the first system message, if any.
-    ///
-    /// For [`MessageContent::Text`], returns the string directly.
-    /// For [`MessageContent::Parts`], returns the text of the first
-    /// [`ContentPart::Text`] part.
-    pub fn system_prompt(&self) -> Option<&str> {
-        if let Some(text) = self.instructions.as_ref().and_then(first_content_text) {
-            return Some(text);
-        }
-        self.messages.iter().find_map(|m| match m {
-            Message::System { content, .. } | Message::Developer { content, .. } => {
-                first_content_text(content)
-            }
-            _ => None,
-        })
+    /// Select exactly the final supplied request item, without searching backward.
+    pub fn last_message(&self) -> Option<super::content::MessageView<'_>> {
+        let index = self.messages.len().checked_sub(1)?;
+        Some(super::content::MessageView::request_message(
+            index,
+            &self.messages[index],
+        ))
     }
 
-    /// Get the text content of the last user message, if any.
+    /// Join text/refusals from instructions, or the first system/developer item.
     ///
-    /// Searches messages in reverse order and returns the first user
-    /// message found. For [`MessageContent::Parts`], returns the text of
-    /// the first [`ContentPart::Text`] part.
-    pub fn last_user_message(&self) -> Option<&str> {
-        self.messages.iter().rev().find_map(|m| match m {
-            Message::User { content, .. } => first_content_text(content),
-            Message::ProviderNative {
-                provider, value, ..
-            } if provider == "openai_responses"
-                && value.get("role").and_then(Json::as_str) == Some("user") =>
-            {
-                native_message_text(value)
-            }
-            _ => None,
-        })
+    /// A selected item without text yields `None`; later items are not searched.
+    pub fn system_prompt(&self) -> Option<std::borrow::Cow<'_, str>> {
+        super::content_snapshot::request_system_view(self).and_then(|view| view.text())
+    }
+
+    /// Join text/refusals from the last user item, without skipping textless items.
+    pub fn last_user_message(&self) -> Option<std::borrow::Cow<'_, str>> {
+        super::content_snapshot::request_user_view(self).and_then(|view| view.text())
     }
 
     /// Check if any assistant message in the conversation contains tool calls.
@@ -657,26 +642,6 @@ impl AnnotatedLlmRequest {
     }
 }
 
-fn first_content_text(content: &MessageContent) -> Option<&str> {
-    match content {
-        MessageContent::Text(text) => Some(text.as_str()),
-        MessageContent::Parts(parts) => parts.iter().find_map(|part| match part {
-            ContentPart::Text { text, .. } => Some(text.as_str()),
-            ContentPart::ProviderNative { value, .. } => value
-                .get("text")
-                .and_then(Json::as_str)
-                .or_else(|| value.get("refusal").and_then(Json::as_str)),
-            ContentPart::ImageUrl { .. }
-            | ContentPart::Image { .. }
-            | ContentPart::Audio { .. }
-            | ContentPart::File { .. }
-            | ContentPart::Refusal { .. }
-            | ContentPart::ToolUse { .. }
-            | ContentPart::ToolResult { .. } => None,
-        }),
-    }
-}
-
 fn content_has_tool_use(content: &MessageContent) -> bool {
     match content {
         MessageContent::Text(_) => false,
@@ -691,14 +656,78 @@ fn content_has_tool_use(content: &MessageContent) -> bool {
     }
 }
 
-fn native_message_text(value: &Json) -> Option<&str> {
-    match value.get("content")? {
-        Json::String(text) => Some(text.as_str()),
-        Json::Array(parts) => parts.iter().find_map(|part| {
-            part.get("text")
-                .and_then(Json::as_str)
-                .or_else(|| part.get("refusal").and_then(Json::as_str))
-        }),
-        _ => None,
+/// Normalize telemetry identities for recognized provider-native tool shapes.
+#[doc(hidden)]
+pub fn tool_definition_identities(tool: &ToolDefinition) -> Vec<(&str, &str)> {
+    match tool {
+        ToolDefinition::Function { function, .. } => {
+            if function.name.trim().is_empty() {
+                Vec::new()
+            } else {
+                vec![("function", &function.name)]
+            }
+        }
+        ToolDefinition::ProviderNative {
+            provider,
+            kind,
+            value,
+        } => {
+            if let Some(name) = value.get("name") {
+                let tool_type = value.get("type").and_then(Json::as_str).unwrap_or(kind);
+                return name
+                    .as_str()
+                    .filter(|name| !name.trim().is_empty() && !tool_type.trim().is_empty())
+                    .map(|name| vec![(tool_type, name)])
+                    .unwrap_or_default();
+            }
+            match provider.as_str() {
+                "openai_responses" => value
+                    .get("type")
+                    .and_then(Json::as_str)
+                    .filter(|kind| {
+                        matches!(
+                            *kind,
+                            "web_search"
+                                | "web_search_preview"
+                                | "file_search"
+                                | "computer_use_preview"
+                                | "code_interpreter"
+                                | "image_generation"
+                                | "local_shell"
+                                | "shell"
+                                | "apply_patch"
+                        )
+                    })
+                    .map(|kind| vec![(kind, kind)])
+                    .unwrap_or_default(),
+                "gemini" => value
+                    .as_object()
+                    .map(|group| {
+                        group
+                            .iter()
+                            .filter(|(key, value)| {
+                                value.is_object()
+                                    && matches!(
+                                        key.as_str(),
+                                        "googleSearch"
+                                            | "googleSearchRetrieval"
+                                            | "codeExecution"
+                                            | "urlContext"
+                                            | "retrieval"
+                                            | "googleMaps"
+                                            | "enterpriseWebSearch"
+                                    )
+                            })
+                            .map(|(key, _)| (key.as_str(), key.as_str()))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            }
+        }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/codec/request_tests.rs"]
+mod tests;

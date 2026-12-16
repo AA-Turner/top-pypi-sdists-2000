@@ -13,6 +13,8 @@ import ast
 import re
 import subprocess
 import textwrap
+import time
+from unittest import mock
 
 RE_REMOVE = re.compile(r'^\[|\]$')
 BRE_REMOVE = re.compile(br'^\[|\]$')
@@ -121,6 +123,64 @@ class TestBraces:
         ['a{b,c\\', ['a{b,c\\'], ['a{b,c\\']],
         ['_\\{_\\,}_\\', ['_{_,}_\\'], ['_\\{_\\,}_\\']]
     ]
+
+    @pytest.mark.parametrize('group, expected', [
+        ('{1..1}', '1'),
+        ('{a}', '{a}'),
+        ('{}', '{}'),
+    ])
+    @pytest.mark.parametrize('binary', [False, True])
+    def test_many_adjacent_groups(self, group, expected, binary):
+        """Adjacent groups need no Python frame for every parsed part."""
+
+        pattern = group * 1200
+        result = expected * 1200
+        if binary:
+            pattern = pattern.encode('ascii')
+            result = result.encode('ascii')
+        self.assert_equal(bracex.expand(pattern), [result])
+
+    def test_many_adjacent_groups_with_alternatives(self):
+        """Keep Cartesian product order and empty alternatives in a flat word."""
+
+        prefix = '{1..1}' * 1200
+        self.assert_equal(
+            list(bracex.iexpand(prefix + '{a,b}{,c}')),
+            ['1' * 1200 + suffix for suffix in ('a', 'ac', 'b', 'bc')]
+        )
+        with pytest.raises(bracex.ExpansionLimitException):
+            bracex.expand(prefix + '{a,b}{,c}', limit=3)
+
+    def test_many_adjacent_groups_in_slot(self):
+        """Adjacent groups inside a group's slot need no Python frame for every parsed part either."""
+
+        prefix = '{1..1}' * 1200
+        pattern = '{' + prefix + '{a,b}{,c},d}'
+        self.assert_equal(
+            bracex.expand(pattern),
+            ['1' * 1200 + suffix for suffix in ('a', 'ac', 'b', 'bc')] + ['d']
+        )
+        with pytest.raises(bracex.ExpansionLimitException):
+            bracex.expand(pattern, limit=4)
+
+    def test_many_alternatives_in_list(self):
+        """Joining the alternatives of a long comma list needs no Python frame for every alternative."""
+
+        pattern = '{' + ','.join(['a', '{1..1}', 'b{c,d}'] * 1200) + '}'
+        self.assert_equal(bracex.expand(pattern, limit=0), ['a', '1', 'bc', 'bd'] * 1200)
+        with pytest.raises(bracex.ExpansionLimitException):
+            bracex.expand(pattern, limit=4799)
+
+    def test_limit_stops_parsing_adjacent_groups(self):
+        """The limit is raised by the group that exceeds it, without parsing the groups that follow."""
+
+        get_sequence = bracex.ExpandBrace.get_sequence
+        with mock.patch.object(bracex.ExpandBrace, 'get_sequence', autospec=True, side_effect=get_sequence) as spy:
+            with pytest.raises(bracex.ExpansionLimitException):
+                bracex.expand('{a,b}' * 100, limit=100)
+
+        # `2 ** 7` is the first product over the limit.
+        assert spy.call_count == 7
 
     @staticmethod
     def eval_str_esc(string):
@@ -267,6 +327,51 @@ class TestMisc(unittest.TestCase):
             assert calls[0] < 100 * n, calls[0]  # 2**15 == 32768 on a vulnerable build
         finally:
             EB.get_sequence = original
+
+    def test_sequence_like_groups_scan_is_not_quadratic(self):
+        """
+        Looking ahead from each `{` for the end of its group must not walk the rest of the pattern every time.
+
+        Each `{x..` here is a sequence-like group that Bash abandons, so parsing resumes right after its `{`.
+        """
+
+        class CountingStr(str):
+            """String that counts how often it is indexed (the scan walks the pattern by index)."""
+
+            count = 0
+
+            def __getitem__(self, key):
+                CountingStr.count += 1
+                return super().__getitem__(key)
+
+        pattern = CountingStr('{x..' * 1000 + '}' * 1000)
+        self.assertEqual(bracex.expand(pattern), [pattern])
+        # About `len(pattern) ** 2 / 8` (3,000,000) on a quadratic build.
+        self.assertLess(CountingStr.count, 10 * len(pattern))
+
+    def test_isolated_groups_share_scan_tables(self):
+        """Nested groups that are expanded on their own must not build the lookup tables again."""
+
+        class RecordingIter(bracex.StringIter):
+            """String iterator that records every instance."""
+
+            created = []
+
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.created.append(self)
+
+        for depth in (1, 30):
+            with self.subTest(depth=depth):
+                RecordingIter.created.clear()
+                pattern = '{q,{x..' * depth + '-' + '}}' * depth
+                with mock.patch.object(bracex, 'StringIter', RecordingIter):
+                    self.assertEqual(len(bracex.expand(pattern)), depth + 1)
+                root, *nested = RecordingIter.created
+                self.assertTrue(nested)
+                for i in nested:
+                    self.assertIs(i.scan_table, root.scan_table)
+                    self.assertIs(i.seq_table, root.seq_table)
 
     def test_empty_return(self):
         """Return at least `[""]` if there are no expansions."""
@@ -573,3 +678,12 @@ class TestExpansionLimit(unittest.TestCase):
 
         cp = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=60)
         assert cp.returncode == 0, f"interpreter crashed: returncode={cp.returncode}"
+
+    def test_zero_padded_range_does_not_backtrack(self):
+        """Long runs of zeros in a failing range must not cause catastrophic backtracking."""
+
+        zeros = '0' * 2000
+        pattern = '{' + zeros + '..' + zeros + '..' + zeros + 'x}'
+        start = time.perf_counter()
+        self.assertEqual(bracex.expand(pattern), [pattern])
+        self.assertLess(time.perf_counter() - start, 1.0)

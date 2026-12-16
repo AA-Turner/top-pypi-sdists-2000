@@ -102,12 +102,12 @@ RE_WIN_DRIVE_MAGIC = (
     re.compile(br'([{}|]|(?<!\\)(?:(?:[\\]{2})*)\\(?!\\))')
 )
 RE_NO_DIR = (
-    re.compile(r'^(?:.*?(?:/\.{1,2}/*|/)|\.{1,2}/*)$'),
-    re.compile(br'^(?:.*?(?:/\.{1,2}/*|/)|\.{1,2}/*)$')
+    re.compile(r'^(?s:.*?(?:/\.{1,2}/*|/)|\.{1,2}/*)\Z'),
+    re.compile(br'^(?s:.*?(?:/\.{1,2}/*|/)|\.{1,2}/*)\Z')
 )
 RE_WIN_NO_DIR = (
-    re.compile(r'^(?:.*?(?:[\\/]\.{1,2}[\\/]*|[\\/])|\.{1,2}[\\/]*)$'),
-    re.compile(br'^(?:.*?(?:[\\/]\.{1,2}[\\/]*|[\\/])|\.{1,2}[\\/]*)$')
+    re.compile(r'^(?s:.*?(?:[\\/]\.{1,2}[\\/]*|[\\/])|\.{1,2}[\\/]*)\Z'),
+    re.compile(br'^(?s:.*?(?:[\\/]\.{1,2}[\\/]*|[\\/])|\.{1,2}[\\/]*)\Z')
 )
 RE_TILDE = (
     re.compile(r'~[^/]*(?=/|$)'),
@@ -124,10 +124,13 @@ TILDE_SYM = (
 )
 
 RE_PATTERN_END = re.compile(r'\\?\Z')
-RE_ANCHOR = re.compile(r'^/+')
+RE_ANCHOR = re.compile(r'^(?:\\?/)+')
+RE_SEP = re.compile(r'(?:\\?/)+')
 RE_WIN_ANCHOR = re.compile(r'^(?:\\\\|/)+')
 RE_POSIX = re.compile(r'\[:(alnum|alpha|ascii|blank|cntrl|digit|graph|lower|print|punct|space|upper|word|xdigit):\]')
 RE_NUM_RANGE = re.compile(r'([0-9]*-[0-9]*)>')
+# Number ranges are truncated to 19 digits like ZSH
+NUM_RANGE_DIGITS = 19
 RE_EMPTY_EXT_SLOTS = re.compile(r'[|]+')
 # Stars that are only followed by the end of an extended group's pattern, or by groups that can match nothing
 RE_ALT_END = re.compile(r'\**(?:[?*]\([^()]*\))*[|)]')
@@ -139,6 +142,11 @@ RE_TAIL = re.compile(r'\(\?#tail[0-9]+\)')
 
 # The most regular expression a table of lengths may hold, past this we stop tracking the lengths of a group
 MAX_LENGTH_TABLE = 4000
+
+# The most characters of regular expression an inverse group may be built from. The text that follows an inverse group
+# is copied into it, so chained or nested inverse groups, e.g. `!(a*)!(a*)!(a*)`, grow exponentially with the number of
+# groups. Translation stops past this limit, before the text is built, as it would otherwise run out of memory.
+MAX_INVERSE_SIZE = 100000
 
 SET_OPERATORS = frozenset(('&', '~', '|'))
 NEGATIVE_SYM = frozenset((b'!', '!'))
@@ -223,16 +231,16 @@ _STAR = r'.*?'
 # For paths, allow trailing /
 _PATH_TRAIL = r'{}*?'
 # Disallow . and .. (usually applied right after path separator when needed)
-_NO_DIR = r'(?!(?:(?<=[{sep}])|(?<=^))(?:\.{{1,2}})(?:$|[{sep}]))'
+_NO_DIR = r'(?!(?:(?<=[{sep}])|(?<=^))(?:\.{{1,2}})(?:\Z|[{sep}]))'
 # Disallow . and .. when it is known we are at the start of a name
-_NO_DIR_START = r'(?!\.{{1,2}}(?:$|[{sep}]))'
+_NO_DIR_START = r'(?!\.{{1,2}}(?:\Z|[{sep}]))'
 # Star for `PATHNAME`
 _PATH_STAR = r'[^{sep}]*?'
 # There must be a next character and it cannot be a dot
 _NEED_NO_DOT = r'(?=[^.])'
 _NEED_NO_DOT_PATH = r'(?=[^{sep}.])'
-_NEED_NO_DOT_OR_EMPTY = r'(?=[^.]|(?<=^)$)'
-_NEED_NO_DOT_OR_EMPTY_PATH = r'(?=[^{sep}.]|(?<=^)$)'
+_NEED_NO_DOT_OR_EMPTY = r'(?=[^.]|(?<=^)\Z)'
+_NEED_NO_DOT_OR_EMPTY_PATH = r'(?=[^{sep}.]|(?<=^)\Z)'
 # Extended pattern start that will not capture dots or path separators.
 _EXT_PATH_NO_DOT_STAR = r'(?:(?!(?:(?<=[{sep}])|(?<=^))\.)[^{sep}]*?|)'
 # Star when at start of filename during `DOTMATCH`
@@ -244,7 +252,7 @@ _PATH_STAR_DOTMATCH_START = _NO_DIR_START + _PATH_STAR
 # Needs a character that is not a dot, which also disallows . and ..
 _PATH_STAR_NO_DOTMATCH = _NEED_NO_DOT_PATH + _PATH_STAR
 # `GLOBSTAR` during `DOTMATCH`. Avoid directory match /./ or /../
-_PATH_GSTAR_DOTMATCH = r'(?:(?!(?:[{sep}]|^)(?:\.{{1,2}})(?:$|[{sep}])){mark}.)*?'
+_PATH_GSTAR_DOTMATCH = r'(?:(?!(?:[{sep}]|^)(?:\.{{1,2}})(?:\Z|[{sep}])){mark}.)*?'
 # `GLOBSTAR` with `DOTMATCH` disabled. Don't allow a dot to follow /
 _PATH_GSTAR_NO_DOTMATCH = r'(?:(?!(?:[{sep}]|^)\.){mark}.)*?'
 # Next char cannot be a dot
@@ -262,19 +270,19 @@ _PATH_NO_SLASH = r'(?![{sep}])'
 # One or more
 _ONE_OR_MORE = r'+'
 # End of pattern
-_EOP = r'$'
-_PATH_EOP = r'(?:$|[{sep}])'
+_EOP = r'\Z'
+_PATH_EOP = r'(?:\Z|[{sep}])'
 # Divider between `globstar`. Can match start or end of pattern
 # in addition to slashes.
-_GLOBSTAR_DIV = r'(?:^|$|[{sep}]+)'
+_GLOBSTAR_DIV = r'(?:^|\Z|[{sep}]+)'
 # A non-terminal globstar must stop at a directory boundary.
 _GLOBSTAR_DIV_DIR = r'(?:^|[{sep}]+)'
 # Lookahead to see there is one character.
 _NEED_CHAR_PATH = r'(?=[^{sep}])'
 _NEED_CHAR = r'(?=.)'
 # The same, unless the path is empty
-_NEED_CHAR_OR_EMPTY_PATH = r'(?=[^{sep}]|(?<=^)$)'
-_NEED_CHAR_OR_EMPTY = r'(?=.|(?<=^)$)'
+_NEED_CHAR_OR_EMPTY_PATH = r'(?=[^{sep}]|(?<=^)\Z)'
+_NEED_CHAR_OR_EMPTY = r'(?=.|(?<=^)\Z)'
 _NEED_SEP = r'(?=[{sep}])'
 _NEED_DIR = r'(?<=[{sep}])'
 # Group that matches one or none
@@ -306,12 +314,12 @@ _NO_ROOT = r'(?!/)'
 _NO_WIN_ROOT = r'(?!(?:[\\/]|[a-zA-Z]:))'
 # Restrict directories
 _NO_NIX_DIR = (
-    r'^(?:.*?(?:/\.{1,2}/*|/)|\.{1,2}/*)$',
-    rb'^(?:.*?(?:/\.{1,2}/*|/)|\.{1,2}/*)$'
+    r'^(?s:.*?(?:/\.{1,2}/*|/)|\.{1,2}/*)\Z',
+    rb'^(?s:.*?(?:/\.{1,2}/*|/)|\.{1,2}/*)\Z'
 )
 _NO_WIN_DIR = (
-    r'^(?:.*?(?:[\\/]\.{1,2}[\\/]*|[\\/])|\.{1,2}[\\/]*)$',
-    rb'^(?:.*?(?:[\\/]\.{1,2}[\\/]*|[\\/])|\.{1,2}[\\/]*)$'
+    r'^(?s:.*?(?:[\\/]\.{1,2}[\\/]*|[\\/])|\.{1,2}[\\/]*)\Z',
+    rb'^(?s:.*?(?:[\\/]\.{1,2}[\\/]*|[\\/])|\.{1,2}[\\/]*)\Z'
 )
 
 # Mapping describing if an extended group can be appended to the parent group,
@@ -351,6 +359,15 @@ class DotException(Exception):
 
 class PatternLimitException(Exception):
     """Pattern limit exception."""
+
+
+def check_inverse_size(size: int) -> None:
+    """Raise an exception if text that is about to be built for an inverse group is too large."""
+
+    if size > MAX_INVERSE_SIZE:
+        raise PatternLimitException(
+            f"Inverse groups are too complex, translating them exceeded the limit of {MAX_INVERSE_SIZE:d} characters"
+        )
 
 
 class ExtPromote(str):
@@ -402,10 +419,18 @@ class ExtGroup(str):
     non_empty = False
     # The group can match nothing, such as `?(...)` and `*(...)`
     optional = False
+    # The group always matches this many characters. This is only set for `@` groups.
+    width: int | None = None
+    # What the group can be replaced with when a `*` follows it
+    reduced: ExtGroup | None = None
 
 
-class Sized(str):
-    """A piece of pattern that matches exactly one character."""
+class Single(str):
+    """A piece of pattern in an extended group that matches exactly one character."""
+
+
+class Sized(Single):
+    """A piece of pattern that matches exactly one character, with its lengths."""
 
     lens: Lengths
 
@@ -1207,6 +1232,8 @@ class WcParse(Generic[AnyStr]):
         def replace(m: re.Match[str]) -> str:
             return m.group(0) if m.group(0) == skip else rest
 
+        # Every token is replaced with a copy, so check what that would build before building it
+        check_inverse_size(len(item) + sum(1 for m in RE_TAIL.finditer(item) if m.group(0) != skip) * len(rest))
         return RE_TAIL.sub(replace, item)
 
     @staticmethod
@@ -1249,6 +1276,24 @@ class WcParse(Generic[AnyStr]):
             if getattr(item, 'non_empty', False) or (lens is not None and 0 not in lens):
                 non_empty = True
         return False
+
+    @staticmethod
+    def _fixed_width(extended: list[str]) -> int | None:
+        """Get the number of characters that every pattern of a group matches, if they all match the same number."""
+
+        widths = set()
+        width = 0
+        for item in [*extended, '|']:
+            if item == '|':
+                widths.add(width)
+                width = 0
+            elif isinstance(item, Single):
+                width += 1
+            elif isinstance(item, ExtGroup) and item.width is not None:
+                width += item.width
+            else:
+                return None
+        return widths.pop() if len(widths) == 1 else None
 
     @staticmethod
     def _group_lengths(extended: list[str]) -> Lengths | None:
@@ -1509,8 +1554,7 @@ class WcParse(Generic[AnyStr]):
         self,
         mn: int | None = None,
         mx: int | None = None,
-        leading_zeros: bool = True,
-        limit: int = 19
+        leading_zeros: bool = True
     ) -> str:
         """
         Convert a non-negative minimum and maximum into a regular expression that matches the range.
@@ -1520,7 +1564,7 @@ class WcParse(Generic[AnyStr]):
 
         A minimum that is greater than the maximum will return an impossible match.
 
-        Explicit values with greater than 19 digits will be truncated.
+        Callers must truncate values to `NUM_RANGE_DIGITS` digits.
 
         Shorter numbers must always be tried before longer ones, as an atomic `*` segment keeps the first number
         that lets the segment match, and only a following `*` can take up the digits that are left over.
@@ -1538,12 +1582,6 @@ class WcParse(Generic[AnyStr]):
         if mx is None:
             lo = str(mn)
             lo_len = len(lo)
-
-            # Truncate to 19 digits like ZSH to prevent insanity
-            if lo_len > limit:
-                lo = lo[:limit]
-                lo_len = limit
-
             parts = [part for part in self._digit_range_parts(lo, "9" * lo_len)]
             parts.append(f"[1-9][0-9]{{{lo_len},}}?")
 
@@ -1551,14 +1589,6 @@ class WcParse(Generic[AnyStr]):
         else:
             lo, hi = str(mn), str(mx)
             lo_len, hi_len = len(lo), len(hi)
-
-            # Truncate to 19 digits like ZSH to prevent insanity
-            if lo_len > limit:
-                lo = lo[:limit]
-                lo_len = limit
-            if hi_len > limit:
-                hi = hi[:limit]
-                hi_len = limit
 
             if lo_len == hi_len:
                 ranges = [(lo, hi)]
@@ -1588,8 +1618,18 @@ class WcParse(Generic[AnyStr]):
 
         m = i.match_next(RE_NUM_RANGE)
         if m:
-            start, end = [x.strip() for x in m.group(1).split('-')]
-            return self.range_to_regex(int(start) if start else None, int(end) if end else None)
+            # Leading zeros are not significant, but a bound of only zeros is still zero, not a missing bound.
+            start, end = [(x.lstrip('0') or '0') if x else '' for x in m.group(1).split('-')]
+
+            # Compare the full numbers, as truncation can change which one is larger.
+            if start and end and (len(start), start) > (len(end), end):
+                return '(?!)'
+
+            # Truncate before `int`, as Python raises an error if there are too many digits.
+            return self.range_to_regex(
+                int(start[:NUM_RANGE_DIGITS]) if start else None,
+                int(end[:NUM_RANGE_DIGITS]) if end else None
+            )
         return re.escape('<')
 
     def _sequence(self, i: util.StringIter, current: list[str]) -> str:
@@ -1959,13 +1999,48 @@ class WcParse(Generic[AnyStr]):
             self.set_start_dir()
         else:
             if not self.in_list:
+                self._reduce_before_star(current)
                 if self.emitted_star == -1:
                     self.emitted_star = len(current)
                 value = AtomicStar(value)
             current.append(value)
 
-    def clean_up_inverse(self, current: list[str], token: str | None = None) -> None:
+    def _drop_next_to_star(self, current: list[str], group: ExtGroup, has_dot: bool) -> ExtGroup:
         """
+        Drop a group that can match nothing if it is next to a `*`, which can match whatever the group would.
+
+        An empty group is left in its place, so what follows is still handled as being after a group.
+        """
+
+        # Dropping a group changes what is captured
+        if self.capture:
+            return group
+
+        empty = ExtGroup('')
+        empty.width = 0
+        empty.optional = True
+        if current and isinstance(current[-1], AtomicStar):
+            return empty
+        # A `*` after the group cannot match a leading dot, so a group that can is kept, unless an earlier `*`
+        # in the name means that the group cannot be at the start of it
+        if self.dot or not has_dot or self.emitted_star != -1:
+            group.reduced = empty
+        return group
+
+    def _reduce_before_star(self, current: list[str]) -> None:
+        """Replace a group that is right before a `*` with what is enough there, as the `*` can match the rest."""
+
+        index = len(current) - 1
+        # What keeps the star off a leading dot may be between them
+        if index >= 0 and current[index] in (_GROUP_NO_DOT, self.seq_path_group_dot):
+            index -= 1
+        if index >= 0:
+            group = current[index]
+            if isinstance(group, ExtGroup) and group.reduced is not None:
+                current[index] = group.reduced
+
+    def clean_up_inverse(self, current: list[str], token: str | None = None) -> None:
+        r"""
         Clean up current.
 
         Python doesn't have variable lookbehinds, so we have to do negative lookaheads.
@@ -1976,7 +2051,7 @@ class WcParse(Generic[AnyStr]):
         We have to update the list before | for groups in groups: *(!(...)|stuff). Before we close a parent
         `extmatch`: `*(!(...))`. And of course on path separators (when path mode is on): `!(...)/stuff`.
         Lastly we make sure all is accounted for when finishing the pattern at the end.  If there is nothing
-        to store, we store `$`: `(?:(?!(?:this|that)$))[^/]*?)`.
+        to store, we store `\Z`: `(?:(?!(?:this|that)\Z))[^/]*?)`.
 
         When the inverse group is inside another group, what comes after the enclosing group is not known yet.
         A token is stored in its place, and replaced once it is. Groups inside the inverse group's own patterns
@@ -2001,29 +2076,40 @@ class WcParse(Generic[AnyStr]):
                 # Groups after this one are copied into the lookahead, so they must know what follows them first
                 self._resolve_tails(content, tail, token or '')
                 content.append(tail)
+                check_inverse_size(sum(map(len, content)))
                 value = ''.join(content)
                 if self.capture:
                     value = value.replace('(?#)', '?:')
                 if index and holder.token and holder.token in current[index - 1]:
                     # Groups in the inverse group's own patterns are followed by the same thing
-                    current[index - 1] = type(current[index - 1])(current[index - 1].replace(holder.token, value))
+                    previous = current[index - 1]
+                    check_inverse_size(len(previous) + previous.count(holder.token) * len(value))
+                    current[index - 1] = type(previous)(previous.replace(holder.token, value))
                 if holder.shortcut:
                     # The patterns cannot match nothing, so the group matches nothing if the rest of the pattern
                     # matches. Matching nothing has the same restrictions as matching anything, like a leading dot.
                     base = self.path_star if self.pathname else _STAR
                     opening = current[index - 1]
                     size = len('((?#)') if opening.startswith('((?#)') else len('(?:')
+                    # When nothing encloses the group, what follows it is matched right after this empty match anyway,
+                    # so checking for it first only copies the text again. Inside a group, what follows the group is
+                    # not what follows this match, so the check is needed.
+                    check = '(?=' + value + ')' if token is not None else ''
                     current[index - 1] = type(opening)(
-                        opening[:size] + str(holder)[:-len(base)] + '(?=' + value + ')|' + opening[size:]
+                        opening[:size] + str(holder)[:-len(base)] + check + '|' + opening[size:]
                     )
                 current[index] = value + _EXCLA_GROUP_CLOSE.format(str(holder))
                 self.inv_ext -= 1
             index -= 1
 
     def _sized(self, value: str) -> str:
-        """Track that a piece matches a single character, which is only needed in the patterns of an inverse group."""
+        """
+        Track that a piece in an extended group matches a single character.
 
-        return Sized(value) if self.in_inv else value
+        The lengths are only needed in the patterns of an inverse group.
+        """
+
+        return Sized(value) if self.in_inv else Single(value)
 
     def parse_extend(
         self,
@@ -2105,7 +2191,9 @@ class WcParse(Generic[AnyStr]):
                 elif c == '/':
                     if self.pathname:
                         extended.append(self._restrict_extended_slash())
-                    extended.append(self.sep)
+                        extended.append(self.sep)
+                    else:
+                        extended.append(self._sized(self.sep))
                 elif c == '|':
                     self.clean_up_inverse(extended, gtoken)
                     # Add a new slot, but avoid adding more empty slots if we have a known one
@@ -2126,8 +2214,9 @@ class WcParse(Generic[AnyStr]):
                 elif c == '\\':
                     try:
                         value = self._references(i)
-                        # Escaped path separators are not a character
-                        extended.append(value if i.previous() in ('\\', '/') else self._sized(value))
+                        # Escaped path separators are not a character, but a backslash is only one on Windows
+                        is_sep = self.bslash_abort if i.previous() == '\\' else self.pathname and i.previous() == '/'
+                        extended.append(value if is_sep else self._sized(value))
                     except DotException:
                         continue
                     except StopIteration:
@@ -2198,9 +2287,9 @@ class WcParse(Generic[AnyStr]):
             if self.pathname and not temp_in_list and temp_after_start and list_type != '!':
                 current.append(self.need_char_or_empty if self.first_component else self.need_char)
 
-            # Extended groups cannot match `.` or `..` ever.
+            # Extended groups cannot match the directories `.` or `..` ever. Without paths, they are just text.
             # A group that must match something and cannot start on a dot already guarantees it.
-            if not temp_in_list and temp_after_start and not (
+            if self.pathname and not temp_in_list and temp_after_start and not (
                 list_type in ('@', '+') and self._group_start(temp_in_list, has_dot)
             ):
                 current.append(self.no_dir)
@@ -2249,7 +2338,7 @@ class WcParse(Generic[AnyStr]):
                     lens = self._group_lengths(extended)
                     group.lens = None if lens is None else union_lengths(lens, Lengths({0: ''}))
                 group.optional = True
-                current.append(group)
+                current.append(self._drop_next_to_star(current, group, has_dot))
             elif list_type == '*':
                 self._finish_group(extended, gtoken)
                 prefix = self._group_start(temp_in_list, has_dot)
@@ -2259,7 +2348,7 @@ class WcParse(Generic[AnyStr]):
                 else:
                     group = ExtGroup((_STAR_CAPTURE_GROUP if self.capture else _STAR_GROUP).format(''.join(extended)))
                 group.optional = True
-                current.append(group)
+                current.append(self._drop_next_to_star(current, group, has_dot))
             elif list_type == '+':
                 self._finish_group(extended, gtoken)
                 prefix = self._group_start(temp_in_list, has_dot)
@@ -2267,11 +2356,22 @@ class WcParse(Generic[AnyStr]):
                 group = ExtGroup(template.format(prefix, ''.join(extended)))
                 if self.in_inv:
                     group.non_empty = not self._maybe_empty(extended)
+                # If every repeat has the same length, a `*` next to the group can match all but one of them.
+                # This changes what is captured, so it is not done when capturing.
+                width = self._fixed_width(extended)
+                if width is not None and not self.capture:
+                    once = ExtGroup(_GROUP.format(prefix, ''.join(extended)))
+                    once.width = width
+                    if current and isinstance(current[-1], AtomicStar):
+                        group = once
+                    else:
+                        group.reduced = once
                 current.append(group)
             elif list_type == '@':
                 self._finish_group(extended, gtoken)
                 prefix = no_dot or self._group_start(temp_in_list, has_dot)
                 group = ExtGroup((_CAPTURE_GROUP if self.capture else _GROUP).format(prefix, ''.join(extended)))
+                group.width = self._fixed_width(extended)
                 if self.in_inv:
                     group.lens = self._group_lengths(extended)
                     group.non_empty = not self._maybe_empty(extended)
@@ -2364,10 +2464,7 @@ class WcParse(Generic[AnyStr]):
                 if count > 0 and count % 2:
                     i.rewind(1)
             else:
-                c = '/'
-                while c == '/':
-                    c = next(i)
-                i.rewind(1)
+                i.match_next(RE_SEP)
         except StopIteration:
             pass
 
@@ -2427,8 +2524,10 @@ class WcParse(Generic[AnyStr]):
         Only then is the first match of the segment guaranteed to be as good as any other,
         as the next star can absorb any difference.
 
-        Extended glob patterns are variable by nature, so if the segments contains
-        extended glob groups, the star is left as is.
+        Extended glob groups are variable by nature, so if the segment contains one, the star
+        is left as is, unless it is an `@` group that always matches the same number of characters,
+        such as `@(a|b)`. Next to a star, a `+` group is turned into one when its patterns allow,
+        and `*` and `?` groups are dropped.
 
         A number range can match text of different lengths, but it is allowed as it
         tries the shortest number first (see `range_to_regex`).
@@ -2446,8 +2545,8 @@ class WcParse(Generic[AnyStr]):
             if start == -1:
                 if isinstance(part, AtomicStar):
                     start = r
-            # Reject a segment if it contains extended glob groups
-            elif isinstance(part, ExtGroup):
+            # Reject a segment if it contains an extended glob group of variable length
+            elif isinstance(part, ExtGroup) and part.width is None:
                 parts[start] = str(parts[start])
                 start = -1
             # Found next star; complete atomic group and start next atomic star
@@ -2641,7 +2740,7 @@ class WcParse(Generic[AnyStr]):
                     result[index] = plain
 
         case_flag = 'i' if not self.case_sensitive else ''
-        pattern = Rf'^(?s{case_flag}:{"".join(result)})$'
+        pattern = Rf'^(?s{case_flag}:{"".join(result)})\Z'
 
         if self.capture:
             # Strip out unnecessary regex comments

@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: langchain-google-community
-Version: 5.1.1
+Version: 5.2.0
 Summary: An integration package connecting miscellaneous Google's products and LangChain
 Project-URL: Homepage, https://docs.langchain.com/oss/python/integrations/providers/google
 Project-URL: Documentation, https://reference.langchain.com/python/integrations/langchain_google_community/
@@ -11,62 +11,62 @@ Project-URL: Slack, https://www.langchain.com/join-community
 Project-URL: Reddit, https://www.reddit.com/r/LangChain/
 License: MIT
 License-File: LICENSE
-Requires-Python: <4.0.0,>=3.10.0
-Requires-Dist: aiohttp<4.0.0,>=3.8.3
-Requires-Dist: google-api-core<3.0.0,>=2.25.0
-Requires-Dist: google-api-python-client<3.0.0,>=2.161.0
-Requires-Dist: google-cloud-core<3.0.0,>=2.4.3
-Requires-Dist: google-cloud-modelarmor<1.0.0,>=0.2.8
-Requires-Dist: grpcio<2.0.0,>=1.74.0
+Requires-Python: <4.0.0,>=3.11.5
+Requires-Dist: aiohttp>=3.8.3
+Requires-Dist: google-api-core>=2.25.0
+Requires-Dist: google-api-python-client>=2.161.0
+Requires-Dist: google-cloud-core>=2.4.3
+Requires-Dist: google-cloud-modelarmor>=0.2.8
+Requires-Dist: grpcio>=1.74.0
 Requires-Dist: langchain-core<2.0.0,>=1.6.6
 Requires-Dist: langchain<2.0.0,>=1.4.3
 Requires-Dist: langgraph<2.0.0,>=1.2.5
 Requires-Dist: numpy>=1.26.4; python_version < '3.13'
 Requires-Dist: numpy>=2.1.0; python_version >= '3.13'
-Requires-Dist: requests<3.0.0,>=2.32.5
+Requires-Dist: requests>=2.32.5
 Provides-Extra: bigquery
-Requires-Dist: google-auth<3.0.0,>=2.36.0; extra == 'bigquery'
-Requires-Dist: google-cloud-bigquery-storage<3.0.0,>=2.6.0; extra == 'bigquery'
-Requires-Dist: google-cloud-bigquery<4.0.0,>=3.21.0; extra == 'bigquery'
-Requires-Dist: google-cloud-core<3.0.0,>=2.4.3; extra == 'bigquery'
-Requires-Dist: google-cloud-storage<4.0.0,>=2.16.0; extra == 'bigquery'
+Requires-Dist: google-auth>=2.36.0; extra == 'bigquery'
+Requires-Dist: google-cloud-bigquery-storage>=2.6.0; extra == 'bigquery'
+Requires-Dist: google-cloud-bigquery>=3.21.0; extra == 'bigquery'
+Requires-Dist: google-cloud-core>=2.4.3; extra == 'bigquery'
+Requires-Dist: google-cloud-storage>=2.16.0; extra == 'bigquery'
 Requires-Dist: pyarrow>=6.0.1; extra == 'bigquery'
 Provides-Extra: calendar
-Requires-Dist: google-auth-oauthlib<2.0.0,>=1.2.0; extra == 'calendar'
-Requires-Dist: google-auth<3.0.0,>=2.36.0; extra == 'calendar'
+Requires-Dist: google-auth-oauthlib>=1.2.0; extra == 'calendar'
+Requires-Dist: google-auth>=2.36.0; extra == 'calendar'
 Provides-Extra: docai
-Requires-Dist: gapic-google-longrunning<1.0.0,>=0.11.2; extra == 'docai'
-Requires-Dist: google-cloud-contentwarehouse<1.0.0,>=0.7.7; extra == 'docai'
-Requires-Dist: google-cloud-documentai<4.0.0,>=2.26.0; extra == 'docai'
+Requires-Dist: gapic-google-longrunning>=0.11.2; extra == 'docai'
+Requires-Dist: google-cloud-contentwarehouse>=0.7.7; extra == 'docai'
+Requires-Dist: google-cloud-documentai>=2.26.0; extra == 'docai'
 Provides-Extra: drive
-Requires-Dist: google-auth-httplib2<1.0.0,>=0.2.0; extra == 'drive'
-Requires-Dist: google-auth-oauthlib<2.0.0,>=1.2.0; extra == 'drive'
+Requires-Dist: google-auth-httplib2>=0.2.0; extra == 'drive'
+Requires-Dist: google-auth-oauthlib>=1.2.0; extra == 'drive'
 Provides-Extra: featurestore
-Requires-Dist: db-dtypes<2.0.0,>=1.2.0; extra == 'featurestore'
-Requires-Dist: google-cloud-aiplatform<3.0.0,>=1.56.0; extra == 'featurestore'
-Requires-Dist: google-cloud-bigquery-storage<3.0.0,>=2.6.0; extra == 'featurestore'
-Requires-Dist: pandas<3.0.0,>=2.0.0; (python_version >= '3.12') and extra == 'featurestore'
+Requires-Dist: db-dtypes>=1.2.0; extra == 'featurestore'
+Requires-Dist: google-cloud-aiplatform>=1.56.0; extra == 'featurestore'
+Requires-Dist: google-cloud-bigquery-storage>=2.6.0; extra == 'featurestore'
 Requires-Dist: pandas>=1.0.0; (python_version < '3.12') and extra == 'featurestore'
+Requires-Dist: pandas>=2.0.0; (python_version >= '3.12') and extra == 'featurestore'
 Requires-Dist: pyarrow>=6.0.1; extra == 'featurestore'
-Requires-Dist: pydantic<3.0.0,>=2.7.4; extra == 'featurestore'
+Requires-Dist: pydantic>=2.7.4; extra == 'featurestore'
 Provides-Extra: gcs
-Requires-Dist: google-cloud-storage<4.0.0,>=2.16.0; extra == 'gcs'
+Requires-Dist: google-cloud-storage>=2.16.0; extra == 'gcs'
 Provides-Extra: gmail
-Requires-Dist: beautifulsoup4<5.0.0,>=4.12.3; extra == 'gmail'
-Requires-Dist: google-auth-httplib2<1.0.0,>=0.2.0; extra == 'gmail'
-Requires-Dist: google-auth-oauthlib<2.0.0,>=1.2.0; extra == 'gmail'
+Requires-Dist: beautifulsoup4>=4.12.3; extra == 'gmail'
+Requires-Dist: google-auth-httplib2>=0.2.0; extra == 'gmail'
+Requires-Dist: google-auth-oauthlib>=1.2.0; extra == 'gmail'
 Provides-Extra: places
-Requires-Dist: googlemaps<5.0.0,>=4.10.0; extra == 'places'
+Requires-Dist: googlemaps>=4.10.0; extra == 'places'
 Provides-Extra: speech
-Requires-Dist: google-cloud-speech<3.0.0,>=2.26.0; extra == 'speech'
+Requires-Dist: google-cloud-speech>=2.26.0; extra == 'speech'
 Provides-Extra: texttospeech
-Requires-Dist: google-cloud-texttospeech<3.0.0,>=2.16.3; extra == 'texttospeech'
+Requires-Dist: google-cloud-texttospeech>=2.16.3; extra == 'texttospeech'
 Provides-Extra: translate
-Requires-Dist: google-cloud-translate<4.0.0,>=3.15.3; extra == 'translate'
+Requires-Dist: google-cloud-translate>=3.15.3; extra == 'translate'
 Provides-Extra: vertexaisearch
-Requires-Dist: google-cloud-discoveryengine<1.0.0,>=0.11.14; extra == 'vertexaisearch'
+Requires-Dist: google-cloud-discoveryengine>=0.11.14; extra == 'vertexaisearch'
 Provides-Extra: vision
-Requires-Dist: google-cloud-vision<4.0.0,>=3.7.2; extra == 'vision'
+Requires-Dist: google-cloud-vision>=3.7.2; extra == 'vision'
 Description-Content-Type: text/markdown
 
 # langchain-google-community

@@ -12,10 +12,10 @@ use crate::types::cache::HotCache;
 use crate::types::metadata::MetadataEnvelope;
 use crate::types::plan::{ExecutionPlan, ParallelGroup};
 use crate::types::records::RunRecord;
-use nemo_relay::api::event::{
+use nemo_relay_runtime::api::event::{
     BaseEvent, Event, EventCategory, MarkEvent, ScopeCategory, ScopeEvent,
 };
-use nemo_relay::api::scope::ScopeType;
+use nemo_relay_runtime::api::scope::ScopeType;
 use serde_json::json;
 use std::future::Future;
 use std::pin::Pin;
@@ -396,6 +396,45 @@ fn test_accumulator_collects_calls() {
         run.calls[1].ended_at.is_some(),
         "llm call should have ended_at"
     );
+}
+
+#[test]
+fn gateway_turns_do_not_split_an_existing_run_or_promote_unrelated_scopes() {
+    let mut acc = RunAccumulator::new("agent-1".into());
+    let turn = |parent, kind, role| {
+        Event::Scope(ScopeEvent::new(
+            BaseEvent::builder()
+                .name("claude-code-turn")
+                .parent_uuid_opt(parent)
+                .metadata(json!({"agent_kind": kind, "nemo_relay_scope_role": role}))
+                .build(),
+            ScopeCategory::Start,
+            Vec::new(),
+            EventCategory::from(ScopeType::Custom),
+            None,
+        ))
+    };
+    acc.process_event(&turn(None, "codex", "turn"));
+    acc.process_event(&turn(None, "claude-code", "other"));
+    assert_eq!(acc.open_run_count(), 0);
+
+    let agent = make_agent_start();
+    acc.process_event(&agent);
+    let nested = turn(Some(agent.uuid()), "claude-code", "turn");
+    acc.process_event(&nested);
+    assert_eq!(acc.event_roots[&nested.uuid()], agent.uuid());
+    assert!(
+        acc.process_event(&make_event(
+            EventType::End,
+            Some(ScopeType::Custom),
+            None,
+            nested.uuid(),
+            Some(agent.uuid()),
+        ))
+        .is_none()
+    );
+    assert!(acc.process_event(&make_agent_end(agent.uuid())).is_some());
+    assert_eq!(acc.open_run_count(), 0);
 }
 
 #[test]
@@ -805,7 +844,7 @@ fn make_llm_end_with_annotated(
     uuid: Uuid,
     parent_uuid: Option<Uuid>,
     name: &str,
-    annotated: nemo_relay::codec::response::AnnotatedLlmResponse,
+    annotated: nemo_relay_types::codec::response::AnnotatedLlmResponse,
 ) -> Event {
     Event::Scope(ScopeEvent::new(
         BaseEvent::builder()
@@ -817,7 +856,7 @@ fn make_llm_end_with_annotated(
         Vec::new(),
         EventCategory::llm(),
         Some(
-            nemo_relay::api::event::CategoryProfile::builder()
+            nemo_relay_runtime::api::event::CategoryProfile::builder()
                 .annotated_response(std::sync::Arc::new(annotated))
                 .build(),
         ),
@@ -826,7 +865,7 @@ fn make_llm_end_with_annotated(
 
 #[test]
 fn test_accumulator_extracts_annotated_response() {
-    use nemo_relay::codec::response::{AnnotatedLlmResponse, ResponseToolCall, Usage};
+    use nemo_relay_types::codec::response::{AnnotatedLlmResponse, ResponseToolCall, Usage};
 
     let mut acc = RunAccumulator::new("agent-1".to_string());
 
@@ -870,11 +909,11 @@ fn test_accumulator_extracts_annotated_response() {
             total_tokens: Some(150),
             cache_read_tokens: None,
             cache_write_tokens: None,
-            cache_write_1h_tokens: None,
             uncached_input_tokens: None,
             cost: None,
         }),
         api_specific: None,
+        reasoning_parts: Vec::new(),
         optimization_summary: None,
         extra: serde_json::Map::new(),
     };
@@ -966,7 +1005,7 @@ fn test_accumulator_llm_end_no_annotated_response() {
 
 #[test]
 fn test_accumulator_annotated_response_partial_data() {
-    use nemo_relay::codec::response::AnnotatedLlmResponse;
+    use nemo_relay_types::codec::response::AnnotatedLlmResponse;
 
     let mut acc = RunAccumulator::new("agent-1".to_string());
 
@@ -993,6 +1032,7 @@ fn test_accumulator_annotated_response_partial_data() {
         finish_reason: None,
         usage: None,
         api_specific: None,
+        reasoning_parts: Vec::new(),
         optimization_summary: None,
         extra: serde_json::Map::new(),
     };

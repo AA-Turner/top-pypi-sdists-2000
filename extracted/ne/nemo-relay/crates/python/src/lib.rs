@@ -20,9 +20,7 @@
 //! - `py_adaptive` — Python-facing adaptive helpers (`set_latency_sensitivity`)
 //! - `py_plugin` — Python-facing generic plugin config/registration helpers
 //! - `convert` — JSON ↔ Python conversion utilities
-use nemo_relay::shared_runtime::initialize_shared_runtime_binding;
-use nemo_relay_adaptive::plugin_component::register_adaptive_component;
-use nemo_relay_pii_redaction::component::register_pii_redaction_component;
+use nemo_relay_runtime::shared_runtime::initialize_shared_runtime_binding;
 use pyo3::prelude::*;
 use pyo3::types::PyModule;
 
@@ -32,11 +30,13 @@ pub mod py_adaptive;
 #[doc(hidden)]
 pub mod py_api;
 mod py_async;
+mod py_attach;
 mod py_callable;
 mod py_context;
 mod py_diagnostics;
 #[doc(hidden)]
 pub mod py_plugin;
+mod py_runtime;
 mod py_storage;
 #[doc(hidden)]
 pub mod py_types;
@@ -47,26 +47,24 @@ mod test_support;
 /// The `_native` PyO3 module entry point. Registers all types and functions.
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    nemo_relay_builtins::initialize_runtime();
     initialize_shared_runtime_binding("python").map_err(|e| {
         pyo3::exceptions::PyRuntimeError::new_err(format!(
             "failed to initialize NeMo Relay runtime ownership: {e}"
         ))
     })?;
-    nemo_relay::logging::initialize_default_logging().map_err(|e| {
+    nemo_relay_logging::initialize_default_logging().map_err(|e| {
         pyo3::exceptions::PyRuntimeError::new_err(format!(
             "failed to initialize NeMo Relay operational logging: {e}"
         ))
     })?;
-    register_adaptive_component().map_err(|e| {
+    nemo_relay_builtins::plugin::ensure_builtin_plugins_registered().map_err(|e| {
         pyo3::exceptions::PyRuntimeError::new_err(format!(
-            "failed to register adaptive plugin component: {e}"
+            "failed to register built-in plugins: {e}"
         ))
     })?;
-    register_pii_redaction_component().map_err(|e| {
-        pyo3::exceptions::PyRuntimeError::new_err(format!(
-            "failed to register PII redaction plugin component: {e}"
-        ))
-    })?;
+    py_attach::register(m)?;
+    py_runtime::register(m)?;
     py_types::register(m)?;
     m.add_class::<py_types::PyScopeStackEntry>()?;
     m.add_class::<py_types::PyScopeStackSnapshot>()?;
@@ -80,7 +78,3 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 #[path = "../tests/coverage/coverage_tests.rs"]
 mod coverage_tests;
-
-#[cfg(test)]
-#[path = "../tests/coverage/nemo_guardrails_coverage_tests.rs"]
-mod nemo_guardrails_coverage_tests;

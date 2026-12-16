@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: prometheus_client
-Version: 0.26.0
+Version: 0.27.0
 Summary: Python client for the Prometheus monitoring system.
 Author-email: The Prometheus Authors <prometheus-developers@googlegroups.com>
 License-Expression: Apache-2.0 AND BSD-2-Clause
@@ -13,7 +13,6 @@ Classifier: Intended Audience :: Information Technology
 Classifier: Intended Audience :: System Administrators
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.9
 Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
@@ -22,7 +21,7 @@ Classifier: Programming Language :: Python :: 3.14
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Programming Language :: Python :: Implementation :: PyPy
 Classifier: Topic :: System :: Monitoring
-Requires-Python: >=3.9
+Requires-Python: >=3.10
 Description-Content-Type: text/markdown
 License-File: LICENSE
 License-File: NOTICE

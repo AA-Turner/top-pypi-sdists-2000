@@ -7,13 +7,13 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use nemo_relay::codec::request::AnnotatedLlmRequest as AnnotatedLLMRequest;
-use nemo_relay::codec::response::Usage;
 use nemo_relay_adaptive::acg::{
     AgentIdentity, CacheRequestFacts, CacheTelemetryEvent, CacheTelemetryProvider,
 };
 use nemo_relay_adaptive::context_helpers::set_latency_sensitivity as adaptive_set_latency_sensitivity;
 use nemo_relay_adaptive::{AdaptiveConfig, AdaptiveRuntime};
+use nemo_relay_types::codec::request::AnnotatedLlmRequest as AnnotatedLLMRequest;
+use nemo_relay_types::codec::response::Usage;
 use pyo3::prelude::*;
 use uuid::Uuid;
 
@@ -28,7 +28,7 @@ pub struct PyAdaptiveRuntime {
 enum PyAdaptiveRuntimeState {
     Pending {
         config: AdaptiveConfig,
-        report: nemo_relay::plugin::ConfigReport,
+        report: nemo_relay_plugin_host::ConfigReport,
     },
     Ready(AdaptiveRuntime),
 }
@@ -39,9 +39,9 @@ impl PyAdaptiveRuntime {
     #[pyo3(signature = (config: "object"), text_signature = "(config: object)")]
     fn new(config: &Bound<'_, PyAny>) -> PyResult<Self> {
         let config_json = py_to_json(config)?;
-        let config: AdaptiveConfig = serde_json::from_value(config_json)
+        let (config, report) = AdaptiveRuntime::validate_document(config_json)
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
-        let report = validate_adaptive_config_or_err(&config)?;
+        let report = validate_adaptive_config_or_err(report)?;
         Ok(Self {
             inner: Arc::new(tokio::sync::Mutex::new(Some(
                 PyAdaptiveRuntimeState::Pending { config, report },
@@ -52,7 +52,7 @@ impl PyAdaptiveRuntime {
     #[pyo3(signature = () -> "object", text_signature = "() -> object")]
     fn register<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let inner = self.inner.clone();
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::py_api::safe_future_into_py(py, async move {
             let state = {
                 let mut guard = inner.lock().await;
                 guard.take().ok_or_else(|| {
@@ -104,7 +104,7 @@ impl PyAdaptiveRuntime {
     #[pyo3(signature = () -> "object", text_signature = "() -> object")]
     fn shutdown<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let inner = self.inner.clone();
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::py_api::safe_future_into_py(py, async move {
             let state = {
                 let mut guard = inner.lock().await;
                 guard.take().ok_or_else(|| {
@@ -235,14 +235,13 @@ impl PyAdaptiveRuntime {
 }
 
 fn validate_adaptive_config_or_err(
-    config: &AdaptiveConfig,
-) -> PyResult<nemo_relay::plugin::ConfigReport> {
-    let report = AdaptiveRuntime::validate_config(config);
+    report: nemo_relay_plugin_host::ConfigReport,
+) -> PyResult<nemo_relay_plugin_host::ConfigReport> {
     if report.has_errors() {
         let joined = report
             .diagnostics
             .iter()
-            .filter(|diag| diag.level == nemo_relay::plugin::DiagnosticLevel::Error)
+            .filter(|diag| diag.level == nemo_relay_plugin_host::DiagnosticLevel::Error)
             .map(|diag| diag.message.as_str())
             .collect::<Vec<_>>()
             .join("; ");
@@ -370,9 +369,8 @@ fn build_cache_telemetry_event(
 #[pyo3(signature = (config: "object") -> "object", text_signature = "(config: object) -> object")]
 fn validate_adaptive_config(py: Python<'_>, config: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
     let config_json = py_to_json(config)?;
-    let config: AdaptiveConfig = serde_json::from_value(config_json)
+    let (_, report) = AdaptiveRuntime::validate_document(config_json)
         .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
-    let report = AdaptiveRuntime::validate_config(&config);
     let report = serde_json::to_value(&report)
         .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
     json_to_py(py, &report)

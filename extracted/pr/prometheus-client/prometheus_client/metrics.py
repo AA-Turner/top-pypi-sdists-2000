@@ -1,3 +1,5 @@
+import collections
+import math
 import os
 from threading import Lock
 import time
@@ -74,7 +76,8 @@ class MetricWrapperBase(Collector):
         # Functions that mutate the state of the metric, for example incrementing
         # a counter, will fail if the metric is not observable, because only if a
         # metric is observable will the value be initialized.
-        if not self._is_observable():
+        # This is the inverse of _is_observable(), inlined as it runs on every update.
+        if self._labelnames and not self._labelvalues:
             raise ValueError('%s metric is missing label values' % str(self._type))
 
     def _is_parent(self):
@@ -178,6 +181,13 @@ class MetricWrapperBase(Collector):
             if len(labelvalues) != len(self._labelnames):
                 raise ValueError('Incorrect label count')
             str_labelvalues = tuple(str(l) for l in labelvalues)
+
+        # Lock-free fast path for existing children; a miss re-checks under the lock.
+        try:
+            return self._metrics[str_labelvalues]
+        except KeyError:
+            pass
+
         with self._lock:
             if str_labelvalues not in self._metrics:
 
@@ -346,6 +356,7 @@ class Counter(MetricWrapperBase):
 
     def reset(self) -> None:
         """Reset the counter to zero. Use this when a logical process restarts without restarting the actual python process."""
+        self._raise_if_not_observable()
         self._value.set(0)
         self._created = time.time()
 
@@ -639,10 +650,12 @@ class Histogram(MetricWrapperBase):
 
     def _prepare_buckets(self, source_buckets: Sequence[Union[float, str]]) -> None:
         buckets = [float(b) for b in source_buckets]
-        if buckets != sorted(buckets):
+        if any(math.isnan(b) for b in buckets):
+            raise ValueError('Buckets must not contain NaN')
+        if any(not lower < upper for lower, upper in zip(buckets, buckets[1:])):
             # This is probably an error on the part of the user,
             # so raise rather than sorting for them.
-            raise ValueError('Buckets not in sorted order')
+            raise ValueError('Buckets not in strictly increasing order')
         if buckets and buckets[-1] != INF:
             buckets.append(INF)
         if len(buckets) < 2:
@@ -673,6 +686,8 @@ class Histogram(MetricWrapperBase):
         observations. See
         https://prometheus.io/docs/practices/histograms/#count-and-sum-of-observations
         for details.
+
+        NaN observations are counted in the +Inf bucket and make the sum NaN.
         """
         self._raise_if_not_observable()
         self._sum.inc(amount)
@@ -683,6 +698,8 @@ class Histogram(MetricWrapperBase):
                     _validate_exemplar(exemplar)
                     self._buckets[i].set_exemplar(Exemplar(exemplar, amount, time.time()))
                 break
+        else:
+            self._buckets[-1].inc(1)
 
     def time(self) -> Timer:
         """Time a block of code or function, and observe the duration in seconds.
@@ -698,8 +715,7 @@ class Histogram(MetricWrapperBase):
             acc += self._buckets[i].get()
             samples.append(Sample('_bucket', {'le': floatToGoString(bound)}, acc, None, self._buckets[i].get_exemplar()))
         samples.append(Sample('_count', {}, acc, None, None))
-        if self._upper_bounds[0] >= 0:
-            samples.append(Sample('_sum', {}, self._sum.get(), None, None))
+        samples.append(Sample('_sum', {}, self._sum.get(), None, None))
         if _use_created:
             samples.append(Sample('_created', {}, self._created, None, None))
         return tuple(samples)
@@ -730,6 +746,7 @@ class Info(MetricWrapperBase):
 
     def info(self, val: Dict[str, str]) -> None:
         """Set info metric."""
+        self._raise_if_not_observable()
         if self._labelname_set.intersection(val.keys()):
             raise ValueError('Overlapping labels for Info metric, metric: {} child: {}'.format(
                 self._labelnames, val))
@@ -754,6 +771,7 @@ class Enum(MetricWrapperBase):
         e.state('running')
 
      The first listed state will be the default.
+     The full metric name, including namespace and subsystem, is reserved as a label name.
      Enum metrics do not work in multiprocess mode.
     """
     _type = 'stateset'
@@ -769,10 +787,14 @@ class Enum(MetricWrapperBase):
                  _labelvalues: Optional[Sequence[str]] = None,
                  states: Optional[Sequence[str]] = None,
                  ):
-        if name in labelnames:
+        if name in labelnames or _build_full_name(self._type, name, namespace, subsystem, unit) in labelnames:
             raise ValueError(f'Overlapping labels for Enum metric: {name}')
         if not states:
             raise ValueError(f'No states provided for Enum metric: {name}')
+        # A repeated state is exposed as two samples with the same labels.
+        duplicates = sorted(s for s, count in collections.Counter(states).items() if count > 1)
+        if duplicates:
+            raise ValueError(f'Duplicate states for Enum metric {name}: {duplicates!r}')
         super().__init__(
             name=name,
             documentation=documentation,

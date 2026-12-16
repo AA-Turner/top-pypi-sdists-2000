@@ -3,7 +3,7 @@
 
 //! Python-facing type wrappers for NeMo Relay core types.
 //!
-//! Each type wraps its corresponding `nemo_relay::types` struct and exposes
+//! Each type wraps its corresponding `nemo_relay_types` struct and exposes
 //! properties via `#[getter]`. Doc comments on `#[pyclass]` and `#[pymethods]`
 //! become Python `help()` output.
 
@@ -13,18 +13,18 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use nemo_relay::api::event::{MarkEvent, ScopeEvent};
-use nemo_relay::api::llm::{LlmAttributes, LlmHandle, LlmRequest};
-use nemo_relay::api::runtime::{LlmCodecIdentity, ScopeStackHandle};
-use nemo_relay::api::scope::{ScopeAttributes, ScopeHandle, ScopeType as CoreScopeType};
-use nemo_relay::api::tool::{ToolAttributes, ToolHandle};
-use nemo_relay::codec::request::{
+use nemo_relay_runtime::api::event::{MarkEvent, ScopeEvent};
+use nemo_relay_runtime::api::llm::{LlmAttributes, LlmHandle, LlmRequest};
+use nemo_relay_runtime::api::runtime::{LlmCodecIdentity, ScopeStackHandle};
+use nemo_relay_runtime::api::scope::{ScopeAttributes, ScopeHandle, ScopeType as CoreScopeType};
+use nemo_relay_runtime::api::tool::{ToolAttributes, ToolHandle};
+use nemo_relay_types::codec::request::{
     AnnotatedLlmRequest as AnnotatedLLMRequest, ApiSpecificRequest, GenerationParams, Message,
     MessageContent, ToolChoice, ToolDefinition,
 };
-use nemo_relay::codec::response::AnnotatedLlmResponse as AnnotatedLLMResponse;
-use nemo_relay::codec::traits::{LlmCodec, LlmResponseCodec};
-use nemo_relay::error::Result as FlowResult;
+use nemo_relay_types::codec::response::AnnotatedLlmResponse as AnnotatedLLMResponse;
+use nemo_relay_types::codec::traits::{LlmCodec, LlmResponseCodec};
+use nemo_relay_types::error::Result as FlowResult;
 use pyo3::prelude::*;
 use serde::Serialize;
 
@@ -118,6 +118,7 @@ fn py_string_map(obj: &Bound<'_, PyAny>, field_name: &str) -> PyResult<HashMap<S
 }
 
 mod codecs;
+mod content;
 mod core;
 mod events;
 mod observability;
@@ -128,6 +129,7 @@ pub use events::*;
 pub use observability::*;
 
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    content::register(m)?;
     register_runtime_types(m)?;
     register_llm_types(m)?;
     register_event_types(m)?;
@@ -136,12 +138,14 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 fn register_runtime_types(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PyExecutionOptions>()?;
     m.add_class::<PyScopeStack>()?;
     m.add_class::<PyThreadScopeStackBinding>()?;
     m.add_class::<PyPropagationContext>()?;
     m.add_class::<PyLlmStream>()?;
     m.add_class::<PyScopeAttributes>()?;
     m.add_class::<PyToolAttributes>()?;
+    m.add_class::<PyToolInterruption>()?;
     m.add_class::<PyLLMAttributes>()?;
     m.add_class::<PyScopeType>()?;
     m.add_class::<PyScopeHandle>()?;
@@ -215,3 +219,47 @@ fn register_codec_types(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 #[path = "../../tests/coverage/py_types_coverage_tests.rs"]
 mod coverage_tests;
+
+/// Choose which middleware stages run for one call. All stages run by default.
+/// You cannot change these options after you create them. Relay still sanitizes
+/// event data, uses codecs, and handles call completion.
+#[pyclass(
+    name = "ExecutionOptions",
+    from_py_object,
+    module = "nemo_relay._native",
+    frozen,
+    get_all
+)]
+#[derive(Clone, Copy)]
+pub struct PyExecutionOptions {
+    pub conditional_execution: bool,
+    pub request_intercepts: bool,
+    pub execution_intercepts: bool,
+}
+
+#[pymethods]
+impl PyExecutionOptions {
+    #[new]
+    #[pyo3(signature = (*, conditional_execution=true, request_intercepts=true, execution_intercepts=true))]
+    fn new(
+        conditional_execution: bool,
+        request_intercepts: bool,
+        execution_intercepts: bool,
+    ) -> Self {
+        Self {
+            conditional_execution,
+            request_intercepts,
+            execution_intercepts,
+        }
+    }
+}
+
+impl From<PyExecutionOptions> for nemo_relay_runtime::api::execution::ExecutionOptions {
+    fn from(options: PyExecutionOptions) -> Self {
+        Self {
+            conditional_execution: options.conditional_execution,
+            request_intercepts: options.request_intercepts,
+            execution_intercepts: options.execution_intercepts,
+        }
+    }
+}

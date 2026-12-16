@@ -13,7 +13,7 @@ use crate::acg::prompt_ir::{
 };
 use crate::acg::stability::StabilityAnalysisResult;
 use chrono::{Duration, TimeZone, Utc};
-use nemo_relay::codec::request::{AnnotatedLlmRequest, Message, MessageContent};
+use nemo_relay_types::codec::request::{AnnotatedLlmRequest, Message, MessageContent};
 use serde_json::Map;
 use uuid::Uuid;
 
@@ -175,11 +175,15 @@ fn cache_request_facts_reports_first_mismatch_against_last_exemplar() {
     assert_eq!(second.first_mismatch_sequence_index, Some(1));
     assert_eq!(
         second.expected_hash_prefix,
-        Some(short_hash_prefix("Find sources about caching"))
+        Some(short_hash_prefix(
+            &crate::acg::stability::block_key(&baseline.blocks[1]).unwrap()
+        ))
     );
     assert_eq!(
         second.actual_hash_prefix,
-        Some(short_hash_prefix("Find reports about caching"))
+        Some(short_hash_prefix(
+            &crate::acg::stability::block_key(&changed.blocks[1]).unwrap()
+        ))
     );
 }
 
@@ -301,6 +305,31 @@ fn cache_request_facts_populates_provider_thresholds_and_retention_defaults() {
 }
 
 #[test]
+fn cache_request_facts_omit_the_minimum_for_unknown_anthropic_models() {
+    let hot_cache = make_hot_cache(Some(1));
+    let prompt_ir = make_prompt_ir(vec![("system-0", "You are a careful planner", Some(700))]);
+
+    for model in [Some("claude-sonnet-4-9"), None] {
+        let facts = build_cache_request_facts_from_prompt_ir(
+            CacheFactsBuildInput {
+                agent_id: "agent-1",
+                provider: "anthropic",
+                model,
+                prompt_ir: &prompt_ir,
+                hot_cache: &hot_cache,
+                profile_key: "anthropic-profile",
+                now: sample_timestamp(),
+            },
+            &mut CacheDiagnosticsTracker::default(),
+        );
+
+        assert_eq!(facts.stable_prefix_tokens, Some(700));
+        assert_eq!(facts.required_min_tokens, None);
+        assert_eq!(facts.missing_facts, ["required_min_tokens_unavailable"]);
+    }
+}
+
+#[test]
 fn cache_request_facts_tracks_observed_gap_for_repeated_prefixes() {
     let hot_cache = make_hot_cache(Some(2));
     let prompt_ir = make_prompt_ir(vec![
@@ -350,7 +379,7 @@ fn cache_request_facts_below_minimum_no_write_uses_prefix_matched_anthropic_thre
         CacheFactsBuildInput {
             agent_id: "agent-1",
             provider: "anthropic",
-            model: Some("claude-sonnet-4.6-20260101"),
+            model: Some("claude-haiku-4-5-20251001"),
             prompt_ir: &prompt_ir,
             hot_cache: &hot_cache,
             profile_key: "anthropic-profile",
@@ -362,7 +391,7 @@ fn cache_request_facts_below_minimum_no_write_uses_prefix_matched_anthropic_thre
     assert_eq!(facts.stable_prefix_tokens, Some(1600));
     assert_eq!(
         facts.required_min_tokens,
-        Some(2048),
+        Some(4096),
         "planner-driven no-write diagnosis must use the canonical prefix-matched Anthropic threshold",
     );
     assert_eq!(facts.retention_window_secs, Some(300.0));
