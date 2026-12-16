@@ -30,7 +30,7 @@ use uv_configuration::{
 use uv_distribution_types::{
     ConfigSettings, DependencyMetadata, ExcludeNewerOverride, ExtraBuildVariables, Index,
     IndexLocations, IndexUrl, MinimumLibcVersion, NameRequirementSpecification,
-    PackageConfigSettings, Requirement,
+    PackageConfigSettings, Requirement, SupportedVariantProperties,
 };
 use uv_install_wheel::LinkMode;
 use uv_normalize::{ExtraName, PackageName, PipGroupName};
@@ -3352,10 +3352,7 @@ impl PipCompileSettings {
             no_system,
             generate_hashes,
             no_generate_hashes,
-            no_build,
             build,
-            no_binary,
-            only_binary,
             python_version,
             python_platform,
             universal,
@@ -3470,9 +3467,6 @@ impl PipCompileSettings {
                 PipOptions {
                     python: python.and_then(Maybe::into_option),
                     system: flag(system, no_system, "system")?,
-                    no_build: flag(no_build, build, "build")?,
-                    no_binary,
-                    only_binary,
                     extra,
                     all_extras: flag(all_extras, no_all_extras, "all-extras")?,
                     no_deps: flag(no_deps, deps, "deps")?,
@@ -3508,7 +3502,8 @@ impl PipCompileSettings {
                     annotation_style,
                     torch_backend,
                     ..resolver.into_pip_options(configured_indexes(filesystem.as_ref()))?
-                },
+                }
+                .combine(PipOptions::try_from(build)?),
                 filesystem,
                 environment,
             )?,
@@ -3564,10 +3559,7 @@ impl PipSyncSettings {
             prefix,
             allow_empty_requirements,
             no_allow_empty_requirements,
-            no_build,
             build,
-            no_binary,
-            only_binary,
             python_version,
             python_platform,
             strict,
@@ -3615,9 +3607,6 @@ impl PipSyncSettings {
                     prefix,
                     require_hashes: flag(require_hashes, no_require_hashes, "require-hashes")?,
                     verify_hashes: flag(verify_hashes, no_verify_hashes, "verify-hashes")?,
-                    no_build: flag(no_build, build, "build")?,
-                    no_binary,
-                    only_binary,
                     allow_empty_requirements: flag(
                         allow_empty_requirements,
                         no_allow_empty_requirements,
@@ -3631,7 +3620,8 @@ impl PipSyncSettings {
                     group: Some(group),
                     torch_backend,
                     ..installer.into_pip_options(configured_indexes(filesystem.as_ref()))?
-                },
+                }
+                .combine(PipOptions::try_from(build)?),
                 filesystem,
                 environment,
             )?,
@@ -3706,10 +3696,7 @@ impl PipInstallSettings {
             no_break_system_packages,
             target,
             prefix,
-            no_build,
             build,
-            no_binary,
-            only_binary,
             python_version,
             python_platform,
             inexact,
@@ -3823,9 +3810,6 @@ impl PipInstallSettings {
                     )?,
                     target,
                     prefix,
-                    no_build: flag(no_build, build, "build")?,
-                    no_binary,
-                    only_binary,
                     strict: flag(strict, no_strict, "strict")?,
                     extra,
                     all_extras: flag(all_extras, no_all_extras, "all-extras")?,
@@ -3837,7 +3821,8 @@ impl PipInstallSettings {
                     verify_hashes: flag(verify_hashes, no_verify_hashes, "verify-hashes")?,
                     torch_backend,
                     ..installer.into_pip_options(configured_indexes(filesystem.as_ref()))?
-                },
+                }
+                .combine(PipOptions::try_from(build)?),
                 filesystem,
                 environment,
             )?,
@@ -4465,6 +4450,9 @@ fn apply_resolver_installer_env_defaults(
     mut options: ResolverInstallerOptions,
     environment: &EnvironmentOptions,
 ) -> ResolverInstallerOptions {
+    options.variants_target = options
+        .variants_target
+        .or_else(|| environment.variants_target.clone());
     options.require_build_hashes = options
         .require_build_hashes
         .or(environment.require_build_hashes);
@@ -4510,6 +4498,7 @@ pub struct PipSettings {
     pub resolution: ResolutionMode,
     pub prerelease: Prerelease,
     pub fork_strategy: ForkStrategy,
+    pub variants_target: Option<SupportedVariantProperties>,
     pub dependency_metadata: DependencyMetadata,
     pub output_file: Option<PathBuf>,
     pub no_strip_extras: bool,
@@ -4757,6 +4746,7 @@ impl PipSettings {
                 .fork_strategy
                 .combine(fork_strategy)
                 .unwrap_or_default(),
+            variants_target: environment.variants_target,
             dependency_metadata: DependencyMetadata::from_entries(
                 args.dependency_metadata
                     .combine(dependency_metadata)

@@ -1,7 +1,4 @@
-from dataclasses import dataclass
-from typing import IO, Any, Iterable, TypedDict
-
-from _typeshed import StrPath
+from typing import Any, Iterable, TypedDict, overload
 
 from ._compute import Expression
 from ._dataset import (
@@ -9,15 +6,15 @@ from ._dataset import (
     FileFormat,
     FileFragment,
     FileWriteOptions,
-    Fragment,
     FragmentScanOptions,
     Partitioning,
     PartitioningFactory,
+    _FileSource,
 )
 from ._dataset_parquet_encryption import ParquetDecryptionConfig
-from ._fs import SupportedFileSystem
-from ._parquet import FileDecryptionProperties, FileMetaData
-from .lib import CacheOptions, Schema, _Weakrefable
+from ._fs import FileSystem
+from ._parquet import FileDecryptionProperties, FileMetaData, RowGroupMetaData
+from .lib import CacheOptions, DataType, Schema, _Weakrefable
 
 parquet_encryption_enabled: bool
 
@@ -42,19 +39,19 @@ class ParquetFileFormat(FileFormat):
     ) -> None: ...
     @property
     def read_options(self) -> ParquetReadOptions: ...
-    def make_write_options(self) -> ParquetFileWriteOptions: ...  # type: ignore[override]
+    def make_write_options(self, **kwargs) -> ParquetFileWriteOptions: ...
     def equals(self, other: ParquetFileFormat) -> bool: ...
     @property
     def default_extname(self) -> str: ...
     def make_fragment(
         self,
-        file: StrPath | IO,
-        filesystem: SupportedFileSystem | None = None,
+        file: _FileSource,
+        filesystem: FileSystem | None = None,
         partition_expression: Expression | None = None,
         row_groups: Iterable[int] | None = None,
         *,
         file_size: int | None = None,
-    ) -> Fragment:
+    ) -> ParquetFileFragment:
         """
         Make a FileFragment from a given file.
 
@@ -92,17 +89,17 @@ class RowGroupInfo:
     ----------
     id : integer
         The group ID.
-    metadata : FileMetaData
+    metadata : RowGroupMetaData
         The rowgroup metadata.
     schema : Schema
         Schema of the rows.
     """
 
     id: int
-    metadata: FileMetaData
+    metadata: RowGroupMetaData
     schema: Schema
 
-    def __init__(self, id: int, metadata: FileMetaData, schema: Schema) -> None: ...
+    def __init__(self, id: int, metadata: RowGroupMetaData, schema: Schema) -> None: ...
     @property
     def num_rows(self) -> int: ...
     @property
@@ -126,7 +123,7 @@ class ParquetFileFragment(FileFragment):
         """
     def split_by_row_group(
         self, filter: Expression | None = None, schema: Schema | None = None
-    ) -> list[Fragment]:
+    ) -> list[ParquetFileFragment]:
         """
         Split the fragment into multiple fragments.
 
@@ -147,12 +144,22 @@ class ParquetFileFragment(FileFragment):
         -------
         A list of Fragments
         """
+    @overload
+    def subset(
+        self, filter: Expression, schema: Schema | None = None, row_group_ids: None = None
+    ) -> ParquetFileFragment: ...
+    @overload
+    def subset(
+        self, filter: None, schema: Schema | None, row_group_ids: Iterable[int]
+    ) -> ParquetFileFragment: ...
+    @overload
     def subset(
         self,
-        filter: Expression | None = None,
+        filter: None = None,
         schema: Schema | None = None,
-        row_group_ids: list[int] | None = None,
-    ) -> ParquetFileFormat:
+        *,
+        row_group_ids: Iterable[int],
+    ) -> ParquetFileFragment:
         """
         Create a subset of the fragment (viewing a subset of the row groups).
 
@@ -192,13 +199,28 @@ class ParquetReadOptions(_Weakrefable):
         and therefore INT96 timestamps will be inferred as timestamps
         in nanoseconds
     """
+
+    dictionary_columns: set[str]
+
     def __init__(
-        self, dictionary_columns: list[str] | None, coerce_int96_timestamp_unit: str | None = None
+        self,
+        dictionary_columns: Iterable[str] | None = None,
+        coerce_int96_timestamp_unit: str | None = None,
+        binary_type: DataType | None = None,
+        list_type: type[DataType] | None = None,
     ) -> None: ...
+    @property
+    def binary_type(self) -> DataType: ...
+    @binary_type.setter
+    def binary_type(self, value: DataType | None) -> None: ...
+    @property
+    def list_type(self) -> type[DataType]: ...
+    @list_type.setter
+    def list_type(self, value: type[DataType] | None) -> None: ...
     @property
     def coerce_int96_timestamp_unit(self) -> str: ...
     @coerce_int96_timestamp_unit.setter
-    def coerce_int96_timestamp_unit(self, unit: str) -> None: ...
+    def coerce_int96_timestamp_unit(self, unit: str | None) -> None: ...
     def equals(self, other: ParquetReadOptions) -> bool: ...
 
 class ParquetFileWriteOptions(FileWriteOptions):
@@ -207,7 +229,6 @@ class ParquetFileWriteOptions(FileWriteOptions):
     def _set_arrow_properties(self) -> None: ...
     def _set_encryption_config(self) -> None: ...
 
-@dataclass(kw_only=True)
 class ParquetFragmentScanOptions(FragmentScanOptions):
     """
     Scan-specific options for Parquet fragments.
@@ -249,19 +270,35 @@ class ParquetFragmentScanOptions(FragmentScanOptions):
         If True, verify the page checksum for each page read from the file.
     """
 
-    use_buffered_stream: bool = False
-    buffer_size: int = 8192
-    pre_buffer: bool = True
-    cache_options: CacheOptions | None = None
-    thrift_string_size_limit: int | None = None
-    thrift_container_size_limit: int | None = None
-    decryption_config: ParquetDecryptionConfig | None = None
-    decryption_properties: FileDecryptionProperties | None = None
-    page_checksum_verification: bool = False
+    use_buffered_stream: bool
+    buffer_size: int
+    pre_buffer: bool
+    cache_options: CacheOptions
+    thrift_string_size_limit: int
+    thrift_container_size_limit: int
+    schema_depth_limit: int
+    parquet_decryption_config: ParquetDecryptionConfig | None
+    decryption_properties: FileDecryptionProperties | None
+    page_checksum_verification: bool
+    arrow_extensions_enabled: bool
 
+    def __init__(
+        self,
+        *,
+        use_buffered_stream: bool = False,
+        buffer_size: int = 8192,
+        pre_buffer: bool = True,
+        cache_options: CacheOptions | None = None,
+        thrift_string_size_limit: int | None = None,
+        thrift_container_size_limit: int | None = None,
+        schema_depth_limit: int | None = None,
+        decryption_config: ParquetDecryptionConfig | None = None,
+        decryption_properties: FileDecryptionProperties | None = None,
+        page_checksum_verification: bool = False,
+        arrow_extensions_enabled: bool = False,
+    ) -> None: ...
     def equals(self, other: ParquetFragmentScanOptions) -> bool: ...
 
-@dataclass
 class ParquetFactoryOptions(_Weakrefable):
     """
     Influences the discovery of parquet dataset.
@@ -284,9 +321,17 @@ class ParquetFactoryOptions(_Weakrefable):
         raise an error if ColumnChunk data is not resident in a single file.
     """
 
-    partition_base_dir: str | None = None
-    partitioning: Partitioning | PartitioningFactory | None = None
-    validate_column_chunk_paths: bool = False
+    partition_base_dir: str
+    partitioning: Partitioning | None
+    partitioning_factory: PartitioningFactory | None
+    validate_column_chunk_paths: bool
+
+    def __init__(
+        self,
+        partition_base_dir: str | None = None,
+        partitioning: Partitioning | PartitioningFactory | None = None,
+        validate_column_chunk_paths: bool = False,
+    ) -> None: ...
 
 class ParquetDatasetFactory(DatasetFactory):
     """
@@ -308,7 +353,7 @@ class ParquetDatasetFactory(DatasetFactory):
     def __init__(
         self,
         metadata_path: str,
-        filesystem: SupportedFileSystem,
-        format: FileFormat,
+        filesystem: FileSystem,
+        format: ParquetFileFormat,
         options: ParquetFactoryOptions | None = None,
     ) -> None: ...

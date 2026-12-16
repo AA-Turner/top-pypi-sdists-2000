@@ -6,6 +6,7 @@ import inspect
 import io
 import itertools
 import json
+import logging
 import random
 import re
 import sys
@@ -15,7 +16,7 @@ import warnings
 from datetime import datetime, timezone
 from threading import Event, Lock
 from types import SimpleNamespace
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from unittest import mock
 from unittest.mock import MagicMock
 
@@ -29,6 +30,7 @@ from langsmith._internal._v2_migration_utils import _v2_run_to_schema
 from langsmith.evaluation import evaluate_comparative
 from langsmith.evaluation._runner import (
     ComparativeExperimentResults,
+    _ExperimentManagerMixin,
     _build_comparative_url,
     _collect_evaluator_keys,
     _forward,
@@ -54,6 +56,8 @@ class FakeRequest:
         self.created_session = None
         self.runs = {}
         self.feedbacks = []
+        self.session_patches = []
+        self.reject_end_time = False
         self.should_fail = False
         self.ds_id = ds_id
         self.ds_name = ds_name
@@ -132,6 +136,9 @@ class FakeRequest:
         elif verb == "PATCH":
             if endpoint == f"http://localhost:1984/sessions/{self.created_session['id']}":  # type: ignore
                 updates = json.loads(kwargs["data"])
+                if self.reject_end_time and updates.get("end_time"):
+                    raise ValueError("end_time rejected")
+                self.session_patches.append(updates)
                 self.created_session.update({k: v for k, v in updates.items() if v})  # type: ignore
                 response = MagicMock()
                 response.json.return_value = self.created_session
@@ -142,6 +149,10 @@ class FakeRequest:
         else:
             self.should_fail = True
             raise ValueError(f"Unknown verb: {verb}, {endpoint}")
+
+
+def _end_time_patches(fake_request: FakeRequest) -> List[dict]:
+    return [p for p in fake_request.session_patches if p.get("end_time")]
 
 
 def _wait_until(condition: Callable, timeout: int = 8):
@@ -182,6 +193,80 @@ def _fake_client_for_examples(examples: list[dict[str, Any]], ds_id: str, ds_nam
     client = Client(api_url="http://localhost:1984", api_key="123", session=session)
     client._tenant_id = uuid.UUID(tenant_id)
     return client, fake_request
+
+
+@pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("upload_runs", [False, True], ids=["local", "uploaded"])
+@pytest.mark.parametrize("summary", [False, True], ids=["per-run", "summary"])
+async def test_evaluate_records_configured_score_error_without_losing_other_feedback(
+    use_async: bool, upload_runs: bool, summary: bool
+) -> None:
+    example, example_payload = _create_example(0)
+    client, fake_request = _fake_client_for_examples([example_payload], str(example.dataset_id), "my-dataset")
+
+    def predict(inputs: dict) -> dict:
+        return inputs
+
+    async def apredict(inputs: dict) -> dict:
+        return predict(inputs)
+
+    def scores(run, example):
+        return {
+            "results": [
+                {
+                    "key": "invalid",
+                    "score": 2,
+                    "comment": "The answer included both requested examples.",
+                    "feedback_config": {"type": "continuous", "min": 0, "max": 1},
+                },
+                {
+                    "key": "valid",
+                    "score": 1,
+                    "feedback_config": {"type": "categorical", "categories": [{"value": "1"}]},
+                },
+            ]
+        }
+
+    options = dict(
+        data=[example],
+        evaluators=[] if summary else [scores],
+        summary_evaluators=[scores] if summary else [],
+        client=client,
+        blocking=True,
+        max_concurrency=0,
+        disable_evaluator_tracing=True,
+        upload_runs=upload_runs,
+    )
+    if use_async:
+        async_results = await aevaluate(apredict, **options)
+        rows = [row async for row in async_results]
+        summary_results = async_results._summary_results
+    else:
+        sync_results = evaluate(predict, **options)
+        rows = list(sync_results)
+        summary_results = sync_results._summary_results
+
+    (row,) = rows
+    invalid, valid = (summary_results if summary else row["evaluation_results"])["results"]
+    assert valid.key == "valid"
+    assert valid.score == 1
+    if upload_runs:
+        assert invalid.key == "invalid"
+        assert invalid.score is None
+        assert invalid.extra == {"error": True}
+        assert "greater than maximum" in invalid.comment
+        assert "The answer included both requested examples." in invalid.comment
+        _wait_until(lambda: len(fake_request.feedbacks) == 2)
+        uploaded = {feedback["key"]: feedback for feedback in fake_request.feedbacks}
+        assert uploaded["invalid"].get("score") is None
+        assert uploaded["invalid"]["error"] is True
+        assert uploaded["invalid"]["comment"] == invalid.comment
+        assert uploaded["valid"]["score"] == 1
+        assert uploaded["valid"]["feedback_config"]["categories"] == [{"value": 1}]
+        assert uploaded["invalid"].get("run_id") == (None if summary else str(row["run"].id))
+    else:
+        assert invalid.score == 2
+        assert not fake_request.feedbacks
 
 
 def test_evaluate_feedback_includes_experiment_session_id_and_run_start_time() -> None:
@@ -739,6 +824,7 @@ def test_evaluate_results(
     ordering_of_stuff: List[str] = []
     evaluator_experiments = []
     summary_experiments = []
+    end_time_seen_by_evaluators: List[bool] = []
     locked = False
 
     lock = Lock()
@@ -772,6 +858,7 @@ def test_evaluate_results(
 
     def score_value_first(run, example):
         evaluator_experiments.append(rh.get_tracing_context()["metadata"]["experiment"])
+        end_time_seen_by_evaluators.append(bool(_end_time_patches(fake_request)))
         ordering_of_stuff.append("evaluate")
         return {"score": 0.3}
 
@@ -808,6 +895,7 @@ def test_evaluate_results(
 
     def summary_eval_runs_examples(runs_, examples_):
         summary_experiments.append(rh.get_tracing_context()["metadata"]["experiment"])
+        end_time_seen_by_evaluators.append(bool(_end_time_patches(fake_request)))
         return {"score": len(runs_[0].dotted_order)}
 
     def summary_eval_inputs_outputs(inputs, outputs):
@@ -873,6 +961,9 @@ def test_evaluate_results(
         assert len(r["evaluation_results"]["results"]) == len(evaluators) + 1
         assert all(er.score is not None or er.value is not None for er in r["evaluation_results"]["results"])
     assert len(results._summary_results["results"]) == len(summary_evaluators)
+    # The experiment is closed once, after every evaluator and summary evaluator ran.
+    assert end_time_seen_by_evaluators and not any(end_time_seen_by_evaluators)
+    assert len(_end_time_patches(fake_request)) == (1 if upload_results else 0)
 
     N_PREDS = SPLIT_SIZE * NUM_REPETITIONS
     if upload_results:
@@ -926,6 +1017,8 @@ def test_evaluate_results(
         assert [x["evaluation_results"]["results"][0].score for x in ex_results2] == [
             x["evaluation_results"]["results"][0].score for x in ex_results
         ]
+        # Scoring an existing experiment does not close it again.
+        assert len(_end_time_patches(fake_request)) == 1
 
     # Returning list of non-dicts not supported.
     def bad_eval_list(run, example):
@@ -1038,6 +1131,7 @@ async def test_aevaluate_results(blocking: bool, as_runnable: bool, upload_resul
     ordering_of_stuff: List[str] = []
     evaluator_experiments = []
     summary_experiments = []
+    end_time_seen_by_evaluators: List[bool] = []
     locked = False
 
     lock = asyncio.Lock()
@@ -1072,6 +1166,7 @@ async def test_aevaluate_results(blocking: bool, as_runnable: bool, upload_resul
 
     async def score_value_first(run, example):
         evaluator_experiments.append(rh.get_tracing_context()["metadata"]["experiment"])
+        end_time_seen_by_evaluators.append(bool(_end_time_patches(fake_request)))
         ordering_of_stuff.append("evaluate")
         return {"score": 0.3}
 
@@ -1108,6 +1203,7 @@ async def test_aevaluate_results(blocking: bool, as_runnable: bool, upload_resul
 
     def summary_eval_runs_examples(runs_, examples_):
         summary_experiments.append(rh.get_tracing_context()["metadata"]["experiment"])
+        end_time_seen_by_evaluators.append(bool(_end_time_patches(fake_request)))
         return {"score": len(runs_[0].dotted_order)}
 
     def summary_eval_inputs_outputs(inputs, outputs):
@@ -1175,6 +1271,9 @@ async def test_aevaluate_results(blocking: bool, as_runnable: bool, upload_resul
         assert set(r["run"].outputs.keys()) == {"output"}  # type: ignore
         assert all(er.score is not None or er.value is not None for er in r["evaluation_results"]["results"])
     assert len(results._summary_results["results"]) == len(summary_evaluators)
+    # The experiment is closed once, after every evaluator and summary evaluator ran.
+    assert end_time_seen_by_evaluators and not any(end_time_seen_by_evaluators)
+    assert len(_end_time_patches(fake_request)) == (1 if upload_results else 0)
 
     N_PREDS = SPLIT_SIZE * NUM_REPETITIONS
 
@@ -1910,6 +2009,133 @@ async def test_invalid_aevaluate_args() -> None:
 
     with pytest.raises(ValueError, match="Received unsupported arguments"):
         await aevaluate((lambda x: x), data="data", load_nested=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_async", [False, True])
+async def test_evaluate_end_time_failure_does_not_fail_evaluation(
+    use_async: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    example, example_response = _create_example(0)
+    client, fake_request = _fake_client_for_examples(
+        [example_response], "00886375-eb2a-4038-9032-efff60309896", "my-dataset"
+    )
+    fake_request.reject_end_time = True
+
+    def summary(outputs):
+        return {"score": 1}
+
+    if use_async:
+
+        async def apredict(inputs: dict) -> dict:
+            return {"output": inputs["in"]}
+
+        results = await aevaluate(apredict, data=[example], summary_evaluators=[summary], client=client)
+        rows = [r async for r in results]
+    else:
+        results = evaluate(
+            lambda inputs: {"output": inputs["in"]},
+            data=[example],
+            summary_evaluators=[summary],
+            client=client,
+        )
+        rows = list(results)
+
+    assert len(rows) == 1
+    assert len(results._summary_results["results"]) == 1
+    assert fake_request.session_patches and not _end_time_patches(fake_request)
+    assert "end_time rejected" in caplog.text
+
+
+def _end_time_manager(created: bool = True, stored_end_time: Optional[datetime] = None) -> SimpleNamespace:
+    client = MagicMock()
+    client.read_project.return_value = SimpleNamespace(end_time=stored_end_time)
+    return SimpleNamespace(
+        client=client,
+        _close_experiment=True,
+        _created_experiment=created,
+        _upload_runs=True,
+        _experiment=SimpleNamespace(id=uuid.uuid4(), name="exp", end_time=None),
+    )
+
+
+def test_set_end_time_flushes_pending_batches_first() -> None:
+    manager = _end_time_manager()
+
+    _ExperimentManagerMixin._set_end_time(manager)  # type: ignore[arg-type]
+
+    assert [c[0] for c in manager.client.mock_calls] == ["flush", "read_project", "update_project"]
+    manager.client.read_project.assert_called_once_with(project_id=manager._experiment.id)
+
+
+def test_set_end_time_after_a_failed_flush(caplog: pytest.LogCaptureFixture) -> None:
+    manager = _end_time_manager()
+    manager.client.flush.side_effect = RuntimeError("flush failed")
+
+    _ExperimentManagerMixin._set_end_time(manager)  # type: ignore[arg-type]
+
+    manager.client.update_project.assert_called_once()
+    assert "flush failed" in caplog.text
+
+
+def test_set_end_time_after_a_failed_read(caplog: pytest.LogCaptureFixture) -> None:
+    manager = _end_time_manager()
+    manager.client.read_project.side_effect = RuntimeError("read failed")
+
+    with caplog.at_level(logging.DEBUG, logger="langsmith.evaluation._runner"):
+        _ExperimentManagerMixin._set_end_time(manager)  # type: ignore[arg-type]
+
+    manager.client.update_project.assert_called_once()
+    assert manager.client.update_project.call_args.args == (manager._experiment.id,)
+    assert manager.client.update_project.call_args.kwargs["end_time"] is not None
+    assert "read failed" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "created,stored_end_time",
+    [(False, None), (True, datetime(2026, 1, 1, tzinfo=timezone.utc))],
+    ids=["experiment passed in", "already closed"],
+)
+def test_set_end_time_leaves_the_experiment(created: bool, stored_end_time: Optional[datetime]) -> None:
+    manager = _end_time_manager(created=created, stored_end_time=stored_end_time)
+
+    _ExperimentManagerMixin._set_end_time(manager)  # type: ignore[arg-type]
+
+    manager.client.update_project.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_async", [False, True])
+async def test_evaluate_closes_only_the_experiment_it_created(use_async: bool) -> None:
+    example, example_response = _create_example(0)
+    client, fake_request = _fake_client_for_examples(
+        [example_response], "00886375-eb2a-4038-9032-efff60309896", "my-dataset"
+    )
+
+    async def run(experiment: Optional[ls_schemas.TracerSession] = None) -> None:
+        if use_async:
+
+            async def apredict(inputs: dict) -> dict:
+                return {"output": inputs["in"]}
+
+            results = await aevaluate(apredict, data=[example], experiment=experiment, client=client)
+            [r async for r in results]
+        else:
+            evaluate(
+                lambda inputs: {"output": inputs["in"]},
+                data=[example],
+                experiment=experiment,
+                client=client,
+            ).wait()
+
+    await run()
+    assert len(_end_time_patches(fake_request)) == 1, "an experiment evaluate created is closed"
+
+    given = client.create_project("given", reference_dataset_id=example.dataset_id)
+    fake_request.session_patches.clear()
+    await run(given)
+    await run(given)
+    assert not _end_time_patches(fake_request), "an experiment passed in is left open"
 
 
 def test_evaluate_infers_num_examples_from_list() -> None:

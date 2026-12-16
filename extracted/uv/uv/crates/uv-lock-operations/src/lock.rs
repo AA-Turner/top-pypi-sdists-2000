@@ -358,6 +358,7 @@ async fn do_lock(
         prerelease,
         fork_strategy,
         dependency_metadata,
+        variants_target,
         config_setting,
         config_settings_package,
         build_isolation,
@@ -798,6 +799,7 @@ async fn do_lock(
         cache,
         &build_constraints,
         interpreter,
+        variants_target.as_ref(),
         index_locations,
         &flat_index,
         dependency_metadata,
@@ -995,10 +997,15 @@ async fn do_lock(
                 .resolve(target.members_requirements())
                 .await
                 .map_err(ResolveError::from)?;
-            let workspace_members = member_requirements
-                .iter()
-                .map(|requirement| (requirement.name.clone(), requirement.source.clone()))
-                .collect();
+            let workspace_members = match target {
+                LockTarget::Workspace(_) => Some(
+                    member_requirements
+                        .iter()
+                        .map(|requirement| (requirement.name.clone(), requirement.source.clone()))
+                        .collect(),
+                ),
+                LockTarget::Script(_) => None,
+            };
 
             // Resolve the requirements.
             let (resolution, _) = uv_resolve_operations::resolve(

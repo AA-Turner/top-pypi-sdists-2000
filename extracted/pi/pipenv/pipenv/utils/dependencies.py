@@ -125,18 +125,41 @@ def get_pipfile_category_using_lockfile_section(category):
     return category
 
 
+_PIP_PYTHON_PATH_UNSET = object()
+
+
 class HackedPythonVersion:
-    """A hack, which allows us to tell resolver which version of Python we're using."""
+    """Scoped override of the interpreter pip resolves against.
+
+    Sets ``PIP_PYTHON_PATH`` for the duration of the ``with`` block so the
+    patched pip resolver targets the given interpreter, then restores the
+    prior state of the variable on exit: unset if it was unset on entry,
+    the previous value otherwise. If ``python_path`` is falsy, both
+    ``__enter__`` and ``__exit__`` are no-ops (an existing
+    ``PIP_PYTHON_PATH`` is left untouched).
+    """
 
     def __init__(self, python_path):
         self.python_path = python_path
+        self._previous = _PIP_PYTHON_PATH_UNSET
+        self._active = False
 
     def __enter__(self):
-        if self.python_path:
-            os.environ["PIP_PYTHON_PATH"] = str(self.python_path)
+        if not self.python_path:
+            return
+        self._previous = os.environ.get("PIP_PYTHON_PATH", _PIP_PYTHON_PATH_UNSET)
+        os.environ["PIP_PYTHON_PATH"] = str(self.python_path)
+        self._active = True
 
-    def __exit__(self, *args):
-        pass
+    def __exit__(self, exc_type, exc_value, traceback):
+        if not self._active:
+            return False
+        if self._previous is _PIP_PYTHON_PATH_UNSET:
+            os.environ.pop("PIP_PYTHON_PATH", None)
+        else:
+            os.environ["PIP_PYTHON_PATH"] = self._previous
+        self._active = False
+        return False
 
 
 def get_canonical_names(packages):
@@ -424,6 +447,26 @@ def _file_url_to_relative_path(file_url, base_dir):
         return file_url
 
 
+def _merge_markers(existing, extra):
+    """AND-merge two marker strings, preserving pip's historical shape.
+
+    ``existing`` may be ``None``/empty (only ``extra`` survives).  If
+    ``extra`` is already contained in ``existing`` the merged string is
+    returned unchanged (keeps the pure-python and pip resolver paths
+    byte-identical when both merge the same Pipfile marker twice).
+    ``or``-clusters are parenthesised so the AND binding is preserved.
+    """
+    if not existing or not existing.strip():
+        return extra
+    if extra in existing:
+        return existing
+    if " or " in existing:
+        existing = f"({existing})"
+    if " or " in extra:
+        return f"{existing} and ({extra})"
+    return f"{existing} and {extra}"
+
+
 def clean_resolved_dep(  # noqa: PLR0912
     project, dep, is_top_level=False, current_entry=None
 ):
@@ -433,6 +476,15 @@ def clean_resolved_dep(  # noqa: PLR0912
 
     name = dep["name"]
     lockfile = {}
+
+    # Top-level Pipfile entries carrying the ``os_name`` shorthand get
+    # their marker AND-merged into whatever markers the resolver produced
+    # (or none, when the resolver didn't emit any).  Dropping the raw
+    # os_name here mirrors translate_markers' behaviour on the pip path.
+    if is_top_level:
+        os_name = dep.pop("os_name", None)
+        if os_name:
+            dep["markers"] = _merge_markers(dep.get("markers"), f"os_name {os_name}")
 
     # Evaluate Markers
     if "markers" in dep and dep.get("markers", "").strip():

@@ -291,6 +291,8 @@ __all__ = (
     "DescribeBlueGreenDeploymentsResponseTypeDef",
     "DescribeBranchesMessagePaginateTypeDef",
     "DescribeBranchesMessageTypeDef",
+    "DescribeBranchesMessageWaitExtraTypeDef",
+    "DescribeBranchesMessageWaitTypeDef",
     "DescribeBranchesResponseTypeDef",
     "DescribeCertificatesMessagePaginateTypeDef",
     "DescribeCertificatesMessageTypeDef",
@@ -385,6 +387,8 @@ __all__ = (
     "DescribeDataGroupRestoreWindowsResponseTypeDef",
     "DescribeDataGroupsMessagePaginateTypeDef",
     "DescribeDataGroupsMessageTypeDef",
+    "DescribeDataGroupsMessageWaitExtraTypeDef",
+    "DescribeDataGroupsMessageWaitTypeDef",
     "DescribeDataGroupsResponseTypeDef",
     "DescribeEngineDefaultClusterParametersMessagePaginateTypeDef",
     "DescribeEngineDefaultClusterParametersMessageTypeDef",
@@ -1260,6 +1264,10 @@ class PaginatorConfigTypeDef(TypedDict):
     PageSize: NotRequired[int]
     StartingToken: NotRequired[str]
 
+class WaiterConfigTypeDef(TypedDict):
+    Delay: NotRequired[int]
+    MaxAttempts: NotRequired[int]
+
 class DescribeDBClusterSnapshotAttributesMessageTypeDef(TypedDict):
     DBClusterSnapshotIdentifier: str
 
@@ -1268,10 +1276,6 @@ class DescribeDBClusterSnapshotDataGroupsMessageTypeDef(TypedDict):
     DataGroupIdentifier: NotRequired[str]
     MaxRecords: NotRequired[int]
     Marker: NotRequired[str]
-
-class WaiterConfigTypeDef(TypedDict):
-    Delay: NotRequired[int]
-    MaxAttempts: NotRequired[int]
 
 class DescribeDBLogFilesDetailsTypeDef(TypedDict):
     LogFileName: NotRequired[str]
@@ -3496,6 +3500,22 @@ class DownloadDBLogFilePortionMessagePaginateTypeDef(TypedDict):
     LogFileName: str
     PaginationConfig: NotRequired[PaginatorConfigTypeDef]
 
+class DescribeBranchesMessageWaitExtraTypeDef(TypedDict):
+    BranchName: NotRequired[str]
+    DBClusterIdentifier: NotRequired[str]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    Marker: NotRequired[str]
+    MaxRecords: NotRequired[int]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+class DescribeBranchesMessageWaitTypeDef(TypedDict):
+    BranchName: NotRequired[str]
+    DBClusterIdentifier: NotRequired[str]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    Marker: NotRequired[str]
+    MaxRecords: NotRequired[int]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
 class DescribeDBClusterSnapshotsMessageWaitExtraTypeDef(TypedDict):
     DBClusterIdentifier: NotRequired[str]
     DBClusterSnapshotIdentifier: NotRequired[str]
@@ -3584,6 +3604,22 @@ class DescribeDBSnapshotsMessageWaitTypeDef(TypedDict):
     IncludeShared: NotRequired[bool]
     IncludePublic: NotRequired[bool]
     DbiResourceId: NotRequired[str]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+class DescribeDataGroupsMessageWaitExtraTypeDef(TypedDict):
+    DataGroupIdentifier: NotRequired[str]
+    DBClusterIdentifier: NotRequired[str]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxRecords: NotRequired[int]
+    Marker: NotRequired[str]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+class DescribeDataGroupsMessageWaitTypeDef(TypedDict):
+    DataGroupIdentifier: NotRequired[str]
+    DBClusterIdentifier: NotRequired[str]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxRecords: NotRequired[int]
+    Marker: NotRequired[str]
     WaiterConfig: NotRequired[WaiterConfigTypeDef]
 
 class DescribeTenantDatabasesMessageWaitExtraTypeDef(TypedDict):
@@ -4317,6 +4353,7 @@ class RestoreDBInstanceFromDBSnapshotMessageTypeDef(TypedDict):
     EngineLifecycleSupport: NotRequired[str]
     AdditionalStorageVolumes: NotRequired[Sequence[AdditionalStorageVolumeTypeDef]]
     TagSpecifications: NotRequired[Sequence[TagSpecificationTypeDef]]
+    KmsKeyId: NotRequired[str]
     ManageMasterUserPassword: NotRequired[bool]
     MasterUserSecretKmsKeyId: NotRequired[str]
 
@@ -4429,6 +4466,7 @@ class RestoreDBInstanceToPointInTimeMessageTypeDef(TypedDict):
     EngineLifecycleSupport: NotRequired[str]
     AdditionalStorageVolumes: NotRequired[Sequence[AdditionalStorageVolumeTypeDef]]
     TagSpecifications: NotRequired[Sequence[TagSpecificationTypeDef]]
+    KmsKeyId: NotRequired[str]
     ManageMasterUserPassword: NotRequired[bool]
     MasterUserSecretKmsKeyId: NotRequired[str]
 

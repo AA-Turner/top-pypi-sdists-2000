@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: python-hcl2
-Version: 8.2.0
+Version: 8.3.0
 Summary: A parser for HCL2
 Author-email: Amplify Education <github@amplify.com>
 License: MIT
@@ -12,17 +12,16 @@ Classifier: License :: OSI Approved :: MIT License
 Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.8
-Classifier: Programming Language :: Python :: 3.9
 Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
-Requires-Python: >=3.8.0
+Classifier: Programming Language :: Python :: 3.15
+Requires-Python: >=3.10
 Description-Content-Type: text/markdown
 License-File: LICENSE
-Requires-Dist: lark<2.0,>=1.1.5
+Requires-Dist: lark~=1.1
 Requires-Dist: regex>=2024.4.16
 Dynamic: license-file
 
@@ -52,7 +51,7 @@ Learn more at <https://www.amplify.com>
 
 ### Prerequisites
 
-python-hcl2 requires Python 3.8 or higher to run.
+python-hcl2 requires Python 3.10 or higher to run.
 
 ### Installing
 

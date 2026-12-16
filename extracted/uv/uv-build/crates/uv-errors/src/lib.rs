@@ -255,6 +255,7 @@ impl fmt::Display for HintPrefix {
 pub struct ErrorOptions<'a, C = AnsiColors, W = Stderr> {
     level: Cow<'a, str>,
     color: C,
+    nested_hints: bool,
     width_override: Option<usize>,
     stream: W,
 }
@@ -275,6 +276,7 @@ impl Default for ErrorOptions<'_, AnsiColors, Stderr> {
         Self {
             level: Cow::Borrowed("error"),
             color: AnsiColors::Red,
+            nested_hints: false,
             width_override: None,
             stream: Stderr,
         }
@@ -293,9 +295,16 @@ impl<'a, C, W> ErrorOptions<'a, C, W> {
         ErrorOptions {
             level: self.level,
             color,
+            nested_hints: self.nested_hints,
             width_override: self.width_override,
             stream: self.stream,
         }
+    }
+
+    /// Indent hints beneath the diagnostic without separating them with blank lines.
+    pub fn with_nested_hints(mut self) -> Self {
+        self.nested_hints = true;
+        self
     }
 
     /// Override the terminal width used for wrapping.
@@ -312,6 +321,7 @@ impl<'a, C, W> ErrorOptions<'a, C, W> {
         ErrorOptions {
             level: self.level,
             color: self.color,
+            nested_hints: self.nested_hints,
             width_override: self.width_override,
             stream,
         }
@@ -354,14 +364,14 @@ pub fn write_error_chain_with_options<C: DynColor + Copy, W: fmt::Write>(
     let ErrorOptions {
         level,
         color,
+        nested_hints,
         width_override,
         mut stream,
     } = options;
     let width = get_wrap_width(width_override);
 
     let main_msg = err.to_string();
-    let main_padding = " ".repeat(level.len() + 2);
-    let wrapped_main = wrap_text(&main_msg, width, &main_padding, &main_padding, "");
+    let wrapped_main = wrap_text(&main_msg, width, level.len() + ": ".len());
     writeln!(
         &mut stream,
         "{}{} {}",
@@ -374,7 +384,7 @@ pub fn write_error_chain_with_options<C: DynColor + Copy, W: fmt::Write>(
         let msg = source.to_string();
         // Reserve the display width of the prefix before wrapping the message. Authored lines
         // retain their own indentation beneath it.
-        let wrapped = wrap_text(&msg, width.map(|width| width.saturating_sub(9)), "", "", "");
+        let wrapped = wrap_text(&msg, width.map(|width| width.saturating_sub(9)), 0);
 
         let mut lines = wrapped.lines();
         if let Some(first) = lines.next() {
@@ -395,8 +405,13 @@ pub fn write_error_chain_with_options<C: DynColor + Copy, W: fmt::Write>(
         }
     }
 
-    for hint in hints {
-        writeln!(&mut stream, "\n{HintPrefix} {hint}")?;
+    if nested_hints {
+        for hint in hints {
+            let wrapped = wrap_text(hint, width, "  hint: ".len());
+            writeln!(&mut stream, "  {HintPrefix} {}", wrapped.trim())?;
+        }
+    } else if !hints.is_empty() {
+        writeln!(&mut stream, "{hints}")?;
     }
 
     Ok(())
@@ -751,9 +766,9 @@ mod tests {
         #[derive(Debug, thiserror::Error)]
         #[error("{}", indoc! {"
             There is no command `foobar` for `uv`. Did you mean one of:
-                auth
-                run
-                init"
+            - auth
+            - run
+            - init"
         })]
         struct Suggestions;
 
@@ -772,9 +787,58 @@ mod tests {
         assert_snapshot!(output, @r"
         error: There is no command `foobar` for `uv`. Did
                you mean one of:
-            auth
-            run
-            init
+               - auth
+               - run
+               - init
+        ");
+    }
+
+    #[test]
+    fn format_multiline_warning() {
+        let error = anyhow!(indoc! {"
+            Nested list:
+            - Level one
+              - Level two
+
+            Text after the list."
+        });
+        let hints = [
+            indoc! {"
+                This hint is long enough to wrap onto a second line.
+                Items at the same level:
+                  - First item
+                  - Second item"
+            },
+            "Second hint.",
+        ]
+        .into_iter()
+        .collect();
+        let mut output = String::new();
+        write_error_chain_with_options(
+            error.as_ref(),
+            &hints,
+            ErrorOptions::default()
+                .with_level("warning")
+                .with_color(AnsiColors::Yellow)
+                .with_nested_hints()
+                .with_width_override(50)
+                .with_stream(&mut output),
+        )
+        .unwrap();
+        let output = anstream::adapter::strip_str(&output);
+
+        assert_snapshot!(output, @"
+        warning: Nested list:
+                 - Level one
+                   - Level two
+
+                 Text after the list.
+          hint: This hint is long enough to wrap onto a
+                second line.
+                Items at the same level:
+                  - First item
+                  - Second item
+          hint: Second hint.
         ");
     }
 
@@ -826,7 +890,6 @@ mod tests {
           cause: Permission denied
 
         hint: Try running with `--verbose` for more information.
-
         hint: Try running without --offline.
         ");
     }

@@ -10,6 +10,8 @@ Usage::
     ```python
     from boto3.session import Session
     from mypy_boto3_rds import (
+        BranchAvailableWaiter,
+        BranchDeletedWaiter,
         Client,
         DBClusterAvailableWaiter,
         DBClusterDeletedWaiter,
@@ -20,6 +22,8 @@ Usage::
         DBSnapshotAvailableWaiter,
         DBSnapshotCompletedWaiter,
         DBSnapshotDeletedWaiter,
+        DataGroupActiveWaiter,
+        DataGroupDeletedWaiter,
         DescribeBlueGreenDeploymentsPaginator,
         DescribeBranchesPaginator,
         DescribeCertificatesPaginator,
@@ -79,6 +83,8 @@ Usage::
     session = Session()
     client: RDSClient = session.client("rds")
 
+    branch_available_waiter: BranchAvailableWaiter = client.get_waiter("branch_available")
+    branch_deleted_waiter: BranchDeletedWaiter = client.get_waiter("branch_deleted")
     db_cluster_available_waiter: DBClusterAvailableWaiter = client.get_waiter("db_cluster_available")
     db_cluster_deleted_waiter: DBClusterDeletedWaiter = client.get_waiter("db_cluster_deleted")
     db_cluster_snapshot_available_waiter: DBClusterSnapshotAvailableWaiter = client.get_waiter("db_cluster_snapshot_available")
@@ -88,6 +94,8 @@ Usage::
     db_snapshot_available_waiter: DBSnapshotAvailableWaiter = client.get_waiter("db_snapshot_available")
     db_snapshot_completed_waiter: DBSnapshotCompletedWaiter = client.get_waiter("db_snapshot_completed")
     db_snapshot_deleted_waiter: DBSnapshotDeletedWaiter = client.get_waiter("db_snapshot_deleted")
+    data_group_active_waiter: DataGroupActiveWaiter = client.get_waiter("data_group_active")
+    data_group_deleted_waiter: DataGroupDeletedWaiter = client.get_waiter("data_group_deleted")
     tenant_database_available_waiter: TenantDatabaseAvailableWaiter = client.get_waiter("tenant_database_available")
     tenant_database_deleted_waiter: TenantDatabaseDeletedWaiter = client.get_waiter("tenant_database_deleted")
 
@@ -200,6 +208,10 @@ from .paginator import (
     DownloadDBLogFilePortionPaginator,
 )
 from .waiter import (
+    BranchAvailableWaiter,
+    BranchDeletedWaiter,
+    DataGroupActiveWaiter,
+    DataGroupDeletedWaiter,
     DBClusterAvailableWaiter,
     DBClusterDeletedWaiter,
     DBClusterSnapshotAvailableWaiter,
@@ -217,6 +229,8 @@ Client = RDSClient
 
 
 __all__ = (
+    "BranchAvailableWaiter",
+    "BranchDeletedWaiter",
     "Client",
     "DBClusterAvailableWaiter",
     "DBClusterDeletedWaiter",
@@ -227,6 +241,8 @@ __all__ = (
     "DBSnapshotAvailableWaiter",
     "DBSnapshotCompletedWaiter",
     "DBSnapshotDeletedWaiter",
+    "DataGroupActiveWaiter",
+    "DataGroupDeletedWaiter",
     "DescribeBlueGreenDeploymentsPaginator",
     "DescribeBranchesPaginator",
     "DescribeCertificatesPaginator",

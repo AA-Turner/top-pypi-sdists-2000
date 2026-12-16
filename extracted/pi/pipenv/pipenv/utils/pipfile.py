@@ -83,6 +83,7 @@ import io
 import itertools
 import os
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -113,7 +114,7 @@ from pipenv.utils.toml import (
 )
 from pipenv.vendor import plette, tomlkit
 from pipenv.vendor.plette import pipfiles
-from pipenv.vendor.tomlkit.items import SingleKey, Table
+from pipenv.vendor.tomlkit.items import SingleKey, Table, Whitespace
 
 DEFAULT_NEWLINES = "\n"
 
@@ -184,20 +185,11 @@ def walk_up(bottom):
 
 def find_pipfile(max_depth=3):
     """Returns the path of a Pipfile in parent directories."""
-    i = 0
-    # Get current working directory as a Path object
-    current_dir = Path.cwd()
-
-    for directory, _, _ in walk_up(current_dir):
-        i += 1
-
-        if i < max_depth:
-            # Create a Path object for the potential Pipfile
-            pipfile_path = Path(directory) / "Pipfile"
-
-            # Check if it's a file
-            if pipfile_path.is_file():
-                return str(pipfile_path)
+    # The configured depth includes one extra level for the exclusive bound.
+    for directory, _, _ in islice(walk_up(Path.cwd()), max(0, max_depth - 1)):
+        candidate = Path(directory) / "Pipfile"
+        if candidate.is_file():
+            return str(candidate)
 
     raise RuntimeError("No Pipfile found!")
 
@@ -377,15 +369,22 @@ class PipfileLoader(pipfiles.Pipfile):
         _data = reorder_source_keys(_data)
         if should_reload:
             if "sources" in _data:
-                content = tomlkit.dumps(_data)
+                # reorder_source_keys folded a non-empty plural "sources"
+                # table into "source"; only a (degenerate) empty plural table
+                # reaches here, so round-trip the reworked document.
+                data = tomlkit.loads(tomlkit.dumps(_data))
             else:
-                # HACK: There is no good way to prepend a section to an existing
-                # TOML document, but there's no good way to copy non-structural
-                # content from one TOML document to another either. Modify the
-                # TOML content directly, and load the new in-memory document.
-                sep = "" if content.startswith("\n") else "\n"
-                content = pipfiles.DEFAULT_SOURCE_TOML + sep + content
-        data = tomlkit.loads(content)
+                # Start with the default sources and append the original
+                # nodes, including comments and whitespace, in file order.
+                doc = tomlkit.loads(pipfiles.DEFAULT_SOURCE_TOML)
+                original = tomlkit.loads(content)
+                if original.body and not isinstance(original.body[0][1], Whitespace):
+                    doc.add(tomlkit.nl())
+                for key, item in original.body:
+                    doc.append(key, item)
+                data = tomlkit.loads(tomlkit.dumps(doc))
+        else:
+            data = tomlkit.loads(content)
         data = cls.ensure_package_sections(data)
         instance = cls(data)
         instance._data = dict(instance._data)

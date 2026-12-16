@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use itertools::Itertools;
@@ -19,7 +18,7 @@ use uv_dispatch::{BuildDispatch, SharedState};
 use uv_distribution::LoweredExtraBuildDependencies;
 use uv_distribution_types::{
     ConfigSettings, DependencyMetadata, ExtraBuildVariables, Name, NameRequirementSpecification,
-    PackageConfigSettings, Requirement, Resolution,
+    PackageConfigSettings, Requirement, Resolution, SupportedVariantProperties,
 };
 use uv_fs::Simplified;
 use uv_install_wheel::LinkMode;
@@ -104,6 +103,7 @@ pub async fn pip_install(
     cuda_driver_version: Option<Version>,
     amd_gpu_architecture: Option<AmdGpuArchitecture>,
     dependency_metadata: DependencyMetadata,
+    variants_target: Option<&SupportedVariantProperties>,
     keyring_provider: KeyringProviderType,
     client_builder: &BaseClientBuilder<'_>,
     reinstall: Reinstall,
@@ -477,6 +477,7 @@ pub async fn pip_install(
         &cache,
         &build_constraints,
         interpreter,
+        variants_target,
         &index_locations,
         &flat_index,
         &dependency_metadata,
@@ -556,7 +557,7 @@ pub async fn pip_install(
             excludes,
             source_trees,
             project,
-            BTreeMap::default(),
+            None,
             extras,
             &groups,
             preferences,
@@ -611,6 +612,7 @@ pub async fn pip_install(
         &cache,
         &build_constraints,
         interpreter,
+        variants_target,
         &index_locations,
         &flat_index,
         &dependency_metadata,

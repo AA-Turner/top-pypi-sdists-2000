@@ -10,7 +10,7 @@ import pytest
 from langsmith import Langsmith, AsyncLangsmith
 from tests.utils import assert_matches_type
 from langsmith._utils import parse_datetime
-from langsmith.pagination import SyncItemsCursorGetPagination, AsyncItemsCursorGetPagination
+from langsmith.pagination import SyncItemsBidirectionalCursorGetPagination, AsyncItemsBidirectionalCursorGetPagination
 from langsmith.types.annotation_queues import (
     ItemListResponse,
     ItemCreateResponse,
@@ -164,7 +164,7 @@ class TestItems:
             queue_id="queue_id",
             status="open",
         )
-        assert_matches_type(SyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+        assert_matches_type(SyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -180,8 +180,9 @@ class TestItems:
             max_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             min_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             page_size=0,
+            source_rule_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
         )
-        assert_matches_type(SyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+        assert_matches_type(SyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -195,7 +196,7 @@ class TestItems:
         assert response.is_closed is True
         assert response.http_request.headers.get("X-Stainless-Lang") == "python"
         item = response.parse()
-        assert_matches_type(SyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+        assert_matches_type(SyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -208,7 +209,7 @@ class TestItems:
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
 
             item = response.parse()
-            assert_matches_type(SyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+            assert_matches_type(SyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
         assert cast(Any, response.is_closed) is True
 
@@ -411,6 +412,7 @@ class TestItems:
             has_unresolved_keys=True,
             max_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             min_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
+            source_rule_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
             start_time="start_time",
         )
         assert_matches_type(ItemRetrieveCountResponse, item, path=["response"])
@@ -855,7 +857,7 @@ class TestAsyncItems:
             queue_id="queue_id",
             status="open",
         )
-        assert_matches_type(AsyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+        assert_matches_type(AsyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -871,8 +873,9 @@ class TestAsyncItems:
             max_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             min_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             page_size=0,
+            source_rule_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
         )
-        assert_matches_type(AsyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+        assert_matches_type(AsyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -886,7 +889,7 @@ class TestAsyncItems:
         assert response.is_closed is True
         assert response.http_request.headers.get("X-Stainless-Lang") == "python"
         item = await response.parse()
-        assert_matches_type(AsyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+        assert_matches_type(AsyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -899,7 +902,7 @@ class TestAsyncItems:
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
 
             item = await response.parse()
-            assert_matches_type(AsyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+            assert_matches_type(AsyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
         assert cast(Any, response.is_closed) is True
 
@@ -1102,6 +1105,7 @@ class TestAsyncItems:
             has_unresolved_keys=True,
             max_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             min_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
+            source_rule_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
             start_time="start_time",
         )
         assert_matches_type(ItemRetrieveCountResponse, item, path=["response"])

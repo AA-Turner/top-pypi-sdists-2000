@@ -78,7 +78,7 @@ def _comparator(operator: Comparator) -> Comparator:
             # instead of leaking conversion errors from __init__.
             try:
                 other = cls(**other) if isinstance(other, dict) else cls(*other)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return NotImplemented
         return operator(self, other)
 
@@ -216,6 +216,11 @@ class Version:
             if value >= numeric_limit:
                 raise ValueError(length_error)
 
+        # Decode bytes like parse() does; str() would keep the b'...' repr.
+        if isinstance(prerelease, bytes):
+            prerelease = prerelease.decode("UTF-8")
+        if isinstance(build, bytes):
+            build = build.decode("UTF-8")
         prerelease = None if prerelease is None else str(prerelease)
         build = None if build is None else str(build)
         # Individually bounded parts can still exceed the total limit together.
@@ -725,14 +730,12 @@ build='build.10')
         if (start is not None and start < 0) or (stop is not None and stop < 0):
             raise IndexError("Version index cannot be negative")
 
-        part = tuple(
-            filter(lambda p: p is not None, cast(Iterable, self.to_tuple()[index]))
-        )
+        part = tuple(cast(Iterable, self.to_tuple()[index]))
 
+        if not part or any(p is None for p in part):
+            raise IndexError("Version part undefined")
         if len(part) == 1:
             return part[0]
-        elif not part:
-            raise IndexError("Version part undefined")
         return part
 
     def __repr__(self) -> str:

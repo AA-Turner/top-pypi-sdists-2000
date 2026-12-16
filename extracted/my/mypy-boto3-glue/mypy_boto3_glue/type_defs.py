@@ -2891,6 +2891,8 @@ class DistributionDataOutputTypeDef(TypedDict):
     BinEdges: NotRequired[list[str]]
     Count: NotRequired[list[int]]
     DataType: NotRequired[str]
+    NullCount: NotRequired[int]
+    TailCount: NotRequired[int]
 
 
 class DataQualityConfigurationV2TypeDef(TypedDict):
@@ -3284,6 +3286,8 @@ class DistributionDataTypeDef(TypedDict):
     BinEdges: NotRequired[Sequence[str]]
     Count: NotRequired[Sequence[int]]
     DataType: NotRequired[str]
+    NullCount: NotRequired[int]
+    TailCount: NotRequired[int]
 
 
 class DropDuplicatesTypeDef(TypedDict):

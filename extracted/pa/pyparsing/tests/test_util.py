@@ -50,6 +50,15 @@ def test_flatten(test_label: str, input_list: list, expected_output: list):
     assert _flatten(input_list) == expected_output
 
 
+def test_super_deep_flatten():
+    from pyparsing import nested_expr
+    from pyparsing.util import _flatten
+
+    text = f"{'('*1500}x{')'*1500}"
+    deep_results = nested_expr().parse_string(text)
+    assert _flatten(deep_results) == ['x']
+
+
 @pytest.mark.parametrize(
     "test_label, input_string, re_escape, expected_output",
     [
@@ -195,6 +204,30 @@ def test_make_compressed_re() -> None:
         print(i, make_compressed_re(words, max_level=i))
         regex = re.compile(make_compressed_re(words, max_level=i) + "$")
         assert all(regex.match(wd) for wd in words)
+
+
+@pytest.mark.parametrize("max_level", [0, 1, 2, 4])
+@pytest.mark.parametrize(
+    "make_iterable", [iter, lambda words: (word for word in words)]
+)
+def test_make_compressed_re_iterables(max_level, make_iterable):
+    import re
+    from pyparsing.util import make_compressed_re
+
+    words = ["foo", "foobar", "a.b", "a+b", "foo"]
+    pattern = make_compressed_re(make_iterable(words), max_level=max_level)
+    assert pattern == make_compressed_re(words, max_level=max_level)
+    regex = re.compile(pattern)
+    assert all(regex.fullmatch(word) for word in words)
+
+
+@pytest.mark.parametrize("words", [[], ["foo", "", "bar"]])
+def test_make_compressed_re_invalid_iterables(words):
+    from pyparsing.util import make_compressed_re
+
+    with pytest.raises(ValueError):
+        make_compressed_re(iter(words))
+
 
 def test_make_compressed_re_bad_input():
     from pyparsing.util import make_compressed_re

@@ -1,16 +1,7 @@
-import sys
-
-if sys.version_info >= (3, 11):
-    from typing import Self
-else:
-    from typing_extensions import Self
-if sys.version_info >= (3, 10):
-    from typing import TypeAlias
-else:
-    from typing_extensions import TypeAlias
-from typing import Literal
+from typing import Literal, Self, Sequence, TypeAlias
 
 from . import lib
+from ._dataset import ScanNodeOptions as ScanNodeOptions
 from .compute import Expression, FunctionOptions
 
 _StrOrExpr: TypeAlias = str | Expression
@@ -32,6 +23,9 @@ class ExecNodeOptions(lib._Weakrefable): ...
 class TableSourceNodeOptions(ExecNodeOptions):
     def __init__(self, table: lib.Table) -> None: ...
 
+class RecordBatchReaderSourceNodeOptions(ExecNodeOptions):
+    def __init__(self, reader: lib.RecordBatchReader) -> None: ...
+
 class FilterNodeOptions(ExecNodeOptions):
     def __init__(self, filter_expression: Expression) -> None: ...
 
@@ -41,16 +35,16 @@ class ProjectNodeOptions(ExecNodeOptions):
 class AggregateNodeOptions(ExecNodeOptions):
     def __init__(
         self,
-        aggregates: list[tuple[list[str], str, FunctionOptions, str]],
+        aggregates: list[tuple[_StrOrExpr | list[_StrOrExpr], str, FunctionOptions | None, str]],
         keys: list[_StrOrExpr] | None = None,
     ) -> None: ...
 
 class OrderByNodeOptions(ExecNodeOptions):
     def __init__(
         self,
-        sort_keys: tuple[tuple[str, Literal["ascending", "descending"]], ...] = (),
+        sort_keys: Sequence[tuple[_StrOrExpr, Literal["ascending", "descending"]]] = (),
         *,
-        null_placement: Literal["at_start", "at_end"] = "at_end",
+        null_placement: Literal["at_start", "at_end"] | None = None,
     ) -> None: ...
 
 class HashJoinNodeOptions(ExecNodeOptions):
@@ -72,6 +66,7 @@ class HashJoinNodeOptions(ExecNodeOptions):
         right_output: list[_StrOrExpr] | None = None,
         output_suffix_for_left: str = "",
         output_suffix_for_right: str = "",
+        filter_expression: Expression | None = None,
     ) -> None: ...
 
 class AsofJoinNodeOptions(ExecNodeOptions):

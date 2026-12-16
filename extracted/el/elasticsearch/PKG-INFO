@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: elasticsearch
-Version: 9.6.1
+Version: 9.6.2
 Summary: Python client for Elasticsearch
 Project-URL: Documentation, https://elasticsearch-py.readthedocs.io/
 Project-URL: Homepage, https://github.com/elastic/elasticsearch-py
@@ -27,7 +27,7 @@ Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Programming Language :: Python :: Implementation :: PyPy
 Requires-Python: >=3.10
 Requires-Dist: anyio
-Requires-Dist: elastic-transport<10,>=9.6.0
+Requires-Dist: elastic-transport<10,>=9.6.1
 Requires-Dist: python-dateutil
 Requires-Dist: sniffio
 Requires-Dist: typing-extensions
@@ -43,10 +43,10 @@ Requires-Dist: httpx; extra == 'dev'
 Requires-Dist: isort; extra == 'dev'
 Requires-Dist: jinja2; extra == 'dev'
 Requires-Dist: mapbox-vector-tile; extra == 'dev'
+Requires-Dist: meteorjson<4,>=3.13; extra == 'dev'
 Requires-Dist: mypy; extra == 'dev'
 Requires-Dist: nox; extra == 'dev'
 Requires-Dist: numpy; extra == 'dev'
-Requires-Dist: orjson; extra == 'dev'
 Requires-Dist: pandas; extra == 'dev'
 Requires-Dist: pyarrow; (python_version < '3.14') and extra == 'dev'
 Requires-Dist: pydantic; extra == 'dev'
@@ -68,8 +68,8 @@ Provides-Extra: docs
 Requires-Dist: sphinx; extra == 'docs'
 Requires-Dist: sphinx-autodoc-typehints; extra == 'docs'
 Requires-Dist: sphinx-rtd-theme>=2.0; extra == 'docs'
-Provides-Extra: orjson
-Requires-Dist: orjson>=3; extra == 'orjson'
+Provides-Extra: meteorjson
+Requires-Dist: meteorjson<4,>=3.13; extra == 'meteorjson'
 Provides-Extra: pyarrow
 Requires-Dist: pyarrow>=1; extra == 'pyarrow'
 Provides-Extra: requests

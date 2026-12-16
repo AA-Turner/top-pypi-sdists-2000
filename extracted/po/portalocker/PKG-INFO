@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: portalocker
-Version: 4.4.2
+Version: 4.5.0
 Summary: Cross-platform file locking, with Redis, PID-file and bounded-semaphore locks
 Keywords: locking,locks,with,statement,windows,linux,unix
 Author: Rick van Hattem
@@ -60,6 +60,8 @@ Project-URL: homepage, https://github.com/wolph/portalocker/
 Project-URL: documentation, https://portalocker.readthedocs.io/en/latest/
 Project-URL: repository, https://github.com/wolph/portalocker/
 Project-URL: Funding, https://github.com/sponsors/wolph
+Project-URL: Issues, https://github.com/wolph/portalocker/issues
+Project-URL: Changelog, https://github.com/wolph/portalocker/releases
 Provides-Extra: docs
 Provides-Extra: redis
 Provides-Extra: tests
@@ -191,10 +193,6 @@ Portalocker is maintained by [Rick van Hattem](https://github.com/wolph).
 and patches are welcome. See the
 [contribution guide](https://github.com/wolph/portalocker/blob/develop/CONTRIBUTING.md)
 for development and test commands.
-
-To report a security vulnerability, please use the
-[Tidelift security contact](https://tidelift.com/security).
-Tidelift will coordinate the fix and disclosure.
 
 ## Support
 

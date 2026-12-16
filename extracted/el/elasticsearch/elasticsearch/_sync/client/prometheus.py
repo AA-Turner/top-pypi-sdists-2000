@@ -59,21 +59,41 @@ class PrometheusClient(NamespacedClient):
 
         `<https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-prometheus-label-values>`_
 
-        :param name: The name of the label.
+        :param name: The name of the label. On Serverless and on Elasticsearch 9.7.0
+            and later, a one-day read limit applies when this path part is `__name__`.
+            Values of any other label use the requested range.
         :param index: An index expression that restricts which indices are considered,
             for example `metrics-generic.prometheus-*`. If you omit it, the default expression
             `metrics-*` is used. Only indices with `index.mode: time_series` are considered.
             An alias is accepted and index privileges are checked against that alias
             name.
         :param end: The end of the time range, as an RFC 3339 timestamp or Unix time
-            in seconds. Defaults to the current time.
+            in seconds. Defaults to the current time. On Serverless and on Elasticsearch
+            9.7.0 and later, when `name` is `__name__`, this value is the upper bound
+            of the range. The one-day limit is counted back from this value: the endpoint
+            reads the most recent day that ends at `end`, or from `start` if `start`
+            is later than one day before `end`. The limit does not move `end`. If this
+            value is in the future, the limit is counted back from the current time instead.
+            Values of any other label use the requested range. On Elasticsearch 9.7.0
+            and later, `esql.query.metrics_info_max_time_range` changes how far back
+            from this value is read. To remove the limit, use a setting value of `-1`.
+            `esql.query.metrics_info_max_time_range` is not available on Serverless.
         :param limit: The maximum number of label values to return. `0` means no limit
             from the request. The cluster can still truncate the response with the `esql.query.result_truncation_max_size`
             setting.
         :param match: Repeated series selectors, for example `up{job="prometheus"}`.
             If you omit all of them, every series in the time range is considered.
         :param start: The start of the time range, as an RFC 3339 timestamp or Unix time
-            in seconds. Defaults to 24 hours before `end`.
+            in seconds. Defaults to 24 hours before `end`. On Serverless and on Elasticsearch
+            9.7.0 and later, when `name` is `__name__`, this value is the lower bound
+            of the range. If it is at most one day before `end`, the endpoint reads from
+            this value. If it is earlier than that, the endpoint instead reads from one
+            day before `end`, and the response includes a warning. The default of 24
+            hours before `end` is within that limit, so it is read in full. Values of
+            any other label use the requested range. On Elasticsearch 9.7.0 and later,
+            `esql.query.metrics_info_max_time_range` changes how far before `end` this
+            value is honored. To remove the limit, use a setting value of `-1`. `esql.query.metrics_info_max_time_range`
+            is not available on Serverless.
         """
         if name in SKIP_IN_PATH:
             raise ValueError("Empty value passed for parameter 'name'")
@@ -148,14 +168,30 @@ class PrometheusClient(NamespacedClient):
             An alias is accepted and index privileges are checked against that alias
             name.
         :param end: The end of the time range, as an RFC 3339 timestamp or Unix time
-            in seconds. Defaults to the current time.
+            in seconds. Defaults to the current time. On Serverless and on Elasticsearch
+            9.7.0 and later, this value is the upper bound of the range. The one-day
+            limit is counted back from this value: the endpoint reads the most recent
+            day that ends at `end`, or from `start` if `start` is later than one day
+            before `end`. The limit does not move `end`. If this value is in the future,
+            the limit is counted back from the current time instead. On Elasticsearch
+            9.7.0 and later, `esql.query.metrics_info_max_time_range` changes how far
+            back from this value is read. To remove the limit, use a setting value of
+            `-1`. `esql.query.metrics_info_max_time_range` is not available on Serverless.
         :param limit: The maximum number of label names to return. `0` means no limit
             from the request. The cluster can still truncate the response with the `esql.query.result_truncation_max_size`
             setting.
         :param match: Repeated series selectors, for example `up{job="prometheus"}`.
             If you omit all of them, every series in the time range is considered.
         :param start: The start of the time range, as an RFC 3339 timestamp or Unix time
-            in seconds. Defaults to 24 hours before `end`.
+            in seconds. Defaults to 24 hours before `end`. On Serverless and on Elasticsearch
+            9.7.0 and later, this value is the lower bound of the range. If it is at
+            most one day before `end`, the endpoint reads from this value. If it is earlier
+            than that, the endpoint instead reads from one day before `end`, and the
+            response includes a warning. The default of 24 hours before `end` is within
+            that limit, so it is read in full. On Elasticsearch 9.7.0 and later, `esql.query.metrics_info_max_time_range`
+            changes how far before `end` this value is honored. To remove the limit,
+            use a setting value of `-1`. `esql.query.metrics_info_max_time_range` is
+            not available on Serverless.
         """
         __path_parts: t.Dict[str, str]
         if index not in SKIP_IN_PATH:
@@ -209,7 +245,7 @@ class PrometheusClient(NamespacedClient):
         .. raw:: html
 
           <p>Get Prometheus metric metadata.</p>
-          <p>Get the type and unit of the metrics in time series data streams, over a fixed 24-hour lookback.
+          <p>Get the type and unit of the metrics in time series data streams, over a 24-hour lookback unless <code>esql.query.metrics_info_max_time_range</code> is set below 24 hours on Elasticsearch 9.7.0 and later.
           The <code>help</code> field is always an empty string.
           The endpoint mirrors the Prometheus <code>/api/v1/metadata</code> endpoint, without <code>match[]</code>, <code>start</code> and <code>end</code>.</p>
 
@@ -340,6 +376,95 @@ class PrometheusClient(NamespacedClient):
             params=__query,
             headers=__headers,
             endpoint_id="prometheus.query",
+            path_parts=__path_parts,
+        )
+
+    @_rewrite_parameters()
+    @_availability_warning(Stability.EXPERIMENTAL)
+    def query_exemplars(
+        self,
+        *,
+        end: str,
+        query: str,
+        start: str,
+        index: t.Optional[str] = None,
+        error_trace: t.Optional[bool] = None,
+        filter_path: t.Optional[t.Union[str, t.Sequence[str]]] = None,
+        human: t.Optional[bool] = None,
+        pretty: t.Optional[bool] = None,
+        timeout: t.Optional[str] = None,
+    ) -> ObjectApiResponse[t.Any]:
+        """
+        .. raw:: html
+
+          <p>Query Prometheus exemplars.</p>
+          <p>Get the exemplars of the series selected by a PromQL expression over a time range.
+          The endpoint mirrors the Prometheus <code>/api/v1/query_exemplars</code> endpoint.</p>
+          <p>GET requests send parameters in the query string.
+          POST requests send the same parameters as an <code>application/x-www-form-urlencoded</code> body.
+          Form-encoded POST requests are accepted only on authenticated TLS connections.
+          If you send the same parameter in both the query string and the form body, the API returns <code>400</code> with the standard Elasticsearch error body.</p>
+
+
+        `<https://www.elastic.co/docs/api/doc/elasticsearch#TODO>`_
+
+        :param end: The end of the range, as an RFC 3339 timestamp or Unix time in seconds.
+        :param query: The PromQL expression that selects the series.
+        :param start: The start of the range, as an RFC 3339 timestamp or Unix time in
+            seconds.
+        :param index: An index expression that restricts which metrics indices are considered,
+            for example `metrics-generic.prometheus-*`. If you omit it, the default expression
+            `metrics-*` is used. Only indices with `index.mode: time_series` are considered.
+            An alias is accepted and index privileges are checked against that alias
+            name. The call also reads `exemplars-*` data streams derived from metrics
+            data streams in that scope: for each `metrics-<name>` data stream, it reads
+            `exemplars-<name>`. A standalone time-series index, such as `metrics-prod`,
+            has no matching exemplars data stream. Privileges must cover those exemplars
+            streams as well.
+        :param timeout: The evaluation timeout, as a number of seconds or a duration
+            such as `30s`. It must be positive: `0` is rejected with status code `400`.
+            The default and the maximum are the `xpack.prometheus.query.timeout` cluster
+            setting. A request can only lower that cap. Set the cluster setting to `-1`
+            to remove the default and the maximum; a positive `timeout` is then uncapped.
+            When the timeout elapses, the response is `503` with `errorType` `timeout`.
+        """
+        if end is None:
+            raise ValueError("Empty value passed for parameter 'end'")
+        if query is None:
+            raise ValueError("Empty value passed for parameter 'query'")
+        if start is None:
+            raise ValueError("Empty value passed for parameter 'start'")
+        __path_parts: t.Dict[str, str]
+        if index not in SKIP_IN_PATH:
+            __path_parts = {"index": _quote(index)}
+            __path = f'/_prometheus/{__path_parts["index"]}/api/v1/query_exemplars'
+        else:
+            __path_parts = {}
+            __path = "/_prometheus/api/v1/query_exemplars"
+        __query: t.Dict[str, t.Any] = {}
+        if end is not None:
+            __query["end"] = end
+        if query is not None:
+            __query["query"] = query
+        if start is not None:
+            __query["start"] = start
+        if error_trace is not None:
+            __query["error_trace"] = error_trace
+        if filter_path is not None:
+            __query["filter_path"] = filter_path
+        if human is not None:
+            __query["human"] = human
+        if pretty is not None:
+            __query["pretty"] = pretty
+        if timeout is not None:
+            __query["timeout"] = timeout
+        __headers = {"accept": "application/json"}
+        return self.perform_request(  # type: ignore[return-value]
+            "POST",
+            __path,
+            params=__query,
+            headers=__headers,
+            endpoint_id="prometheus.query_exemplars",
             path_parts=__path_parts,
         )
 
@@ -550,12 +675,28 @@ class PrometheusClient(NamespacedClient):
             An alias is accepted and index privileges are checked against that alias
             name.
         :param end: The end of the time range, as an RFC 3339 timestamp or Unix time
-            in seconds. Defaults to the current time.
+            in seconds. Defaults to the current time. On Serverless and on Elasticsearch
+            9.7.0 and later, this value is the upper bound of the range. The one-day
+            limit is counted back from this value: the endpoint reads the most recent
+            day that ends at `end`, or from `start` if `start` is later than one day
+            before `end`. The limit does not move `end`. If this value is in the future,
+            the limit is counted back from the current time instead. On Elasticsearch
+            9.7.0 and later, `esql.query.metrics_info_max_time_range` changes how far
+            back from this value is read. To remove the limit, use a setting value of
+            `-1`. `esql.query.metrics_info_max_time_range` is not available on Serverless.
         :param limit: The maximum number of series to return. `0` means no limit from
             the request. The cluster can still truncate the response with the `esql.query.result_truncation_max_size`
             setting.
         :param start: The start of the time range, as an RFC 3339 timestamp or Unix time
-            in seconds. Defaults to 24 hours before `end`.
+            in seconds. Defaults to 24 hours before `end`. On Serverless and on Elasticsearch
+            9.7.0 and later, this value is the lower bound of the range. If it is at
+            most one day before `end`, the endpoint reads from this value. If it is earlier
+            than that, the endpoint instead reads from one day before `end`, and the
+            response includes a warning. The default of 24 hours before `end` is within
+            that limit, so it is read in full. On Elasticsearch 9.7.0 and later, `esql.query.metrics_info_max_time_range`
+            changes how far before `end` this value is honored. To remove the limit,
+            use a setting value of `-1`. `esql.query.metrics_info_max_time_range` is
+            not available on Serverless.
         """
         if match is None:
             raise ValueError("Empty value passed for parameter 'match'")

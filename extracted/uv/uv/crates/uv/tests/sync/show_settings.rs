@@ -315,6 +315,7 @@ fn pip_compile_baseline() {
                 ),
             },
             fork_strategy: RequiresPython,
+            variants_target: None,
             dependency_metadata: DependencyMetadata(
                 {},
             ),
@@ -722,6 +723,7 @@ fn pip_install_baseline() {
                 ),
             },
             fork_strategy: RequiresPython,
+            variants_target: None,
             dependency_metadata: DependencyMetadata(
                 {},
             ),
@@ -855,6 +857,7 @@ fn lock_baseline() {
             config_settings_package: PackageConfigSettings(
                 {},
             ),
+            variants_target: None,
             dependency_metadata: DependencyMetadata(
                 {},
             ),
@@ -993,6 +996,7 @@ fn version_baseline() {
                 config_settings_package: PackageConfigSettings(
                     {},
                 ),
+                variants_target: None,
                 dependency_metadata: DependencyMetadata(
                     {},
                 ),
@@ -1123,6 +1127,7 @@ fn tool_install_baseline() {
             ),
         ),
         options: ResolverInstallerOptions {
+            variants_target: None,
             indexes: IndexOptions {
                 index: None,
                 proxy_index: None,
@@ -1172,6 +1177,7 @@ fn tool_install_baseline() {
                 config_settings_package: PackageConfigSettings(
                     {},
                 ),
+                variants_target: None,
                 dependency_metadata: DependencyMetadata(
                     {},
                 ),
@@ -4922,10 +4928,10 @@ fn run_pep723_script_preview_features() -> anyhow::Result<()> {
     exit_code: 2 (failure)
     ----- stderr -----
     error: TOML parse error at line 4, column 1
-      |
-    4 | [tool.uv]
-      | ^^^^^^^^^
-    invalid type: integer `123`, expected a string
+             |
+           4 | [tool.uv]
+             | ^^^^^^^^^
+           invalid type: integer `123`, expected a string
     ");
 
     context
@@ -4973,10 +4979,10 @@ fn run_pep723_script_preview_features() -> anyhow::Result<()> {
     exit_code: 2 (failure)
     ----- stderr -----
     error: TOML parse error at line 4, column 1
-      |
-    4 | [tool.uv]
-      | ^^^^^^^^^
-    cannot specify both `preview` and `preview-features`
+             |
+           4 | [tool.uv]
+             | ^^^^^^^^^
+           cannot specify both `preview` and `preview-features`
     ");
 
     Ok(())

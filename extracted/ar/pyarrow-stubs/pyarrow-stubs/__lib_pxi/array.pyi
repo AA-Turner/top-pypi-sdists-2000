@@ -1,21 +1,16 @@
 import builtins
 import datetime as dt
-import sys
 
 from collections.abc import Callable
 from decimal import Decimal
-
-if sys.version_info >= (3, 11):
-    from typing import Self
-else:
-    from typing_extensions import Self
 from typing import (
     Any,
     Generic,
     Iterable,
     Iterator,
     Literal,
-    TypeVar,
+    Self,
+    Sequence,
     overload,
 )
 
@@ -28,12 +23,14 @@ from pyarrow._stubs_typing import (
     ArrayLike,
     Indices,
     Mask,
+    NullEncoding,
     Order,
     SupportArrowArray,
     SupportArrowDeviceArray,
 )
 from pyarrow.lib import (
     Buffer,
+    ChunkedArray,
     Device,
     MemoryManager,
     MemoryPool,
@@ -41,7 +38,7 @@ from pyarrow.lib import (
     Tensor,
     _Weakrefable,
 )
-from typing_extensions import deprecated
+from typing_extensions import TypeVar, deprecated
 
 from . import scalar, types
 from .device import DeviceAllocationType
@@ -50,7 +47,6 @@ from .types import (
     DataType,
     Field,
     MapType,
-    _AsPyType,
     _BasicDataType,
     _BasicValueT,
     _DataTypeT,
@@ -61,7 +57,17 @@ from .types import (
 
 @overload
 def array(
-    values: NullableCollection[bool],
+    obj: NullableCollection[None],
+    type: None = None,
+    mask: Mask | None = None,
+    size: int | None = None,
+    from_pandas: bool | None = None,
+    safe: bool = True,
+    memory_pool: MemoryPool | None = None,
+) -> NullArray: ...
+@overload
+def array(
+    obj: NullableCollection[bool],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -71,7 +77,7 @@ def array(
 ) -> BooleanArray: ...
 @overload
 def array(
-    values: NullableCollection[int],
+    obj: NullableCollection[int],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -81,7 +87,7 @@ def array(
 ) -> Int64Array: ...
 @overload
 def array(
-    values: NullableCollection[float],
+    obj: NullableCollection[float],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -91,7 +97,7 @@ def array(
 ) -> DoubleArray: ...
 @overload
 def array(
-    values: NullableCollection[Decimal],
+    obj: NullableCollection[Decimal],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -101,7 +107,7 @@ def array(
 ) -> Decimal128Array: ...
 @overload
 def array(
-    values: NullableCollection[dict[str, Any]],
+    obj: NullableCollection[dict[str, Any]],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -111,7 +117,17 @@ def array(
 ) -> StructArray: ...
 @overload
 def array(
-    values: NullableCollection[dt.date],
+    obj: NullableCollection[dt.datetime],
+    type: None = None,
+    mask: Mask | None = None,
+    size: int | None = None,
+    from_pandas: bool | None = None,
+    safe: bool = True,
+    memory_pool: MemoryPool | None = None,
+) -> TimestampArray[Literal["us"]]: ...
+@overload
+def array(
+    obj: NullableCollection[dt.date],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -121,7 +137,7 @@ def array(
 ) -> Date32Array: ...
 @overload
 def array(
-    values: NullableCollection[dt.time],
+    obj: NullableCollection[dt.time],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -131,7 +147,7 @@ def array(
 ) -> Time64Array[Literal["us"]]: ...
 @overload
 def array(
-    values: NullableCollection[dt.timedelta],
+    obj: NullableCollection[dt.timedelta],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -141,7 +157,7 @@ def array(
 ) -> DurationArray[Literal["us"]]: ...
 @overload
 def array(
-    values: NullableCollection[MonthDayNano],
+    obj: NullableCollection[MonthDayNano],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -151,7 +167,7 @@ def array(
 ) -> MonthDayNanoIntervalArray: ...
 @overload
 def array(
-    values: NullableCollection[str],
+    obj: NullableCollection[str],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -161,7 +177,7 @@ def array(
 ) -> StringArray: ...
 @overload
 def array(
-    values: NullableCollection[bytes],
+    obj: NullableCollection[bytes],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -171,7 +187,7 @@ def array(
 ) -> BinaryArray: ...
 @overload
 def array(
-    values: NullableCollection[list[Any]],
+    obj: NullableCollection[list[Any]],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -181,7 +197,7 @@ def array(
 ) -> ListArray[Any]: ...
 @overload
 def array(
-    values: NullableCollection[_ScalarT],
+    obj: NullableCollection[_ScalarT],
     type: None = None,
     mask: Mask | None = None,
     size: int | None = None,
@@ -191,7 +207,7 @@ def array(
 ) -> Array[_ScalarT]: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["null"] | types.NullType,
     mask: Mask | None = None,
     size: int | None = None,
@@ -201,7 +217,7 @@ def array(
 ) -> NullArray: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["bool", "boolean"] | types.BoolType,
     mask: Mask | None = None,
     size: int | None = None,
@@ -211,7 +227,7 @@ def array(
 ) -> BooleanArray: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["i1", "int8"] | types.Int8Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -221,7 +237,7 @@ def array(
 ) -> Int8Array: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["i2", "int16"] | types.Int16Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -231,7 +247,7 @@ def array(
 ) -> Int16Array: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["i4", "int32"] | types.Int32Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -241,7 +257,7 @@ def array(
 ) -> Int32Array: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["i8", "int64"] | types.Int64Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -251,7 +267,7 @@ def array(
 ) -> Int64Array: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["u1", "uint8"] | types.UInt8Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -261,7 +277,7 @@ def array(
 ) -> UInt8Array: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["u2", "uint16"] | types.UInt16Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -271,7 +287,7 @@ def array(
 ) -> UInt16Array: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["u4", "uint32"] | types.Uint32Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -281,7 +297,7 @@ def array(
 ) -> UInt32Array: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["u8", "uint64"] | types.UInt64Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -291,7 +307,7 @@ def array(
 ) -> UInt64Array: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["f2", "halffloat", "float16"] | types.Float16Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -301,7 +317,7 @@ def array(
 ) -> HalfFloatArray: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["f4", "float", "float32"] | types.Float32Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -311,7 +327,7 @@ def array(
 ) -> FloatArray: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["f8", "double", "float64"] | types.Float64Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -321,7 +337,7 @@ def array(
 ) -> DoubleArray: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["string", "str", "utf8"] | types.StringType,
     mask: Mask | None = None,
     size: int | None = None,
@@ -331,7 +347,7 @@ def array(
 ) -> StringArray: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["binary"] | types.BinaryType,
     mask: Mask | None = None,
     size: int | None = None,
@@ -341,7 +357,7 @@ def array(
 ) -> BinaryArray: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["large_string", "large_str", "large_utf8"] | types.LargeStringType,
     mask: Mask | None = None,
     size: int | None = None,
@@ -351,7 +367,7 @@ def array(
 ) -> LargeStringArray: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["large_binary"] | types.LargeBinaryType,
     mask: Mask | None = None,
     size: int | None = None,
@@ -361,7 +377,7 @@ def array(
 ) -> LargeBinaryArray: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["binary_view"] | types.BinaryViewType,
     mask: Mask | None = None,
     size: int | None = None,
@@ -371,7 +387,7 @@ def array(
 ) -> BinaryViewArray: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["string_view"] | types.StringViewType,
     mask: Mask | None = None,
     size: int | None = None,
@@ -381,7 +397,7 @@ def array(
 ) -> StringViewArray: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["date32", "date32[day]"] | types.Date32Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -391,7 +407,7 @@ def array(
 ) -> Date32Array: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["date64", "date64[ms]"] | types.Date64Type,
     mask: Mask | None = None,
     size: int | None = None,
@@ -401,7 +417,7 @@ def array(
 ) -> Date64Array: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["time32[s]"] | types.Time32Type[Literal["s"]],
     mask: Mask | None = None,
     size: int | None = None,
@@ -411,7 +427,7 @@ def array(
 ) -> Time32Array[Literal["s"]]: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["time32[ms]"] | types.Time32Type[Literal["ms"]],
     mask: Mask | None = None,
     size: int | None = None,
@@ -421,7 +437,7 @@ def array(
 ) -> Time32Array[Literal["ms"]]: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["time64[us]"] | types.Time64Type[Literal["us"]],
     mask: Mask | None = None,
     size: int | None = None,
@@ -431,7 +447,7 @@ def array(
 ) -> Time64Array[Literal["us"]]: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["time64[ns]"] | types.Time64Type[Literal["ns"]],
     mask: Mask | None = None,
     size: int | None = None,
@@ -441,7 +457,7 @@ def array(
 ) -> Time64Array[Literal["ns"]]: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["timestamp[s]"] | types.TimestampType[Literal["s"]],
     mask: Mask | None = None,
     size: int | None = None,
@@ -451,7 +467,7 @@ def array(
 ) -> TimestampArray[Literal["s"]]: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["timestamp[ms]"] | types.TimestampType[Literal["ms"]],
     mask: Mask | None = None,
     size: int | None = None,
@@ -461,7 +477,7 @@ def array(
 ) -> TimestampArray[Literal["ms"]]: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["timestamp[us]"] | types.TimestampType[Literal["us"]],
     mask: Mask | None = None,
     size: int | None = None,
@@ -471,7 +487,27 @@ def array(
 ) -> TimestampArray[Literal["us"]]: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    type: Literal["timestamp[ns]"],
+    mask: Mask | None = None,
+    size: int | None = None,
+    from_pandas: bool | None = None,
+    safe: bool = True,
+    memory_pool: MemoryPool | None = None,
+) -> TimestampArray[Literal["ns"]]: ...
+@overload
+def array(
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    type: types.TimestampType[types._Unit, types._Tz],
+    mask: Mask | None = None,
+    size: int | None = None,
+    from_pandas: bool | None = None,
+    safe: bool = True,
+    memory_pool: MemoryPool | None = None,
+) -> TimestampArray[types._Unit, types._Tz]: ...
+@overload
+def array(
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["duration[s]"] | types.DurationType[Literal["s"]],
     mask: Mask | None = None,
     size: int | None = None,
@@ -481,7 +517,7 @@ def array(
 ) -> DurationArray[Literal["s"]]: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["duration[ms]"] | types.DurationType[Literal["ms"]],
     mask: Mask | None = None,
     size: int | None = None,
@@ -491,7 +527,7 @@ def array(
 ) -> DurationArray[Literal["ms"]]: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["duration[us]"] | types.DurationType[Literal["us"]],
     mask: Mask | None = None,
     size: int | None = None,
@@ -501,7 +537,7 @@ def array(
 ) -> DurationArray[Literal["us"]]: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["duration[ns]"] | types.DurationType[Literal["ns"]],
     mask: Mask | None = None,
     size: int | None = None,
@@ -511,7 +547,7 @@ def array(
 ) -> DurationArray[Literal["ns"]]: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["month_day_nano_interval"] | types.MonthDayNanoIntervalType,
     mask: Mask | None = None,
     size: int | None = None,
@@ -521,7 +557,7 @@ def array(
 ) -> MonthDayNanoIntervalArray: ...
 @overload
 def array(
-    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    obj: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: _DataTypeT,
     mask: Mask | None = None,
     size: int | None = None,
@@ -529,7 +565,7 @@ def array(
     safe: bool = True,
     memory_pool: MemoryPool | None = None,
 ) -> Array[Scalar[_DataTypeT]]: ...
-def array(*args, **kawrgs):
+def array(*args, **kwargs):
     """
     Create pyarrow.Array instance from a Python object.
 
@@ -634,6 +670,14 @@ def array(*args, **kawrgs):
     """
 
 @overload
+def asarray(values: _ArrayT) -> _ArrayT: ...
+@overload
+def asarray(values: NullableCollection[None]) -> NullArray: ...
+@overload
+def asarray(values: NullableCollection[str]) -> StringArray: ...
+@overload
+def asarray(values: NullableCollection[bytes]) -> BinaryArray: ...
+@overload
 def asarray(values: NullableCollection[bool]) -> BooleanArray: ...
 @overload
 def asarray(values: NullableCollection[int]) -> Int64Array: ...
@@ -644,9 +688,11 @@ def asarray(values: NullableCollection[Decimal]) -> Decimal128Array: ...
 @overload
 def asarray(values: NullableCollection[dict[str, Any]]) -> StructArray: ...
 @overload
+def asarray(values: NullableCollection[dt.datetime]) -> TimestampArray[Literal["us"]]: ...
+@overload
 def asarray(values: NullableCollection[dt.date]) -> Date32Array: ...
 @overload
-def asarray(values: NullableCollection[dt.time]) -> Time64Array: ...
+def asarray(values: NullableCollection[dt.time]) -> Time64Array[Literal["us"]]: ...
 @overload
 def asarray(values: NullableCollection[dt.timedelta]) -> DurationArray: ...
 @overload
@@ -801,6 +847,11 @@ def asarray(
 @overload
 def asarray(
     values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
+    type: types.TimestampType[types._Unit, types._Tz],
+) -> TimestampArray[types._Unit, types._Tz]: ...
+@overload
+def asarray(
+    values: Iterable[Any] | SupportArrowArray | SupportArrowDeviceArray,
     type: Literal["duration[s]"] | types.DurationType[Literal["s"]],
 ) -> DurationArray[Literal["s"]]: ...
 @overload
@@ -848,10 +899,8 @@ def asarray(*args, **kwargs):
     """
 
 @overload
-def nulls(size: int, memory_pool: MemoryPool | None = None) -> NullArray: ...
-@overload
 def nulls(
-    size: int, type: types.NullType | None, memory_pool: MemoryPool | None = None
+    size: int, type: types.NullType | None = None, memory_pool: MemoryPool | None = None
 ) -> NullArray: ...
 @overload
 def nulls(
@@ -902,11 +951,11 @@ def nulls(
 @overload
 def nulls(
     size: int, type: types.Decimal32Type, memory_pool: MemoryPool | None = None
-) -> Decimal128Array: ...
+) -> Decimal32Array: ...
 @overload
 def nulls(
     size: int, type: types.Decimal64Type, memory_pool: MemoryPool | None = None
-) -> Decimal128Array: ...
+) -> Decimal64Array: ...
 @overload
 def nulls(
     size: int, type: types.Decimal128Type, memory_pool: MemoryPool | None = None
@@ -1122,7 +1171,7 @@ def repeat(
     value: None | scalar.NullScalar, size: int, memory_pool: MemoryPool | None = None
 ) -> NullArray: ...
 @overload
-def repeat(  # type: ignore[overload-overlap]
+def repeat(
     value: bool | scalar.BooleanScalar, size: int, memory_pool: MemoryPool | None = None
 ) -> BooleanArray: ...
 @overload
@@ -1171,7 +1220,7 @@ def repeat(
 ) -> DoubleArray: ...
 @overload
 def repeat(
-    value: Decimal | scalar.Decimal32Scalar, size: int, memory_pool: MemoryPool | None = None
+    value: scalar.Decimal32Scalar, size: int, memory_pool: MemoryPool | None = None
 ) -> Decimal32Array: ...
 @overload
 def repeat(
@@ -1179,12 +1228,20 @@ def repeat(
 ) -> Decimal64Array: ...
 @overload
 def repeat(
-    value: scalar.Decimal128Scalar, size: int, memory_pool: MemoryPool | None = None
+    value: Decimal | scalar.Decimal128Scalar, size: int, memory_pool: MemoryPool | None = None
 ) -> Decimal128Array: ...
 @overload
 def repeat(
     value: scalar.Decimal256Scalar, size: int, memory_pool: MemoryPool | None = None
 ) -> Decimal256Array: ...
+@overload
+def repeat(
+    value: dt.datetime, size: int, memory_pool: MemoryPool | None = None
+) -> TimestampArray[Literal["us"]]: ...
+@overload
+def repeat(
+    value: dt.time, size: int, memory_pool: MemoryPool | None = None
+) -> Time64Array[Literal["us"]]: ...
 @overload
 def repeat(
     value: dt.date | scalar.Date32Scalar, size: int, memory_pool: MemoryPool | None = None
@@ -1199,7 +1256,7 @@ def repeat(
 ) -> Time32Array[types._Time32Unit]: ...
 @overload
 def repeat(
-    value: dt.time | scalar.Time64Scalar[types._Time64Unit],
+    value: scalar.Time64Scalar[types._Time64Unit],
     size: int,
     memory_pool: MemoryPool | None = None,
 ) -> Time64Array[types._Time64Unit]: ...
@@ -1216,7 +1273,7 @@ def repeat(
     memory_pool: MemoryPool | None = None,
 ) -> DurationArray[types._Unit]: ...
 @overload
-def repeat(  # pyright: ignore[reportOverlappingOverload]
+def repeat(
     value: MonthDayNano | scalar.MonthDayNanoIntervalScalar,
     size: int,
     memory_pool: MemoryPool | None = None,
@@ -1265,7 +1322,7 @@ def repeat(
 ) -> StringViewArray: ...
 @overload
 def repeat(
-    value: list[Any] | tuple[Any] | scalar.ListScalar[_DataTypeT],
+    value: list[Any] | tuple[Any, ...] | scalar.ListScalar[_DataTypeT],
     size: int,
     memory_pool: MemoryPool | None = None,
 ) -> ListArray[scalar.ListScalar[_DataTypeT]]: ...
@@ -1430,7 +1487,9 @@ def repeat(*args, **kwargs):
       ]
     """
 
-def infer_type(values: Iterable[Any], mask: Mask, from_pandas: bool = False) -> DataType:
+def infer_type(
+    values: Iterable[Any], mask: Mask | None = None, from_pandas: bool = False
+) -> DataType:
     """
     Attempt to infer Arrow data type that can hold the passed Python
     sequence type in an Array object
@@ -1449,6 +1508,13 @@ def infer_type(values: Iterable[Any], mask: Mask, from_pandas: bool = False) -> 
     type : DataType
     """
 
+def arange(
+    start: int, stop: int, step: int = 1, *, memory_pool: MemoryPool | None = None
+) -> Int64Array:
+    """
+    Create an array of evenly spaced values within a given interval.
+    """
+
 class ArrayStatistics(_Weakrefable):
     """
     The class for statistics of an array.
@@ -1459,10 +1525,14 @@ class ArrayStatistics(_Weakrefable):
         The number of nulls.
         """
     @property
+    def is_null_count_exact(self) -> bool: ...
+    @property
     def distinct_count(self) -> int:
         """
         The number of distinct values.
         """
+    @property
+    def is_distinct_count_exact(self) -> bool: ...
     @property
     def min(self) -> Any:
         """
@@ -1503,7 +1573,7 @@ class _PandasConvertible(_Weakrefable, Generic[_ConvertAs]):
         safe: bool = True,
         split_blocks: bool = False,
         self_destruct: bool = False,
-        maps_as_pydicts: Literal["None", "lossy", "strict"] | None = None,
+        maps_as_pydicts: Literal["lossy", "strict"] | None = None,
         types_mapper: Callable[[DataType], ExtensionDtype | None] | None = None,
         coerce_temporal_nanoseconds: bool = False,
     ) -> _ConvertAs:
@@ -1656,6 +1726,8 @@ class _PandasConvertible(_Weakrefable, Generic[_ConvertAs]):
         True
         """
 
+_AsPyType = TypeVar("_AsPyType")
+_AsPyKey = TypeVar("_AsPyKey")
 _CastAs = TypeVar("_CastAs", bound=DataType)
 _Scalar_co = TypeVar("_Scalar_co", bound=Scalar, covariant=True)
 _ScalarT = TypeVar("_ScalarT", bound=Scalar)
@@ -1695,13 +1767,39 @@ class Array(_PandasConvertible[pd.Series], Generic[_Scalar_co]):
         +null
         +"two-and-a-half"
         """
+    @overload
     def cast(
         self,
         target_type: _CastAs,
-        safe: bool = True,
-        options: CastOptions | None = None,
+        safe: bool | None = None,
+        options: None = None,
         memory_pool: MemoryPool | None = None,
-    ) -> Array[Scalar[_CastAs]]:
+    ) -> Array[Scalar[_CastAs]]: ...
+    @overload
+    def cast(
+        self,
+        target_type: str,
+        safe: bool | None = None,
+        options: None = None,
+        memory_pool: MemoryPool | None = None,
+    ) -> Array: ...
+    @overload
+    def cast(
+        self,
+        target_type: None,
+        safe: None,
+        options: CastOptions,
+        memory_pool: MemoryPool | None = None,
+    ) -> Array: ...
+    @overload
+    def cast(
+        self,
+        target_type: None = None,
+        safe: None = None,
+        *,
+        options: CastOptions,
+        memory_pool: MemoryPool | None = None,
+    ) -> Array:
         """
         Cast array values to another data type
 
@@ -1737,7 +1835,19 @@ class Array(_PandasConvertible[pd.Series], Generic[_Scalar_co]):
         -------
         view : Array
         """
-    def sum(self, **kwargs) -> _Scalar_co:
+    @overload
+    def sum(
+        self: BooleanArray | UInt8Array | UInt16Array | UInt32Array | UInt64Array, **kwargs
+    ) -> scalar.UInt64Scalar: ...
+    @overload
+    def sum(
+        self: Int8Array | Int16Array | Int32Array | Int64Array, **kwargs
+    ) -> scalar.Int64Scalar: ...
+    @overload
+    def sum(self: FloatArray | DoubleArray, **kwargs) -> scalar.DoubleScalar: ...
+    @overload
+    def sum(self, **kwargs) -> _Scalar_co: ...
+    def sum(self, **kwargs):
         """
         Sum the values in a numerical array.
 
@@ -1764,7 +1874,7 @@ class Array(_PandasConvertible[pd.Series], Generic[_Scalar_co]):
         unique : Array
             An array of the same data type, with deduplicated elements.
         """
-    def dictionary_encode(self, null_encoding: str = "mask") -> DictionaryArray:
+    def dictionary_encode(self, null_encoding: NullEncoding = "mask") -> DictionaryArray:
         """
         Compute dictionary-encoded representation of array.
 
@@ -1780,7 +1890,7 @@ class Array(_PandasConvertible[pd.Series], Generic[_Scalar_co]):
         encoded : DictionaryArray
             A dictionary-encoded version of this array.
         """
-    def value_count(self) -> StructArray:
+    def value_counts(self) -> StructArray:
         """
         Compute counts of unique elements in array.
 
@@ -1793,8 +1903,7 @@ class Array(_PandasConvertible[pd.Series], Generic[_Scalar_co]):
     @staticmethod
     def from_pandas(
         obj: pd.Series | np.ndarray | ArrayLike,
-        *,
-        mask: Mask | None = None,
+        mask: Mask | None,
         type: _DataTypeT,
         safe: bool = True,
         memory_pool: MemoryPool | None = None,
@@ -1803,8 +1912,18 @@ class Array(_PandasConvertible[pd.Series], Generic[_Scalar_co]):
     @staticmethod
     def from_pandas(
         obj: pd.Series | np.ndarray | ArrayLike,
-        *,
         mask: Mask | None = None,
+        *,
+        type: _DataTypeT,
+        safe: bool = True,
+        memory_pool: MemoryPool | None = None,
+    ) -> Array[Scalar[_DataTypeT]]: ...
+    @overload
+    @staticmethod
+    def from_pandas(
+        obj: pd.Series | np.ndarray | ArrayLike,
+        mask: Mask | None = None,
+        type: None = None,
         safe: bool = True,
         memory_pool: MemoryPool | None = None,
     ) -> Array[Scalar]: ...
@@ -1848,8 +1967,8 @@ class Array(_PandasConvertible[pd.Series], Generic[_Scalar_co]):
         length: int,
         buffers: list[Buffer | None],
         null_count: int = -1,
-        offset=0,
-        children: NullableCollection[Array[Scalar[_DataTypeT]]] | None = None,
+        offset: int = 0,
+        children: Iterable[Array] | None = None,
     ) -> Array[Scalar[_DataTypeT]]:
         """
         Construct an Array from a sequence of buffers.
@@ -1917,6 +2036,7 @@ class Array(_PandasConvertible[pd.Series], Generic[_Scalar_co]):
         window: int = 10,
         container_window: int = 2,
         skip_new_lines: bool = False,
+        element_size_limit: int = 100,
     ) -> str:
         """
         Render a "pretty-printed" string representation of the Array.
@@ -2107,7 +2227,12 @@ class Array(_PandasConvertible[pd.Series], Generic[_Scalar_co]):
         index : Int64Scalar
             The index of the value in the array (-1 if not found).
         """
-    def sort(self, order: Order = "ascending", **kwargs) -> Self:
+    def sort(
+        self,
+        order: Order = "ascending",
+        null_placement: Literal["at_start", "at_end"] = "at_end",
+        **kwargs,
+    ) -> Self:
         """
         Sort the Array
 
@@ -2152,11 +2277,57 @@ class Array(_PandasConvertible[pd.Series], Generic[_Scalar_co]):
         -------
         array : numpy.ndarray
         """
+    @overload
+    def to_pylist(
+        self: Array[scalar.StructScalar],
+        *,
+        maps_as_pydicts: Literal["lossy", "strict"] | None = None,
+    ) -> list[dict[str, object] | None]: ...
+    @overload
     def to_pylist(
         self: Array[Scalar[_BasicDataType[_AsPyType]]],
         *,
         maps_as_pydicts: Literal["lossy", "strict"] | None = None,
-    ) -> list[_AsPyType | None]:
+    ) -> list[_AsPyType | None]: ...
+    @overload
+    def to_pylist(
+        self: Array[
+            Scalar[
+                types.DictionaryType[Any, _BasicDataType[_AsPyType], Any]
+                | types.RunEndEncodedType[Any, _BasicDataType[_AsPyType]]
+            ]
+        ],
+        *,
+        maps_as_pydicts: Literal["lossy", "strict"] | None = None,
+    ) -> list[_AsPyType | None]: ...
+    @overload
+    def to_pylist(
+        self: Array[
+            Scalar[
+                types.ListType[_BasicDataType[_AsPyType]]
+                | types.LargeListType[_BasicDataType[_AsPyType]]
+                | types.ListViewType[_BasicDataType[_AsPyType]]
+                | types.LargeListViewType[_BasicDataType[_AsPyType]]
+                | types.FixedSizeListType[_BasicDataType[_AsPyType], Any]
+            ]
+        ],
+        *,
+        maps_as_pydicts: Literal["lossy", "strict"] | None = None,
+    ) -> list[list[_AsPyType | None] | None]: ...
+    @overload
+    def to_pylist(
+        self: Array[Scalar[MapType[_BasicDataType[_AsPyKey], _BasicDataType[_AsPyType], Any]]],
+        *,
+        maps_as_pydicts: None = None,
+    ) -> list[list[tuple[_AsPyKey, _AsPyType | None]] | None]: ...
+    @overload
+    def to_pylist(
+        self: Array[Scalar[MapType[_BasicDataType[_AsPyKey], _BasicDataType[_AsPyType], Any]]],
+        *,
+        maps_as_pydicts: Literal["lossy", "strict"],
+    ) -> list[dict[_AsPyKey, _AsPyType | None] | None]: ...
+    @overload
+    def to_pylist(self, *, maps_as_pydicts: Literal["lossy", "strict"] | None = None) -> list[Any]:
         """
         Convert to a list of native Python objects.
 
@@ -2344,7 +2515,19 @@ class Array(_PandasConvertible[pd.Series], Generic[_Scalar_co]):
         """
     @classmethod
     def _import_from_c_device_capsule(cls, schema_capsule, array_capsule) -> Self: ...
-    def __dlpack__(self, stream: int | None = None) -> Any:
+    def to_tensor(self, *, allow_nulls: bool = False) -> Tensor: ...
+    @staticmethod
+    def from_dlpack(
+        x: Any, /, *, device: tuple[Any, int] | None = None, copy: bool | None = None
+    ) -> Array: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: int | None = None,
+        max_version: tuple[int, int] | None = None,
+        dl_device: tuple[Any, int] | None = None,
+        copy: bool | None = None,
+    ) -> Any:
         """Export a primitive array as a DLPack capsule.
 
         Parameters
@@ -2359,6 +2542,48 @@ class Array(_PandasConvertible[pd.Series], Generic[_Scalar_co]):
         capsule : PyCapsule
             A DLPack capsule for the array, pointing to a DLManagedTensor.
         """
+    def __abs__(self) -> Self: ...
+    def __neg__(self) -> Self: ...
+    @overload
+    def __add__(self, other: ChunkedArray) -> ChunkedArray: ...
+    @overload
+    def __add__(self, other: Any) -> Array: ...
+    @overload
+    def __sub__(self, other: ChunkedArray) -> ChunkedArray: ...
+    @overload
+    def __sub__(self, other: Any) -> Array: ...
+    @overload
+    def __mul__(self, other: ChunkedArray) -> ChunkedArray: ...
+    @overload
+    def __mul__(self, other: Any) -> Array: ...
+    @overload
+    def __truediv__(self, other: ChunkedArray) -> ChunkedArray: ...
+    @overload
+    def __truediv__(self, other: Any) -> Array: ...
+    @overload
+    def __pow__(self, other: ChunkedArray) -> ChunkedArray: ...
+    @overload
+    def __pow__(self, other: Any) -> Array: ...
+    @overload
+    def __and__(self, other: ChunkedArray) -> ChunkedArray: ...
+    @overload
+    def __and__(self, other: Any) -> Array: ...
+    @overload
+    def __or__(self, other: ChunkedArray) -> ChunkedArray: ...
+    @overload
+    def __or__(self, other: Any) -> Array: ...
+    @overload
+    def __xor__(self, other: ChunkedArray) -> ChunkedArray: ...
+    @overload
+    def __xor__(self, other: Any) -> Array: ...
+    @overload
+    def __lshift__(self, other: ChunkedArray) -> ChunkedArray: ...
+    @overload
+    def __lshift__(self, other: Any) -> Array: ...
+    @overload
+    def __rshift__(self, other: ChunkedArray) -> ChunkedArray: ...
+    @overload
+    def __rshift__(self, other: Any) -> Array: ...
     def __dlpack_device__(self) -> tuple[int, int]:
         """
         Return the DLPack device tuple this arrays resides on.
@@ -2420,15 +2645,21 @@ class MonthDayNanoIntervalArray(Array[scalar.MonthDayNanoIntervalScalar]): ...
 class HalfFloatArray(FloatingPointArray[scalar.HalfFloatScalar]): ...
 class FloatArray(FloatingPointArray[scalar.FloatScalar]): ...
 class DoubleArray(FloatingPointArray[scalar.DoubleScalar]): ...
-class FixedSizeBinaryArray(Array[scalar.FixedSizeBinaryScalar]): ...
-class Decimal32Array(FixedSizeBinaryArray): ...
-class Decimal64Array(FixedSizeBinaryArray): ...
-class Decimal128Array(FixedSizeBinaryArray): ...
-class Decimal256Array(FixedSizeBinaryArray): ...
+
+_BinaryScalarT = TypeVar("_BinaryScalarT", bound=Scalar, default=scalar.FixedSizeBinaryScalar)
+
+class FixedSizeBinaryArray(Array[_BinaryScalarT]): ...
+class Decimal32Array(FixedSizeBinaryArray[scalar.Decimal32Scalar]): ...
+class Decimal64Array(FixedSizeBinaryArray[scalar.Decimal64Scalar]): ...
+class Decimal128Array(FixedSizeBinaryArray[scalar.Decimal128Scalar]): ...
+class Decimal256Array(FixedSizeBinaryArray[scalar.Decimal256Scalar]): ...
 
 class BaseListArray(Array[_ScalarT]):
     def flatten(self, recursive: bool = False) -> Array: ...
     def value_parent_indices(self) -> Int64Array: ...
+    @overload
+    def value_lengths(self: LargeListArray | LargeListViewArray) -> Int64Array: ...
+    @overload
     def value_lengths(self) -> Int32Array: ...
 
 class ListArray(BaseListArray[_ScalarT]):
@@ -2438,7 +2669,6 @@ class ListArray(BaseListArray[_ScalarT]):
         cls,
         offsets: Int32Array | list[int],
         values: Array[Scalar[_DataTypeT]],
-        *,
         type: None = None,
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
@@ -2449,7 +2679,6 @@ class ListArray(BaseListArray[_ScalarT]):
         cls,
         offsets: Int32Array | list[int],
         values: list[int],
-        *,
         type: None = None,
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
@@ -2460,7 +2689,6 @@ class ListArray(BaseListArray[_ScalarT]):
         cls,
         offsets: Int32Array | list[int],
         values: list[float],
-        *,
         type: None = None,
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
@@ -2471,7 +2699,6 @@ class ListArray(BaseListArray[_ScalarT]):
         cls,
         offsets: Int32Array | list[int],
         values: list[str],
-        *,
         type: None = None,
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
@@ -2482,7 +2709,6 @@ class ListArray(BaseListArray[_ScalarT]):
         cls,
         offsets: Int32Array | list[int],
         values: list[bytes],
-        *,
         type: None = None,
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
@@ -2504,8 +2730,7 @@ class ListArray(BaseListArray[_ScalarT]):
         cls,
         offsets: Int32Array | list[int],
         values: Array | list,
-        *,
-        type: _DataTypeT,
+        type: types.ListType[_DataTypeT],
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
     ) -> ListArray[scalar.ListScalar[_DataTypeT]]: ...
@@ -2657,29 +2882,30 @@ class ListArray(BaseListArray[_ScalarT]):
         ]
         """
 
+_DataTypeMethodT = TypeVar("_DataTypeMethodT", bound=DataType)
+_SizeMethod = TypeVar("_SizeMethod", bound=int)
+
 class LargeListArray(BaseListArray[scalar.LargeListScalar[_DataTypeT]]):
     @overload
     @classmethod
     def from_arrays(
         cls,
         offsets: Int64Array,
-        values: Array[Scalar[_DataTypeT]],
-        *,
+        values: Array[Scalar[_DataTypeMethodT]],
         type: None = None,
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
-    ) -> LargeListArray[_DataTypeT]: ...
+    ) -> LargeListArray[_DataTypeMethodT]: ...
     @overload
     @classmethod
     def from_arrays(
         cls,
         offsets: Int64Array,
         values: Array,
-        *,
-        type: _DataTypeT,
+        type: types.LargeListType[_DataTypeMethodT],
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
-    ) -> LargeListArray[_DataTypeT]: ...
+    ) -> LargeListArray[_DataTypeMethodT]: ...
     @classmethod
     def from_arrays(cls, *args, **kwargs):
         """
@@ -2790,23 +3016,23 @@ class ListViewArray(BaseListArray[scalar.ListViewScalar[_DataTypeT]]):
     def from_arrays(
         cls,
         offsets: Int32Array,
-        values: Array[Scalar[_DataTypeT]],
-        *,
+        sizes: Int32Array,
+        values: Array[Scalar[_DataTypeMethodT]],
         type: None = None,
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
-    ) -> ListViewArray[_DataTypeT]: ...
+    ) -> ListViewArray[_DataTypeMethodT]: ...
     @overload
     @classmethod
     def from_arrays(
         cls,
         offsets: Int32Array,
+        sizes: Int32Array,
         values: Array,
-        *,
-        type: _DataTypeT,
+        type: types.ListViewType[_DataTypeMethodT],
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
-    ) -> ListViewArray[_DataTypeT]: ...
+    ) -> ListViewArray[_DataTypeMethodT]: ...
     @classmethod
     def from_arrays(cls, *args, **kwargs):
         """
@@ -2990,29 +3216,29 @@ class ListViewArray(BaseListArray[scalar.ListViewScalar[_DataTypeT]]):
         ]
         """
 
-class LargeListViewArray(BaseListArray[scalar.LargeListScalar[_DataTypeT]]):
+class LargeListViewArray(BaseListArray[scalar.LargeListViewScalar[_DataTypeT]]):
     @overload
     @classmethod
     def from_arrays(
         cls,
         offsets: Int64Array,
-        values: Array[Scalar[_DataTypeT]],
-        *,
+        sizes: Int64Array,
+        values: Array[Scalar[_DataTypeMethodT]],
         type: None = None,
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
-    ) -> LargeListViewArray[_DataTypeT]: ...
+    ) -> LargeListViewArray[_DataTypeMethodT]: ...
     @overload
     @classmethod
     def from_arrays(
         cls,
         offsets: Int64Array,
+        sizes: Int64Array,
         values: Array,
-        *,
-        type: _DataTypeT,
+        type: types.LargeListViewType[_DataTypeMethodT],
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
-    ) -> LargeListViewArray[_DataTypeT]: ...
+    ) -> LargeListViewArray[_DataTypeMethodT]: ...
     @classmethod
     def from_arrays(cls, *args, **kwargs):
         """
@@ -3208,21 +3434,30 @@ class FixedSizeListArray(BaseListArray[scalar.FixedSizeListScalar[_DataTypeT, _S
     @classmethod
     def from_arrays(
         cls,
-        values: Array[Scalar[_DataTypeT]],
-        *,
-        type: None = None,
+        values: Array[Scalar[_DataTypeMethodT]],
+        list_size: None,
+        type: types.FixedSizeListType[_DataTypeMethodT, _SizeMethod],
         mask: Mask | None = None,
-    ) -> FixedSizeListArray[_DataTypeT, None]: ...
+    ) -> FixedSizeListArray[_DataTypeMethodT, _SizeMethod]: ...
     @overload
     @classmethod
     def from_arrays(
         cls,
-        values: Array[Scalar[_DataTypeT]],
-        limit_size: _Size,
+        values: Array[Scalar[_DataTypeMethodT]],
+        list_size: None = None,
         *,
+        type: types.FixedSizeListType[_DataTypeMethodT, _SizeMethod],
+        mask: Mask | None = None,
+    ) -> FixedSizeListArray[_DataTypeMethodT, _SizeMethod]: ...
+    @overload
+    @classmethod
+    def from_arrays(
+        cls,
+        values: Array[Scalar[_DataTypeMethodT]],
+        list_size: _SizeMethod,
         type: None = None,
         mask: Mask | None = None,
-    ) -> FixedSizeListArray[_DataTypeT, _Size]: ...
+    ) -> FixedSizeListArray[_DataTypeMethodT, _SizeMethod]: ...
     @classmethod
     def from_arrays(cls, *args, **kwargs):
         """
@@ -3283,7 +3518,7 @@ class FixedSizeListArray(BaseListArray[scalar.FixedSizeListScalar[_DataTypeT, _S
         ]
         """
     @property
-    def values(self) -> BaseListArray[scalar.ListScalar[_DataTypeT]]:
+    def values(self) -> Array[Scalar[_DataTypeT]]:
         """
         Return the underlying array of values which backs the
         FixedSizeListArray.
@@ -3320,33 +3555,34 @@ class FixedSizeListArray(BaseListArray[scalar.FixedSizeListScalar[_DataTypeT, _S
 
 _MapKeyT = TypeVar("_MapKeyT", bound=_BasicDataType)
 _MapItemT = TypeVar("_MapItemT", bound=_BasicDataType)
+_MapKeyMethodT = TypeVar("_MapKeyMethodT", bound=_BasicDataType)
+_MapItemMethodT = TypeVar("_MapItemMethodT", bound=_BasicDataType)
 
 class MapArray(ListArray[scalar.MapScalar[_MapKeyT, _MapItemT]]):
     @overload
     @classmethod
     def from_arrays(
         cls,
-        offsets: Int64Array,
-        keys: Array[Scalar[_MapKeyT]],
-        items: Array[Scalar[_MapItemT]],
-        *,
+        offsets: Int32Array | list[int],
+        keys: Array[Scalar[_MapKeyMethodT]],
+        items: Array[Scalar[_MapItemMethodT]],
         type: None = None,
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
-    ) -> MapArray[_MapKeyT, _MapItemT]: ...
+    ) -> MapArray[_MapKeyMethodT, _MapItemMethodT]: ...
     @overload
     @classmethod
-    def from_arrays(  # pyright: ignore[reportIncompatibleMethodOverride]
+    def from_arrays(
         cls,
-        offsets: Int64Array,
-        values: Array,
-        *,
-        type: MapType[_MapKeyT, _MapItemT],
+        offsets: Int32Array | list[int],
+        keys: Array,
+        items: Array,
+        type: MapType[_MapKeyMethodT, _MapItemMethodT],
         pool: MemoryPool | None = None,
         mask: Mask | None = None,
-    ) -> MapArray[_MapKeyT, _MapItemT]: ...
+    ) -> MapArray[_MapKeyMethodT, _MapItemMethodT]: ...
     @classmethod
-    def from_arrays(cls, *args, **kwargs):  # pyright: ignore[reportIncompatibleMethodOverride]
+    def from_arrays(cls, *args, **kwargs):  # ty: ignore[incompatible-method-override]
         """
         Construct MapArray from arrays of int32 offsets and key, item arrays.
 
@@ -3441,15 +3677,15 @@ class MapArray(ListArray[scalar.MapScalar[_MapKeyT, _MapItemT]]):
         dtype: object
         """
     @property
-    def keys(self) -> Array:
+    def keys(self) -> Array[Scalar[_MapKeyT]]:
         """Flattened array of keys across all maps in array"""
     @property
-    def items(self) -> Array:
+    def items(self) -> Array[Scalar[_MapItemT]]:
         """Flattened array of items across all maps in array"""
 
 class UnionArray(Array[scalar.UnionScalar]):
-    @deprecated("Use fields() instead")
-    def child(self, pos: int) -> Field:
+    @deprecated("Use field() instead")
+    def child(self, pos: int) -> Array:
         """
         DEPRECATED, use field() instead.
 
@@ -3494,11 +3730,11 @@ class UnionArray(Array[scalar.UnionScalar]):
         """
     @staticmethod
     def from_dense(
-        type: Int8Array,
+        types: Int8Array,
         value_offsets: Int32Array,
         children: NullableCollection[Array],
         field_names: list[str] | None = None,
-        type_codes: Int8Array | None = None,
+        type_codes: Int8Array | list[int] | None = None,
     ) -> UnionArray:
         """
         Construct dense UnionArray from arrays of int8 types, int32 offsets and
@@ -3521,7 +3757,7 @@ class UnionArray(Array[scalar.UnionScalar]):
         types: Int8Array,
         children: NullableCollection[Array],
         field_names: list[str] | None = None,
-        type_codes: Int8Array | None = None,
+        type_codes: Int8Array | list[int] | None = None,
     ) -> UnionArray:
         """
         Construct sparse UnionArray from arrays of int8 types and children
@@ -3541,7 +3777,7 @@ class UnionArray(Array[scalar.UnionScalar]):
 
 class StringArray(Array[scalar.StringScalar]):
     @staticmethod
-    def from_buffers(  # type: ignore[override]
+    def from_buffers(  # ty: ignore[incompatible-method-override]
         length: int,
         value_offsets: Buffer,
         data: Buffer,
@@ -3570,14 +3806,14 @@ class StringArray(Array[scalar.StringScalar]):
 
 class LargeStringArray(Array[scalar.LargeStringScalar]):
     @staticmethod
-    def from_buffers(  # type: ignore[override]
+    def from_buffers(  # ty: ignore[incompatible-method-override]
         length: int,
         value_offsets: Buffer,
         data: Buffer,
         null_bitmap: Buffer | None = None,
         null_count: int | None = -1,
         offset: int | None = 0,
-    ) -> StringArray:
+    ) -> LargeStringArray:
         """
         Construct a LargeStringArray from value_offsets and data buffers.
         If there are nulls in the data, also a null_bitmap and the matching
@@ -3617,8 +3853,20 @@ class LargeBinaryArray(Array[scalar.LargeBinaryScalar]):
 
 class BinaryViewArray(Array[scalar.BinaryViewScalar]): ...
 
+_IndexMethodT = TypeVar(
+    "_IndexMethodT",
+    types.UInt8Type,
+    types.Int8Type,
+    types.UInt16Type,
+    types.Int16Type,
+    types.Uint32Type,
+    types.Int32Type,
+    types.UInt64Type,
+    types.Int64Type,
+)
+
 class DictionaryArray(Array[scalar.DictionaryScalar[_IndexT, _BasicValueT]]):
-    def dictionary_encode(self) -> Self: ...  # type: ignore[override]
+    def dictionary_encode(self) -> Self: ...  # ty: ignore[incompatible-method-override]
     def dictionary_decode(self) -> Array[Scalar[_BasicValueT]]:
         """
         Decodes the DictionaryArray to an Array.
@@ -3628,14 +3876,14 @@ class DictionaryArray(Array[scalar.DictionaryScalar[_IndexT, _BasicValueT]]):
     @property
     def dictionary(self) -> Array[Scalar[_BasicValueT]]: ...
     @staticmethod
-    def from_buffers(  # type: ignore[override]
-        type: _BasicValueT,
+    def from_buffers(  # ty: ignore[incompatible-method-override]
+        type: types.DictionaryType[_IndexMethodT, _BasicValueMethodT, Any],
         length: int,
         buffers: list[Buffer | None],
         dictionary: Array | np.ndarray | pd.Series,
         null_count: int = -1,
         offset: int = 0,
-    ) -> DictionaryArray[Any, _BasicValueT]:
+    ) -> DictionaryArray[_IndexMethodT, _BasicValueMethodT]:
         """
         Construct a DictionaryArray from buffers.
 
@@ -3728,7 +3976,7 @@ class StructArray(Array[scalar.StructScalar]):
         arrays: Iterable[Array],
         names: list[str] | None = None,
         fields: list[Field] | None = None,
-        mask=None,
+        mask: BooleanArray | None = None,
         memory_pool: MemoryPool | None = None,
         type: types.StructType | None = None,
     ) -> StructArray:
@@ -3756,7 +4004,13 @@ class StructArray(Array[scalar.StructScalar]):
         -------
         result : StructArray
         """
-    def sort(self, order: Order = "ascending", by: str | None = None, **kwargs) -> StructArray:
+    def sort(
+        self,
+        order: Order = "ascending",
+        null_placement: Literal["at_start", "at_end"] = "at_end",
+        by: str | None = None,
+        **kwargs,
+    ) -> StructArray:
         """
         Sort the StructArray
 
@@ -3777,28 +4031,31 @@ class StructArray(Array[scalar.StructScalar]):
         result : StructArray
         """
 
+_RunEndTypeMethod = TypeVar("_RunEndTypeMethod", types.Int16Type, types.Int32Type, types.Int64Type)
+_BasicValueMethodT = TypeVar("_BasicValueMethodT", bound=_BasicDataType)
+
 class RunEndEncodedArray(Array[scalar.RunEndEncodedScalar[_RunEndType, _BasicValueT]]):
     @overload
     @staticmethod
     def from_arrays(
         run_ends: Int16Array,
-        values: Array,
+        values: Array[Scalar[_BasicValueMethodT]],
         type: DataType | None = None,
-    ) -> RunEndEncodedArray[types.Int16Type, _BasicValueT]: ...
+    ) -> RunEndEncodedArray[types.Int16Type, _BasicValueMethodT]: ...
     @overload
     @staticmethod
     def from_arrays(
         run_ends: Int32Array,
-        values: Array,
+        values: Array[Scalar[_BasicValueMethodT]],
         type: DataType | None = None,
-    ) -> RunEndEncodedArray[types.Int32Type, _BasicValueT]: ...
+    ) -> RunEndEncodedArray[types.Int32Type, _BasicValueMethodT]: ...
     @overload
     @staticmethod
     def from_arrays(
         run_ends: Int64Array,
-        values: Array,
+        values: Array[Scalar[_BasicValueMethodT]],
         type: DataType | None = None,
-    ) -> RunEndEncodedArray[types.Int64Type, _BasicValueT]: ...
+    ) -> RunEndEncodedArray[types.Int64Type, _BasicValueMethodT]: ...
     @staticmethod
     def from_arrays(*args, **kwargs):
         """
@@ -3818,14 +4075,14 @@ class RunEndEncodedArray(Array[scalar.RunEndEncodedScalar[_RunEndType, _BasicVal
         RunEndEncodedArray
         """
     @staticmethod
-    def from_buffers(  # pyright: ignore[reportIncompatibleMethodOverride]
-        type: DataType,
+    def from_buffers(  # ty: ignore[incompatible-method-override]
+        type: types.RunEndEncodedType[_RunEndTypeMethod, _BasicValueMethodT],
         length: int,
         buffers: list[None],
         null_count: int = -1,
-        offset=0,
+        offset: int = 0,
         children: tuple[Array, Array] | None = None,
-    ) -> RunEndEncodedArray[Any, _BasicValueT]:
+    ) -> RunEndEncodedArray[_RunEndTypeMethod, _BasicValueMethodT]:
         """
         Construct a RunEndEncodedArray from all the parameters that make up an
         Array.
@@ -3890,12 +4147,22 @@ class RunEndEncodedArray(Array[scalar.RunEndEncodedScalar[_RunEndType, _BasicVal
         """
 
 _ArrayT = TypeVar("_ArrayT", bound=Array)
+_StorageArrayT = TypeVar("_StorageArrayT", bound=Array)
 
-class ExtensionArray(Array[scalar.ExtensionScalar], Generic[_ArrayT]):
+_ExtensionScalarT = TypeVar(
+    "_ExtensionScalarT",
+    bound=scalar.ExtensionScalar,
+    default=scalar.ExtensionScalar,
+    covariant=True,
+)
+
+class ExtensionArray(Array[_ExtensionScalarT], Generic[_ArrayT, _ExtensionScalarT]):
     @property
-    def storage(self) -> Any: ...
+    def storage(self) -> _ArrayT: ...
     @staticmethod
-    def from_storage(typ: types.BaseExtensionType, storage: _ArrayT) -> ExtensionArray[_ArrayT]:
+    def from_storage(
+        typ: types.BaseExtensionType, storage: _StorageArrayT
+    ) -> ExtensionArray[_StorageArrayT]:
         """
         Construct ExtensionArray from type and storage array.
 
@@ -3911,7 +4178,7 @@ class ExtensionArray(Array[scalar.ExtensionScalar], Generic[_ArrayT]):
         ext_array : ExtensionArray
         """
 
-class JsonArray(ExtensionArray[_ArrayT]):
+class JsonArray(ExtensionArray[_ArrayT, scalar.JsonScalar]):
     """
     Concrete class for Arrow arrays of JSON data type.
 
@@ -3937,9 +4204,9 @@ class JsonArray(ExtensionArray[_ArrayT]):
     ]
     """
 
-class UuidArray(ExtensionArray[_ArrayT]): ...
+class UuidArray(ExtensionArray[_ArrayT, scalar.UuidScalar]): ...
 
-class FixedShapeTensorArray(ExtensionArray[_ArrayT]):
+class FixedShapeTensorArray(ExtensionArray[_ArrayT, scalar.FixedShapeTensorScalar]):
     """
     Concrete class for fixed shape tensor extension arrays.
 
@@ -3995,26 +4262,23 @@ class FixedShapeTensorArray(ExtensionArray[_ArrayT]):
             Ndarray representing tensors in the fixed shape tensor array concatenated
             along the first dimension.
         """
-    def to_tensor(self) -> Tensor:
-        """
-        Convert fixed shape tensor extension array to a pyarrow.Tensor.
 
-        The resulting Tensor will have (ndim + 1) dimensions.
-        The size of the first dimension will be the length of the fixed shape tensor array
-        and the rest of the dimensions will match the permuted shape of the fixed
-        shape tensor.
-
-        The conversion is zero-copy.
-
-        Returns
-        -------
-        pyarrow.Tensor
-            Tensor representing tensors in the fixed shape tensor array concatenated
-            along the first dimension.
-        """
-
+    @staticmethod
+    def from_tensor(tensor: Tensor) -> FixedShapeTensorArray: ...
+    @staticmethod
+    def from_dlpack(
+        x: Any, /, *, device: tuple[Any, int] | None = None, copy: bool | None = None
+    ) -> FixedShapeTensorArray: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: int | None = None,
+        max_version: tuple[int, int] | None = None,
+        dl_device: tuple[Any, int] | None = None,
+        copy: bool | None = None,
+    ) -> Any: ...
     @classmethod
-    def from_numpy_ndarray(cls, obj: np.ndarray) -> Self:
+    def from_numpy_ndarray(cls, obj: np.ndarray, dim_names: Sequence[str] | None = None) -> Self:
         """
         Convert numpy tensors (ndarrays) to a fixed shape tensor extension array.
         The first dimension of ndarray will become the length of the fixed
@@ -4052,7 +4316,7 @@ class FixedShapeTensorArray(ExtensionArray[_ArrayT]):
         ]
         """
 
-class OpaqueArray(ExtensionArray[_ArrayT]):
+class OpaqueArray(ExtensionArray[_ArrayT, scalar.OpaqueScalar]):
     """
     Concrete class for opaque extension arrays.
 
@@ -4079,7 +4343,7 @@ class OpaqueArray(ExtensionArray[_ArrayT]):
     ]
     """
 
-class Bool8Array(ExtensionArray):
+class Bool8Array(ExtensionArray[Int8Array, scalar.Bool8Scalar]):
     """
     Concrete class for bool8 extension arrays.
 
@@ -4129,7 +4393,7 @@ class Bool8Array(ExtensionArray):
         array : numpy.ndarray
         """
     @classmethod
-    def from_storage(cls, storage: Int8Array) -> Self:  # type: ignore[override]
+    def from_storage(cls, storage: Int8Array) -> Self:  # ty: ignore[incompatible-method-override]
         """
         Construct Bool8Array from Int8Array storage.
 
@@ -4212,8 +4476,10 @@ def _empty_array(type: _DataTypeT) -> Array[scalar.Scalar[_DataTypeT]]:
     """
 
 __all__ = [
+    "arange",
     "array",
     "asarray",
+    "ArrayStatistics",
     "nulls",
     "repeat",
     "infer_type",

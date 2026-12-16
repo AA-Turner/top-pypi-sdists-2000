@@ -100,7 +100,13 @@ class ExprTermRule(ExpressionRule):
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize, handling parenthesized expression wrapping."""
-        inner = context.replace(inside_parentheses=self.parentheses or context.inside_parentheses)
+        # The flag answers "did my immediate parent already wrap me" (not "is some
+        # ancestor parenthesised"), and what a parenthesised term wraps is
+        # expression source, so `(true)` does not come back as Python's `True`.
+        inner = context.replace(
+            inside_parentheses=self.parentheses,
+            inside_dollar_string=self.parentheses or context.inside_dollar_string,
+        )
         result = self.expression.serialize(options, inner)
 
         if self.parentheses:
@@ -152,7 +158,10 @@ class ConditionalRule(ExpressionRule):
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize to ternary expression string."""
-        inner = context.replace(inside_dollar_string=True)
+        # Nothing wraps an operand, so whatever wrapped this operation says
+        # nothing about them. The wrap check below reads the outer `context`,
+        # which describes this result.
+        inner = context.replace(inside_dollar_string=True, inside_parentheses=False)
         result = (
             f"{self.condition.serialize(options, inner)} "
             f"? {self.if_true.serialize(options, inner)} "
@@ -266,7 +275,7 @@ class BinaryOpRule(ExpressionRule):
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize to 'lhs operator rhs' string."""
-        inner = context.replace(inside_dollar_string=True)
+        inner = context.replace(inside_dollar_string=True, inside_parentheses=False)
         lhs = self.expr_term.serialize(options, inner)
         operator = str(self.binary_term.binary_operator.serialize(options, inner)).strip()
         rhs = self.binary_term.expr_term.serialize(options, inner)
@@ -303,7 +312,7 @@ class UnaryOpRule(ExpressionRule):
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize to 'operator operand' string."""
-        inner = context.replace(inside_dollar_string=True)
+        inner = context.replace(inside_dollar_string=True, inside_parentheses=False)
         operator = self.operator.rstrip()
         operand = self.expr_term.serialize(options, inner)
         result = f"{operator}{operand}"

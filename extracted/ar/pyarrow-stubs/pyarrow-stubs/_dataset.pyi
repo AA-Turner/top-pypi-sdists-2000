@@ -1,17 +1,15 @@
-import sys
-
-if sys.version_info >= (3, 11):
-    from typing import Self
-else:
-    from typing_extensions import Self
 from typing import (
     IO,
     Any,
     Callable,
     Generic,
+    Iterable,
     Iterator,
     Literal,
     NamedTuple,
+    Self,
+    Sequence,
+    TypeAlias,
     TypeVar,
     overload,
 )
@@ -19,11 +17,14 @@ from typing import (
 from _typeshed import StrPath
 
 from . import _csv, _json, _parquet, lib
-from ._fs import FileSelector, FileSystem, SupportedFileSystem
-from ._stubs_typing import Indices, JoinType, Order
+from ._fs import FileInfo, FileSelector, FileSystem
+from ._stubs_typing import Indices, JoinType, Order, SupportArrowStream
 from .acero import ExecNodeOptions
 from .compute import Expression
 from .ipc import IpcWriteOptions, RecordBatchReader
+
+_Projection: TypeAlias = list[str] | dict[str, Expression]
+_FileSource: TypeAlias = StrPath | IO[bytes] | lib.Buffer | lib.NativeFile
 
 class Dataset(lib._Weakrefable):
     """
@@ -40,7 +41,7 @@ class Dataset(lib._Weakrefable):
         An Expression which evaluates to true for all data viewed by this
         Dataset.
         """
-    def replace_schema(self, schema: lib.Schema) -> None:
+    def replace_schema(self, schema: lib.Schema) -> Self:
         """
         Return a copy of this Dataset with a different schema.
 
@@ -53,7 +54,7 @@ class Dataset(lib._Weakrefable):
         schema : Schema
             The new dataset schema.
         """
-    def get_fragments(self, filter: Expression | None = None):
+    def get_fragments(self, filter: Expression | None = None) -> Iterator[Fragment]:
         """Returns an iterator over the fragments in this dataset.
 
         Parameters
@@ -69,7 +70,7 @@ class Dataset(lib._Weakrefable):
         """
     def scanner(
         self,
-        columns: list[str] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -196,7 +197,7 @@ class Dataset(lib._Weakrefable):
         """
     def to_batches(
         self,
-        columns: list[str] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -266,7 +267,7 @@ class Dataset(lib._Weakrefable):
         """
     def to_table(
         self,
-        columns: list[str] | dict[str, Expression] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -340,7 +341,7 @@ class Dataset(lib._Weakrefable):
     def take(
         self,
         indices: Indices,
-        columns: list[str] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -413,7 +414,7 @@ class Dataset(lib._Weakrefable):
     def head(
         self,
         num_rows: int,
-        columns: list[str] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -690,12 +691,18 @@ class InMemoryDataset(Dataset):
     Parameters
     ----------
     source : RecordBatch, Table, list, tuple
-        The data for this dataset. Can be a RecordBatch, Table, list of
-        RecordBatch/Table, iterable of RecordBatch, or a RecordBatchReader
-        If an iterable is provided, the schema must also be provided.
+        A RecordBatch, Table, or list or tuple of batches and tables.
     schema : Schema, optional
-        Only required if passing an iterable as the source
+        Required for an empty collection.
     """
+    def __init__(
+        self,
+        source: lib.RecordBatch
+        | lib.Table
+        | lib.RecordBatchReader
+        | Sequence[lib.RecordBatch | lib.Table],
+        schema: lib.Schema | None = None,
+    ) -> None: ...
 
 class UnionDataset(Dataset):
     """
@@ -710,7 +717,7 @@ class UnionDataset(Dataset):
     children : list of Dataset
         One or more input children
     """
-
+    def __init__(self, schema: lib.Schema, children: Iterable[Dataset]) -> None: ...
     @property
     def children(self) -> list[Dataset]: ...
 
@@ -737,19 +744,19 @@ class FileSystemDataset(Dataset):
 
     def __init__(
         self,
-        fragments: list[Fragment],
+        fragments: Iterable[FileFragment],
         schema: lib.Schema,
         format: FileFormat,
-        filesystem: SupportedFileSystem | None = None,
+        filesystem: FileSystem | None = None,
         root_partition: Expression | None = None,
     ) -> None: ...
     @classmethod
     def from_paths(
         cls,
         paths: list[str],
-        schema: lib.Schema | None = None,
-        format: FileFormat | None = None,
-        filesystem: SupportedFileSystem | None = None,
+        schema: lib.Schema,
+        format: FileFormat,
+        filesystem: FileSystem,
         partitions: list[Expression] | None = None,
         root_partition: Expression | None = None,
     ) -> FileSystemDataset:
@@ -796,9 +803,7 @@ class FileWriteOptions(lib._Weakrefable):
     def format(self) -> FileFormat: ...
 
 class FileFormat(lib._Weakrefable):
-    def inspect(
-        self, file: StrPath | IO, filesystem: SupportedFileSystem | None = None
-    ) -> lib.Schema:
+    def inspect(self, file: _FileSource, filesystem: FileSystem | None = None) -> lib.Schema:
         """
         Infer the schema of a file.
 
@@ -817,12 +822,12 @@ class FileFormat(lib._Weakrefable):
         """
     def make_fragment(
         self,
-        file: StrPath | IO,
-        filesystem: SupportedFileSystem | None = None,
+        file: _FileSource,
+        filesystem: FileSystem | None = None,
         partition_expression: Expression | None = None,
         *,
         file_size: int | None = None,
-    ) -> Fragment:
+    ) -> FileFragment:
         """
         Make a FileFragment from a given file.
 
@@ -867,7 +872,7 @@ class Fragment(lib._Weakrefable):
     def scanner(
         self,
         schema: lib.Schema | None = None,
-        columns: list[str] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -946,7 +951,7 @@ class Fragment(lib._Weakrefable):
     def to_batches(
         self,
         schema: lib.Schema | None = None,
-        columns: list[str] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -1019,7 +1024,7 @@ class Fragment(lib._Weakrefable):
     def to_table(
         self,
         schema: lib.Schema | None = None,
-        columns: list[str] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -1095,7 +1100,7 @@ class Fragment(lib._Weakrefable):
     def take(
         self,
         indices: Indices,
-        columns: list[str] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -1168,7 +1173,7 @@ class Fragment(lib._Weakrefable):
     def head(
         self,
         num_rows: int,
-        columns: list[str] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -1240,7 +1245,6 @@ class Fragment(lib._Weakrefable):
         """
     def count_rows(
         self,
-        columns: list[str] | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -1304,13 +1308,13 @@ class FileFragment(Fragment):
         file. If instead it views a buffer, this will be "<Buffer>".
         """
     @property
-    def filesystem(self) -> FileSystem:
+    def filesystem(self) -> FileSystem | None:
         """
         The FileSystem containing the data file viewed by this fragment, if
         it views a file. If instead it views a buffer, this will be None.
         """
     @property
-    def buffer(self) -> lib.Buffer:
+    def buffer(self) -> lib.Buffer | None:
         """
         The buffer viewed by this fragment, if it views a buffer. If
         instead it views a file, this will be None.
@@ -1363,7 +1367,7 @@ class CsvFileFormat(FileFormat):
         convert_options: _csv.ConvertOptions | None = None,
         read_options: _csv.ReadOptions | None = None,
     ) -> None: ...
-    def make_write_options(self) -> _csv.WriteOptions: ...  # type: ignore[override]
+    def make_write_options(self, **kwargs) -> CsvFileWriteOptions: ...
     @property
     def parse_options(self) -> _csv.ParseOptions: ...
     @parse_options.setter
@@ -1386,7 +1390,9 @@ class CsvFragmentScanOptions(FragmentScanOptions):
     read_options: _csv.ReadOptions
 
     def __init__(
-        self, convert_options: _csv.ConvertOptions, read_options: _csv.ReadOptions
+        self,
+        convert_options: _csv.ConvertOptions | None = None,
+        read_options: _csv.ReadOptions | None = None,
     ) -> None: ...
     def equals(self, other: CsvFragmentScanOptions) -> bool: ...
 
@@ -1429,7 +1435,9 @@ class JsonFragmentScanOptions(FragmentScanOptions):
     parse_options: _json.ParseOptions
     read_options: _json.ReadOptions
     def __init__(
-        self, parse_options: _json.ParseOptions, read_options: _json.ReadOptions
+        self,
+        parse_options: _json.ParseOptions | None = None,
+        read_options: _json.ReadOptions | None = None,
     ) -> None: ...
     def equals(self, other: JsonFragmentScanOptions) -> bool: ...
 
@@ -1625,7 +1633,7 @@ class HivePartitioning(KeyValuePartitioning):
     def discover(
         infer_dictionary: bool = False,
         max_partition_dictionary_size: int = 0,
-        null_fallback="__HIVE_DEFAULT_PARTITION__",
+        null_fallback: str = "__HIVE_DEFAULT_PARTITION__",
         schema: lib.Schema | None = None,
         segment_encoding: Literal["uri", "none"] = "uri",
     ) -> PartitioningFactory:
@@ -1761,7 +1769,12 @@ class DatasetFactory(lib._Weakrefable):
         -------
         Dataset
         """
-    def inspect(self) -> lib.Schema:
+    def inspect(
+        self,
+        *,
+        promote_options: Literal["default", "permissive"] = "default",
+        fragments: int | None = None,
+    ) -> lib.Schema:
         """
         Inspect all data fragments and return a common Schema.
 
@@ -1798,17 +1811,17 @@ class FileSystemFactoryOptions(lib._Weakrefable):
         By default this is ['.', '_'].
     """
 
-    partitioning: Partitioning
-    partitioning_factory: PartitioningFactory
+    partitioning: Partitioning | None
+    partitioning_factory: PartitioningFactory | None
     partition_base_dir: str
     exclude_invalid_files: bool
     selector_ignore_prefixes: list[str]
 
     def __init__(
         self,
-        artition_base_dir: str | None = None,
+        partition_base_dir: str | None = None,
         partitioning: Partitioning | PartitioningFactory | None = None,
-        exclude_invalid_files: bool = True,
+        exclude_invalid_files: bool | None = None,
         selector_ignore_prefixes: list[str] | None = None,
     ) -> None: ...
 
@@ -1830,8 +1843,12 @@ class FileSystemDatasetFactory(DatasetFactory):
 
     def __init__(
         self,
-        filesystem: SupportedFileSystem,
-        paths_or_selector: FileSelector,
+        filesystem: FileSystem,
+        paths_or_selector: FileSelector
+        | list[str]
+        | tuple[str, ...]
+        | list[FileInfo]
+        | tuple[FileInfo, ...],
         format: FileFormat,
         options: FileSystemFactoryOptions | None = None,
     ) -> None: ...
@@ -1884,7 +1901,7 @@ class Scanner(lib._Weakrefable):
     def from_dataset(
         dataset: Dataset,
         *,
-        columns: list[str] | dict[str, Expression] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -1955,7 +1972,7 @@ class Scanner(lib._Weakrefable):
         fragment: Fragment,
         *,
         schema: lib.Schema | None = None,
-        columns: list[str] | dict[str, Expression] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -2026,10 +2043,10 @@ class Scanner(lib._Weakrefable):
     @overload
     @staticmethod
     def from_batches(
-        source: Iterator[lib.RecordBatch],
+        source: Iterable[lib.RecordBatch],
         *,
         schema: lib.Schema,
-        columns: list[str] | dict[str, Expression] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -2042,9 +2059,9 @@ class Scanner(lib._Weakrefable):
     @overload
     @staticmethod
     def from_batches(
-        source: RecordBatchReader,
+        source: RecordBatchReader | SupportArrowStream,
         *,
-        columns: list[str] | dict[str, Expression] | None = None,
+        columns: _Projection | None = None,
         filter: Expression | None = None,
         batch_size: int = ...,
         batch_readahead: int = 16,
@@ -2244,24 +2261,29 @@ class WrittenFile(lib._Weakrefable):
     size : int
         The size of the file in bytes.
     """
+
+    path: str
+    metadata: _parquet.FileMetaData | None
+    size: int
     def __init__(self, path: str, metadata: _parquet.FileMetaData | None, size: int) -> None: ...
 
 def _filesystemdataset_write(
     data: Scanner,
     base_dir: StrPath,
     basename_template: str,
-    filesystem: SupportedFileSystem,
+    filesystem: FileSystem,
     partitioning: Partitioning,
+    preserve_order: bool,
     file_options: FileWriteOptions,
     max_partitions: int,
-    file_visitor: Callable[[str], None],
+    file_visitor: Callable[[WrittenFile], None] | None,
     existing_data_behavior: Literal["error", "overwrite_or_ignore", "delete_matching"],
     max_open_files: int,
     max_rows_per_file: int,
     min_rows_per_group: int,
     max_rows_per_group: int,
     create_dir: bool,
-): ...
+) -> None: ...
 
 class _ScanNodeOptions(ExecNodeOptions):
     def _set_options(self, dataset: Dataset, scan_options: dict) -> None: ...
@@ -2296,5 +2318,10 @@ class ScanNodeOptions(_ScanNodeOptions):
     """
 
     def __init__(
-        self, dataset: Dataset, require_sequenced_output: bool = False, **kwargs
+        self,
+        dataset: Dataset,
+        *,
+        require_sequenced_output: bool = False,
+        implicit_ordering: bool = False,
+        **kwargs,
     ) -> None: ...

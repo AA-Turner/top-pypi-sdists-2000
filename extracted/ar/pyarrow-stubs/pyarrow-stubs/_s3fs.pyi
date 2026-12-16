@@ -1,12 +1,14 @@
 import enum
 
-from typing import Literal, NotRequired, Required, TypedDict
+from typing import Literal, TypedDict
+
+from typing_extensions import NotRequired, Required
 
 from ._fs import FileSystem
 from .lib import KeyValueMetadata
 
 class _ProxyOptions(TypedDict):
-    schema: Required[Literal["http", "https"]]
+    scheme: Required[Literal["http", "https"]]
     host: Required[str]
     port: Required[int]
     username: NotRequired[str]
@@ -21,14 +23,6 @@ class S3LogLevel(enum.IntEnum):
     Debug = enum.auto()
     Trace = enum.auto()
 
-Off = S3LogLevel.Off
-Fatal = S3LogLevel.Fatal
-Error = S3LogLevel.Error
-Warn = S3LogLevel.Warn
-Info = S3LogLevel.Info
-Debug = S3LogLevel.Debug
-Trace = S3LogLevel.Trace
-
 def initialize_s3(
     log_level: S3LogLevel = S3LogLevel.Fatal, num_event_loop_threads: int = 1
 ) -> None: ...
@@ -39,7 +33,7 @@ def resolve_s3_region(bucket: str) -> str: ...
 
 class S3RetryStrategy:
     max_attempts: int
-    def __init__(self, max_attempts=3) -> None: ...
+    def __init__(self, max_attempts: int = 3) -> None: ...
 
 class AwsStandardS3RetryStrategy(S3RetryStrategy): ...
 class AwsDefaultS3RetryStrategy(S3RetryStrategy): ...
@@ -55,7 +49,7 @@ class S3FileSystem(FileSystem):
         region: str | None = None,
         request_timeout: float | None = None,
         connect_timeout: float | None = None,
-        scheme: Literal["http", "https"] = "https",
+        scheme: Literal["http", "https"] | None = None,
         endpoint_override: str | None = None,
         background_writes: bool = True,
         default_metadata: dict | KeyValueMetadata | None = None,
@@ -64,11 +58,13 @@ class S3FileSystem(FileSystem):
         external_id: str | None = None,
         load_frequency: int = 900,
         proxy_options: _ProxyOptions | str | None = None,
+        allow_delayed_open: bool = False,
         allow_bucket_creation: bool = False,
         allow_bucket_deletion: bool = False,
         check_directory_existence_before_creation: bool = False,
         retry_strategy: S3RetryStrategy = AwsStandardS3RetryStrategy(max_attempts=3),
         force_virtual_addressing: bool = False,
+        tls_ca_file_path: str | None = None,
     ): ...
     @property
     def region(self) -> str: ...

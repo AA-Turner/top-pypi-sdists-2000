@@ -2603,8 +2603,8 @@ fn install_editable_incompatible_constraint_url() -> Result<()> {
     exit_code: 1 (failure)
     ----- stderr -----
     error: Requirements contain conflicting URLs for package `black`:
-    - file://[WORKSPACE]/test/packages/black_editable (editable)
-    - https://files.pythonhosted.org/packages/0f/89/294c9a6b6c75a08da55e9d05321d0707e9418735e3062b12ef0f54c33474/black-24.4.2-py3-none-any.whl
+           - file://[WORKSPACE]/test/packages/black_editable (editable)
+           - https://files.pythonhosted.org/packages/0f/89/294c9a6b6c75a08da55e9d05321d0707e9418735e3062b12ef0f54c33474/black-24.4.2-py3-none-any.whl
     "
     );
 
@@ -7141,6 +7141,29 @@ fn path_changes_with_same_name() -> Result<()> {
     Ok(())
 }
 
+/// In a reversed compatible release comparison, Python 3.12.15 supplies
+/// `~=3.12.15` for the full version and `~=3.12` for the short version.
+#[test]
+fn reversed_compatible_release_markers() {
+    let context = uv_test::test_context!("3.12");
+
+    uv_snapshot!(context.filters(), context.pip_install()
+        .arg("--python-version=3.12.15")
+        .arg("--no-index")
+        .arg("--find-links")
+        .arg(context.workspace_root.join("test/links"))
+        .arg("ok==1.0.0 ; '3.9' ~= python_full_version")
+        .arg("ok==1.0.0 ; '3.9' ~= python_version")
+        .arg("ok==2.0.0 ; '3.12.99' ~= python_full_version"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    Prepared 1 package in [TIME]
+    Installed 1 package in [TIME]
+     + ok==2.0.0
+    ");
+}
+
 /// Ignore a URL dependency with a non-matching marker.
 #[test]
 fn editable_url_with_marker() -> Result<()> {
@@ -9280,13 +9303,14 @@ async fn registry_wheel_size_is_advisory() -> Result<()> {
     Ok(())
 }
 
-/// A wheel missing `RECORD` is invalid even if uv could read its metadata.
+/// A wheel without a RECORD must still track all installed files for uninstallation.
 #[test]
-fn reject_wheel_without_record() -> Result<()> {
+fn install_without_record() -> Result<()> {
     let context = uv_test::test_context!("3.12");
     let wheel = context.temp_dir.child("foo-0.1.0-py3-none-any.whl");
     let mut writer = ZipFileWriter::new(Vec::new());
     for (name, contents) in [
+        ("foo/__init__.py", ""),
         (
             "foo-0.1.0.dist-info/METADATA",
             indoc! {"
@@ -9309,14 +9333,29 @@ fn reject_wheel_without_record() -> Result<()> {
     }
     wheel.write_binary(&block_on(writer.close())?)?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(wheel.path()), @"
-    exit_code: 1 (failure)
+    uv_snapshot!(context.filters(), context.pip_install()
+        .args(["--preview-features", "content-addressed-cache"])
+        .arg(wheel.path())
+        .env(EnvVars::UV_NO_INSTALLER_METADATA, "1"), @"
+    exit_code: 0 (success)
     ----- stderr -----
     Resolved 1 package in [TIME]
-    error: Failed to read `foo @ file://[TEMP_DIR]/foo-0.1.0-py3-none-any.whl`
-      cause: The wheel is invalid: Missing `RECORD` file in `foo-0.1.0.dist-info`
+    Prepared 1 package in [TIME]
+    Installed 1 package in [TIME]
+     + foo==0.1.0 (from file://[TEMP_DIR]/foo-0.1.0-py3-none-any.whl)
     ");
 
+    let site_packages = context.site_packages();
+    assert_snapshot!(context.read(site_packages.join("foo-0.1.0.dist-info/RECORD")), @"
+    foo-0.1.0.dist-info/METADATA,,47
+    foo-0.1.0.dist-info/RECORD,,
+    foo-0.1.0.dist-info/WHEEL,,59
+    foo/__init__.py,,0
+    ");
+
+    context.pip_uninstall().arg("foo").assert().success();
+    assert!(!site_packages.join("foo").exists());
+    assert!(!site_packages.join("foo-0.1.0.dist-info").exists());
     Ok(())
 }
 
@@ -12616,7 +12655,6 @@ fn sklearn() {
              https://github.com/scikit-learn/sklearn-pypi-package
 
     hint: `sklearn` is often confused for `scikit-learn`. Did you mean to install `scikit-learn` instead?
-
     hint: Build failures usually indicate a problem with the package or the build environment
     "
     );
@@ -12664,7 +12702,6 @@ fn resolve_derivation_chain() -> Result<()> {
              SyntaxError: Missing parentheses in call to 'print'. Did you mean print(...)?
 
     hint: `wsgiref` (v0.1.2) was included because `project` (v0.1.0) depends on `wsgiref`
-
     hint: Build failures usually indicate a problem with the package or the build environment
     "#
     );
@@ -17869,7 +17906,6 @@ fn pip_install_build_dependencies_respect_locked_versions() -> Result<()> {
              Expected `a` version 0.1 but got 0.3.0
 
     hint: `child` was included because `parent` (v0.1.0) depends on `child`
-
     hint: Build failures usually indicate a problem with the package or the build environment
     ");
 
@@ -17929,7 +17965,6 @@ fn pip_install_build_dependencies_respect_locked_versions() -> Result<()> {
              Expected `a` version 0.2 but got 0.1.0
 
     hint: `child` was included because `parent` (v0.1.0) depends on `child`
-
     hint: Build failures usually indicate a problem with the package or the build environment
     ");
 
@@ -18011,8 +18046,8 @@ fn overlapping_packages_warning() -> Result<()> {
     Resolved 2 packages in [TIME]
     Prepared 2 packages in [TIME]
     warning: The file `built_by_uv/__init__.py` is provided by more than one package, which causes an install race condition and can result in a broken module. Packages containing the file:
-    * also-built-by-uv (also_built_by_uv-0.1.0-py3-none-any.whl)
-    * built-by-uv (built_by_uv-0.1.0-py3-none-any.whl)
+    - also-built-by-uv (also_built_by_uv-0.1.0-py3-none-any.whl)
+    - built-by-uv (built_by_uv-0.1.0-py3-none-any.whl)
     Installed 2 packages in [TIME]
      + also-built-by-uv==0.1.0 (from file://[TEMP_DIR]/also-built-by-uv)
      + built-by-uv==0.1.0 (from file://[WORKSPACE]/test/packages/built-by-uv)
@@ -18241,8 +18276,8 @@ fn overlapping_nested_files() -> Result<()> {
     Resolved 2 packages in [TIME]
     Prepared 2 packages in [TIME]
     warning: The file `gpu/accelerator/matrix/product.py` is provided by more than one package, which causes an install race condition and can result in a broken module. Packages containing the file:
-    * gpu-a (gpu_a-0.1.0-py3-none-any.whl)
-    * gpu-b (gpu_b-0.1.0-py3-none-any.whl)
+    - gpu-a (gpu_a-0.1.0-py3-none-any.whl)
+    - gpu-b (gpu_b-0.1.0-py3-none-any.whl)
     Installed 2 packages in [TIME]
      + gpu-a==0.1.0 (from file://[TEMP_DIR]/gpu-a)
      + gpu-b==0.1.0 (from file://[TEMP_DIR]/gpu-b)
@@ -18314,8 +18349,8 @@ fn overlapping_file_without_enclosing_directory() -> Result<()> {
     Resolved 2 packages in [TIME]
     Prepared 2 packages in [TIME]
     warning: The file `gpu.abi3.so` is provided by more than one package, which causes an install race condition and can result in a broken module. Packages containing the file:
-    * gpu-a (gpu_a-0.1.0-py3-none-any.whl)
-    * gpu-b (gpu_b-0.1.0-py3-none-any.whl)
+    - gpu-a (gpu_a-0.1.0-py3-none-any.whl)
+    - gpu-b (gpu_b-0.1.0-py3-none-any.whl)
     Installed 2 packages in [TIME]
      + gpu-a==0.1.0 (from file://[TEMP_DIR]/gpu-a)
      + gpu-b==0.1.0 (from file://[TEMP_DIR]/gpu-b)
@@ -18516,7 +18551,7 @@ fn install_with_system_interpreter() {
     Using Python 3.12.[LATEST] environment at: managed/cpython-3.12.[LATEST]-[PLATFORM]
     error: The interpreter at `managed/cpython-3.12.[LATEST]-[PLATFORM]` is externally managed, and indicates the following:
 
-      This Python installation is managed by uv and should not be modified.
+             This Python installation is managed by uv and should not be modified.
 
     hint: Virtual environments were not considered due to the `--system` flag
     "

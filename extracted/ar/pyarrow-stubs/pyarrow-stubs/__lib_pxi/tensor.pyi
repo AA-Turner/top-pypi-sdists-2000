@@ -1,14 +1,9 @@
-import sys
-
-if sys.version_info >= (3, 11):
-    from typing import Self
-else:
-    from typing_extensions import Self
+from typing import Any, Self
 
 import numpy as np
 
-from pyarrow.lib import _Weakrefable
-from scipy.sparse import coo_matrix, csr_matrix
+from pyarrow.lib import DataType, _Weakrefable
+from scipy.sparse import coo_matrix, csc_matrix, csr_matrix
 from sparse import COO
 
 class Tensor(_Weakrefable):
@@ -163,7 +158,7 @@ class Tensor(_Weakrefable):
         2
         """
     @property
-    def size(self) -> str:
+    def size(self) -> int:
         """
         The size of this tensor.
 
@@ -176,6 +171,8 @@ class Tensor(_Weakrefable):
         >>> tensor.size
         6
         """
+    @property
+    def type(self) -> DataType: ...
     @property
     def shape(self) -> tuple[int, ...]:
         """
@@ -204,6 +201,19 @@ class Tensor(_Weakrefable):
         >>> tensor.strides
         (12, 4)
         """
+    @staticmethod
+    def from_dlpack(
+        x: Any, /, *, device: tuple[Any, int] | None = None, copy: bool | None = None
+    ) -> Tensor: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: int | None = None,
+        max_version: tuple[int, int] | None = None,
+        dl_device: tuple[Any, int] | None = None,
+        copy: bool | None = None,
+    ) -> Any: ...
+    def __dlpack_device__(self) -> tuple[int, int]: ...
 
 class SparseCOOTensor(_Weakrefable):
     @classmethod
@@ -246,7 +256,7 @@ class SparseCOOTensor(_Weakrefable):
             Names of the dimensions.
         """
     @classmethod
-    def from_scipy(cls, obj: csr_matrix, dim_names: list[str] | None = None) -> Self:
+    def from_scipy(cls, obj: coo_matrix, dim_names: list[str] | None = None) -> Self:
         """
         Convert scipy.sparse.coo_matrix to arrow::SparseCOOTensor
 
@@ -309,7 +319,9 @@ class SparseCOOTensor(_Weakrefable):
     @property
     def ndim(self) -> int: ...
     @property
-    def size(self) -> str: ...
+    def size(self) -> int: ...
+    @property
+    def type(self) -> DataType: ...
     @property
     def shape(self) -> tuple[int, ...]: ...
     def dim_name(self, i: int) -> str:
@@ -427,7 +439,9 @@ class SparseCSRMatrix(_Weakrefable):
     @property
     def ndim(self) -> int: ...
     @property
-    def size(self) -> str: ...
+    def size(self) -> int: ...
+    @property
+    def type(self) -> DataType: ...
     @property
     def shape(self) -> tuple[int, ...]: ...
     def dim_name(self, i: int) -> str:
@@ -496,7 +510,7 @@ class SparseCSCMatrix(_Weakrefable):
             Names of the dimensions.
         """
     @classmethod
-    def from_scipy(cls, obj: csr_matrix, dim_names: list[str] | None = None) -> Self:
+    def from_scipy(cls, obj: csc_matrix, dim_names: list[str] | None = None) -> Self:
         """
         Convert scipy.sparse.csc_matrix to arrow::SparseCSCMatrix
 
@@ -521,7 +535,7 @@ class SparseCSCMatrix(_Weakrefable):
         """
         Convert arrow::SparseCSCMatrix to numpy.ndarrays with zero copy
         """
-    def to_scipy(self) -> csr_matrix:
+    def to_scipy(self) -> csc_matrix:
         """
         Convert arrow::SparseCSCMatrix to scipy.sparse.csc_matrix
         """
@@ -543,7 +557,9 @@ class SparseCSCMatrix(_Weakrefable):
     @property
     def ndim(self) -> int: ...
     @property
-    def size(self) -> str: ...
+    def size(self) -> int: ...
+    @property
+    def type(self) -> DataType: ...
     @property
     def shape(self) -> tuple[int, ...]: ...
     def dim_name(self, i: int) -> str:
@@ -599,6 +615,7 @@ class SparseCSFTensor(_Weakrefable):
         indptr: np.ndarray,
         indices: np.ndarray,
         shape: tuple[int, ...],
+        axis_order: list[int] | None = None,
         dim_names: list[str] | None = None,
     ) -> Self:
         """
@@ -658,7 +675,9 @@ class SparseCSFTensor(_Weakrefable):
     @property
     def ndim(self) -> int: ...
     @property
-    def size(self) -> str: ...
+    def size(self) -> int: ...
+    @property
+    def type(self) -> DataType: ...
     @property
     def shape(self) -> tuple[int, ...]: ...
     def dim_name(self, i: int) -> str:

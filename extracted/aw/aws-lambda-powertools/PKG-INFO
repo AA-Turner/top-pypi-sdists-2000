@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: aws_lambda_powertools
-Version: 3.42.0
+Version: 3.42.1
 Summary: Powertools for AWS Lambda (Python) is a developer toolkit to implement Serverless best practices and increase developer velocity.
 Project-URL: Repository, https://github.com/aws-powertools/powertools-lambda-python
 Project-URL: Documentation, https://docs.powertools.aws.dev/lambda/python/
@@ -34,6 +34,7 @@ Requires-Dist: jsonpath-ng<2.0.0,>=1.6.0; extra == 'all'
 Requires-Dist: pydantic-settings<3.0.0,>=2.6.1; extra == 'all'
 Requires-Dist: pydantic<3.0.0,>=2.4.0; extra == 'all'
 Requires-Dist: pyjwt<3.0.0,>=2.14.0; extra == 'all'
+Requires-Dist: six<2.0.0,>=1.16.0; extra == 'all'
 Requires-Dist: urllib3<3.0.0,>=2.7.0; extra == 'all'
 Provides-Extra: auth-sigv4a
 Requires-Dist: awscrt<1.0.0,>=0.23.0; extra == 'auth-sigv4a'
@@ -44,6 +45,7 @@ Requires-Dist: datadog-lambda<9.0.0,>=8.114.0; extra == 'datadog'
 Provides-Extra: datamasking
 Requires-Dist: aws-encryption-sdk<5.0.0,>=4.0.5; extra == 'datamasking'
 Requires-Dist: jsonpath-ng<2.0.0,>=1.6.0; extra == 'datamasking'
+Requires-Dist: six<2.0.0,>=1.16.0; extra == 'datamasking'
 Provides-Extra: jwt
 Requires-Dist: cryptography<52.0.0,>=50.0.1; extra == 'jwt'
 Requires-Dist: pyjwt<3.0.0,>=2.14.0; extra == 'jwt'
@@ -72,7 +74,7 @@ Description-Content-Type: text/markdown
 [![Build](https://github.com/aws-powertools/powertools-lambda-python/actions/workflows/quality_check.yml/badge.svg)](https://github.com/aws-powertools/powertools-lambda-python/actions/workflows/quality_check.yml)
 [![codecov.io](https://codecov.io/github/aws-powertools/powertools-lambda-python/branch/develop/graphs/badge.svg)](https://app.codecov.io/gh/aws-powertools/powertools-lambda-python)
 ![PythonSupport](https://img.shields.io/static/v1?label=python&message=%203.10|%203.11|%203.12|%203.13|%203.14|%203.15&color=blue?style=flat-square&logo=python) ![PyPI version](https://badge.fury.io/py/aws-lambda-powertools.svg) ![PyPi monthly downloads](https://img.shields.io/pypi/dm/aws-lambda-powertools) [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/aws-powertools/powertools-lambda-python/badge)](https://scorecard.dev/viewer/?uri=github.com/aws-powertools/powertools-lambda-python)
-[![Discord](https://img.shields.io/badge/Discord-Join_Community-7289da.svg)](https://discord.gg/B8zZKbbyET)
+
 
 Powertools for AWS Lambda (Python) is a developer toolkit for AWS Lambda: structured logging, tracing, metrics, event handlers for API Gateway, AppSync and Bedrock Agents, idempotency, batch processing, parameters, validation, and more. Each utility is independent, follows the Lambda execution model, and is designed to add as little as possible to your cold start.
 
@@ -192,7 +194,7 @@ Issues and pull requests are welcome, including the ones written with AI assista
 
 ## Connect
 
-* **Powertools for AWS Lambda on Discord**: `#python` - **[Invite link](https://discord.gg/B8zZKbbyET)**
+* **GitHub Discussions**: **[Join the conversation](https://github.com/aws-powertools/powertools-lambda-python/discussions)**
 * **Email**: <aws-powertools-maintainers@amazon.com>
 
 ## Security disclosures

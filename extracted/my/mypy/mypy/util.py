@@ -18,7 +18,7 @@ from mypy_extensions import i64
 
 orjson: Any
 try:
-    import orjson  # type: ignore[import-not-found, no-redef, unused-ignore]
+    import meteorjson as orjson  # type: ignore[import-not-found, no-redef, unused-ignore]
 except ImportError:
     orjson = None
 
@@ -1009,8 +1009,13 @@ def get_available_threads() -> int:
     # Not available on old Python versions on some platforms.
     if sys.platform == "linux":
         affinity = os.sched_getaffinity(0)
-    if PSUTIL_AVAILABLE and sys.platform != "darwin":
-        # Currently not supported on macOS.
+    if (
+        PSUTIL_AVAILABLE
+        # This matches platform availability in psutil docs.
+        and (psutil.LINUX or psutil.WINDOWS or psutil.FREEBSD)
+        # This is redundant, but needed for self-check.
+        and sys.platform != "darwin"
+    ):
         affinity = psutil.Process().cpu_affinity()
 
     assert cpu_count is not None

@@ -1,11 +1,16 @@
 from io import IOBase
+from typing import Mapping
 
 import pandas as pd
 import pyarrow.lib as lib
 
+from _typeshed import StrPath
+from pyarrow._stubs_typing import SupportPyBuffer
 from pyarrow.lib import (
+    Alignment,
     IpcReadOptions,
     IpcWriteOptions,
+    KeyValueMetadata,
     Message,
     MessageReader,
     MetadataVersion,
@@ -25,7 +30,7 @@ from pyarrow.lib import (
 class RecordBatchStreamReader(lib._RecordBatchStreamReader):
     def __init__(
         self,
-        source: bytes | lib.Buffer | lib.NativeFile | IOBase,
+        source: StrPath | SupportPyBuffer | lib.NativeFile | IOBase,
         *,
         options: IpcReadOptions | None = None,
         memory_pool: lib.MemoryPool | None = None,
@@ -34,55 +39,53 @@ class RecordBatchStreamReader(lib._RecordBatchStreamReader):
 class RecordBatchStreamWriter(lib._RecordBatchStreamWriter):
     def __init__(
         self,
-        sink: str | lib.NativeFile | IOBase,
+        sink: StrPath | lib.NativeFile | IOBase,
         schema: lib.Schema,
         *,
-        use_legacy_format: bool | None = None,
         options: IpcWriteOptions | None = None,
     ) -> None: ...
 
 class RecordBatchFileReader(lib._RecordBatchFileReader):
     def __init__(
         self,
-        source: bytes | lib.Buffer | lib.NativeFile | IOBase,
+        source: StrPath | SupportPyBuffer | lib.NativeFile | IOBase,
         footer_offset: int | None = None,
         *,
-        options: IpcReadOptions | None,
+        options: IpcReadOptions | None = None,
         memory_pool: lib.MemoryPool | None = None,
     ) -> None: ...
 
 class RecordBatchFileWriter(lib._RecordBatchFileWriter):
     def __init__(
         self,
-        sink: str | lib.NativeFile | IOBase,
+        sink: StrPath | lib.NativeFile | IOBase,
         schema: lib.Schema,
         *,
-        use_legacy_format: bool | None = None,
         options: IpcWriteOptions | None = None,
+        metadata: KeyValueMetadata | Mapping[str, str] | Mapping[bytes, bytes] | None = None,
     ) -> None: ...
 
 def new_stream(
-    sink: str | lib.NativeFile | IOBase,
+    sink: StrPath | lib.NativeFile | IOBase,
     schema: lib.Schema,
     *,
-    use_legacy_format: bool | None = None,
     options: IpcWriteOptions | None = None,
 ) -> RecordBatchStreamWriter: ...
 def open_stream(
-    source: bytes | lib.Buffer | lib.NativeFile | IOBase,
+    source: StrPath | SupportPyBuffer | lib.NativeFile | IOBase,
     *,
     options: IpcReadOptions | None = None,
     memory_pool: lib.MemoryPool | None = None,
 ) -> RecordBatchStreamReader: ...
 def new_file(
-    sink: str | lib.NativeFile | IOBase,
+    sink: StrPath | lib.NativeFile | IOBase,
     schema: lib.Schema,
     *,
-    use_legacy_format: bool | None = None,
     options: IpcWriteOptions | None = None,
+    metadata: KeyValueMetadata | Mapping[str, str] | Mapping[bytes, bytes] | None = None,
 ) -> RecordBatchFileWriter: ...
 def open_file(
-    source: str | bytes | lib.Buffer | lib.NativeFile | IOBase,
+    source: StrPath | SupportPyBuffer | lib.NativeFile | IOBase,
     footer_offset: int | None = None,
     *,
     options: IpcReadOptions | None = None,
@@ -91,9 +94,10 @@ def open_file(
 def serialize_pandas(
     df: pd.DataFrame, *, nthreads: int | None = None, preserve_index: bool | None = None
 ) -> lib.Buffer: ...
-def deserialize_pandas(buf: lib.Buffer, *, use_threads: bool = True) -> pd.DataFrame: ...
+def deserialize_pandas(buf: SupportPyBuffer, *, use_threads: bool = True) -> pd.DataFrame: ...
 
 __all__ = [
+    "Alignment",
     "IpcReadOptions",
     "IpcWriteOptions",
     "Message",

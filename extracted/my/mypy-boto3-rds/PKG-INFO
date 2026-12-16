@@ -1,7 +1,7 @@
 Metadata-Version: 2.4
 Name: mypy-boto3-rds
-Version: 1.45.0
-Summary: Type annotations for boto3 RDS 1.45.0 service generated with mypy-boto3-builder 8.12.0
+Version: 1.45.1
+Summary: Type annotations for boto3 RDS 1.45.1 service generated with mypy-boto3-builder 8.12.0
 Author-email: Vlad Emelianov <vlad.emelianov.nz@gmail.com>
 License-Expression: MIT
 Project-URL: Homepage, https://github.com/youtype/mypy_boto3_builder
@@ -42,7 +42,7 @@ Dynamic: license-file
 
 ![boto3.typed](https://github.com/youtype/mypy_boto3_builder/raw/main/logo.png)
 
-Type annotations for [boto3 RDS 1.45.0](https://pypi.org/project/boto3/)
+Type annotations for [boto3 RDS 1.45.1](https://pypi.org/project/boto3/)
 compatible with [VSCode](https://code.visualstudio.com/),
 [PyCharm](https://www.jetbrains.com/pycharm/),
 [Emacs](https://www.gnu.org/software/emacs/),
@@ -106,7 +106,7 @@ You can generate type annotations for `boto3` package locally with
 isolation.
 
 1. Run mypy-boto3-builder in your package root directory:
-   `uvx --with 'boto3==1.45.0' mypy-boto3-builder`
+   `uvx --with 'boto3==1.45.1' mypy-boto3-builder`
 2. Select `boto3-stubs` AWS SDK.
 3. Add `RDS` service.
 4. Use provided commands to install generated packages.
@@ -583,6 +583,8 @@ from boto3.session import Session
 
 from mypy_boto3_rds import RDSClient
 from mypy_boto3_rds.waiter import (
+    BranchAvailableWaiter,
+    BranchDeletedWaiter,
     DBClusterAvailableWaiter,
     DBClusterDeletedWaiter,
     DBClusterSnapshotAvailableWaiter,
@@ -592,6 +594,8 @@ from mypy_boto3_rds.waiter import (
     DBSnapshotAvailableWaiter,
     DBSnapshotCompletedWaiter,
     DBSnapshotDeletedWaiter,
+    DataGroupActiveWaiter,
+    DataGroupDeletedWaiter,
     TenantDatabaseAvailableWaiter,
     TenantDatabaseDeletedWaiter,
 )
@@ -600,6 +604,8 @@ client: RDSClient = Session().client("rds")
 
 # Explicit type annotations are optional here
 # Types should be correctly discovered by mypy and IDEs
+branch_available_waiter: BranchAvailableWaiter = client.get_waiter("branch_available")
+branch_deleted_waiter: BranchDeletedWaiter = client.get_waiter("branch_deleted")
 db_cluster_available_waiter: DBClusterAvailableWaiter = client.get_waiter("db_cluster_available")
 db_cluster_deleted_waiter: DBClusterDeletedWaiter = client.get_waiter("db_cluster_deleted")
 db_cluster_snapshot_available_waiter: DBClusterSnapshotAvailableWaiter = client.get_waiter(
@@ -613,6 +619,8 @@ db_instance_deleted_waiter: DBInstanceDeletedWaiter = client.get_waiter("db_inst
 db_snapshot_available_waiter: DBSnapshotAvailableWaiter = client.get_waiter("db_snapshot_available")
 db_snapshot_completed_waiter: DBSnapshotCompletedWaiter = client.get_waiter("db_snapshot_completed")
 db_snapshot_deleted_waiter: DBSnapshotDeletedWaiter = client.get_waiter("db_snapshot_deleted")
+data_group_active_waiter: DataGroupActiveWaiter = client.get_waiter("data_group_active")
+data_group_deleted_waiter: DataGroupDeletedWaiter = client.get_waiter("data_group_deleted")
 tenant_database_available_waiter: TenantDatabaseAvailableWaiter = client.get_waiter(
     "tenant_database_available"
 )

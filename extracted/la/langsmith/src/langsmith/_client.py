@@ -53,6 +53,8 @@ if TYPE_CHECKING:
         sandboxes,
         evaluators,
         data_planes,
+        user_groups,
+        model_prices,
         workspace_tags,
         prompt_webhooks,
         product_feedback,
@@ -65,13 +67,13 @@ if TYPE_CHECKING:
     from .resources.agents import AgentsResource, AsyncAgentsResource
     from .resources.issues import IssuesResource, AsyncIssuesResource
     from .resources.commits import CommitsResource, AsyncCommitsResource
-    from .resources.sessions import SessionsResource, AsyncSessionsResource
     from .resources.ai_search import AISearchResource, AsyncAISearchResource
     from .resources.runs.runs import RunsResource, AsyncRunsResource
     from .resources.evaluators import EvaluatorsResource, AsyncEvaluatorsResource
     from .resources.data_planes import DataPlanesResource, AsyncDataPlanesResource
     from .resources.fleet.fleet import FleetResource, AsyncFleetResource
     from .resources.repos.repos import ReposResource, AsyncReposResource
+    from .resources.model_prices import ModelPricesResource, AsyncModelPricesResource
     from .resources.public.public import PublicResource, AsyncPublicResource
     from .resources.traces.traces import TracesResource, AsyncTracesResource
     from .resources.prompt_webhooks import PromptWebhooksResource, AsyncPromptWebhooksResource
@@ -79,8 +81,10 @@ if TYPE_CHECKING:
     from .resources.product_feedback import ProductFeedbackResource, AsyncProductFeedbackResource
     from .resources.datasets.datasets import DatasetsResource, AsyncDatasetsResource
     from .resources.online_evaluators import OnlineEvaluatorsResource, AsyncOnlineEvaluatorsResource
+    from .resources.sessions.sessions import SessionsResource, AsyncSessionsResource
     from .resources.workspace_secrets import WorkspaceSecretsResource, AsyncWorkspaceSecretsResource
     from .resources.sandboxes.sandboxes import SandboxesResource, AsyncSandboxesResource
+    from .resources.user_groups.user_groups import UserGroupsResource, AsyncUserGroupsResource
     from .resources.workspace_tags.workspace_tags import WorkspaceTagsResource, AsyncWorkspaceTagsResource
     from .resources.annotation_queues.annotation_queues import AnnotationQueuesResource, AsyncAnnotationQueuesResource
 
@@ -239,6 +243,12 @@ class Langsmith(SyncAPIClient):
         return OnlineEvaluatorsResource(self)
 
     @cached_property
+    def model_prices(self) -> ModelPricesResource:
+        from .resources.model_prices import ModelPricesResource
+
+        return ModelPricesResource(self)
+
+    @cached_property
     def public(self) -> PublicResource:
         from .resources.public import PublicResource
 
@@ -279,6 +289,12 @@ class Langsmith(SyncAPIClient):
         from .resources.workspace_tags import WorkspaceTagsResource
 
         return WorkspaceTagsResource(self)
+
+    @cached_property
+    def user_groups(self) -> UserGroupsResource:
+        from .resources.user_groups import UserGroupsResource
+
+        return UserGroupsResource(self)
 
     @cached_property
     def repos(self) -> ReposResource:
@@ -587,6 +603,12 @@ class AsyncLangsmith(AsyncAPIClient):
         return AsyncOnlineEvaluatorsResource(self)
 
     @cached_property
+    def model_prices(self) -> AsyncModelPricesResource:
+        from .resources.model_prices import AsyncModelPricesResource
+
+        return AsyncModelPricesResource(self)
+
+    @cached_property
     def public(self) -> AsyncPublicResource:
         from .resources.public import AsyncPublicResource
 
@@ -627,6 +649,12 @@ class AsyncLangsmith(AsyncAPIClient):
         from .resources.workspace_tags import AsyncWorkspaceTagsResource
 
         return AsyncWorkspaceTagsResource(self)
+
+    @cached_property
+    def user_groups(self) -> AsyncUserGroupsResource:
+        from .resources.user_groups import AsyncUserGroupsResource
+
+        return AsyncUserGroupsResource(self)
 
     @cached_property
     def repos(self) -> AsyncReposResource:
@@ -871,6 +899,12 @@ class LangsmithWithRawResponse:
         return OnlineEvaluatorsResourceWithRawResponse(self._client.online_evaluators)
 
     @cached_property
+    def model_prices(self) -> model_prices.ModelPricesResourceWithRawResponse:
+        from .resources.model_prices import ModelPricesResourceWithRawResponse
+
+        return ModelPricesResourceWithRawResponse(self._client.model_prices)
+
+    @cached_property
     def public(self) -> public.PublicResourceWithRawResponse:
         from .resources.public import PublicResourceWithRawResponse
 
@@ -911,6 +945,12 @@ class LangsmithWithRawResponse:
         from .resources.workspace_tags import WorkspaceTagsResourceWithRawResponse
 
         return WorkspaceTagsResourceWithRawResponse(self._client.workspace_tags)
+
+    @cached_property
+    def user_groups(self) -> user_groups.UserGroupsResourceWithRawResponse:
+        from .resources.user_groups import UserGroupsResourceWithRawResponse
+
+        return UserGroupsResourceWithRawResponse(self._client.user_groups)
 
     @cached_property
     def repos(self) -> repos.ReposResourceWithRawResponse:
@@ -1016,6 +1056,12 @@ class AsyncLangsmithWithRawResponse:
         return AsyncOnlineEvaluatorsResourceWithRawResponse(self._client.online_evaluators)
 
     @cached_property
+    def model_prices(self) -> model_prices.AsyncModelPricesResourceWithRawResponse:
+        from .resources.model_prices import AsyncModelPricesResourceWithRawResponse
+
+        return AsyncModelPricesResourceWithRawResponse(self._client.model_prices)
+
+    @cached_property
     def public(self) -> public.AsyncPublicResourceWithRawResponse:
         from .resources.public import AsyncPublicResourceWithRawResponse
 
@@ -1056,6 +1102,12 @@ class AsyncLangsmithWithRawResponse:
         from .resources.workspace_tags import AsyncWorkspaceTagsResourceWithRawResponse
 
         return AsyncWorkspaceTagsResourceWithRawResponse(self._client.workspace_tags)
+
+    @cached_property
+    def user_groups(self) -> user_groups.AsyncUserGroupsResourceWithRawResponse:
+        from .resources.user_groups import AsyncUserGroupsResourceWithRawResponse
+
+        return AsyncUserGroupsResourceWithRawResponse(self._client.user_groups)
 
     @cached_property
     def repos(self) -> repos.AsyncReposResourceWithRawResponse:
@@ -1161,6 +1213,12 @@ class LangsmithWithStreamedResponse:
         return OnlineEvaluatorsResourceWithStreamingResponse(self._client.online_evaluators)
 
     @cached_property
+    def model_prices(self) -> model_prices.ModelPricesResourceWithStreamingResponse:
+        from .resources.model_prices import ModelPricesResourceWithStreamingResponse
+
+        return ModelPricesResourceWithStreamingResponse(self._client.model_prices)
+
+    @cached_property
     def public(self) -> public.PublicResourceWithStreamingResponse:
         from .resources.public import PublicResourceWithStreamingResponse
 
@@ -1201,6 +1259,12 @@ class LangsmithWithStreamedResponse:
         from .resources.workspace_tags import WorkspaceTagsResourceWithStreamingResponse
 
         return WorkspaceTagsResourceWithStreamingResponse(self._client.workspace_tags)
+
+    @cached_property
+    def user_groups(self) -> user_groups.UserGroupsResourceWithStreamingResponse:
+        from .resources.user_groups import UserGroupsResourceWithStreamingResponse
+
+        return UserGroupsResourceWithStreamingResponse(self._client.user_groups)
 
     @cached_property
     def repos(self) -> repos.ReposResourceWithStreamingResponse:
@@ -1306,6 +1370,12 @@ class AsyncLangsmithWithStreamedResponse:
         return AsyncOnlineEvaluatorsResourceWithStreamingResponse(self._client.online_evaluators)
 
     @cached_property
+    def model_prices(self) -> model_prices.AsyncModelPricesResourceWithStreamingResponse:
+        from .resources.model_prices import AsyncModelPricesResourceWithStreamingResponse
+
+        return AsyncModelPricesResourceWithStreamingResponse(self._client.model_prices)
+
+    @cached_property
     def public(self) -> public.AsyncPublicResourceWithStreamingResponse:
         from .resources.public import AsyncPublicResourceWithStreamingResponse
 
@@ -1346,6 +1416,12 @@ class AsyncLangsmithWithStreamedResponse:
         from .resources.workspace_tags import AsyncWorkspaceTagsResourceWithStreamingResponse
 
         return AsyncWorkspaceTagsResourceWithStreamingResponse(self._client.workspace_tags)
+
+    @cached_property
+    def user_groups(self) -> user_groups.AsyncUserGroupsResourceWithStreamingResponse:
+        from .resources.user_groups import AsyncUserGroupsResourceWithStreamingResponse
+
+        return AsyncUserGroupsResourceWithStreamingResponse(self._client.user_groups)
 
     @cached_property
     def repos(self) -> repos.AsyncReposResourceWithStreamingResponse:

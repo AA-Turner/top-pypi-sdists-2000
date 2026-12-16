@@ -18,7 +18,7 @@ use uv_configuration::{
 use uv_dispatch::{BuildDispatch, SharedState};
 use uv_distribution_types::{
     ConfigSettings, DependencyMetadata, ExtraBuildRequires, IndexLocations, PackageConfigSettings,
-    Requirement,
+    Requirement, SupportedVariantProperties,
 };
 use uv_fs::Simplified;
 use uv_install_wheel::LinkMode;
@@ -75,6 +75,7 @@ pub(crate) async fn venv(
     index_locations: &IndexLocations,
     index_strategy: IndexStrategy,
     dependency_metadata: DependencyMetadata,
+    variants_target: Option<&SupportedVariantProperties>,
     keyring_provider: KeyringProviderType,
     client_builder: &BaseClientBuilder<'_>,
     prompt: uv_virtualenv::Prompt,
@@ -206,7 +207,7 @@ pub(crate) async fn venv(
 
     // Check if the discovered Python version is incompatible with the current workspace
     if let Err(err) = project_python.check(&interpreter) {
-        warn_user!("{err}");
+        err.warn_user();
     }
 
     let with_seed = match seed {
@@ -318,6 +319,7 @@ pub(crate) async fn venv(
             cache,
             &build_constraints,
             interpreter,
+            variants_target,
             index_locations,
             &flat_index,
             &dependency_metadata,

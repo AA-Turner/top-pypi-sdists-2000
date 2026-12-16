@@ -103,6 +103,7 @@ class ExpressionDescriptor:
         """
         self._expression = expression
         self._expression_parts = []
+        self._either_day_field_matches = False
 
         # Resolve omitted arguments before passing configuration to other components.
         # None explicitly requests autodetection (or the default locale location).
@@ -123,6 +124,7 @@ class ExpressionDescriptor:
             day_of_week_start_index_zero = options.day_of_week_start_index_zero if options is not None else True
 
         self._verbose = verbose
+        self._kept_verbose_items: dict[str, None] = {}
         self._casing_type = casing_type
 
         if not locale_code:
@@ -154,6 +156,7 @@ class ExpressionDescriptor:
         )
         try:
             self._expression_parts = parser.parse()
+            self._either_day_field_matches = parser.either_day_field_matches
         except (ValueError, IndexError, KeyError, OverflowError) as e:
             raise FormatError(self._get_format_error_message()) from e
 
@@ -417,7 +420,7 @@ class ExpressionDescriptor:
                 formatted = "{}{}{}".format(self.translate(", on the "), day_of_week_of_month_description, self.translate(" {0} of the month"))
             elif "L" in s:
                 formatted = self.translate(", on the last {0} of the month")
-            elif self._expression_parts[3] != "*" and not self._expression_parts[3].startswith("*"):
+            elif self._expression_parts[3] != "*" and not self._day_field_starts_with_asterisk(self._expression_parts[3]):
                 # When day-of-month is also restricted (e.g. "1,15"), cron fires on either
                 # match (OR), so prefer "or on"; locales lacking that translation keep
                 # their existing "only on" wording. The days after a leading step such as */N are
@@ -481,7 +484,18 @@ class ExpressionDescriptor:
             get_format,
             lambda _: self.translate(", {0} through {1}"),
         )
-        return self._day_of_week_list_prefix(dow_expression, dow_expression, description)
+        return self._day_of_week_list_prefix(
+            dow_expression, dow_expression, self._format_list_of_steps(dow_expression, description, get_format),
+        )
+
+    def _format_list_of_steps(self, expression: str, description: str, get_format: Callable[[str], str]) -> str:
+        """Puts a list of only steps, whose items are described on their own, in the field format.
+
+        So "or on" / "only on" still follows the whole day-of-week field, as for other lists.
+        """
+        if not description or not self._is_list_of_steps(expression):
+            return description
+        return get_format(expression).format(description[len(self._leading_separator(description)):])
 
     def _day_of_week_list_prefix(self, dow_expression: str, dow_field: str, description: str) -> str:
         """Puts "only on" or "or on" before a day-of-week list that starts with a step, or a lone range or step.
@@ -490,11 +504,11 @@ class ExpressionDescriptor:
         dow_expression is the part being described, dow_field the whole day-of-week field:
         cron decides between AND and OR by the first character of the whole field.
         """
-        if not description or self._expression_parts[3].startswith("*"):
+        if not description or self._day_field_starts_with_asterisk(self._expression_parts[3]):
             return description
         # A day-of-week field starting with "*" (e.g. "*/2,4") makes cron AND it with a
         # restricted day-of-month, the same "asterisk bug" as above, so say "only on"
-        if dow_expression.startswith("*/") and dow_field.startswith("*"):
+        if dow_expression.startswith("*/") and self._day_field_starts_with_asterisk(dow_field):
             prefix = self.translate(", only on {0}")
         # The same step after a leading "5L" or "1#2" (e.g. "5L,*/2") is ORed, and so is
         # another leading step followed by a day (e.g. "1-5/2,0"), so say "or on"
@@ -507,6 +521,24 @@ class ExpressionDescriptor:
         else:
             return description
         return prefix.format(description[len(self._leading_separator(description)):])
+
+    def _day_field_starts_with_asterisk(self, expression: str) -> bool:
+        """Whether a day field starts with "*", so that cron ANDs it with the other day field.
+
+        The parser rewrites a leading "1/" to "*/" ("1/2" to "*/2"), but cron still reads "1/2" as
+        not starting with "*", and ORs the two day fields when neither of them did.
+        """
+        return expression.startswith("*") and not self._either_day_field_matches
+
+    @staticmethod
+    def _is_list_of_steps(expression: str) -> bool:
+        """Whether a list has only steps, not all of them */N ("0-30/10,40-59/5", "1-5/2,*/3")."""
+        segments = expression.split(",")
+        return (
+            len(segments) > 1
+            and all("/" in segment for segment in segments)
+            and not all(segment.startswith("*/") for segment in segments)
+        )
 
     @staticmethod
     def _starts_with_step_then_day(expression: str) -> bool:
@@ -702,48 +734,15 @@ class ExpressionDescriptor:
             return get_description_format(expression).format(get_single_item_description(expression))
 
         if "," in expression:
-            segments = expression.split(",")
-
-            description_content = ""
-            item_starts = []
-            text_starts = []
-            for i, segment in enumerate(segments):
-                item_starts.append(len(description_content))
-
-                if i > 0 and len(segments) > 2:
-                    description_content += ","
-
-                    if i < len(segments) - 1:
-                        description_content += " "
-
-                if i > 0 and len(segments) > 1 and (i == len(segments) - 1 or len(segments) == 2):
-                    description_content += self.translate(" and ")
-
-                text_starts.append(len(description_content))
-
-                if "/" in segment:
-                    description_content += self._describe_step_in_comma(
-                        segment, get_interval_description_format, get_range_format, get_single_item_description,
-                    )
-                elif "-" in segment:
-                    between_segment_description = self.generate_between_segment_description(
-                        segment,
-                        get_range_format,
-                        get_single_item_description,
-                    )
-
-                    between_segment_description = between_segment_description.removeprefix(
-                        self._leading_separator(between_segment_description),
-                    )
-
-                    description_content += between_segment_description
-                else:
-                    description_content += (get_list_item_description or get_single_item_description)(segment)
-
-            item_starts.append(len(description_content))
-            return self._wrap_list_description(
-                expression, segments, description_content, item_starts, text_starts,
-                get_interval_description_format, get_description_format,
+            return self._get_list_segment_description(
+                expression,
+                all_description,
+                get_single_item_description,
+                get_interval_description_format,
+                get_between_description_format,
+                get_description_format,
+                get_range_format,
+                get_list_item_description,
             )
 
         if "/" in expression:
@@ -783,6 +782,89 @@ class ExpressionDescriptor:
             )
 
         return "?"
+
+    def _get_list_segment_description(
+        self,
+        expression: str,
+        all_description: str,
+        get_single_item_description: Callable[[str], str],
+        get_interval_description_format: Callable[[str], str],
+        get_between_description_format: Callable[[str], str],
+        get_description_format: Callable[[str], str],
+        get_range_format: Callable[[str], str],
+        get_list_item_description: Callable[[str], str] | None,
+    ) -> str:
+        """Returns the description of a comma-separated list, see get_segment_description"""
+        segments = expression.split(",")
+        if self._is_list_of_steps(expression):
+            # Only steps, like 0-30/10,40-59/5: describe each as on its own, since the field
+            # format would read "at every 10 minutes, 0 through 30 and ... minutes past the hour"
+            parts = [
+                self.get_segment_description(
+                    segment,
+                    all_description,
+                    get_single_item_description,
+                    get_interval_description_format,
+                    get_between_description_format,
+                    get_description_format,
+                    get_range_format,
+                )
+                for segment in segments
+            ]
+            for segment, part in zip(segments, parts, strict=True):
+                # A step of one (5/1) reads "every day, starting on day 5": keep its "every day"
+                # in the non-verbose format, or the item would lose its frequency
+                if segment.endswith("/1") and part != all_description:
+                    item = part.removeprefix(self._leading_separator(part))
+                    self._kept_verbose_items[item] = None
+            first, *rest = parts
+            return self.get_list_description([first, *(part.removeprefix(self._leading_separator(part)) for part in rest)])
+
+        description_content = ""
+        item_starts = []
+        text_starts = []
+        for i, segment in enumerate(segments):
+            item_starts.append(len(description_content))
+
+            if i > 0 and len(segments) > 2:
+                description_content += ","
+
+                if i < len(segments) - 1:
+                    description_content += " "
+
+            if i > 0 and len(segments) > 1 and (i == len(segments) - 1 or len(segments) == 2):
+                description_content += self.translate(" and ")
+
+            text_starts.append(len(description_content))
+
+            if "/" in segment:
+                step_description = self._describe_step_in_comma(
+                    segment, get_interval_description_format, get_range_format, get_single_item_description,
+                )
+                # As in a list of steps, 15/1 keeps its "every day" in the non-verbose format
+                if segment.endswith("/1") and not segment.startswith("*/"):
+                    self._kept_verbose_items[step_description] = None
+                description_content += step_description
+            elif "-" in segment:
+                between_segment_description = self.generate_between_segment_description(
+                    segment,
+                    get_range_format,
+                    get_single_item_description,
+                )
+
+                between_segment_description = between_segment_description.removeprefix(
+                    self._leading_separator(between_segment_description),
+                )
+
+                description_content += between_segment_description
+            else:
+                description_content += (get_list_item_description or get_single_item_description)(segment)
+
+        item_starts.append(len(description_content))
+        return self._wrap_list_description(
+            expression, segments, description_content, item_starts, text_starts,
+            get_interval_description_format, get_description_format,
+        )
 
     def generate_between_segment_description(
             self,
@@ -852,14 +934,10 @@ class ExpressionDescriptor:
     def _leading_steps_end(segments: list[str]) -> int:
         """Returns where the items after the leading steps of a list start, or 0.
 
-        It is 0 when the list does not start with a step, or when a step comes again before
-        its last item that is not */N: such lists are wrapped in the field format as a whole.
+        It is 0 when the list does not start with a step. Steps after that item (1-5/2,10,20-25/2)
+        are wrapped in the field format with it, as in lists that start with a value.
         """
-        first_other = next((i for i, segment in enumerate(segments) if "/" not in segment), 0)
-        last_other = next((i for i in range(len(segments) - 1, 0, -1) if not segments[i].startswith("*/")), 0)
-        if any("/" in segment for segment in segments[first_other:last_other + 1]):
-            return 0
-        return first_other
+        return next((i for i, segment in enumerate(segments) if "/" not in segment), 0)
 
     def _after_step_format(self, expression: str, message: str, default: str) -> str:
         """Returns the translated message for the items after a leading 1-5/2 or 2/3 step, else default.
@@ -957,6 +1035,10 @@ class ExpressionDescriptor:
 
         """
         if not use_verbose_format:
+            # Items of a list of steps with a step of one keep their "every day" (see _get_list_segment_description)
+            kept = {f"\x00{i}\x00": item for i, item in enumerate(self._kept_verbose_items)}
+            for placeholder, item in kept.items():
+                description = description.replace(item, placeholder)
             description = description.replace(self.translate(", every minute"), "")
             description = description.replace(self.translate(", every hour"), "")
             description = description.replace(self.translate(", every day"), "")
@@ -966,6 +1048,8 @@ class ExpressionDescriptor:
             if hourly:
                 description = re.sub(re.escape(", " + hourly) + r"(?=$|[,\u060c\u3001\uff0c])", "", description)
             description = re.sub(r", ?$", "", description)
+            for placeholder, item in kept.items():
+                description = description.replace(placeholder, item)
         return description
 
     @staticmethod

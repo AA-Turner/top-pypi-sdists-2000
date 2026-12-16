@@ -788,7 +788,7 @@ class GeoBoundingBox(Query):
     :arg type:
     :arg validation_method: Set to `IGNORE_MALFORMED` to accept geo points
         with invalid latitude or longitude. Set to `COERCE` to also try to
-        infer correct latitude or longitude. Defaults to `'strict'` if
+        infer correct latitude or longitude. Defaults to `strict` if
         omitted.
     :arg ignore_unmapped: Set to `true` to ignore an unmapped field and
         not match any documents for this query. Set to `false` to throw an
@@ -849,10 +849,10 @@ class GeoDistance(Query):
         considered to be matches.
     :arg distance_type: How to compute the distance. Set to `plane` for a
         faster calculation that's inaccurate on long distances and close
-        to the poles. Defaults to `'arc'` if omitted.
+        to the poles. Defaults to `arc` if omitted.
     :arg validation_method: Set to `IGNORE_MALFORMED` to accept geo points
         with invalid latitude or longitude. Set to `COERCE` to also try to
-        infer correct latitude or longitude. Defaults to `'strict'` if
+        infer correct latitude or longitude. Defaults to `strict` if
         omitted.
     :arg ignore_unmapped: Set to `true` to ignore an unmapped field and
         not match any documents for this query. Set to `false` to throw an
@@ -930,7 +930,7 @@ class GeoPolygon(Query):
     """
     :arg _field: The field to use in this query.
     :arg _value: The query value for the field.
-    :arg validation_method:  Defaults to `'strict'` if omitted.
+    :arg validation_method:  Defaults to `strict` if omitted.
     :arg ignore_unmapped:
     :arg boost: Floating point number used to decrease or increase the
         relevance scores of the query. Boost values are relative to the
@@ -1032,7 +1032,7 @@ class HasChild(Query):
         from the search results.
     :arg score_mode: Indicates how scores for matching child documents
         affect the root parent document’s relevance score. Defaults to
-        `'none'` if omitted.
+        `none` if omitted.
     :arg boost: Floating point number used to decrease or increase the
         relevance scores of the query. Boost values are relative to the
         default value of 1.0. A boost value between 0 and 1.0 decreases
@@ -1609,7 +1609,7 @@ class MultiMatch(Query):
     :arg minimum_should_match: Minimum number of clauses that must match
         for a document to be returned.
     :arg operator: Boolean logic used to interpret text in the query
-        value. Defaults to `'or'` if omitted.
+        value. Defaults to `or` if omitted.
     :arg prefix_length: Number of beginning characters left unchanged for
         fuzzy matching.
     :arg slop: Maximum number of positions allowed between matching
@@ -1617,10 +1617,10 @@ class MultiMatch(Query):
     :arg tie_breaker: Determines how scores for each per-term blended
         query and scores across groups are combined.
     :arg type: How `the` multi_match query is executed internally.
-        Defaults to `'best_fields'` if omitted.
+        Defaults to `best_fields` if omitted.
     :arg zero_terms_query: Indicates whether no documents are returned if
         the `analyzer` removes all tokens, such as when using a `stop`
-        filter. Defaults to `'none'` if omitted.
+        filter. Defaults to `none` if omitted.
     :arg boost: Floating point number used to decrease or increase the
         relevance scores of the query. Boost values are relative to the
         default value of 1.0. A boost value between 0 and 1.0 decreases
@@ -1705,7 +1705,7 @@ class Nested(Query):
         not return any documents instead of an error.
     :arg inner_hits: If defined, each search hit will contain inner hits.
     :arg score_mode: How scores for matching child objects affect the root
-        parent document’s relevance score. Defaults to `'avg'` if omitted.
+        parent document’s relevance score. Defaults to `avg` if omitted.
     :arg boost: Floating point number used to decrease or increase the
         relevance scores of the query. Boost values are relative to the
         default value of 1.0. A boost value between 0 and 1.0 decreases
@@ -1925,7 +1925,7 @@ class QueryString(Query):
         `index.query.default_field` index setting, which has a default
         value of `*`.
     :arg default_operator: Default boolean logic used to interpret text in
-        the query string if no operators are specified. Defaults to `'or'`
+        the query string if no operators are specified. Defaults to `or`
         if omitted.
     :arg enable_position_increments: If `true`, enable position increments
         in queries constructed from a `query_string` search. Defaults to
@@ -1961,7 +1961,7 @@ class QueryString(Query):
     :arg time_zone: Coordinated Universal Time (UTC) offset or IANA time
         zone used to convert date values in the query string to UTC.
     :arg type: Determines how the query matches and scores documents.
-        Defaults to `'best_fields'` if omitted.
+        Defaults to `best_fields` if omitted.
     :arg boost: Floating point number used to decrease or increase the
         relevance scores of the query. Boost values are relative to the
         default value of 1.0. A boost value between 0 and 1.0 decreases
@@ -2341,7 +2341,7 @@ class SimpleQueryString(Query):
         creates a match_phrase query for each multi-position token.
         Defaults to `True` if omitted.
     :arg default_operator: Default boolean logic used to interpret text in
-        the query string if no operators are specified. Defaults to `'or'`
+        the query string if no operators are specified. Defaults to `or`
         if omitted.
     :arg fields: Array of fields you wish to search. Accepts wildcard
         expressions. You also can boost relevance scores for matches to

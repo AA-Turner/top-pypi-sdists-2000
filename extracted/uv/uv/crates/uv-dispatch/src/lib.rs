@@ -27,7 +27,7 @@ use uv_distribution_filename::DistFilename;
 use uv_distribution_types::{
     BuildableSource, CachedDist, ConfigSettings, DependencyMetadata, ExtraBuildRequires,
     ExtraBuildVariables, Identifier, IndexCapabilities, IndexLocations, IsBuildBackendError, Name,
-    PackageConfigSettings, Requirement, Resolution, VersionOrUrlRef,
+    PackageConfigSettings, Requirement, Resolution, SupportedVariantProperties, VersionOrUrlRef,
 };
 use uv_git::GitResolver;
 use uv_installer::{InstallationStrategy, Installer, Plan, Planner, Preparer, SitePackages};
@@ -155,6 +155,7 @@ pub struct BuildDispatch<'a> {
     cache: &'a Cache,
     constraints: &'a Constraints,
     interpreter: &'a Interpreter,
+    variants_target: Option<&'a SupportedVariantProperties>,
     index_locations: &'a IndexLocations,
     index_strategy: IndexStrategy,
     flat_index: &'a FlatIndex,
@@ -188,6 +189,7 @@ impl<'a> BuildDispatch<'a> {
         cache: &'a Cache,
         constraints: &'a Constraints,
         interpreter: &'a Interpreter,
+        variants_target: Option<&'a SupportedVariantProperties>,
         index_locations: &'a IndexLocations,
         flat_index: &'a FlatIndex,
         dependency_metadata: &'a DependencyMetadata,
@@ -213,6 +215,7 @@ impl<'a> BuildDispatch<'a> {
             cache,
             constraints,
             interpreter,
+            variants_target,
             index_locations,
             flat_index,
             shared_state,
@@ -304,6 +307,10 @@ impl BuildContext for BuildDispatch<'_> {
         future::ready(self.interpreter)
     }
 
+    fn variants_target(&self) -> Option<&SupportedVariantProperties> {
+        self.variants_target
+    }
+
     fn cache(&self) -> &Cache {
         self.cache
     }
@@ -375,8 +382,10 @@ impl BuildContext for BuildDispatch<'_> {
         let resolver_env = ResolverEnvironment::specific(marker_env);
         let tags = self.interpreter.tags()?;
 
+        // The resolver strips prerelease suffixes from Python version markers. Use the same
+        // environment here so we collect hashes for the requirements the resolver selects.
         let active_requirements = requirements.iter().filter(|requirement| {
-            requirement.evaluate_markers(Some(self.interpreter.markers()), &[])
+            requirement.evaluate_markers(resolver_env.marker_environment(), &[])
         });
         let previous_hasher = hash_override;
         let hasher = match previous_hasher {
@@ -501,6 +510,7 @@ impl BuildContext for BuildDispatch<'_> {
             self.cache(),
             venv,
             tags,
+            self.variants_target,
         )?;
 
         // Nothing to do.

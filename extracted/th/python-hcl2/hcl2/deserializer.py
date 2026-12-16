@@ -9,7 +9,7 @@ from typing import Any, List, Optional, TextIO, Union
 
 from regex import regex
 
-from hcl2.const import COMMENTS_KEY, INLINE_COMMENTS_KEY, IS_BLOCK
+from hcl2.const import COMMENTS_KEY, END_LINE, INLINE_COMMENTS_KEY, IS_BLOCK, START_LINE
 from hcl2.parser import parser as _get_parser
 from hcl2.rules.abstract import LarkElement, LarkRule
 from hcl2.rules.base import (
@@ -63,6 +63,76 @@ from hcl2.rules.tokens import (
 from hcl2.transformer import RuleTransformer
 from hcl2.utils import HEREDOC_PATTERN, HEREDOC_TRIM_PATTERN
 
+_HEREDOC_BODY_ESCAPES = {"n": "\n", "r": "\r"}
+
+# A line that could end a heredoc: the delimiter word alone, give or take
+# surrounding whitespace. Any whitespace, not just spaces and tabs: OpenTofu
+# v1.12.6 ends `<<EOF` on a line reading `\u00a0EOF`, `EOF\f` or `\u3000EOF`,
+# though not on `\u200bEOF`, a zero-width space being no whitespace to it. That
+# includes a carriage return, because the body is split on "\n" and a CRLF
+# line hands back its own `\r`. This grammar is stricter than Terraform, whose
+# scanner ends the heredoc on `EOF  ` while `HEREDOC_TEMPLATE` here requires
+# the newline to follow the word itself. The looser reading is the safe one to
+# pick a delimiter against: emitting a body that only Terraform would treat as
+# closed writes a file this library can read and Terraform cannot.
+_CLOSING_MARKER_LINE = re.compile(r"[^\S\n]*([a-zA-Z][a-zA-Z0-9._-]*)[^\S\n]*")
+
+
+def _heredoc_delimiter(content: str) -> str:
+    """Return a delimiter the body does not close on its own.
+
+    `EOF` unless the body holds a line that would end the heredoc there, in
+    which case a numbered variant is used. The word matters: a log excerpt, a
+    shell script or an embedded config is exactly the sort of value people put
+    in a heredoc, and `EOF` is exactly the word such a payload tends to
+    contain. Writing one blindly produced a file that no longer parsed.
+    """
+    occupied = set()
+    for line in content.split("\n"):
+        match = _CLOSING_MARKER_LINE.fullmatch(line)
+        if match is not None:
+            occupied.add(match.group(1))
+
+    if "EOF" not in occupied:
+        return "EOF"
+
+    suffix = 1
+    while f"EOF_{suffix}" in occupied:
+        suffix += 1
+    return f"EOF_{suffix}"
+
+
+def _expressible_as_heredoc(content: str) -> bool:
+    """Whether *content* can be a heredoc body without changing.
+
+    A heredoc body is read literally, so it can hold a carriage return only
+    where one ends a line. A lone `\r` makes the file unreadable rather than
+    merely different: OpenTofu rejects `<<EOF\nx\ry\nEOF` with "No closing
+    marker was found for the string", while the quoted `"x\ry\n"` it came
+    from is valid and evaluates to that carriage return. Such a value stays
+    quoted, for the same reason one that does not end in a newline does.
+    """
+    return "\r" not in content.replace("\r\n", "")
+
+
+def _unescape_heredoc_body(inner: str) -> str:
+    r"""Resolve the escapes a heredoc body carries literally: \n, \r, \" and \\.
+
+    A heredoc interprets no backslash sequence -- its body is the characters
+    themselves -- so anything the quoted form spelled as an escape has to be
+    resolved before it is written into one. `\r` is here because the flattened
+    form escapes carriage returns: without it, a heredoc read out of a CRLF
+    file and written back came out holding a literal backslash and an `r`.
+
+    Single-pass, so an escaped backslash cannot combine with the character
+    after it.
+    """
+    return re.sub(
+        r'\\(n|r|"|\\)',
+        lambda m: _HEREDOC_BODY_ESCAPES.get(m.group(1), m.group(1)),
+        inner,
+    )
+
 
 @dataclass
 class DeserializerOptions:
@@ -71,8 +141,10 @@ class DeserializerOptions:
     # Convert heredoc values (<<EOF...EOF) to regular escaped strings during
     # deserialization. When False, heredoc syntax is preserved as-is.
     heredocs_to_strings: bool = False
-    # Convert multi-line escaped strings (containing \n) back into heredoc
-    # syntax (<<EOF...EOF) during deserialization.
+    # Convert newline-terminated escaped strings back into heredoc syntax
+    # (<<EOF...EOF) during deserialization. A value that does not end in a
+    # newline is left quoted: a non-empty heredoc body always does, so writing
+    # one as a heredoc would hand back a different value on the next read.
     strings_to_heredocs: bool = False
     # Use colon (:) instead of equals (=) as the separator in object elements.
     object_elements_colon: bool = False
@@ -136,6 +208,7 @@ class BaseDeserializer(LarkElementTreeDeserializer):
 
     def _deserialize_block_elements(self, value: dict) -> List[LarkElement]:
         children: List[LarkElement] = []
+        line_keys = (START_LINE, END_LINE)
         for key, val in value.items():
             if self._is_block(val):
                 # this value is a list of blocks, iterate over each block and deserialize them
@@ -144,7 +217,7 @@ class BaseDeserializer(LarkElementTreeDeserializer):
 
             else:
                 # otherwise it's just an attribute
-                if not self._is_reserved_key(key):
+                if not self._is_reserved_key(key) and not (key in line_keys and self._is_line_meta(value)):
                     children.append(self._deserialize_attribute(key, val))
 
         return children
@@ -179,9 +252,18 @@ class BaseDeserializer(LarkElementTreeDeserializer):
                         return self._deserialize_heredoc(value[1:-1], False)
 
                 if self.options.strings_to_heredocs:
-                    inner = value[1:-1]
-                    if "\\n" in inner:
-                        return self._deserialize_string_as_heredoc(inner)
+                    content = _unescape_heredoc_body(value[1:-1])
+                    # A heredoc's closing marker sits on a line of its own, so
+                    # any body with content in it ends with a newline. A value
+                    # that does not cannot be written as one without gaining
+                    # that character, so it stays a quoted string.
+                    #
+                    # The empty string is the one value this excludes that a
+                    # heredoc could in fact express -- `<<EOF\nEOF` evaluates
+                    # to "" in Terraform and here. It stays quoted anyway,
+                    # because `x = ""` says the same thing in one line.
+                    if content.endswith("\n") and _expressible_as_heredoc(content):
+                        return self._deserialize_string_as_heredoc(content)
 
                 return self._deserialize_string(value)
 
@@ -259,15 +341,10 @@ class BaseDeserializer(LarkElementTreeDeserializer):
             return HeredocTrimTemplateRule([HEREDOC_TRIM_TEMPLATE(value)])
         return HeredocTemplateRule([HEREDOC_TEMPLATE(value)])
 
-    def _deserialize_string_as_heredoc(self, inner: str) -> HeredocTemplateRule:
-        """Convert a quoted string with escaped newlines back into a heredoc."""
-        # Single-pass unescape: \\n → \n, \\" → ", \\\\ → \
-        content = re.sub(
-            r'\\(n|"|\\)',
-            lambda m: "\n" if m.group(1) == "n" else m.group(1),
-            inner,
-        )
-        heredoc = f"<<EOF\n{content}\nEOF"
+    def _deserialize_string_as_heredoc(self, content: str) -> HeredocTemplateRule:
+        """Wrap an unescaped body, already newline-terminated, in heredoc syntax."""
+        delimiter = _heredoc_delimiter(content)
+        heredoc = f"<<{delimiter}\n{content}{delimiter}"
         return HeredocTemplateRule([HEREDOC_TEMPLATE(heredoc)])
 
     def _deserialize_expression(self, value: str) -> ExprTermRule:
@@ -370,6 +447,21 @@ class BaseDeserializer(LarkElementTreeDeserializer):
     def _is_reserved_key(self, key: str) -> bool:
         """Check if a key is a reserved metadata key that should be skipped during deserialization."""
         return key in (IS_BLOCK, COMMENTS_KEY, INLINE_COMMENTS_KEY)
+
+    @staticmethod
+    def _is_line_meta(body: dict) -> bool:
+        """Whether *body* carries the line span `with_meta` writes.
+
+        The keys travel in-band, beside the block's attributes, so an attribute
+        of either name cannot be told apart from them. `with_meta` only ever
+        writes both, as integers, on a block's body; reading the keys as
+        metadata anywhere else would drop attributes that nothing reserved
+        before the option produced them.
+        """
+        if not body.get(IS_BLOCK):
+            return False
+        values = (body.get(START_LINE), body.get(END_LINE))
+        return all(isinstance(v, int) and not isinstance(v, bool) for v in values)
 
     def _is_expression(self, value: Any) -> bool:
         return isinstance(value, str) and value.startswith("${") and value.endswith("}")

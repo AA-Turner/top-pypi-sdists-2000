@@ -1,16 +1,11 @@
 import enum
-import sys
 
 from io import IOBase
-
-if sys.version_info >= (3, 11):
-    from typing import Self
-else:
-    from typing_extensions import Self
-from typing import Iterable, Iterator, Literal, Mapping, NamedTuple
+from typing import Iterable, Iterator, Literal, Mapping, NamedTuple, Self
 
 import pandas as pd
 
+from _typeshed import StrPath
 from pyarrow._stubs_typing import SupportArrowStream, SupportPyBuffer
 from pyarrow.lib import MemoryPool, RecordBatch, Schema, Table, Tensor, _Weakrefable
 
@@ -23,6 +18,11 @@ class MetadataVersion(enum.IntEnum):
     V3 = enum.auto()
     V4 = enum.auto()
     V5 = enum.auto()
+
+class Alignment(enum.IntEnum):
+    Any = 0
+    DataTypeSpecific = -3
+    At64Byte = 64
 
 class WriteStats(NamedTuple):
     """IPC write statistics
@@ -88,12 +88,14 @@ class IpcReadOptions(_Weakrefable):
     """
 
     ensure_native_endian: bool
+    ensure_alignment: Alignment
     use_threads: bool
     included_fields: list[int]
     def __init__(
         self,
         *,
         ensure_native_endian: bool = True,
+        ensure_alignment: Alignment = Alignment.Any,
         use_threads: bool = True,
         included_fields: list[int] | None = None,
     ) -> None: ...
@@ -136,10 +138,13 @@ class IpcWriteOptions(_Weakrefable):
     metadata_version: MetadataVersion
     allow_64bit: bool
     use_legacy_format: bool
-    compression: Codec | Literal["lz4", "zstd"] | None
     use_threads: bool
     emit_dictionary_deltas: bool
     unify_dictionaries: bool
+    @property
+    def compression(self) -> Literal["lz4", "zstd"] | None: ...
+    @compression.setter
+    def compression(self, value: Codec | Literal["lz4", "zstd"] | None) -> None: ...
     def __init__(
         self,
         *,
@@ -168,7 +173,7 @@ class Message(_Weakrefable):
     def equals(self, other: Message) -> bool: ...
     def serialize_to(
         self, sink: NativeFile, alignment: int = 8, memory_pool: MemoryPool | None = None
-    ):
+    ) -> None:
         """
         Write message to generic OutputStream
 
@@ -201,8 +206,8 @@ class MessageReader(_Weakrefable):
     Interface for reading Message objects from some source (like an
     InputStream)
     """
-    @classmethod
-    def open_stream(cls, source: bytes | NativeFile | IOBase | SupportPyBuffer) -> Self:
+    @staticmethod
+    def open_stream(source: StrPath | NativeFile | IOBase | SupportPyBuffer) -> MessageReader:
         """
         Open stream from source, if you want to use memory map use
         MemoryMappedFile as source.
@@ -233,7 +238,7 @@ class _CRecordBatchWriter(_Weakrefable):
     Provides common implementations of convenience methods. Should not
     be instantiated directly by user code.
     """
-    def write(self, table_or_batch: Table | RecordBatch):
+    def write(self, table_or_batch: Table | RecordBatch) -> None:
         """
         Write RecordBatch or Table to stream.
 
@@ -244,8 +249,11 @@ class _CRecordBatchWriter(_Weakrefable):
     def write_batch(
         self,
         batch: RecordBatch,
-        custom_metadata: Mapping[bytes, bytes] | KeyValueMetadata | None = None,
-    ):
+        custom_metadata: Mapping[bytes, bytes | str]
+        | Mapping[str, bytes | str]
+        | KeyValueMetadata
+        | None = None,
+    ) -> None:
         """
         Write RecordBatch to stream.
 
@@ -279,7 +287,6 @@ class _CRecordBatchWriter(_Weakrefable):
         """
 
 class _RecordBatchStreamWriter(_CRecordBatchWriter):
-    def __dealloc__(self) -> None: ...
     def _open(self, sink, schema: Schema, options: IpcWriteOptions = IpcWriteOptions()): ...
 
 class _ReadPandasMixin:
@@ -402,7 +409,7 @@ class RecordBatchReader(_Weakrefable, _ReadPandasMixin):
         """
     def __enter__(self) -> Self: ...
     def __exit__(self, exc_type, exc_val, exc_tb): ...
-    def cast(self, target_schema: Schema) -> Self:
+    def cast(self, target_schema: Schema) -> RecordBatchReader:
         """
         Wrap this reader with one that casts each batch lazily as it is pulled.
         Currently only a safe cast to target_schema is implemented.
@@ -472,8 +479,8 @@ class RecordBatchReader(_Weakrefable, _ReadPandasMixin):
         -------
         RecordBatchReader
         """
-    @classmethod
-    def from_stream(cls, data: SupportArrowStream, schema: Schema | None = None) -> Self:
+    @staticmethod
+    def from_stream(data: SupportArrowStream, schema: Schema | None = None) -> RecordBatchReader:
         """
         Create RecordBatchReader from a Arrow-compatible stream object.
 
@@ -493,8 +500,8 @@ class RecordBatchReader(_Weakrefable, _ReadPandasMixin):
         -------
         RecordBatchReader
         """
-    @classmethod
-    def from_batches(cls, schema: Schema, batches: Iterable[RecordBatch]) -> Self:
+    @staticmethod
+    def from_batches(schema: Schema, batches: Iterable[RecordBatch]) -> RecordBatchReader:
         """
         Create RecordBatchReader from an iterable of batches.
 
@@ -529,7 +536,7 @@ class RecordBatchWithMetadata(NamedTuple):
     """
 
     batch: RecordBatch
-    custom_metadata: KeyValueMetadata
+    custom_metadata: KeyValueMetadata | None
 
 class _RecordBatchFileReader(_Weakrefable, _ReadPandasMixin):
     @property
@@ -571,11 +578,14 @@ class _RecordBatchFileReader(_Weakrefable, _ReadPandasMixin):
         Read all record batches as a pyarrow.Table
         """
     def __enter__(self) -> Self: ...
-    def __exit__(self, exc_type, exc_val, exc_tb): ...
+    def __exit__(self, exc_type, exc_value, traceback) -> None: ...
     @property
     def schema(self) -> Schema: ...
     @property
     def stats(self) -> ReadStats: ...
+    @property
+    def metadata(self) -> dict[bytes, bytes] | None: ...
+    def count_rows(self) -> int: ...
 
 def get_tensor_size(tensor: Tensor) -> int:
     """
@@ -612,7 +622,7 @@ def write_tensor(tensor: Tensor, dest: NativeFile) -> int:
         Total number of bytes written to the file
     """
 
-def read_tensor(source: NativeFile) -> Tensor:
+def read_tensor(source: NativeFile | IOBase | SupportPyBuffer) -> Tensor:
     """Read pyarrow.Tensor from pyarrow.NativeFile object from current
     position. If the file source supports zero copy (e.g. a memory map), then
     this operation does not allocate any memory. This function not assume that
@@ -641,7 +651,10 @@ def read_message(source: NativeFile | IOBase | SupportPyBuffer) -> Message:
     message : Message
     """
 
-def read_schema(obj: Buffer | Message, dictionary_memo: DictionaryMemo | None = None) -> Schema:
+def read_schema(
+    obj: Buffer | Message | NativeFile | IOBase | StrPath,
+    dictionary_memo: DictionaryMemo | None = None,
+) -> Schema:
     """
     Read Schema from message or buffer
 
@@ -658,7 +671,9 @@ def read_schema(obj: Buffer | Message, dictionary_memo: DictionaryMemo | None = 
     """
 
 def read_record_batch(
-    obj: Message | SupportPyBuffer, schema: Schema, dictionary_memo: DictionaryMemo | None = None
+    obj: Message | SupportPyBuffer | NativeFile | IOBase,
+    schema: Schema,
+    dictionary_memo: DictionaryMemo | None = None,
 ) -> RecordBatch:
     """
     Read RecordBatch from message, given a known schema. If reading data from a
@@ -678,6 +693,7 @@ def read_record_batch(
     """
 
 __all__ = [
+    "Alignment",
     "MetadataVersion",
     "WriteStats",
     "ReadStats",

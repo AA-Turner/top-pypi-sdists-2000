@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: pyarrow-stubs
-Version: 20.0.0.20261214
+Version: 26.0.1.20261216
 Summary: Type annotations for pyarrow
 Project-URL: homepage, https://github.com/zen-xu/pyarrow-stubs
 Project-URL: repository, https://github.com/zen-xu/pyarrow-stubs.git
@@ -12,10 +12,10 @@ Classifier: License :: OSI Approved :: BSD License
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: 3 :: Only
-Classifier: Programming Language :: Python :: 3.9
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
-Requires-Python: <4,>=3.9
-Requires-Dist: pyarrow>=20
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
+Requires-Python: <4,>=3.11
+Requires-Dist: pyarrow>=26

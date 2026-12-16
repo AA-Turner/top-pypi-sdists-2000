@@ -1,10 +1,14 @@
 from collections.abc import Iterator
+import copy
 from importlib.util import find_spec
+from pathlib import Path
+import time
 from typing import TYPE_CHECKING
+from xml.etree import ElementTree as ET
 
 import pytest
 
-from markdown_it import MarkdownIt
+from markdown_it import MarkdownIt, presets
 from markdown_it.token import Token
 
 if TYPE_CHECKING:
@@ -107,11 +111,39 @@ def test_override_options():
     assert md.options["maxNesting"] == 99
 
 
+def test_preset_empty_rules() -> None:
+    """An empty preset rule list disables the entire specified chain."""
+    for component, key, chain in (
+        ("core", "rules", "core"),
+        ("block", "rules", "block"),
+        ("inline", "rules", "inline"),
+        ("inline", "rules2", "inline2"),
+    ):
+        config = presets.commonmark.make()
+        config["components"][component][key] = []
+
+        md = MarkdownIt(config)
+
+        assert md.get_active_rules()[chain] == []
+
+
+def test_preset_empty_inline_rules_render_literal_text() -> None:
+    """Custom presets can disable all inline markup without individual names."""
+    config = presets.commonmark.make()
+    config["components"]["inline"]["rules"] = []
+
+    md = MarkdownIt(config)
+
+    assert md.renderInline("**bold** [link](https://example.com)") == (
+        "**bold** [link](https://example.com)"
+    )
+
+
 def test_gfm_like2_tasklists_editable():
     md_default = MarkdownIt("gfm-like2", GFM_LIKE2_OPTIONS)
     assert md_default.options["tasklists_editable"] is False
     assert (
-        '<input class="task-list-item-checkbox" disabled="" type="checkbox" checked="">'
+        '<input class="task-list-item-checkbox" disabled="" type="checkbox" checked="" />'
         in md_default.render("- [x] done")
     )
 
@@ -120,9 +152,38 @@ def test_gfm_like2_tasklists_editable():
     )
     assert md_editable.options["tasklists_editable"] is True
     assert (
-        '<input class="task-list-item-checkbox" type="checkbox" checked="">'
+        '<input class="task-list-item-checkbox" type="checkbox" checked="" />'
         in md_editable.render("- [x] done")
     )
+
+
+@pytest.mark.parametrize("xhtml_out", [False, True])
+@pytest.mark.parametrize("editable", [False, True])
+@pytest.mark.parametrize("marker", [" ", "x", "X"])
+def test_gfm_like2_tasklist_xhtml(xhtml_out, editable, marker):
+    """Task checkboxes must follow the output mode and keep their attributes."""
+    md = MarkdownIt(
+        "gfm-like2",
+        {
+            **GFM_LIKE2_OPTIONS,
+            "xhtmlOut": xhtml_out,
+            "tasklists_editable": editable,
+        },
+    )
+    result = md.render(f"- [{marker}] task")
+    start = result.index("<input")
+    end = result.index(">", start) + 1
+    checkbox_html = result[start:end]
+    assert checkbox_html.endswith(" />" if xhtml_out else '">')
+    if xhtml_out:
+        # An unclosed HTML input element makes the surrounding XML malformed.
+        root = ET.fromstring(result)
+        checkbox = root.find("li/input")
+        assert checkbox is not None
+        assert checkbox.attrib["type"] == "checkbox"
+        assert ("checked" in checkbox.attrib) is (marker != " ")
+        assert ("disabled" in checkbox.attrib) is (not editable)
+        assert checkbox.tail == " task"
 
 
 def test_gfm_like2_alert_token_map():
@@ -217,6 +278,30 @@ def test_reset():
         "inline": ["text"],
         "inline2": ["balance_pairs", "fragments_join"],
     }
+
+
+def test_reset_rules_on_exception():
+    md = MarkdownIt()
+    original = md.get_active_rules()
+
+    with pytest.raises(RuntimeError, match="conversion failed"), md.reset_rules():
+        md.disable(["text_join", "heading", "emphasis"])
+        raise RuntimeError("conversion failed")
+
+    assert md.get_active_rules() == original
+    assert md.render("# *Title*") == "<h1><em>Title</em></h1>\n"
+
+
+def test_reset_rules_on_keyboard_interrupt():
+    """The rules are also restored for exceptions that do not subclass Exception."""
+    md = MarkdownIt()
+    original = md.get_active_rules()
+
+    with pytest.raises(KeyboardInterrupt), md.reset_rules():
+        md.disable(["text_join", "heading", "emphasis"])
+        raise KeyboardInterrupt
+
+    assert md.get_active_rules() == original
 
 
 def test_parseInline():
@@ -498,6 +583,119 @@ def test_inline_rules_do_not_slice_remaining_source(preset, options, src):
     assert max(counting.slice_lengths, default=0) <= 1
 
 
+def test_smartquotes_does_not_copy_text_per_quote():
+    """`smartquotes` must not copy the text token for every quote.
+
+    It used to search ``text[pos:]`` for the next quote and rebuild the
+    content after each replacement, both O(len) per quote and so O(n^2) over
+    a block.  Replacements are now applied once per token, slicing each
+    character at most once.
+    """
+    from markdown_it.rules_core.smartquotes import process_inlines
+    from markdown_it.rules_core.state_core import StateCore
+
+    md = MarkdownIt("commonmark", {"typographer": True})
+    src = 'a\'b "c" ' * 1_000
+    counting = _SliceCountingStr(src)
+    token = Token("text", "", 0, content=counting)
+    process_inlines([token], StateCore("", md, {}))
+    assert sum(counting.slice_lengths) <= len(src)
+    assert token.content == "a\u2019b \u201cc\u201d " * 1_000
+
+
+def test_smartquotes_unmatched_closers_render_correctly():
+    """A closer with no opener of its kind leaves the other kind's openers
+    open, however many there are.
+
+    Each such closer used to rescan the whole opener stack, which made a block
+    like this quadratic.  ``n`` stays below ``MAX_OPENERS``; this test pins the
+    output, and ``test_smartquotes_closer_lookup_does_not_rescan_openers`` the
+    cost of the lookup.
+    """
+    md = MarkdownIt("commonmark", {"typographer": True}).enable("smartquotes")
+    n = 999  # below MAX_OPENERS
+    src = '"a ' * n + "b' " * n + 'c"'
+    expected = "&quot;a " * (n - 1) + "\u201ca " + "b\u2019 " * n + "c\u201d"
+    assert md.renderInline(src) == expected
+
+
+@pytest.mark.parametrize(
+    "src, tail, curled",
+    [
+        ('"a ' * 999 + 'it\'s "b" c', "it\u2019s \u201cb\u201d c", True),
+        ('"a ' * 1000 + "it's", "&quot;a it\u2019s", True),
+        ('"a ' * 1000 + 'it\'s "b" c', "it's &quot;b&quot; c", False),
+    ],
+    ids=["999-openers", "1000-openers", "1001-openers"],
+)
+def test_smartquotes_opener_limit(src, tail, curled):
+    """As in markdown-it 14.3.2 / 15.0.2, a block with more than 1000 unmatched
+    opening quotes (``MAX_OPENERS``) is left untouched by smartquotes, which
+    caps the opener stack on malicious input.  1000 openers are still curled;
+    the 1001st (``"b``) leaves the whole block straight."""
+    md = MarkdownIt("commonmark", {"typographer": True}).enable("smartquotes")
+    out = md.renderInline(src)
+    assert out.endswith(tail)
+    assert ("\u2019" in out) is curled
+
+
+def test_smartquotes_closer_lookup_does_not_rescan_openers():
+    """A closer must find the innermost opener of its kind without rescanning
+    the opener stack (markdown-it 14.3.2 / 15.0.2).
+
+    The same 2,000 closers of the other kind look for an opener of their kind
+    past 999 openers and past 1: with a constant-time lookup both take about
+    as long, while a rescan per closer does about 999 times the work.  It
+    asserts a ratio of CPU times, not a time, so it holds on slow runners and
+    under coverage.  ``one`` is measured first: JIT warm-up then only
+    loosens the bound.
+    """
+    from markdown_it.rules_core.smartquotes import process_inlines
+    from markdown_it.rules_core.state_core import StateCore
+
+    md = MarkdownIt("commonmark", {"typographer": True})
+    closers = "b' " * 2_000
+
+    def cpu_time(n_openers: int) -> float:
+        src = '"a ' * n_openers + "xa " * (999 - n_openers) + closers
+        children = md.parseInline(src)[0].children
+        assert children is not None
+        best = float("inf")
+        for _ in range(3):
+            tokens = copy.deepcopy(children)
+            start = time.process_time()
+            process_inlines(tokens, StateCore("", md, {}))
+            best = min(best, time.process_time() - start)
+            assert "".join(t.content for t in tokens).endswith("b\u2019 " * 2_000)
+        return best
+
+    one = cpu_time(1)
+    many = cpu_time(999)
+    assert many < 10 * one + 0.01, (many, one)
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        '"' * 16_000,
+        '"a ' * 100_000 + "b' " * 100_000,
+        "'a " * 100_000 + 'b" ' * 100_000,
+    ],
+    ids=["quotes", "double-openers-single-closers", "single-openers-double-closers"],
+)
+def test_smartquotes_pathological(src):
+    """markdown-it's pathological smartquotes inputs
+    (``test/markdown-it/pathological.test.mjs``) finish within the suite's
+    10 s timeout.
+
+    The run of quotes is a tenth of upstream's 160,000, so that it stays fast
+    under coverage on PyPy; at that size it is not slow on the old code either
+    (``test_smartquotes_does_not_copy_text_per_quote`` covers that path).  The
+    two mismatched-quote inputs keep upstream's size.
+    """
+    MarkdownIt("js-default", {"typographer": True}).render(src)
+
+
 def test_pending_appends_do_not_materialise():
     """`append_pending` must be amortised O(1): it buffers fragments and only
     builds the string when `pending` is read.
@@ -633,3 +831,145 @@ def test_src_char_code_follows_src():
     state.src = "xyz"
     with pytest.warns(DeprecationWarning):
         assert list(state.srcCharCode) == [120, 121, 122]
+
+
+def test_options_update_positional_type_error():
+    """Catches the signature change where renderer_cls was not used as a key-word."""
+    with pytest.raises(TypeError, match="options_update should be a mapping"):
+        MarkdownIt("commonmark", "zero")  # type: ignore[arg-type]
+
+
+def test_wrong_preset_name():
+    with pytest.raises(KeyError, match="preset 'wrong'"):
+        MarkdownIt("wrong")
+
+
+def test_empty_config():
+    with pytest.raises(ValueError, match="can't be empty"):
+        MarkdownIt({})  # type: ignore[arg-type]
+
+
+def test_configure_with_components():
+    md = MarkdownIt("zero")
+    md.configure({"options": {}, "components": {"core": {"rules": ["normalize"]}}})  # type: ignore[arg-type]
+    assert md.get_active_rules()["core"] == ["normalize"]
+
+
+def test_add_render_rule():
+    md = MarkdownIt()
+
+    def render_text(self, tokens, idx, options, env):
+        return "OVERRIDDEN"
+
+    md.add_render_rule("text", render_text)
+    assert md.render("hello") == "<p>OVERRIDDEN</p>\n"
+
+
+def test_parse_invalid_input_types():
+    md = MarkdownIt()
+    with pytest.raises(TypeError, match="MutableMapping"):
+        md.parse("# hi", env="not a mapping")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="string"):
+        md.parse(123)  # type: ignore[arg-type]
+
+
+def test_parse_inline_invalid_input_types():
+    md = MarkdownIt()
+    with pytest.raises(TypeError, match="MutableMapping"):
+        md.parseInline("hi", env="not a mapping")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="string"):
+        md.parseInline(123)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "src,expected",
+    [
+        ("a\r\nb", "a\nb"),
+        ("a\rb", "a\nb"),
+        ("a\r\r\nb", "a\n\nb"),
+        ("a\n\rb", "a\n\nb"),
+        ("a\0b\r\n\0", "a�b\n�"),
+        ("plain\ntext", "plain\ntext"),
+    ],
+)
+def test_normalize(src, expected):
+    """Line endings become ``\\n`` and NULL characters become U+FFFD."""
+    from markdown_it.rules_core.normalize import normalize
+    from markdown_it.rules_core.state_core import StateCore
+
+    state = StateCore(src, MarkdownIt(), {})
+    normalize(state)
+    assert state.src == expected
+
+
+def test_all_rules_documented():
+    """Every rule returned by ``get_all_rules()`` is documented in ``docs/using.md``."""
+    using_doc = Path(__file__).resolve().parents[2] / "docs" / "using.md"
+    if not using_doc.is_file():
+        pytest.skip("not running from a source checkout")
+
+    md = MarkdownIt("commonmark").enable("table")
+    tokens = md.parse(using_doc.read_text(encoding="utf-8"))
+
+    in_parsing_rules = False
+    current_chain: str | None = None
+    in_tbody = False
+    in_first_cell = False
+    documented: dict[str, list[str]] = {}
+
+    for idx, token in enumerate(tokens):
+        if token.type == "heading_open":
+            heading_text = tokens[idx + 1].content
+            if token.tag == "h3":
+                in_parsing_rules = heading_text.strip() == "Parsing rules"
+                current_chain = None
+            elif token.tag == "h2":
+                in_parsing_rules = False
+                current_chain = None
+            elif in_parsing_rules and token.tag == "h4":
+                for chain in ("core", "block", "inline", "inline2"):
+                    if f"`{chain}`" in heading_text:
+                        current_chain = chain
+                        documented.setdefault(chain, [])
+                        break
+        elif in_parsing_rules and current_chain is not None:
+            if token.type == "tbody_open":
+                in_tbody = True
+            elif token.type == "tbody_close":
+                in_tbody = False
+            elif in_tbody and token.type == "tr_open":
+                in_first_cell = True
+            elif in_tbody and in_first_cell and token.type == "inline":
+                code_tokens = [
+                    child
+                    for child in (token.children or [])
+                    if child.type == "code_inline"
+                ]
+                assert code_tokens, f"Expected rule code span in {token.content!r}"
+                documented[current_chain].append(code_tokens[0].content)
+                in_first_cell = False
+
+    assert documented == MarkdownIt().get_all_rules()
+
+
+def test_preset_rule_list_without_a_ruler_is_ignored() -> None:
+    """Only core, block and inline have ``rules``, and only inline has ``rules2``.
+
+    As in markdown-it 15.1.0, a list for any other key is ignored,
+    so an empty list there does not raise.
+    """
+    expected = MarkdownIt("commonmark").get_active_rules()
+    for component, key in (
+        ("core", "rules2"),
+        ("block", "rules2"),
+        ("renderer", "rules"),
+        ("renderer", "rules2"),
+        ("other", "rules"),
+    ):
+        config = presets.commonmark.make()
+        config["components"].setdefault(component, {})[key] = []
+
+        md = MarkdownIt(config)
+
+        assert md.get_active_rules() == expected
+        assert md.render("*a*") == "<p><em>a</em></p>\n"

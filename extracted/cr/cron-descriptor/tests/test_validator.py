@@ -166,6 +166,24 @@ def test_weekday_occurrence_starts_at_one(expression: str) -> None:
 
 @pytest.mark.parametrize(  # type: ignore[untyped-decorator]
     "expression",
+    ["* * * * SAT-SUN", "* * * * sat-sun", "* * * * MON-SUN", "* * * * 6-0", "* * * * 7-0", "* * * * 5-0/2", "* * * * 1,6-0"],
+)
+def test_weekday_range_can_end_on_sunday(expression: str) -> None:
+    # Sunday is 0 or 7, so a range that ends on 0 ends at 7, as in cron
+    ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    ["* * * * SAT-MON", "* * * * 6-1", "* * * * 7-1", "* * * * 5-1/2"],
+)
+def test_weekday_range_past_sunday_is_invalid(expression: str) -> None:
+    with pytest.raises(FormatError, match="Invalid range"):
+        ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
     [
         "*/0 * * * *",
         "1/0 * * * *",
@@ -216,6 +234,23 @@ def test_weekday_without_a_day_is_invalid(expression: str) -> None:
 )
 def test_weekday_of_the_month_is_valid(expression: str) -> None:
     ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    ["0 0 L-0 * *", "0 0 l-0 * *", "0 0 L-1 * *", "0 0 L-15 * *", "0 0 L-30 * *"],
+)
+def test_last_day_offset_from_zero_to_thirty_is_valid(expression: str) -> None:
+    ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    ["0 0 L-31 * *", "0 0 l-31 * *", "0 0 L-32 * *", "0 0 L-99 * *"],
+)
+def test_last_day_offset_past_thirty_is_invalid(expression: str) -> None:
+    with pytest.raises(FormatError, match="Accepted last day offset value is 0~30"):
+        ExpressionValidator().validate(expression)
 
 
 @pytest.mark.parametrize(  # type: ignore[untyped-decorator]
@@ -292,4 +327,133 @@ def test_steps_in_a_time_list_are_valid(expression: str) -> None:
 )
 def test_invalid_steps_in_a_time_list_are_invalid(expression: str) -> None:
     with pytest.raises(FormatError):
+        ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    [
+        "0 0 1-10/2,15 * *",
+        "0 0 */5,31 * *",
+        "0 0 15,1/10 * *",
+        "0 0 * 1-6/2,12 *",
+        "0 0 * */3,DEC *",
+        "0 0 * JAN-MAR,8/2 *",
+        "0 0 * * 1-5/2,0",
+        "0 0 * * */2,SUN",
+        "0 0 * * MON-WED,0/3",
+        "0 0 0 1 1 ? 2020-2030/2,2040",
+        "0 0 0 1 1 ? */4,2030",
+        "0 0 0 1 1 ? 2040,2020/4",
+        "0 0 0 1 1 ? 1/4,2040",
+        "0 0 0 1 1 ? 2040,0/4",
+    ],
+)
+def test_steps_in_a_date_list_are_valid(expression: str) -> None:
+    ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    [
+        "0 0 1-32/2,15 * *",
+        "0 0 10-1/2,15 * *",
+        "0 0 1-10/0,15 * *",
+        "0 0 1-10/,15 * *",
+        "0 0 * 1-13/2,12 *",
+        "0 0 * 6-1/2,12 *",
+        "0 0 * */13,12 *",
+        "0 0 * * 1-8/2,0",
+        "0 0 * * 5-1/2,0",
+        "0 0 * * */0,1",
+        "0 0 0 1 1 ? 2020-2100/2,2040",
+        "0 0 0 1 1 ? 2030-2020/2,2040",
+        "0 0 0 1 1 ? */130,2030",
+        "0 0 0 1 1 ? 1/130,2040",
+        "0 0 0 1 1 ? 1/0,2040",
+        "0 0 0 1 1 ? 12/4,2040",
+    ],
+)
+def test_invalid_steps_in_a_date_list_are_invalid(expression: str) -> None:
+    with pytest.raises(FormatError):
+        ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    [
+        "0 0 * JAN-JUN/2 *",
+        "0 0 * jan-jun/2 *",
+        "0 0 * JAN/2 *",
+        "0 0 * JAN-DEC/12 *",
+        "0 0 * 1,JAN-JUN/2 *",
+        "0 0 * JAN-JUN/2,DEC *",
+        "0 0 * * MON-FRI/2",
+        "0 0 * * mon-fri/2",
+        "0 0 * * MON/2",
+        "0 0 * * SUN/2",
+        "0 0 * * SUN-SAT/7",
+        "0 0 * * 0,MON-FRI/2",
+        "0 0 * * MON-FRI/2,SUN",
+    ],
+)
+def test_steps_after_names_are_valid(expression: str) -> None:
+    # A name takes a step like its number, so JAN-JUN/2 is checked like 1-6/2
+    ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("expression", "message"),
+    [
+        ("0 0 * JUN-JAN/2 *", "Invalid range"),
+        ("0 0 * 1,JUN-JAN/2 *", "Invalid range"),
+        ("0 0 * * FRI-MON/2", "Invalid range"),
+        ("0 0 * * 0,FRI-MON/2", "Invalid range"),
+        ("0 0 * JAN-JUN/0 *", "Accepted increment value range"),
+        ("0 0 * JAN/13 *", "Accepted increment value range"),
+        ("0 0 * * MON-FRI/0", "Accepted increment value range"),
+        ("0 0 * * MON/8", "Accepted increment value range"),
+        ("0 0 * JAN-FOO/2 *", "Invalid Month value"),
+        ("0 0 * * FOO/2", "Invalid value"),
+    ],
+)
+def test_invalid_steps_after_names_are_invalid(expression: str, message: str) -> None:
+    with pytest.raises(FormatError, match=message):
+        ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    [
+        "0 0 * JAN-JUN,DEC *",
+        "0 0 * 1,JAN-DEC *",
+        "0 0 * jan-mar,oct-dec *",
+        "0 0 * * 1,MON-FRI",
+        "0 0 * * mon-wed,fri-sun",
+        "0 0 * * 1,SAT-SUN",
+        "0 0 * * SAT-SUN,1",
+        "0 0 * * 1,MON-FRI/2",
+        "0 0 * * 1,FRI-SUN/2",
+    ],
+)
+def test_name_ranges_in_a_list_are_valid(expression: str) -> None:
+    ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    [
+        "0 0 * 1,JUN-JAN *",
+        "0 0 1 1,DEC-JAN *",
+        "0 0 * dec-jan,1 *",
+        "0 0 * DEC-JAN/2,1 *",
+        "0 0 * * 1,SAT-MON",
+        "0 0 * * 1,FRI-MON",
+        "0 0 * * sat-mon,1",
+        "0 0 * * 1,SAT-MON/2",
+    ],
+)
+def test_reversed_name_ranges_in_a_list_are_invalid(expression: str) -> None:
+    # A list item is checked as on its own, so 1,SAT-MON fails like SAT-MON
+    with pytest.raises(FormatError, match="Invalid range"):
         ExpressionValidator().validate(expression)

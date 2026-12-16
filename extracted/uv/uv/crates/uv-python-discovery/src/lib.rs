@@ -21,6 +21,7 @@ mod installation;
 #[cfg(windows)]
 mod microsoft_store;
 mod project;
+mod project_environment;
 mod reporter;
 mod script;
 mod selection_error;
@@ -34,6 +35,7 @@ pub use project::{
     PythonRequirementConflicts, PythonRequirementSource, find_requires_python,
     format_requires_python_sources,
 };
+pub use project_environment::ProjectEnvironmentCache;
 pub use reporter::{PythonDownloadReporter, report_interpreter};
 pub use script::{
     EnvironmentIncompatibilityError, EnvironmentKind, ScriptInterpreter,
@@ -1908,14 +1910,15 @@ mod tests {
         let conda_root_env = context.tempdir.child("conda-root");
         TestContext::mock_conda_prefix(&conda_root_env, "3.12.2")?;
 
-        // When _CONDA_ROOT matches CONDA_PREFIX, it should be treated as a base environment
+        // Set `CONDA_DEFAULT_ENV` to the directory name so that uv must compare `CONDA_PREFIX`
+        // with `_CONDA_ROOT` to identify the base environment.
         let result = context.run_with_vars(
             &[
                 (EnvVars::CONDA_PREFIX, Some(conda_root_env.as_os_str())),
                 (EnvVars::CONDA_ROOT, Some(conda_root_env.as_os_str())),
                 (
                     EnvVars::CONDA_DEFAULT_ENV,
-                    Some(&OsString::from("custom-name")),
+                    Some(&OsString::from("conda-root")),
                 ),
             ],
             || {

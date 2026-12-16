@@ -1,12 +1,12 @@
 Metadata-Version: 2.5
 Name: pyparsing
-Version: 3.3.3
+Version: 3.3.4
 Summary: pyparsing - Classes and methods to define and execute parsing grammars
 Author-email: Paul McGuire <ptmcg.gm+pyparsing@gmail.com>
 Requires-Python: >=3.9
 Description-Content-Type: text/x-rst
 License-Expression: MIT
-Classifier: Development Status :: 5 - Production/Stable
+Classifier: Development Status :: 6 - Mature
 Classifier: Intended Audience :: Developers
 Classifier: Intended Audience :: Information Technology
 Classifier: Operating System :: OS Independent

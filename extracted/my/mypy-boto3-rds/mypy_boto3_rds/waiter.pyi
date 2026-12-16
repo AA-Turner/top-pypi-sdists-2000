@@ -12,6 +12,8 @@ Usage::
 
     from mypy_boto3_rds.client import RDSClient
     from mypy_boto3_rds.waiter import (
+        BranchAvailableWaiter,
+        BranchDeletedWaiter,
         DBClusterAvailableWaiter,
         DBClusterDeletedWaiter,
         DBClusterSnapshotAvailableWaiter,
@@ -21,6 +23,8 @@ Usage::
         DBSnapshotAvailableWaiter,
         DBSnapshotCompletedWaiter,
         DBSnapshotDeletedWaiter,
+        DataGroupActiveWaiter,
+        DataGroupDeletedWaiter,
         TenantDatabaseAvailableWaiter,
         TenantDatabaseDeletedWaiter,
     )
@@ -28,6 +32,8 @@ Usage::
     session = Session()
     client: RDSClient = session.client("rds")
 
+    branch_available_waiter: BranchAvailableWaiter = client.get_waiter("branch_available")
+    branch_deleted_waiter: BranchDeletedWaiter = client.get_waiter("branch_deleted")
     db_cluster_available_waiter: DBClusterAvailableWaiter = client.get_waiter("db_cluster_available")
     db_cluster_deleted_waiter: DBClusterDeletedWaiter = client.get_waiter("db_cluster_deleted")
     db_cluster_snapshot_available_waiter: DBClusterSnapshotAvailableWaiter = client.get_waiter("db_cluster_snapshot_available")
@@ -37,6 +43,8 @@ Usage::
     db_snapshot_available_waiter: DBSnapshotAvailableWaiter = client.get_waiter("db_snapshot_available")
     db_snapshot_completed_waiter: DBSnapshotCompletedWaiter = client.get_waiter("db_snapshot_completed")
     db_snapshot_deleted_waiter: DBSnapshotDeletedWaiter = client.get_waiter("db_snapshot_deleted")
+    data_group_active_waiter: DataGroupActiveWaiter = client.get_waiter("data_group_active")
+    data_group_deleted_waiter: DataGroupDeletedWaiter = client.get_waiter("data_group_deleted")
     tenant_database_available_waiter: TenantDatabaseAvailableWaiter = client.get_waiter("tenant_database_available")
     tenant_database_deleted_waiter: TenantDatabaseDeletedWaiter = client.get_waiter("tenant_database_deleted")
     ```
@@ -49,6 +57,10 @@ import sys
 from botocore.waiter import Waiter
 
 from .type_defs import (
+    DescribeBranchesMessageWaitExtraTypeDef,
+    DescribeBranchesMessageWaitTypeDef,
+    DescribeDataGroupsMessageWaitExtraTypeDef,
+    DescribeDataGroupsMessageWaitTypeDef,
     DescribeDBClustersMessageWaitExtraTypeDef,
     DescribeDBClustersMessageWaitTypeDef,
     DescribeDBClusterSnapshotsMessageWaitExtraTypeDef,
@@ -68,6 +80,8 @@ else:
     from typing_extensions import Unpack
 
 __all__ = (
+    "BranchAvailableWaiter",
+    "BranchDeletedWaiter",
     "DBClusterAvailableWaiter",
     "DBClusterDeletedWaiter",
     "DBClusterSnapshotAvailableWaiter",
@@ -77,9 +91,37 @@ __all__ = (
     "DBSnapshotAvailableWaiter",
     "DBSnapshotCompletedWaiter",
     "DBSnapshotDeletedWaiter",
+    "DataGroupActiveWaiter",
+    "DataGroupDeletedWaiter",
     "TenantDatabaseAvailableWaiter",
     "TenantDatabaseDeletedWaiter",
 )
+
+class BranchAvailableWaiter(Waiter):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/waiter/BranchAvailable.html#RDS.Waiter.BranchAvailable)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/waiters/#branchavailablewaiter)
+    """
+    def wait(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeBranchesMessageWaitTypeDef]
+    ) -> None:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/waiter/BranchAvailable.html#RDS.Waiter.BranchAvailable.wait)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/waiters/#branchavailablewaiter)
+        """
+
+class BranchDeletedWaiter(Waiter):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/waiter/BranchDeleted.html#RDS.Waiter.BranchDeleted)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/waiters/#branchdeletedwaiter)
+    """
+    def wait(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeBranchesMessageWaitExtraTypeDef]
+    ) -> None:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/waiter/BranchDeleted.html#RDS.Waiter.BranchDeleted.wait)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/waiters/#branchdeletedwaiter)
+        """
 
 class DBClusterAvailableWaiter(Waiter):
     """
@@ -196,6 +238,32 @@ class DBSnapshotDeletedWaiter(Waiter):
         """
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/waiter/DBSnapshotDeleted.html#RDS.Waiter.DBSnapshotDeleted.wait)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/waiters/#dbsnapshotdeletedwaiter)
+        """
+
+class DataGroupActiveWaiter(Waiter):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/waiter/DataGroupActive.html#RDS.Waiter.DataGroupActive)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/waiters/#datagroupactivewaiter)
+    """
+    def wait(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeDataGroupsMessageWaitTypeDef]
+    ) -> None:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/waiter/DataGroupActive.html#RDS.Waiter.DataGroupActive.wait)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/waiters/#datagroupactivewaiter)
+        """
+
+class DataGroupDeletedWaiter(Waiter):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/waiter/DataGroupDeleted.html#RDS.Waiter.DataGroupDeleted)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/waiters/#datagroupdeletedwaiter)
+    """
+    def wait(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeDataGroupsMessageWaitExtraTypeDef]
+    ) -> None:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/waiter/DataGroupDeleted.html#RDS.Waiter.DataGroupDeleted.wait)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/waiters/#datagroupdeletedwaiter)
         """
 
 class TenantDatabaseAvailableWaiter(Waiter):

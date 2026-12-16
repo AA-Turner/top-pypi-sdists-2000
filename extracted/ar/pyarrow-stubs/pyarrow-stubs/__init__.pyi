@@ -7,10 +7,12 @@ _gc_enabled: bool
 
 from pyarrow.lib import (
     BuildInfo,
+    CppBuildInfo,
     RuntimeInfo,
     set_timezone_db_path,
     MonthDayNano,
     VersionInfo,
+    build_info,
     cpp_build_info,
     cpp_version,
     cpp_version_info,
@@ -20,9 +22,15 @@ from pyarrow.lib import (
     enable_signal_handlers,
     io_thread_count,
     set_io_thread_count,
+    is_opentelemetry_enabled,
 )
 
 def show_versions() -> None: ...
+def have_libhdfs() -> bool:
+    """
+    Return true if HDFS (HadoopFileSystem) library is set up correctly.
+    """
+
 def show_info() -> None: ...
 def _module_is_available(module: str) -> bool: ...
 def _filesystem_is_available(fs: str) -> bool: ...
@@ -107,7 +115,6 @@ from pyarrow.lib import (
     UuidType,
     JsonType,
     OpaqueType,
-    PyExtensionType,
     UnknownExtensionType,
     register_extension_type,
     unregister_extension_type,
@@ -119,6 +126,7 @@ from pyarrow.lib import (
     unify_schemas,
     Array,
     Tensor,
+    arange,
     array,
     chunked_array,
     record_batch,
@@ -226,6 +234,7 @@ from pyarrow.lib import (
     UnionScalar,
     RunEndEncodedScalar,
     ExtensionScalar,
+    FixedShapeTensorScalar,
     Bool8Scalar,
     UuidScalar,
     JsonScalar,
@@ -284,7 +293,6 @@ from pyarrow.lib import (
     MockOutputStream,
     input_stream,
     output_stream,
-    have_libhdfs,
 )
 
 from pyarrow.lib import (
@@ -293,6 +301,7 @@ from pyarrow.lib import (
     Table,
     table,
     concat_arrays,
+    concat_batches,
     concat_tables,
     TableGroupBy,
     RecordBatchReader,
@@ -349,10 +358,12 @@ __all__ = [
     "_lib",
     "_gc_enabled",
     "BuildInfo",
+    "CppBuildInfo",
     "RuntimeInfo",
     "set_timezone_db_path",
     "MonthDayNano",
     "VersionInfo",
+    "build_info",
     "cpp_build_info",
     "cpp_version",
     "cpp_version_info",
@@ -362,6 +373,7 @@ __all__ = [
     "enable_signal_handlers",
     "io_thread_count",
     "set_io_thread_count",
+    "is_opentelemetry_enabled",
     "show_versions",
     "show_info",
     "_module_is_available",
@@ -445,7 +457,6 @@ __all__ = [
     "UuidType",
     "JsonType",
     "OpaqueType",
-    "PyExtensionType",
     "UnknownExtensionType",
     "register_extension_type",
     "unregister_extension_type",
@@ -457,6 +468,7 @@ __all__ = [
     "unify_schemas",
     "Array",
     "Tensor",
+    "arange",
     "array",
     "chunked_array",
     "record_batch",
@@ -564,6 +576,7 @@ __all__ = [
     "UnionScalar",
     "RunEndEncodedScalar",
     "ExtensionScalar",
+    "FixedShapeTensorScalar",
     "Bool8Scalar",
     "UuidScalar",
     "JsonScalar",
@@ -619,6 +632,7 @@ __all__ = [
     "Table",
     "table",
     "concat_arrays",
+    "concat_batches",
     "concat_tables",
     "TableGroupBy",
     "RecordBatchReader",

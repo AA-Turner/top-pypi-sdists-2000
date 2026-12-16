@@ -108,6 +108,8 @@ from types_boto3_cloudtrail_data.client import CloudTrailDataServiceClient
 from types_boto3_cloudwatch.client import CloudWatchClient
 from types_boto3_cloudwatch.service_resource import CloudWatchServiceResource
 from types_boto3_cloudwatchomni.client import CloudWatchOmniClient
+from types_boto3_coda.client import CODAClient
+from types_boto3_coda_access.client import CODAAccessClient
 from types_boto3_codeartifact.client import CodeArtifactClient
 from types_boto3_codebuild.client import CodeBuildClient
 from types_boto3_codecatalyst.client import CodeCatalystClient
@@ -2137,6 +2139,42 @@ def client(
 ) -> CloudWatchOmniClient:
     """
     Create client for CloudWatchOmni service.
+    """
+
+@overload
+def client(
+    service_name: Literal["coda"],
+    region_name: str | None = ...,
+    api_version: str | None = ...,
+    use_ssl: bool | None = ...,
+    verify: bool | str | None = ...,
+    endpoint_url: str | None = ...,
+    aws_access_key_id: str | None = ...,
+    aws_secret_access_key: str | None = ...,
+    aws_session_token: str | None = ...,
+    config: Config | None = ...,
+    aws_account_id: str | None = ...,
+) -> CODAClient:
+    """
+    Create client for CODA service.
+    """
+
+@overload
+def client(
+    service_name: Literal["coda-access"],
+    region_name: str | None = ...,
+    api_version: str | None = ...,
+    use_ssl: bool | None = ...,
+    verify: bool | str | None = ...,
+    endpoint_url: str | None = ...,
+    aws_access_key_id: str | None = ...,
+    aws_secret_access_key: str | None = ...,
+    aws_session_token: str | None = ...,
+    config: Config | None = ...,
+    aws_account_id: str | None = ...,
+) -> CODAAccessClient:
+    """
+    Create client for CODAAccess service.
     """
 
 @overload

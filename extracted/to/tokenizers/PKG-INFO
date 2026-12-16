@@ -1,292 +1,140 @@
 Metadata-Version: 2.4
 Name: tokenizers
-Version: 0.23.3
-Classifier: Development Status :: 5 - Production/Stable
-Classifier: Intended Audience :: Developers
-Classifier: Intended Audience :: Education
-Classifier: Intended Audience :: Science/Research
-Classifier: License :: OSI Approved :: Apache Software License
-Classifier: Operating System :: OS Independent
-Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.10
-Classifier: Programming Language :: Python :: 3.11
-Classifier: Programming Language :: Python :: 3.12
-Classifier: Programming Language :: Python :: 3.13
-Classifier: Programming Language :: Python :: 3.14
-Classifier: Programming Language :: Python :: 3 :: Only
-Classifier: Topic :: Scientific/Engineering :: Artificial Intelligence
+Version: 1.0.0
 Requires-Dist: huggingface-hub>=0.16.4,<3.0
-Requires-Dist: tokenizers[testing] ; extra == 'dev'
-Requires-Dist: sphinx ; extra == 'docs'
-Requires-Dist: sphinx-rtd-theme ; extra == 'docs'
-Requires-Dist: setuptools-rust ; extra == 'docs'
-Requires-Dist: pytest ; extra == 'testing'
-Requires-Dist: pytest-asyncio ; extra == 'testing'
-Requires-Dist: requests ; extra == 'testing'
-Requires-Dist: numpy ; extra == 'testing'
-Requires-Dist: datasets ; extra == 'testing'
-Requires-Dist: ruff ; extra == 'testing'
-Requires-Dist: ty ; extra == 'testing'
-Provides-Extra: dev
-Provides-Extra: docs
-Provides-Extra: testing
-Keywords: NLP,tokenizer,BPE,transformer,deep learning
-Author-email: Nicolas Patry <patry.nicolas@protonmail.com>, Anthony Moi <anthony@huggingface.co>
-Requires-Python: >=3.10
+Summary: Reworked tokenizers Python bindings, over the pipeline encode path (not for release yet)
+Requires-Python: >=3.11
 Description-Content-Type: text/markdown; charset=UTF-8; variant=GFM
-Project-URL: Homepage, https://github.com/huggingface/tokenizers
-Project-URL: Source, https://github.com/huggingface/tokenizers
 
-<p align="center">
-    <br>
-    <img src="https://huggingface.co/landing/assets/tokenizers/tokenizers-logo.png" width="600"/>
-    <br>
-<p>
-<p align="center">
-    <a href="https://badge.fury.io/py/tokenizers">
-         <img alt="Build" src="https://badge.fury.io/py/tokenizers.svg">
-    </a>
-    <a href="https://github.com/huggingface/tokenizers/blob/master/LICENSE">
-        <img alt="GitHub" src="https://img.shields.io/github/license/huggingface/tokenizers.svg?color=blue">
-    </a>
-</p>
-<br>
+# tokenizers Python bindings
 
-# Tokenizers
+## Install
 
-Provides an implementation of today's most used tokenizers, with a focus on performance and
-versatility.
-
-Bindings over the [Rust](https://github.com/huggingface/tokenizers/tree/master/tokenizers) implementation.
-If you are interested in the High-level design, you can go check it there.
-
-Otherwise, let's dive in!
-
-## Main features:
-
- - Train new vocabularies and tokenize using 4 pre-made tokenizers (Bert WordPiece and the 3
-   most common BPE versions).
- - Extremely fast (both training and tokenization), thanks to the Rust implementation. Takes
-   less than 20 seconds to tokenize a GB of text on a server's CPU.
- - Easy to use, but also extremely versatile.
- - Designed for research and production.
- - Normalization comes with alignments tracking. It's always possible to get the part of the
-   original sentence that corresponds to a given token.
- - Does all the pre-processing: Truncate, Pad, add the special tokens your model needs.
-
-### Installation
-
-#### With pip:
-
-```bash
+```
 pip install tokenizers
 ```
 
-#### From sources:
 
-To use this method, you need to have the Rust installed:
-
-```bash
-# Install with:
-curl https://sh.rustup.rs -sSf | sh -s -- -y
-export PATH="$HOME/.cargo/bin:$PATH"
-```
-
-Once Rust is installed, you can compile doing the following
-
-```bash
-git clone https://github.com/huggingface/tokenizers
-cd tokenizers/bindings/python
-
-# Create a virtual env (you can use yours as well)
-python -m venv .env
-source .env/bin/activate
-
-# Install `tokenizers` in the current virtual env
-pip install -e .
-```
-
-### Free-threaded Python (3.14t)
-
-`tokenizers` ships dedicated wheels for the [free-threaded build of CPython](https://docs.python.org/3.14/howto/free-threading-python.html)
-(`python3.14t`). These wheels declare `Py_MOD_GIL_NOT_USED`, so importing
-`tokenizers` does **not** force the GIL back on — multi-threaded code stays
-GIL-free.
-
-The full mutable API works on 3.14t — the same as on regular CPython.
-Setters are thread-safe: the inner tokenizer state is wrapped in a
-`std::sync::RwLock`, so concurrent `tokenizer.X = …` from multiple threads
-serialize correctly and concurrent encode operations take a read guard
-that blocks writers only briefly.
+## Usage
 
 ```python
-from tokenizers import Tokenizer
-from tokenizers.models import BPE
-from tokenizers.pre_tokenizers import Whitespace
-from tokenizers.processors import ByteLevel
+import numpy as np
+import torch
+from tokenizers import Padding, Tokenizer
 
-tok = Tokenizer(BPE())
-tok.pre_tokenizer = Whitespace()                 # ✅ thread-safe on 3.14t
-tok.post_processor = ByteLevel(trim_offsets=True)
-```
+# A `Tokenizer` represents a tokenizer's spec (json) and can be edited.
+# You can load it from the JSON file
+tokenizer = Tokenizer.from_file("tokenizer.json")
+# Or load the `tokenizer.json` of a model repo on the Hub.
+# Downloads go through the `huggingface_hub` package
+tokenizer = Tokenizer.from_pretrained("Qwen/Qwen3.5-9B", revision="main")
 
-**Caveat — compound mutations are not atomic.** Statements like
-`tokenizer.post_processor.special_tokens = X` evaluate in two steps from
-Python's point of view (read attribute → set attribute on the result). If
-another thread swaps `tokenizer.post_processor` between those steps, the
-mutation lands on an orphaned component. This is the same class of race
-as `dict[k] = v` interleaved with `dict.clear()` — coordinate with a Python
-lock if you need the compound to be atomic.
+# `compile()` compiles the specification to an optimized tokenizer in rust.
+# The resulting `CompiledTokenizer` object can encode text to token ids and decode ids back to text.
+# It's immutable and can be shared among threads.
+compiled = tokenizer.compile()
 
-For the full thread-safety analysis, see
-[`docs/free-threading-audit.md`](./docs/free-threading-audit.md).
+encoding = compiled.encode("Hello there, how are you?")
+encoding.ids             # [9419, 1017, 11, 1204, 513, 488, 30]
+encoding.type_ids        # [0, 0, 0, 0, 0, 0, 0]
+encoding.attention_mask  # [1, 1, 1, 1, 1, 1, 1]
 
-### Load a pretrained tokenizer from the Hub
+# The same fields for array libraries, through DLPack. Each read is an `int64` copy.
+torch.tensor(encoding.ids_dlpack)   # tensor([9419, 1017, ...]), torch 2.6 or later
+np.from_dlpack(encoding.attention_mask_dlpack)  # array([1, 1, ...])
 
-```python
-from tokenizers import Tokenizer
+compiled.decode(encoding.ids)  # "Hello there, how are you?"
 
-tokenizer = Tokenizer.from_pretrained("bert-base-cased")
-```
+# Special tokens in the text match as one id, unless `encode_special_tokens=True`.
+chat = compiled.encode("<|im_start|>user")
+chat.ids                                                     # [248045, 846]
+compiled.encode("<|im_start|>user", encode_special_tokens=True).ids  # [27, 91, 316, 4747, 91, 29, 846]
+compiled.decode(chat.ids)                            # "user"
+compiled.decode(chat.ids, skip_special_tokens=False)  # "<|im_start|>user"
 
-### Using the provided Tokenizers
-
-We provide some pre-build tokenizers to cover the most common cases. You can easily load one of
-these using some `vocab.json` and `merges.txt` files:
-
-```python
-from tokenizers import CharBPETokenizer
-
-# Initialize a tokenizer
-vocab = "./path/to/vocab.json"
-merges = "./path/to/merges.txt"
-tokenizer = CharBPETokenizer(vocab, merges)
-
-# And then encode:
-encoded = tokenizer.encode("I can feel the magic, can you?")
-print(encoded.ids)
-print(encoded.tokens)
-```
-
-And you can train them just as simply:
-
-```python
-from tokenizers import CharBPETokenizer
-
-# Initialize a tokenizer
-tokenizer = CharBPETokenizer()
-
-# Then train it!
-tokenizer.train([ "./path/to/files/1.txt", "./path/to/files/2.txt" ])
-
-# Now, let's use it:
-encoded = tokenizer.encode("I can feel the magic, can you?")
-
-# And finally save it somewhere
-tokenizer.save("./path/to/directory/my-bpe.tokenizer.json")
-```
-
-#### Provided Tokenizers
-
- - `CharBPETokenizer`: The original BPE
- - `ByteLevelBPETokenizer`: The byte level version of the BPE
- - `SentencePieceBPETokenizer`: A BPE implementation compatible with the one used by SentencePiece
- - `BertWordPieceTokenizer`: The famous Bert tokenizer, using WordPiece
-
-All of these can be used and trained as explained above!
-
-### Build your own
-
-Whenever these provided tokenizers don't give you enough freedom, you can build your own tokenizer,
-by putting all the different parts you need together.
-You can check how we implemented the [provided tokenizers](https://github.com/huggingface/tokenizers/tree/master/bindings/python/py_src/tokenizers/implementations) and adapt them easily to your own needs.
-
-#### Building a byte-level BPE
-
-Here is an example showing how to build your own byte-level BPE by putting all the different pieces
-together, and then saving it to a single file:
-
-```python
-from tokenizers import Tokenizer, models, pre_tokenizers, decoders, trainers, processors
-
-# Initialize a tokenizer
-tokenizer = Tokenizer(models.BPE())
-
-# Customize pre-tokenization and decoding
-tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=True)
-tokenizer.decoder = decoders.ByteLevel()
-tokenizer.post_processor = processors.ByteLevel(trim_offsets=True)
-
-# And then train
-trainer = trainers.BpeTrainer(
-    vocab_size=20000,
-    min_frequency=2,
-    initial_alphabet=pre_tokenizers.ByteLevel.alphabet()
+# Pad one call. `length=None` pads each batch to its longest item.
+short, long = compiled.encode_batch(
+    ["Hello", "Hello there, how are you?"],
+    padding=Padding(direction="left", pad_id=248044, pad_token="<|endoftext|>"),
 )
-tokenizer.train([
-    "./path/to/dataset/1.txt",
-    "./path/to/dataset/2.txt",
-    "./path/to/dataset/3.txt"
-], trainer=trainer)
+len(short) == len(long)  # True
+short.attention_mask     # [0, 0, 0, 0, 0, 0, 1]
+compiled.encode("Hello", padding=Padding(length=16))  # exactly 16 ids
 
-# And Save it
-tokenizer.save("byte-level-bpe.tokenizer.json", pretty=True)
+# Padding and truncation can also be set on the spec.
+# `padding=None` switches the default off for one call.
+tokenizer.padding = Padding(pad_to_multiple_of=8)
+padded = tokenizer.compile()
+padded.encode("Hello", padding=None)
 ```
 
-Now, when you want to use this tokenizer, this is as simple as:
+`examples/` holds a runnable script for each of these; `make examples` runs them all.
+
+## Parallelism
+
+Large inputs and batches encode in parallel across threads in Rust, using at most `get_max_threads()`
+threads (the calling thread included). By default this equals the number of available CPU cores.
+
+Control the process-wide limit with `set_max_threads`:
 
 ```python
-from tokenizers import Tokenizer
+import tokenizers
 
-tokenizer = Tokenizer.from_file("byte-level-bpe.tokenizer.json")
-
-encoded = tokenizer.encode("I can feel the magic, can you?")
+tokenizers.get_max_threads()  # defaults to the number of available cores
+tokenizers.set_max_threads(4)  # cap encoding to 4 threads (caller + 3 workers)
+tokenizers.set_max_threads(1)  # disable the worker pool (encode serially)
+tokenizers.set_max_threads(None)  # restore the default
 ```
 
-### Typing support and stub generation
+A child process forked after the worker pool has already been created encodes serially regardless
+of this setting.
 
-The compiled PyO3 extension does not expose type annotations, so editors and type checkers would otherwise see most objects as `Any`. To provide full typing support, we use a two-step stub generation process:
+## multiprocessing and Worker processes
 
-1. **Rust introspection** (`tools/stub-gen/`): Uses `pyo3-introspection` to analyze the compiled extension and generate `.pyi` stub files
-2. **Python enrichment** (`stub.py`): Adds docstrings from the runtime module and generates forwarding `__init__.py` shims
+Every class can be pickled, so a tokenizer can be sent to a worker process:
+`multiprocessing`, a PyTorch `DataLoader`, `datasets.map(num_proc=...)`.
 
-#### Running stub generation
+A pickled `CompiledTokenizer` carries the bytes of `tokenizer.json`, and unpickling compiles it again.
+Compiling a large vocabulary can take up to a few seconds, so the method for sending the tokenizer
+to the workers matters.
 
-The easiest way to regenerate stubs is via `make style`:
+- With `"spawn"` or `"forkserver"`, pass the `Tokenizer` (uncompiled spec) to the pool's `initializer` and compile once per worker.
+- With `"fork"`, compile before starting the pool. The workers inherit the compiled tokenizer.
+- **Never** pass a tokenizer as a task argument, as in `pool.imap(partial(encode, compiled), texts)`.
+  The pool would pickle it with every chunk of tasks, and every chunk would compile it again.
 
-```bash
-cd bindings/python
-make style
+How many times the tokenizer gets compiled per method:
+
+| How the tokenizer reaches the workers | fork | forkserver, spawn |
+|---|---|---|
+| `CompiledTokenizer` compiled before the pool | once, in the parent | n/a |
+| `Tokenizer` in `initargs`, compiled in the initializer | once per worker | once per worker |
+| `CompiledTokenizer` in `initargs` | once, in the parent | once in the parent, then once per worker |
+| `CompiledTokenizer` as a task argument | once per chunk of tasks | once per chunk of tasks |
+
+```python
+def compile_tokenizer(tokenizer):
+    global compiled
+    compiled = tokenizer.compile()
+
+
+def encode(text):
+    return compiled.encode(text)
+
+
+with multiprocessing.get_context("spawn").Pool(4, initializer=compile_tokenizer, initargs=(tokenizer,)) as pool:
+    encoded = list(pool.imap(encode, texts, chunksize=32))
 ```
 
-This will:
-1. Build the extension with `maturin develop --release`
-2. Run introspection to generate `.pyi` files
-3. Enrich stubs with docstrings via `stub.py`
-4. Format with `ruff`
+## Developers
 
-#### Running manually
-
-To run the stub generator directly:
-
-```bash
-cd bindings/python
-cargo run --manifest-path tools/stub-gen/Cargo.toml
-python stub.py
-```
-
-The stub generator automatically:
-- Builds the extension using maturin
-- Copies the built `.so` to the project root for introspection
-- Detects and sets `PYTHONHOME` for embedded Python (handles uv/venv environments)
-- Generates stubs to `py_src/tokenizers/`
-
-#### Troubleshooting
-
-If you encounter Python initialization errors, you can manually set `PYTHONHOME`:
-
-```bash
-export PYTHONHOME=$(python3 -c 'import sys; print(sys.base_prefix)')
-cargo run --manifest-path tools/stub-gen/Cargo.toml
-```
+- `make develop` regenerates the `.pyi` stubs, builds the extension in release mode and
+  reinstalls it in editable mode.
+- `make test` does the above, then runs `tests/` with pytest.
+- `make examples` does the above, then runs every script in `examples/`.
+- `make stubs` regenerates the `.pyi` stub of every module, including the members
+  `python/tokenizers/__init__.py` attaches to the Rust classes.
+- `make style` / `make check-style` regenerate the stub, then format/lint the Rust and
+  Python sides and type-check with `ty`. CI runs `make check-style` and fails if the
+  regenerated stub differs from the committed one.
 

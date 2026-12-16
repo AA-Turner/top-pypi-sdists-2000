@@ -4,10 +4,8 @@ Contains all deprecated functions.
 .. autofunction: deprecated
 """
 
-import inspect
 import warnings
 from functools import partial, wraps
-from types import FrameType
 from typing import Type, Callable, Optional, cast
 
 from . import cli
@@ -65,19 +63,10 @@ def deprecated(
         f = cast(F, func).__qualname__
         r = replace or f
 
-        frame = cast(FrameType, cast(FrameType, inspect.currentframe()).f_back)
-
         msg = " ".join(msg_list)
-        warnings.warn_explicit(
-            msg.format(f=f, r=r, v=version),
-            category=category,
-            filename=inspect.getfile(frame.f_code),
-            lineno=frame.f_lineno,
-        )
-        # As recommended in the Python documentation
-        # https://docs.python.org/3/library/inspect.html#the-interpreter-stack
-        # better remove the interpreter stack:
-        del frame
+        # stacklevel=2 attributes the warning to the caller's module,
+        # so warning filters and the once-per-location registry apply.
+        warnings.warn(msg.format(f=f, r=r, v=version), category, stacklevel=2)
         return func(*args, **kwargs)  # type: ignore
 
     return wrapper
@@ -201,15 +190,15 @@ def match(version, match_expr):
 @deprecated(replace="max", version="2.10.2")
 def max_ver(ver1, ver2):
     """
-    Returns the greater version of two versions strings.
+    Return the greater of two version strings.
 
     .. deprecated:: 2.10.2
-       Use :func:`max` instead.
+       Use :func:`max` with ``key=Version.parse``.
 
     :param ver1: version string 1
     :param ver2: version string 2
-    :return: the greater version of the two
-    :rtype: :class:`Version`
+    :return: the greater version string
+    :rtype: str
 
     >>> semver.max_ver("1.0.0", "2.0.0")
     '2.0.0'
@@ -220,15 +209,15 @@ def max_ver(ver1, ver2):
 @deprecated(replace="min", version="2.10.2")
 def min_ver(ver1, ver2):
     """
-    Returns the smaller version of two versions strings.
+    Return the smaller of two version strings.
 
     .. deprecated:: 2.10.2
-       Use Use :func:`min` instead.
+       Use :func:`min` with ``key=Version.parse``.
 
     :param ver1: version string 1
     :param ver2: version string 2
-    :return: the smaller version of the two
-    :rtype: :class:`Version`
+    :return: the smaller version string
+    :rtype: str
 
     >>> semver.min_ver("1.0.0", "2.0.0")
     '1.0.0'

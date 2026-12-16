@@ -311,7 +311,13 @@ def infer_constraints(
         for (t, a) in reversed(type_state.inferring)
     ):
         return []
-    if has_recursive_types(template) or isinstance(get_proper_type(template), Instance):
+    # This guard matches the one we use for subtyping, it is slightly more risky,
+    # but it is much faster than has_recursive_types().
+    if (
+        isinstance(template, TypeAliasType)
+        and template.is_recursive
+        or isinstance(get_proper_type(template), Instance)
+    ):
         # This case requires special care because it may cause infinite recursion.
         # Note that we include Instances because the may be recursive as str(Sequence[str]).
         if not has_type_vars(template):
@@ -387,6 +393,21 @@ def _infer_constraints(
             res.extend(infer_constraints(t_item, actual, direction))
         return res
     if direction == SUPERTYPE_OF and isinstance(actual, UnionType):
+        # Case when *both* template and actual are unions needs special-casing:
+        # * First, remove identical items that appear in both unions.
+        # * Then, restore any unions that where split in the loop below
+        #   (see comment above about plain type variables for why this is important).
+        # See e.g. testOptionalUnionInferencePrecise for situations where this helps.
+        nested_type_vars = None
+        if isinstance(template, UnionType):
+            nested_type_vars = [it for it in template.items if isinstance(it, TypeVarType)]
+            template, actual = remove_common_items(template, actual)
+            if not isinstance(actual, UnionType):
+                if isinstance(actual, UninhabitedType):
+                    # Empty after simplification: do not infer spurious constraints.
+                    return []
+                # Not a union after simplification, restart from the top.
+                return infer_constraints(template, actual, direction)
         res = []
         for a_item in actual.items:
             # `orig_template` has to be preserved intact in case it's recursive.
@@ -395,6 +416,8 @@ def _infer_constraints(
             if type_type_unwrapped:
                 a_item = TypeType.make_normalized(a_item)
             res.extend(infer_constraints(orig_template, a_item, direction))
+        if nested_type_vars:
+            res = restore_union(res, actual, nested_type_vars)
         return res
 
     # Now the potential subtype is known not to be a Union or a type
@@ -512,6 +535,8 @@ def handle_recursive_union(template: UnionType, actual: Type, direction: int) ->
     # the union in two parts, and try inferring sequentially.
     non_type_var_items = [t for t in template.items if not isinstance(t, TypeVarType)]
     type_var_items = [t for t in template.items if isinstance(t, TypeVarType)]
+    if not type_var_items or not non_type_var_items:
+        return []
     return infer_constraints(
         UnionType.make_union(non_type_var_items), actual, direction
     ) or infer_constraints(UnionType.make_union(type_var_items), actual, direction)
@@ -540,11 +565,13 @@ def any_constraints(options: list[list[Constraint] | None], *, eager: bool) -> l
         # Multiple sets of constraints that are all the same. Just pick any one of them.
         return valid_options[0]
 
-    if all(is_similar_constraints(valid_options[0], c) for c in valid_options[1:]):
+    # This special-casing is not safe for ParamSpecs and TypeVarTuples, since unions are
+    # not valid constraints for them. This is however only needed in niche edge cases.
+    if all(is_similar_constraints(valid_options[0], c) for c in valid_options[1:]) and all(
+        isinstance(c.origin_type_var, TypeVarType) for c in valid_options[0]
+    ):
         # All options have same structure. In this case we can merge-in trivial
         # options (i.e. those that only have Any) and try again.
-        # TODO: More generally, if a given (variable, direction) pair appears in
-        # every option, combine the bounds with meet/join always, not just for Any.
         trivial_options = select_trivial(valid_options)
         if trivial_options and len(trivial_options) < len(valid_options):
             merged_options = []
@@ -1405,7 +1432,13 @@ class ConstraintBuilderVisitor(TypeVisitor[list[Constraint]]):
         for t in flatten_nested_tuples(types):
             if isinstance(t, UnpackType):
                 if isinstance(t.type, TypeVarTupleType):
-                    res.append(Constraint(t.type, self.direction, any_type))
+                    res.append(
+                        Constraint(
+                            t.type,
+                            self.direction,
+                            t.type.tuple_fallback.copy_modified(args=[any_type]),
+                        )
+                    )
                 else:
                     unpacked = get_proper_type(t.type)
                     assert isinstance(unpacked, Instance)
@@ -1502,6 +1535,37 @@ def find_matching_overload_items(
         # it maintains backward compatibility.
         res = items.copy()
     return res
+
+
+def remove_common_items(s: UnionType, t: UnionType) -> tuple[ProperType, ProperType]:
+    """Remove all items that appear in both unions."""
+    common = set(s.items) & set(t.items)
+    new_s = UnionType.make_union([it for it in s.items if it not in common])
+    new_t = UnionType.make_union([it for it in t.items if it not in common])
+    return get_proper_type(new_s), get_proper_type(new_t)
+
+
+def restore_union(
+    constraints: list[Constraint], union: UnionType, type_vars: list[TypeVarType]
+) -> list[Constraint]:
+    """Merge constrains against each item of a union to a single constraint against the union.
+
+    For each type variable we check whether all constraints for this type variable match
+    T :> Item for every item in the union, then replace such constraint group with a single
+    constraint. This will avoid accidentally inferring join from union.
+    """
+    union_set = {get_proper_type(it) for it in union.items}
+    to_restore = set()
+    for tv in type_vars:
+        relevant_cs = [c for c in constraints if c.origin_type_var == tv]
+        if not all(c.op == SUPERTYPE_OF for c in relevant_cs):
+            continue
+        if union_set == {get_proper_type(c.target) for c in relevant_cs}:
+            to_restore.add(tv)
+
+    original = [c for c in constraints if c.origin_type_var not in to_restore]
+    restored = [Constraint(tv, SUPERTYPE_OF, union) for tv in to_restore]
+    return original + restored
 
 
 def get_tuple_fallback_from_unpack(unpack: UnpackType) -> TypeInfo:

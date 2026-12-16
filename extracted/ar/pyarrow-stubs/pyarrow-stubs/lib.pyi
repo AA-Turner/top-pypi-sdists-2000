@@ -1,5 +1,7 @@
 # ruff: noqa: F403
-from typing import NamedTuple
+from typing import Iterable
+
+from typing_extensions import Self
 
 from .__lib_pxi.array import *
 from .__lib_pxi.benchmark import *
@@ -17,10 +19,14 @@ from .__lib_pxi.table import *
 from .__lib_pxi.tensor import *
 from .__lib_pxi.types import *
 
-class MonthDayNano(NamedTuple):
-    days: int
-    months: int
-    nanoseconds: int
+class MonthDayNano(tuple[int, int, int]):
+    def __new__(cls, sequence: Iterable[int], /) -> Self: ...
+    @property
+    def months(self) -> int: ...
+    @property
+    def days(self) -> int: ...
+    @property
+    def nanoseconds(self) -> int: ...
 
 def cpu_count() -> int:
     """
@@ -62,6 +68,11 @@ def is_threading_enabled() -> bool:
     threading doesn't work (e.g. Emscripten).
     """
 
+def is_opentelemetry_enabled() -> bool:
+    """
+    Returns True if OpenTelemetry is enabled in libarrow.
+    """
+
 Type_NA: int
 Type_BOOL: int
 Type_UINT8: int
@@ -75,6 +86,8 @@ Type_INT64: int
 Type_HALF_FLOAT: int
 Type_FLOAT: int
 Type_DOUBLE: int
+Type_DECIMAL32: int
+Type_DECIMAL64: int
 Type_DECIMAL128: int
 Type_DECIMAL256: int
 Type_DATE32: int
@@ -83,6 +96,8 @@ Type_TIMESTAMP: int
 Type_TIME32: int
 Type_TIME64: int
 Type_DURATION: int
+Type_INTERVAL_MONTHS: int
+Type_INTERVAL_DAY_TIME: int
 Type_INTERVAL_MONTH_DAY_NANO: int
 Type_BINARY: int
 Type_STRING: int
